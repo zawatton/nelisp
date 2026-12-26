@@ -267,3 +267,7 @@ remove-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept 
 remove-list-of-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-rml, which the native entry calls when it declines.
 add-face-text-property	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-fac, which the native entry calls when it declines.
 emacs-buffer--native-buffer-string-around	Removed when buffer-string property copying moved into the existing owner; no remaining callers or native row.
+emacs-cc-filelock-1--buffer-file	deleted; the filelock builtins take the visited file name the way filelock.c does
+emacs-cc-read-character-1--ascii-event	deleted; read-char uses emacs-command-loop--ascii-event
+emacs-command-loop--mouse-area-position	deleted; folded into the event reduction of read-key-sequence
+emacs-command-loop--translate-keys	deleted; emacs-command-loop--scan-translations applies GNU's translation maps

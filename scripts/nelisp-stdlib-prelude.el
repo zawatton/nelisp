@@ -1544,7 +1544,22 @@ Compare binary digits, preserving distinctions lost by float division."
         (unless (and (<= (point-min) first) (<= last (point-max)))
           (signal 'args-out-of-range (list start end)))
         (buffer-substring first last))))
+   ((eq object 'iv-auto)
+    (unless (natnump start)
+      (error "Without a length, `iv-auto' can't be used; see Elisp manual"))
+    (nelisp--hash-random-bytes start))
    (t (signal 'error (list "Invalid object argument" (or object "nil"))))))
+
+(defun nelisp--hash-random-bytes (count)
+  "Return COUNT unibyte bytes from the system's random source (`iv-auto')."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (let ((coding-system-for-read 'no-conversion)
+          (default-directory "/"))
+      (unless (eql 0 (call-process "head" nil t nil "-c" (number-to-string count)
+                                   "/dev/urandom"))
+        (error "Getting random data")))
+    (buffer-string)))
 
 (defun nelisp--hash-program (algorithm)
   "Return a lazily located hash command and digest width for ALGORITHM."
@@ -8418,32 +8433,18 @@ quotes in OBJECTS are preserved.
   "Walk SEQ and `cons' each element onto ACC (= reverse-order\naccumulator).  SEQ may be nil / cons / vector / string.  Returns\nthe new ACC.  Signals `wrong-type-argument' for improper-list cons\nor non-sequence atom."
   (cond ((null seq) acc)
 	((consp seq)
-	 (let ((cur seq) (nelisp--diag-steps 0))
+	 ;; GNU concat_to_list: copy the first cell, then FOR_EACH_TAIL's Brent
+	 ;; walk from the second; a cycle names the cell where it was found.
+	 (let ((cur (cdr seq)) (slow (cdr seq)) (power 2) (left 2))
+	   (setq acc (cons (car seq) acc))
 	   (while (consp cur)
-	     (setq acc (cons (car cur) acc)) (setq cur (cdr cur))
-	     ;; DIAGNOSTIC (gc-retention-edge campaign, Phase B, 2026-07-06):
-	     ;; this cdr-walk has no cycle/terminator guard beyond `consp'.  A
-	     ;; GC retention-edge bug can free a still-reachable cons and
-	     ;; overwrite its cdr with a free-list link that re-enters this
-	     ;; same chain, turning this walk into an allocating infinite
-	     ;; loop (each iteration still `cons'es onto ACC) that only ends
-	     ;; when the arena exhausts `ulimit -v' and `nl_os_alloc_fail'
-	     ;; exits 88 -- tens of seconds later, no backtrace.  This bound
-	     ;; converts that into an immediate, catchable `signal' carrying
-	     ;; the original SEQ, the CUR cons at the moment of the trip, and
-	     ;; the partial ACC, so a debugger can break on `bf_signal' and
-	     ;; inspect the exact cons whose cdr the sweeper corrupted.  The
-	     ;; bound (200000) is far above any legitimate top-level
-	     ;; `append'/backquote-splice list length and far below what it
-	     ;; would take to exhaust memory (millions of iterations), so
-	     ;; this cannot misfire on real workloads.  See Doc 155 (nelisp
-	     ;; GC lexframe-child-collection-bug) and its retention-edge
-	     ;; addendum for the campaign this instrumentation serves.
-	     (setq nelisp--diag-steps (1+ nelisp--diag-steps))
-	     (when (> nelisp--diag-steps 200000)
-	       (signal 'nelisp-diag-runaway-append-collect
-		       (list seq cur acc nelisp--diag-steps))))
-	   (when cur (signal 'wrong-type-argument (list 'listp seq)))
+	     (setq acc (cons (car cur) acc))
+	     (setq cur (cdr cur) left (1- left))
+	     (if (= left 0)
+		 (setq power (* power 2) left power slow cur)
+	       (when (and (consp cur) (eq cur slow))
+		 (signal 'circular-list (list cur)))))
+	   (when cur (signal 'wrong-type-argument (list 'listp cur)))
 	   acc))
 	((vectorp seq)
 	 (let ((i 0) (n (length seq)))
@@ -8515,7 +8516,6 @@ quotes in OBJECTS are preserved.
             (let ((seq (car cur)))
               (when (or (byte-code-function-p seq) (interpreted-function-p seq))
                 (setq seq (vconcat seq)))
-              (nelisp--check-seq-list seq)
               (setq acc (nelisp--append-collect acc seq)))
             (setq cur (cdr cur)))
           (setq tail (car cur))
@@ -12253,7 +12253,8 @@ exact, Emacs-31.1-verified DESTINATION contract."
     ;; A unibyte buffer gets the bytes of the internal representation.
     (let* ((converted (if (nelisp--buffer-multibyte-p nelisp--current-buffer)
                           converted
-                        (string-as-unibyte converted)))
+                        (with-suppressed-warnings ((obsolete string-as-unibyte))
+                          (string-as-unibyte converted))))
            (saved-point (copy-marker (point) (>= (point) end)))
            (saved-mark (and (mark t)
                             (copy-marker (mark t) (>= (mark t) end))))
@@ -18883,8 +18884,41 @@ Interactively, you can set the buffer local value using \\[set-fill-column]."))
     "Return point's 0-based column on its line, expanding tabs by
 `tab-width' (probed against Emacs 30.1, including the tab-expansion
 case)."
-    (nelisp--gb-column nelisp--current-buffer
-                       (if (and (integerp tab-width) (> tab-width 0)) tab-width 8))))
+    (if (nelisp--line-invisible-p (point))
+        (aref (nelisp--visible-column-walk (point) most-positive-fixnum) 0)
+      (nelisp--gb-column nelisp--current-buffer
+                         (if (and (integerp tab-width) (> tab-width 0))
+                             tab-width
+                           8)))))
+
+(defun nelisp--line-invisible-p (limit)
+  "Non-nil if text is invisible between the line's start and LIMIT."
+  (and (or (nelisp-buffer-text-properties nelisp--current-buffer)
+           (nelisp-buffer-overlays nelisp--current-buffer))
+       (fboundp 'invisible-p)
+       (let ((p (pos-bol)) found)
+         (while (and (not found) (< p limit))
+           (if (invisible-p p)
+               (setq found t)
+             (setq p (next-char-property-change p limit))))
+         found)))
+
+(defun nelisp--visible-column-walk (limit column)
+  "Walk the line to LIMIT or COLUMN, giving invisible text no width.
+Return [COL POINT PREVIOUS-COL PREVIOUS-POINT], as indent.c scans."
+  (let ((p (pos-bol)) (col 0) (prev 0) (prevpos nil) (more t)
+        (tw (if (and (integerp tab-width) (> tab-width 0)) tab-width 8)))
+    (while (and more (< p limit))
+      (if (invisible-p p)
+          (setq p (next-char-property-change p limit))
+        (let ((ch (char-after p)))
+          (if (or (>= col column) (eq ch ?\n))
+              (setq more nil)
+            (setq prev col
+                  prevpos p
+                  col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (+ col (char-width ch)))
+                  p (1+ p))))))
+    (vector col p prev prevpos)))
 
 (defun nelisp--following-char-reference ()
   "Return the character after point, or 0 at `point-max' (probed 30.1)."
@@ -32523,28 +32557,6 @@ sat at/after that position (elisp manual, `Output Streams'); else stdout."
   "Non-nil when the last thing `princ' or `terpri' wrote to stdout was a
 newline (print.c `printchar_stdout_last').")
 
-(defun terpri (&optional stream ensure)
-  "Output a newline to STREAM or `standard-output' (Doc 22 A9).
-With ENSURE only when not already at the beginning of a line; the value
-is non-nil if a newline was written."
-  (when (and stream (not (nelisp--valid-print-stream-p stream)))
-    (signal (if (symbolp stream) 'void-function 'invalid-function) (list stream)))
-  (let* ((s (or stream standard-output))
-         (stdout (or (null s) (eq s t))))
-    (when (and ensure (functionp s) (not stdout))
-      (signal 'error (list "Unsupported function argument" s)))
-    (if (and ensure
-             (cond (stdout nelisp--stdout-bol)
-                   ((markerp s)
-                    (with-current-buffer (marker-buffer s)
-                      (save-excursion (goto-char s) (bolp))))
-                   (t (with-current-buffer s (bolp)))))
-        nil
-      (if stdout
-          (progn (nelisp--native-terpri) (setq nelisp--stdout-bol t))
-        (nelisp--emit-to-stream "\n" s))
-      t)))
-
 (unless (fboundp 'print)
   (defun print (object &optional stream)
     (when (and stream (not (nelisp--valid-print-stream-p stream)))
@@ -34676,6 +34688,7 @@ With ENSURE, print only when the stream is not at the start of a line."
       (signal 'error (list "Unsupported function argument" s)))
     (if (and ensure
              (cond
+              ((or (null s) (eq s t)) nelisp--stdout-bol)
               ((bufferp s) (with-current-buffer s (bolp)))
               ((markerp s)
                (let ((buffer (marker-buffer s)))
@@ -34686,7 +34699,7 @@ With ENSURE, print only when the stream is not at the start of a line."
               (t nil)))
         nil
       (if (or (null s) (eq s t))
-          (nelisp--native-terpri)
+          (progn (nelisp--native-terpri) (setq nelisp--stdout-bol t))
         (nelisp--emit-to-stream "\n" s))
       t)))
 

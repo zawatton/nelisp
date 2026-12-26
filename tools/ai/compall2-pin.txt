@@ -527,3 +527,12 @@ emacs-parity-shims--install-vc-tools-menu
 vc-menu-map-filter
 emacs-cc-census-buffer-w101--buffer-local-variables
 emacs-cc-census-buffer-w101--buffer-local-variables-around
+nelisp--exact-quotient
+nelisp--hash-random-bytes
+nelisp--length-walk
+nelisp--line-invisible-p
+nelisp--lock-handler
+nelisp--markers-over
+nelisp--markers-place
+nelisp--visible-column-walk
+princ

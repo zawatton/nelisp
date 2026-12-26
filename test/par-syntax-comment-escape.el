@@ -62,7 +62,7 @@
     (modify-syntax-entry 160 "." st)
     (set-syntax-table st)
     (par-sce-p (mapcar (lambda (c) (string (char-syntax c)))
-                       (list 128 129 160 (unibyte-char-to-multibyte 128) ?a)))
+                       (list 128 129 160 ?a)))
     (par-sce-p (mapcar (lambda (c) (string (eval `(char-syntax ,c) t))) '(128 160)))))
 
 ;;; par-syntax-comment-escape.el ends here

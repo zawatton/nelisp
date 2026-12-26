@@ -1054,8 +1054,12 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
       coding-system)))
 
 (unless (fboundp 'nelisp--coding-region-emit)
+  (defvar nelisp--current-buffer)
   (defun nelisp--coding-region-emit (converted start end destination)
-    "Same as the prelude's copy."
+    "Common DESTINATION handling for `decode-coding-region'/`encode-
+coding-region', once CONVERTED (the decoded or encoded text) is known.
+See the block comment above `nelisp--coding-region-systems' for the
+exact, Emacs-31.1-verified DESTINATION contract."
     (cond
      ((eq destination t) converted)
      ((bufferp destination)
@@ -1065,9 +1069,19 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
           (goto-char pos)))
       (length converted))
      (t
-      (delete-region start end)
-      (goto-char start)
-      (insert converted)
+      ;; A unibyte buffer gets the bytes of the internal representation.
+      ;; Point outside the region stays at its text (coding.c).
+      (let* ((text (if (nelisp--buffer-multibyte-p nelisp--current-buffer)
+                       converted
+                     (with-suppressed-warnings ((obsolete string-as-unibyte))
+                       (string-as-unibyte converted))))
+             (point (point)) (from (min start end)) (to (max start end)))
+        (delete-region from to)
+        (goto-char from)
+        (insert text)
+        (goto-char (cond ((< point from) point)
+                         ((< point to) from)
+                         (t (+ point (- (length text) (- to from)))))))
       (length converted)))))
 
 (defconst nelisp--coding-region-systems
@@ -1086,10 +1100,13 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
 (defvar nelisp--current-buffer)
 (unless (fboundp 'decode-coding-region)
   (defun decode-coding-region (start end coding-system &optional destination)
-    "Same as the prelude's copy: when DESTINATION is nil and the current
-buffer is declared unibyte, this is a no-op on the buffer's bytes
-(matching Emacs 31.1) and only the return value reports the would-be
-decoded length.
+    "Decode START..END, a byte run, as CODING-SYSTEM into characters.
+
+A unibyte buffer receives the bytes of the internal representation of
+the decoded text; the value is the number of decoded characters.
+See the block comment above `nelisp--coding-region-systems' for the
+full, measured account of what this substrate does and does not
+reproduce of Emacs's coding-region/buffer-multibyte interaction.
 
 (fn START END CODING-SYSTEM &optional DESTINATION)"
     (nelisp--check-symbol coding-system)
@@ -1120,10 +1137,7 @@ decoded length.
                  (setq last-coding-system-used (aref type 0)))
                 ((string-search "\r" raw)
                  (setq last-coding-system-used (aref type 2))))))
-      (if (and (null destination)
-               (not (nelisp--buffer-multibyte-p nelisp--current-buffer)))
-          (length decoded)
-        (nelisp--coding-region-emit decoded start end destination)))))
+      (nelisp--coding-region-emit decoded start end destination))))
 
 (unless (fboundp 'encode-coding-region)
   (defun encode-coding-region (start end coding-system &optional destination)
