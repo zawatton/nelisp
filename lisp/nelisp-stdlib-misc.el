@@ -728,7 +728,7 @@ or signals otherwise.  Replaces the deleted Rust `bi_require'."
 ;; loaded -- not a general byte-run.el/lread.c reimplementation.  Each is
 ;; guarded so a runtime that already has the real thing keeps it.
 (unless (fboundp 'make-obsolete)
-  (defun make-obsolete (obsolete-name current-name &optional when)
+  (defun make-obsolete (obsolete-name current-name when)
     "NeLisp standalone stub for Emacs's `make-obsolete'.
 Records CURRENT-NAME/WHEN on OBSOLETE-NAME's `byte-obsolete-info'
 property, matching real Emacs bookkeeping, but installs no compile-time
@@ -751,6 +751,8 @@ Defines OBSOLETE-NAME as a real `defalias' for CURRENT-NAME so callers
 of the old name keep working, and records obsolescence via
 `make-obsolete'; installs no compile-time warning."
     `(prog1 (defalias ,obsolete-name ,current-name ,docstring)
+       (when ,docstring
+         (put ,obsolete-name 'function-documentation ,docstring))
        (make-obsolete ,obsolete-name ,current-name ,when))))
 
 (unless (fboundp 'define-obsolete-variable-alias)
