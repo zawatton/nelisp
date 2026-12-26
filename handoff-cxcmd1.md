@@ -642,3 +642,6 @@ gamma delta
 
 - 2026-12-27: Changed the fixtures for `kill-matching-buffers` and `kill-matching-buffers-no-ask` to the nonmatching regexp `^$`. The prior default pattern killed several harness buffers and produced different post-command buffers; both commands now run without deleting fixture buffers and match 12/12. Counts: 2,432 compared, 1,805 equal, 454 fixed, 586 left (462 output differences, 114 process failures); 754 skipped. Next: inspect the next safe indexed group.
 - anvil: `defs-search`, `file-create`, `anvil-golden`, and `anvil-rowdiff` helped. No patches written.
+
+- 2026-12-27: Prepared negative answers for `kill-some-buffers` so the sweep exercises its prompt loop without deleting harness buffers. The command now matches GNU 12/12. Counts: 2,433 compared, 1,806 equal, 455 fixed, 585 left (461 output differences, 114 process failures); 754 skipped. Next: continue through safe source-backed commands.
+- anvil: `defs-search`, `file-create`, `anvil-golden`, and `anvil-rowdiff` helped. No patches written.
