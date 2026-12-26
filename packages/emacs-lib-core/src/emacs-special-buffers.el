@@ -403,9 +403,20 @@ stderr output independently of `message-log-max'."
    emacs-special-buffers-warnings-name))
 
 (defun get-scratch-buffer-create ()
-  "Return the `*scratch*' buffer, creating it if needed."
-  (emacs-special-buffers-ensure-buffer
-   emacs-special-buffers-scratch-name))
+  "Return the `*scratch*\ buffer, creating it if needed."
+  (let ((buffer (emacs-special-buffers-ensure-buffer
+                 emacs-special-buffers-scratch-name)))
+    ;; The bootstrap can create the special buffer before this provider is
+    ;; loaded.  Initialize its default mode once when it still has the
+    ;; runtime\s fundamental-mode placeholder.
+    (with-current-buffer buffer
+      (unless (bound-and-true-p emacs-special-buffers--scratch-mode-initialized)
+        (when (and (eq major-mode 'fundamental-mode)
+                   (boundp 'initial-major-mode)
+                   (functionp initial-major-mode))
+          (funcall initial-major-mode))
+        (setq-local emacs-special-buffers--scratch-mode-initialized t)))
+    buffer))
 
 (defun emacs-special-buffers--standalone-p ()
   "Return non-nil when running under the standalone NeLisp reader."
