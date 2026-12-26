@@ -56,7 +56,7 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | rx | Long route sweeps | 34 | 34 | 0 | `par-rx-route-zero` and `par-rx-route-zero3` matched with longer time limits. |
 | iso8601 and parse-time | Date, time, zone, duration, interval, and invalid input | 15 | 15 | 0 | No differences in these probes. |
 | time-date table | `seconds-to-time`, `time-to-seconds`, `days-to-time`, `date-to-day`, `days-between`, `date-leap-year-p`, `format-seconds` | 24 | 24 | 0 | Fixed UTC dates, negative/fractional durations, leap years, and formatted units match. |
-| xml and dom | Parsing, lookup, text, and mutation | 20 | 20 | 0 | No differences in these probes. |
+| xml and dom | Parsing, lookup, text, tree search, mutation | 21 | 21 | 0 | DOM tags/attributes, children, text, selectors, ancestry, constructors and mutations match. |
 | base64 | Encode/decode, whitespace, invalid input, bytes | 10 | 10 | 0 | No differences in these probes. |
 | base64 encode/decode table | `base64-encode-string`, `base64-decode-string` | 23 | 23 | 0 | Binary/unibyte, multibyte, padding, whitespace, strict invalid input, and type errors match. |
 | color values | `color-values-from-color-spec`, `color-name-to-rgb`, `color-values` | 42 | 42 | 0 | Hex widths, `rgb:`/`rgbi:`, named colors, invalid specs, wrong types, and unspecified colors match. |

@@ -227,3 +227,6 @@ Free-variable owner fix now passes the minimal case: `nl_capture_walk_frame_w` i
 
 
 Second local-declaration filter attempt: built a helper to retain names from `nl_capture_local_declarations_w` only when present in the closure free-symbol filter. It caused 20 additional mismatches (A-regime env views, defvar state, and GC counts) while leaving the minimal repro equal. Removed the helper, rebuilt and rebaked; the committed direct-cell-filter candidate is restored with the same 5 residual outputs. The remaining declarations are not a flat name list in all frames; preserve the lmode/duplicate-marker protocol when filtering. Next step: inspect the GNU `cconv-fv` bound-variable and declaration cases against `nl_capture_local_names_w`, then continue the unmeasured requested libraries.
+
+
+`dom` row added: 21 guarded calls cover DOM tags/attributes, direct and recursive lookup, text extraction, search, parent/sibling, construction, append, and attribute mutation. All 21 match GNU. Counts now: 851 `par-*.el` files, 837 runnable rows, 157,221 expected/actual outputs, 157,216 equal, 5 left.
