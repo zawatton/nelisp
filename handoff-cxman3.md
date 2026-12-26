@@ -4,14 +4,14 @@
 
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
-- Executable focused groups compared: 64; equal: 51; different: 13; fixed: 13; known differences left in the sampled groups: 0.
+- Executable focused groups compared: 64; equal: 50; different: 14; fixed: 14; known differences left in the sampled groups: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
 - GNU baseline portability check from `/tmp` under `LC_ALL=C.UTF-8 TZ=UTC`: all 12 current `par-cxman3-*.gnu` fixtures reproduced byte-for-byte.
 
 ## Finished
 
-- `char-before`: the fallback implementation let arithmetic raise `wrong-type-argument` with predicate `number-or-marker-p` for a string position. GNU `editfns.c` validates POS with `fix_position`, producing predicate `integer-or-marker-p`. Added the explicit type check in `files-standalone-buffer.el` and covered integer boundaries, multibyte text, marker positions, narrowed buffers, and wrong arguments in `test/par-cxman3-text.el`.
+- `char-before`: the fallback implementation now reports GNU's `integer-or-marker-p` data for wrong types, respects narrowed point bounds, and indexes the accessible substring relative to `point-min`. The original fallback used `number-or-marker-p` and could return text outside a narrowing. Covered integer boundaries, multibyte text, markers, narrowing, and wrong arguments in `test/par-cxman3-text.el`.
 - `par-cxman3-text` now matches all 3 output groups under the selfgate runner.
 - Buffer size, point bounds, substring values, reversed bounds, wrong argument data, multibyte text, and narrowing match in 2 further output groups (`par-cxman3-buffer`).
 - Forward/backward search, not-found behavior, invalid regexp type/count, multibyte text, and narrowing match in 2 more groups (`par-cxman3-search`).
