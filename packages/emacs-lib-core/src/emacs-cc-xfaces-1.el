@@ -64,7 +64,7 @@
     (ignore frame background-p)
     (unless (stringp color) (signal 'wrong-type-argument (list 'stringp color)))
     (condition-case nil (progn (emacs-cc-xfaces-1--color color) t) (error nil))))
-(unless (fboundp 'color-values-from-color-spec)
+(when (fboundp 'nelisp--write-stdout-bytes)
   (defun color-values-from-color-spec (spec)
     "Parse color SPEC as a numeric color and return (RED GREEN BLUE)."
     (unless (stringp spec) (signal 'wrong-type-argument (list 'stringp spec)))
