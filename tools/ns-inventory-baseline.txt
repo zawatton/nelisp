@@ -1745,7 +1745,7 @@ pinned-collision ns-collision-divergent	delete-file	packages/emacs-lib-core/src/
 pinned-collision ns-collision-divergent	delete-frame	packages/emacs-lib-core/src/emacs-frame-builtins.el packages/emacs-lib-core/src/emacs-stub.el	636b37303fe7
 pinned-collision ns-collision-divergent	delete-overlay	packages/emacs-lib-core/src/emacs-cc-census-buffer-w201.el scripts/nelisp-stdlib-prelude.el	ec102ab6463b
 pinned-collision ns-collision-divergent	derived-mode-p	packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	78288148c78d
-pinned-collision ns-collision-divergent	ding	packages/emacs-lib-core/src/emacs-cc-census-display-w301.el packages/emacs-lib-core/src/emacs-stub.el	3efa216fdd90
+pinned-collision ns-collision-divergent	ding	packages/emacs-lib-core/src/emacs-cc-census-display-w301.el packages/emacs-lib-core/src/emacs-stub.el	5c87cf1ab8ab
 pinned-collision ns-collision-divergent	discard-input	packages/emacs-lib-core/src/emacs-cc-census-buffer-w201.el packages/emacs-lib-core/src/emacs-stub.el	8e0b89324b71
 pinned-collision ns-collision-divergent	display-buffer	packages/emacs-lib-core/src/emacs-fileio.el packages/emacs-lib-core/src/emacs-window-builtins.el	6cc4c92b3f43
 pinned-collision ns-collision-divergent	display-color-cells	lisp/nelisp-display-batch.el packages/emacs-lib-core/src/emacs-frame-pixels.el packages/emacs-lib-core/src/emacs-stub.el	57d153773811
@@ -1941,7 +1941,7 @@ pinned-collision ns-collision-divergent	selected-window	packages/emacs-lib-core/
 pinned-collision ns-collision-divergent	set	packages/emacs-lib-core/src/emacs-cc-variable-alias-1.el packages/emacs-lib-core/src/emacs-stub.el	95e1d8c43283
 pinned-collision ns-collision-divergent	set-advertised-calling-convention	packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/oclosure-shim.el	632ebf594472
 pinned-collision ns-collision-divergent	set-buffer-modified-p	packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	cf66228eea7f
-pinned-collision ns-collision-divergent	set-buffer-multibyte	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-server-client-polyfills.el scripts/nelisp-stdlib-prelude.el	130793aea15b
+pinned-collision ns-collision-divergent	set-buffer-multibyte	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-server-client-polyfills.el scripts/nelisp-stdlib-prelude.el	927e345fe971
 pinned-collision ns-collision-divergent	set-file-modes	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	c3da64fd6f57
 pinned-collision ns-collision-divergent	set-input-method	packages/emacs-lib-core/src/emacs-parity-core-vars.el packages/emacs-lib-core/src/emacs-stub.el	369e815ebc9c
 pinned-collision ns-collision-divergent	set-keymap-parent	packages/emacs-lib-core/src/emacs-keymap-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	df6922acfd6b
@@ -2375,7 +2375,7 @@ pinned-collision ns-collision-divergent	directory-files	lisp/nelisp-stdlib-misc.
 pinned-collision ns-collision-divergent	directory-files-recursively	packages/emacs-lib-core/src/emacs-cc-fileio-2.el packages/emacs-lib-core/src/emacs-files-gnu.el	224304701a1f
 pinned-collision ns-collision-divergent	documentation	packages/emacs-lib-core/src/emacs-cc-census-other-w301.el packages/emacs-lib-core/src/emacs-help.el	42d9758badd6
 pinned-collision ns-collision-divergent	emacs-cc-coding-4--decode-coding-string	packages/emacs-lib-core/src/emacs-cc-coding-4.el packages/emacs-lib-core/src/emacs-coding-mule.el	2805ec37b490
-pinned-collision ns-collision-divergent	emacs-cc-coding-4--encode-coding-string	packages/emacs-lib-core/src/emacs-cc-coding-4.el packages/emacs-lib-core/src/emacs-coding-mule.el	13ee92632778
+pinned-collision ns-collision-divergent	emacs-cc-coding-4--encode-coding-string	packages/emacs-lib-core/src/emacs-cc-coding-4.el packages/emacs-lib-core/src/emacs-coding-mule.el	2b77c0fd36f3
 pinned-collision ns-collision-divergent	emacs-help-gui--show-help-buffer	packages/emacs-lib-core/src/emacs-help-gui.el packages/emacs-lib-core/src/emacs-help.el	a205b20c3996
 pinned-collision ns-collision-divergent	emacs-redisplay-default-tab-width	packages/emacs-lib-core/src/emacs-redisplay.el packages/emacs-lib-core/src/emacs-window-builtins.el	5609937c7b07
 pinned-collision ns-collision-divergent	emacs-redisplay-face-cache-clear	packages/emacs-lib-core/src/emacs-faces.el packages/emacs-lib-core/src/emacs-redisplay.el	55e034dce8c4
