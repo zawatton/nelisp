@@ -2,4 +2,4 @@
 async	jwiegley/emacs-async	v2.0	93be69563f6f25ee48977878110de3912b1d6d72
 f	rejeep/f.el	v0.20.0	de6d4d40ddc844eee643e92d47b9d6a63fbebb48
 s	magnars/s.el	1.13.0	4d7d83122850cf70dc60662a73124f0be41ad186
-dash	magnars/dash.el	2.19.1	d79f6117f947ad46dce2a4276f56b1441e94f72a
+dash	magnars/dash.el	2.19.1	39d067b9fbb2db65fc7a6938bfb21489ad990cb4
