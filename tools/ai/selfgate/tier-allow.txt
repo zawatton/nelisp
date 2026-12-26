@@ -154,3 +154,10 @@ emacs-process--unique-name	runs once per process start, file lock or overridden 
 emacs-subr-extras--process-id-syscall	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 nelisp--lock-file-name	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 nelisp--lock-host	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+emacs-cc-dired-1--handler	file access functions of the base branch: one system call per use, not a hot path
+files--handler	file access functions of the base branch: one system call per use, not a hot path
+files--read-file-range	file access functions of the base branch: one system call per use, not a hot path
+files--read-range-linux	file access functions of the base branch: one system call per use, not a hot path
+files--read-range-windows	file access functions of the base branch: one system call per use, not a hot path
+files--without-cut-character	file access functions of the base branch: one system call per use, not a hot path
+nelisp--copy-local-file	file access functions of the base branch: one system call per use, not a hot path
