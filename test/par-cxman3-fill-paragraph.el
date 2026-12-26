@@ -1,0 +1,12 @@
+;; -*- lexical-binding: t; -*-
+(defun cxman3-fill-capture (thunk)
+  (condition-case err (funcall thunk) (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "alpha beta gamma delta epsilon\n")
+  (let ((fill-column 12)) (fill-paragraph))
+  (let ((filled (buffer-string)))
+    (goto-char (point-min))
+    (prin1 (list filled (current-fill-column) (current-indentation)
+                 (cxman3-fill-capture (lambda () (fill-region-as-paragraph 1)))
+                 (cxman3-fill-capture (lambda () (fill-paragraph 1 2)))))
+    (terpri)))
