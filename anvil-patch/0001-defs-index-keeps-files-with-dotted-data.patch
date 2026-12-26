@@ -1,0 +1,81 @@
+Subject: [PATCH] defs: a dotted form no longer drops its whole file from the index
+
+(defvar . 1) in quoted data made the docstring extractor signal, and the
+rebuild swallowed the error, so defs-search knew nothing of nelisp's
+stdlib prelude.  Failed files are now listed under :failed.
+
+diff --git a/anvil-defs.el b/anvil-defs.el
+index 2f13284..559207c 100644
+--- a/anvil-defs.el
++++ b/anvil-defs.el
+@@ -433,7 +433,7 @@ Looks at the third element for defun-likes, fourth for defvar-likes.
+ Delegates to `nelisp-defs-index--extract-docstring' when available."
+   (if (fboundp 'nelisp-defs-index--extract-docstring)
+       (nelisp-defs-index--extract-docstring sexp)
+-    (when (consp sexp)
++    (when (proper-list-p sexp)
+       (let ((op (car sexp))
+             (rest (cddr sexp)))
+         (cond
+@@ -1155,6 +1155,7 @@ Returns counts plus :updated and :skipped file counts."
+          (files (anvil-defs--collect-files paths))
+          (updated 0)
+          (skipped 0)
++         (failed nil)
+          (known (mapcar (lambda (row) (car row))
+                         (anvil-defs--select db "SELECT path FROM file"))))
+     (setq anvil-defs--job-total (length files)
+@@ -1171,9 +1172,11 @@ Returns counts plus :updated and :skipped file counts."
+         (if (and indexed current (= indexed current)
+                  indexed-size current-size (= indexed-size current-size))
+             (cl-incf skipped)
+-          (condition-case _
++          (condition-case err
+               (progn (anvil-defs--ingest-file db f) (cl-incf updated))
+-            (error nil)))
++            ;; A file that is silently left out looks like one with no
++            ;; definitions, so name it in the result.
++            (error (push (cons f (error-message-string err)) failed))))
+         (cl-incf anvil-defs--job-progress)
+         (when anvil-defs--job-status-file
+           (anvil-defs--write-job-status anvil-defs--job-status-file 'running
+@@ -1182,6 +1185,7 @@ Returns counts plus :updated and :skipped file counts."
+                    (or (car-safe (car-safe (anvil-defs--select db sql))) 0))))
+       (list :files (length files)
+             :updated updated :skipped skipped
++            :failed (nreverse failed)
+             :defs (funcall count "SELECT COUNT(*) FROM defs")
+             :refs (funcall count "SELECT COUNT(*) FROM refs")
+             :features (funcall count "SELECT COUNT(*) FROM features")
+diff --git a/tests/anvil-defs-dotted-test.el b/tests/anvil-defs-dotted-test.el
+new file mode 100644
+index 0000000..1c86549
+--- /dev/null
++++ b/tests/anvil-defs-dotted-test.el
+@@ -0,0 +1,26 @@
++;;; anvil-defs-dotted-test.el --- dotted data does not drop a file -*- lexical-binding: t; -*-
++
++;;; Code:
++
++(require 'ert)
++(require 'anvil-defs)
++
++(ert-deftest anvil-defs-dotted-form-keeps-the-file ()
++  "A dotted form headed by a defining symbol leaves the file indexed."
++  (let* ((dir (make-temp-file "anvil-defs-src" t))
++         (anvil-defs-index-db-path (make-temp-name (expand-file-name "anvil-defs-db" temporary-file-directory)))
++         (anvil-defs--db nil)
++         (anvil-defs--backend nil))
++    (unwind-protect
++        (progn
++          (write-region "(setq heads '((defvar . 1) (defun . 2)))\n(defun anvil-defs-dotted-probe () 1)\n"
++                        nil (expand-file-name "probe.el" dir))
++          (let ((result (anvil-defs-index-rebuild (list dir))))
++            (should (null (plist-get result :failed)))
++            (should (anvil-defs--select (anvil-defs--ensure-db)
++                                        "SELECT 1 FROM defs WHERE name='anvil-defs-dotted-probe'"))))
++      (delete-directory dir t)
++      (ignore-errors (delete-file anvil-defs-index-db-path)))))
++
++(provide 'anvil-defs-dotted-test)
++;;; anvil-defs-dotted-test.el ends here
