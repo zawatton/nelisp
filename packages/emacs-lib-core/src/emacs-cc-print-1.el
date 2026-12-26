@@ -271,15 +271,58 @@ to make it write to the debugging output."
 This can be useful after using `princ' and the like in scripts."
     (and standard-output nil)))
 
+(defun emacs-cc-print-1--preprocess (object)
+  "print.c print_preprocess: record the shared parts of OBJECT.
+`print-number-table' maps an object seen once to t, a shared one to -N."
+  (let ((stack (list object))
+        (index 0))
+    (while stack
+      (let ((value (car stack)))
+        (setq stack (cdr stack))
+        (when (or (consp value) (stringp value) (vectorp value) (recordp value)
+                  (hash-table-p value) (char-table-p value)
+                  (and print-gensym (symbolp value)
+                       (not (eq value (intern-soft (symbol-name value))))))
+          (unless (hash-table-p print-number-table)
+            (setq print-number-table (make-hash-table :test 'eq)))
+          (let ((number (gethash value print-number-table)))
+            (cond
+             ((or number (and print-continuous-numbering (symbolp value)))
+              (when (symbolp number)
+                (setq index (1+ index))
+                (puthash value (- index) print-number-table)))
+             (t
+              (puthash value t print-number-table)
+              (cond
+               ((consp value)
+                (when (cdr value) (setq stack (cons (cdr value) stack)))
+                (setq stack (cons (car value) stack)))
+               ((stringp value)
+                (let ((start 0) (end (length value)) plists)
+                  (while (< start end)
+                    (let ((plist (text-properties-at start value)))
+                      (when plist (setq plists (cons plist plists))))
+                    (setq start (next-property-change start value end)))
+                  (setq stack (nconc (nreverse plists) stack))))
+               ((or (vectorp value) (recordp value))
+                (let ((i (length value)))
+                  (while (> i 0)
+                    (setq i (1- i))
+                    (setq stack (cons (aref value i) stack)))))
+               ((hash-table-p value)
+                (let (contents)
+                  (maphash (lambda (key item)
+                             (setq contents (cons item (cons key contents))))
+                           value)
+                  (setq stack (nconc (nreverse contents) stack)))))))))))))
+
 (unless (fboundp 'print--preprocess)
   (defun print--preprocess (object)
     "Extract sharing info from OBJECT needed to print it.
 Fills `print-number-table' if `print-circle' is non-nil.  Does nothing
 if `print-circle' is nil."
     (when print-circle
-      ;; The standalone printer owns its sharing table.  Calling it for its
-      ;; side effect also handles circular structures without retaining state.
-      (prin1-to-string object))
+      (emacs-cc-print-1--preprocess object))
     nil))
 
 (defun emacs-cc-print-1--collect-strings (object)
