@@ -1323,17 +1323,40 @@ implement with only the primitives Doc 194 already has."
                                        (cdr nelisp-net--libc)))
         address)))
 
+(defun nelisp-net--map (size)
+  "Return the address of SIZE fresh zeroed bytes (mmap, private anonymous).
+The adapter also loads on its own, without the nl-ffi allocation package."
+  (let ((address (syscall-direct 9 0 size 3 34 -1 0)))
+    (when (< address 0)
+      (error "Cannot allocate %d bytes: errno %d" size (- address)))
+    address))
+
+(defun nelisp-net--poke-bytes (address string)
+  "Write the bytes of STRING, in UTF-8 if it is multibyte, at ADDRESS."
+  (let ((octets (if (multibyte-string-p string)
+                    (encode-coding-string string 'utf-8-unix t)
+                  string)))
+    (if (fboundp 'nl-ffi-write-bytes)
+        (nl-ffi-write-bytes address octets)
+      (let ((n (length octets))
+            (i 0))
+        (while (< i n)
+          (ptr-write-u8 address i (aref octets i))
+          (setq i (1+ i)))))))
+
 (defmacro nelisp-net--with-memory (spec &rest body)
   "Bind (VAR SIZE) to SIZE zeroed bytes while running BODY."
   (declare (indent 1))
-  `(let ((,(car spec) (nl-ffi-malloc ,(cadr spec))))
-     (unwind-protect (progn ,@body)
-       (nl-ffi-free ,(car spec)))))
+  (let ((size (make-symbol "size")))
+    `(let* ((,size ,(cadr spec))
+            (,(car spec) (nelisp-net--map ,size)))
+       (unwind-protect (progn ,@body)
+         (syscall-direct 11 ,(car spec) ,size 0 0 0 0)))))
 
 (defun nelisp-net--with-cstring (string function)
   (let ((n (string-bytes string)))
     (nelisp-net--with-memory (p (1+ n))
-      (when (> n 0) (nl-ffi-write-bytes p string))
+      (when (> n 0) (nelisp-net--poke-bytes p string))
       (ptr-write-u8 p n 0)
       (funcall function p))))
 
@@ -1725,6 +1748,9 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
            (and host service (fboundp 'find-operation-coding-system)
                 (find-operation-coding-system
                  'open-network-stream name buffer host service))))
+        (default (and (boundp 'default-process-coding-system)
+                      (consp default-process-coding-system)
+                      default-process-coding-system))
         (unibyte (and buffer
                       (not (buffer-local-value 'enable-multibyte-characters
                                                buffer))))
@@ -1737,18 +1763,18 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
      (unibyte (setq decoding nil))
      (t (setq found (funcall operation))
         (setq decoding (cond ((consp found) (car found))
-                             ((consp default-process-coding-system)
-                              (nelisp-net--default-coding
-                               (car default-process-coding-system)))))))
+                             (default
+                              (nelisp-net--default-coding (car default)))))))
     (cond
      (tem (setq encoding (if (consp tem) (cdr tem) tem)))
      ((and (boundp 'coding-system-for-write) coding-system-for-write)
       (setq encoding coding-system-for-write))
-     ((not enable-multibyte-characters) (setq encoding nil))
+     ((and (boundp 'enable-multibyte-characters)
+           (not enable-multibyte-characters))
+      (setq encoding nil))
      (t (when (eq found t) (setq found (funcall operation)))
         (setq encoding (cond ((consp found) (cdr found))
-                             ((consp default-process-coding-system)
-                              (cdr default-process-coding-system))))))
+                             (default (cdr default))))))
     (when decoding (check-coding-system decoding))
     (when encoding (check-coding-system encoding))
     (nelisp-net--set proc :decoding decoding)
@@ -2142,7 +2168,7 @@ system that left it open; the encoding system then defaults to Unix."
       (when coding (setq last-coding-system-used coding))
       (when (> len 0)
         (nelisp-net--with-memory (p (1+ len))
-          (nl-ffi-write-bytes p bytes)
+          (nelisp-net--poke-bytes p bytes)
           (while (and (< sent len) (eq (aref proc 2) 'open))
             (let ((n (nelisp-net--syscall 44 (aref proc 3) (+ p sent)
                                           (- len sent) 16384)))
@@ -2445,16 +2471,25 @@ for a truly large write belongs in `process-send-string' itself, the
 one place both callers of it would then inherit it from."
   (process-send-string process (buffer-substring start end))))
 
+;; `open-network-stream' is GNU's own, from lisp/net/network-stream.el.
+;; `defalias', not `autoload': a runtime image built from an earlier
+;; adapter already holds a definition under this name.
+(when (and (fboundp 'nl-ffi-call) (not (featurep 'network-stream)))
+  (defalias 'open-network-stream
+    '(autoload "network-stream"
+       "Open a TCP connection to HOST, maybe upgraded to TLS." nil nil)))
+
+;; What process.c announces for `featurep'; datagram and seqpacket
+;; sockets are not implemented here.
 (when (fboundp 'nl-ffi-call)
-  (defun open-network-stream (name buffer host service &rest parameters)
-  "Doc 194 P0: `open-network-stream', a thin wrapper over
-`make-network-process' with a positional signature (measured against
-real Emacs 30.1, Doc 194 S1.3/S3.1's own documented reduction).  BUFFER
-is accepted for signature compatibility but not otherwise used --
-buffer/process association is out of this doc's scope, same as Doc
-184's own precedent for subprocesses."
-  (apply #'make-network-process :name name :buffer buffer
-         :host host :service service parameters)))
+  (dolist (feature '((:nowait t) (:family local) (:family ipv4) (:family ipv6)
+                     (:service t) (:server t) :bindtodevice :broadcast
+                     :dontroute :keepalive :linger :oobinline :priority
+                     :reuseaddr :nodelay))
+    (unless (member feature (get 'make-network-process 'subfeatures))
+      (put 'make-network-process 'subfeatures
+           (cons feature (get 'make-network-process 'subfeatures)))))
+  (provide 'make-network-process))
 
 ;;; Installation over the layered process accessors
 

@@ -84359,7 +84359,7 @@ pattern, this file's sibling).
                ;; 'ipv6'+:host nil' -> \"::1\" loopback default.
                "(condition-case err\n"
                "    (let* ((lfd (nelisp-socket-listen \"::1\" 55954))\n"
-               "           (cli (open-network-stream \"cli6\" nil \"::1\" 55954))\n"
+               "           (cli (make-network-process :name \"cli6\" :host \"::1\" :service 55954))\n"
                "           (status-immediate (process-status cli))\n"
                "           (sfd (nelisp-socket-accept lfd)))\n"
                "      (process-send-string cli \"ping6\")\n"
