@@ -267,10 +267,8 @@
         (let ((n (nlw-list-length p-list)))
           (seq n p-list)))
       (defun nlw-mapcar (p-f p-list)
-        (let ((tail p-list) (acc ,nil*))
+        (let ((tail (nlw-seq-list p-list)) (acc ,nil*))
           (seq
-           (if (if (= tail ,nil*) 0 (if (= (nlw-type tail) ,cons*) 0 1))
-               (nlw-decline 4) 0)
            (while (= (nlw-type tail) ,cons*)
              (seq (setq acc (nlw-cons
                              (nlw-funcall p-f (nlw-cons (ptr-read-u64 tail 8) ,nil*))
@@ -278,10 +276,8 @@
                   (setq tail (ptr-read-u64 tail 16))))
            (nlw-nreverse acc))))
       (defun nlw-mapc (p-f p-list)
-        (let ((tail p-list))
+        (let ((tail (nlw-seq-list p-list)))
           (seq
-           (if (if (= tail ,nil*) 0 (if (= (nlw-type tail) ,cons*) 0 1))
-               (nlw-decline 4) 0)
            (while (= (nlw-type tail) ,cons*)
              (seq (nlw-funcall p-f (nlw-cons (ptr-read-u64 tail 8) ,nil*))
                   (setq tail (ptr-read-u64 tail 16))))
@@ -1155,7 +1151,13 @@ address of its object."
                                            (ptr-read-u64 p-x (+ 16 (* 8 (- (- n 1) i)))))
                             (setq i (+ i 1))))
                      v)))
-          (if (= (nlw-type p-x) ,str) (nlw-decline 4)
+          (if (= (nlw-type p-x) ,str)
+              (let ((n (ptr-read-u64 p-x 8)) (i 0))
+                (let ((v (nlw-make-string-n n)))
+                  (seq (while (< i n)
+                         (seq (nlw-put v i (nlw-ref p-x (- (- n 1) i)))
+                              (setq i (+ i 1))))
+                       v)))
             (if (if (= p-x ,nil*) 1 (= (nlw-type p-x) ,cons*))
                 (nlw-reverse-onto p-x ,nil*)
               ,(nelisp-wasm-lisp--wta 'sequencep 'p-x)))))
@@ -1171,14 +1173,30 @@ address of its object."
                     (setq tail next)))
              ;; GNU's data for a dotted list is its half-reversed state.
              (if (= tail ,nil*) acc (nlw-decline 4))))))
+      ;; P-X as a list, for the sequence functions.
+      (defun nlw-seq-list (p-x)
+        (if (= p-x ,nil*) ,nil*
+          (let ((type (nlw-type p-x)))
+            (if (= type ,cons*) p-x
+              (if (if (= type ,vec) 1 (= type ,str))
+                  (let ((i (- (ptr-read-u64 p-x 8) 1)) (acc ,nil*))
+                    (seq (while (>= i 0)
+                           (seq (setq acc (nlw-cons
+                                           (if (= type ,vec)
+                                               (ptr-read-u64 p-x (+ 16 (* 8 i)))
+                                             (+ (shl (ptr-read-u32 p-x (+ 16 (* 4 i))) 2) 1))
+                                           acc))
+                                (setq i (- i 1))))
+                         acc))
+                ,(nelisp-wasm-lisp--wta 'sequencep 'p-x))))))
       ;; Two-argument `append': copy the first list onto the second.
-      (defun nlw-append (p-a p-b)
+      (defun nlw-append-list (p-a p-b)
         (if (= p-a ,nil*) p-b
           (if (= (nlw-type p-a) ,cons*)
-              (nlw-cons (ptr-read-u64 p-a 8) (nlw-append (ptr-read-u64 p-a 16) p-b))
-            (if (if (= (nlw-type p-a) ,vec) 1 (= (nlw-type p-a) ,str))
-                (nlw-decline 4)
-              ,(nelisp-wasm-lisp--wta 'sequencep 'p-a)))))
+              (nlw-cons (ptr-read-u64 p-a 8) (nlw-append-list (ptr-read-u64 p-a 16) p-b))
+            ,(nelisp-wasm-lisp--wta 'listp 'p-a))))
+      (defun nlw-append (p-a p-b)
+        (nlw-append-list (nlw-seq-list p-a) p-b))
       (defun nlw-memq (p-x p-list)
         (let ((tail p-list))
           (seq

@@ -54,6 +54,7 @@
 (nelisp-wasm-lisp-test--deftest "hash")
 (nelisp-wasm-lisp-test--deftest "record")
 (nelisp-wasm-lisp-test--deftest "dynamic")
+(nelisp-wasm-lisp-test--deftest "sequence")
 
 (ert-deftest nelisp-wasm-lisp-refuses-outside-the-subset ()
   (let ((module (make-temp-file "nlw" nil ".wasm")))
