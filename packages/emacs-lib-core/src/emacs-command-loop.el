@@ -3136,8 +3136,8 @@ SPEC is the body of `(interactive ...)':
 - nil           → no args
 - string        → parse a small subset of interactive codes:
                   P (raw prefix), p (numeric prefix), N (number),
-                  s (string via read-string), n (number via
-                  read-number).  Other codes signal.
+                  s (string via read-string), n (number via read-number), and file-name codes f/F/G, and z (coding system).
+                  Other codes signal.
 - list / form   → eval and return its result as the args list."
   (cond
    ((null spec) nil)
@@ -3152,12 +3152,17 @@ SPEC is the body of `(interactive ...)':
         (setq mi (1+ mi)))
       (setq spec (substring spec mi)))
     (let ((args nil)
-          (lines (split-string spec "\n"))
+          (lines (save-match-data (split-string spec "\n")))
           (rs (lambda (p) (if (fboundp 'read-string) (read-string p) ""))))
       (dolist (line lines)
         (when (> (length line) 0)
-          (let ((code (aref line 0))
-                (prompt (substring line 1)))
+          (let* ((code (aref line 0))
+                 (raw-prompt (substring line 1))
+                 (prompt (save-match-data
+                           (if (and args (string-match "%s" raw-prompt))
+                               (apply #'format raw-prompt
+                                      (nreverse (copy-sequence args)))
+                             raw-prompt))))
             (cond
              ((eq code ?P)
               (push emacs-command-loop--current-prefix-arg args))
@@ -3194,10 +3199,14 @@ SPEC is the body of `(interactive ...)':
               (push (read-file-name prompt nil nil 'lambda) args))
              ((and (eq code ?F) (fboundp 'read-file-name))
               (push (read-file-name prompt) args))
+             ((and (eq code ?G) (fboundp 'read-file-name))
+              (push (read-file-name prompt nil "" nil) args))
              ((and (eq code ?D) (fboundp 'read-directory-name))
               (push (read-directory-name prompt nil default-directory 'lambda)
                     args))
              ((memq code '(?b ?B ?f ?F ?D)) (push (funcall rs prompt) args))
+             ((and (eq code ?z) (fboundp 'read-coding-system))
+              (push (read-coding-system prompt) args))
              ((eq code ?x) (push (car (read-from-string (funcall rs prompt))) args))
              ((eq code ?X)
               (push (eval (car (read-from-string (funcall rs prompt))) t) args))
@@ -3216,8 +3225,16 @@ SPEC is the body of `(interactive ...)':
                               ((fboundp 'point) (point)) (t 1)))
                     (re (cond ((fboundp 'region-end) (region-end))
                               ((fboundp 'point) (point)) (t 1))))
-                (push rb args)
-                (push re args)))
+                (push (if (markerp rb) (marker-position rb) rb) args)
+                (push (if (markerp re) (marker-position re) re) args)))
+             ((eq code ?R)
+              (if (and (fboundp 'use-region-p) (use-region-p))
+                  (let ((rb (region-beginning))
+                        (re (region-end)))
+                    (push (copy-marker rb) args)
+                    (push (copy-marker re) args))
+                (push nil args)
+                (push nil args)))
              ((eq code ?c)
               (push (if (fboundp 'read-char)
                         (read-char prompt)
@@ -3235,6 +3252,11 @@ SPEC is the body of `(interactive ...)':
    ((or (consp spec) (functionp spec))
     (eval spec t))
    (t nil)))
+
+(defvar emacs-command-loop--undo-point nil
+  "Buffer and point at the start of the current command, for undo records.")
+
+(defvar emacs-command-loop--substrate-commands nil)
 
 (defvar emacs-command-loop--undo-point nil
   "Buffer and point at the start of the current command, for undo records.")

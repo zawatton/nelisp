@@ -538,10 +538,10 @@ this tells a busy daemon from a dead one."
       (when probe (nelisp-service-retire-connection probe)))
     in-use))
 
-(defun nelisp-service-wait (seconds)
-  "Service process I/O for up to SECONDS.
+(defun nelisp-service-wait (timeout-seconds)
+  "Service process I/O for up to TIMEOUT-SECONDS.
 Return non-nil when some process produced output."
-  (accept-process-output nil seconds))
+  (accept-process-output nil timeout-seconds))
 
 (defun nelisp-service-wait-until (predicate timeout &optional step)
   "Service I/O until PREDICATE returns non-nil or TIMEOUT seconds pass.

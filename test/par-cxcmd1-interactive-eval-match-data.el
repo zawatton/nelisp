@@ -1,0 +1,11 @@
+;; -*- lexical-binding: t; -*-
+(let* ((root (expand-file-name ".." (file-name-directory load-file-name)))
+       (src (expand-file-name "packages/emacs-lib-core/src" root)))
+  (add-to-list (quote load-path) src)
+  (load (expand-file-name "emacs-command-loop-builtins.el" src) nil t))
+(defun par-cxcmd1-interactive-eval-match-command ()
+  (interactive (progn (string-match "a" "a") nil))
+  (princ "called"))
+(set-match-data nil)
+(call-interactively (quote par-cxcmd1-interactive-eval-match-command))
+(princ (format " match=%S\\n" (match-data t)))

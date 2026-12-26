@@ -107,8 +107,8 @@ contract that `string-match-p' relies on)."
 (when (emacs-search-builtins--install-function-p 'string-match-p)
   (defun string-match-p (regexp string &optional start)
     "Phase 4 B polyfill: predicate variant of `string-match'.
-Returns t / nil and does NOT bump the global match-data registry."
-    (and (string-match regexp string start t) t)))
+Returns t / nil and preserves match data."
+    (and (save-match-data (string-match regexp string start t)) t)))
 
 (when (emacs-search-builtins--install-function-p 'replace-match)
   (defun replace-match (newtext &optional fixedcase literal string subexp)

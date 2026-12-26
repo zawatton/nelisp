@@ -2,22 +2,29 @@
 
 (defun emacs-cc-fns-1--replace-region (beg end codec)
   "Replace the text between BEG and END by CODEC of it; return its length.
-BEG and END may be markers or be given in either order.  Point stays where
-GNU's base64 region functions leave it."
+BEG and END may be markers or be given in either order.  Point and mark
+track the replaced region as in GNU's base64 region functions."
   (when (markerp beg) (setq beg (marker-position beg)))
   (when (markerp end) (setq end (marker-position end)))
+  (when (> beg end)
+    (let ((swap beg)) (setq beg end end swap)))
   (let* ((text (buffer-substring-no-properties beg end))
          (new (funcall codec text))
-         (old (point)))
-    (when (> beg end)
-      (let ((swap beg)) (setq beg end end swap)))
-    (goto-char beg)
-    (insert new)
-    (delete-region (point) (+ (point) (- end beg)))
-    (goto-char (cond ((>= old end) (+ old (- (length new) (- end beg))))
-                     ((> old beg) beg)
-                     (t old)))
-    (length new)))
+         (saved-point (copy-marker (point) (>= (point) end)))
+         (saved-mark (and (mark t)
+                          (copy-marker (mark t) (>= (mark t) end))))
+         (saved-mark-active mark-active))
+    (unwind-protect
+        (progn
+          (delete-region beg end)
+          (goto-char beg)
+          (insert new)
+          (goto-char saved-point)
+          (when saved-mark (set-mark saved-mark))
+          (setq mark-active saved-mark-active)
+          (length new))
+      (set-marker saved-point nil)
+      (when saved-mark (set-marker saved-mark nil)))))
 
 (unless (fboundp 'base64-encode-region)
   (defun base64-encode-region (beg end &optional no-line-break)
@@ -37,6 +44,13 @@ Optional second argument NO-PAD means do not add padding."
   (defun base64-decode-region (beg end &optional base64url ignore-invalid)
     "Base64-decode the region between BEG and END.
 Return the length of the decoded data."
+    (interactive "r")
+    ;; The standalone native decoder currently tolerates some non-alphabet
+    ;; bytes that GNU signals on.  Validate before mutating the buffer so
+    ;; invalid input leaves the region untouched, as Fbase64_decode_region does.
+    (unless (nelisp--base64-decode-ref
+             (buffer-substring beg end) base64url ignore-invalid)
+      (signal 'error (list "Invalid base64 data")))
     (emacs-cc-fns-1--replace-region
      beg end (lambda (text) (base64-decode-string text base64url ignore-invalid)))))
 

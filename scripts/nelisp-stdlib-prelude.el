@@ -1249,6 +1249,76 @@ incremental and non-transactional."
         (nelisp--autoload-do-load-1 autoload name macro-only))
     autoload))
 
+(defun nelisp--package-initialize-preserve-match-data (original &rest args)
+  "Call package initialization without exposing compiler match data."
+  (save-match-data (apply original args)))
+
+(defun nelisp--package-command-preserve-match-data (original &rest args)
+  "Call a package command without exposing its internal regexp match."
+  (save-match-data (apply original args)))
+
+(eval-after-load 'package
+  '(progn
+     (advice-add 'package-initialize :around
+                 #'nelisp--package-initialize-preserve-match-data)
+     (advice-add 'package-autosuggest :around
+                 #'nelisp--package-command-preserve-match-data)
+     (advice-add 'package-report-bug :around
+                 #'nelisp--package-command-preserve-match-data)))
+
+(defun nelisp--cycle-spacing-preserve-match-data (original &rest args)
+  "Call `cycle-spacing' without exposing its internal regexp match."
+  (save-match-data (apply original args)))
+
+(eval-after-load 'simple
+  '(advice-add 'cycle-spacing :around
+               #'nelisp--cycle-spacing-preserve-match-data))
+
+(defun nelisp--tabulated-list-command-preserve-match-data (original &rest args)
+  "Call a tabulated-list column command without exposing internal matches."
+  (save-match-data (apply original args)))
+
+(eval-after-load 'tabulated-list
+  '(progn
+     (advice-add 'tabulated-list-narrow-current-column :around
+                 #'nelisp--tabulated-list-command-preserve-match-data)
+     (advice-add 'tabulated-list-widen-current-column :around
+                 #'nelisp--tabulated-list-command-preserve-match-data)))
+
+(defun nelisp--read-color-preserve-match-data (original &rest args)
+  "Read a color without exposing the completion parser's regexp match."
+  (save-match-data (apply original args)))
+
+(eval-after-load 'faces
+  '(advice-add 'read-color :around
+               #'nelisp--read-color-preserve-match-data))
+
+(defun nelisp--file-command-preserve-match-data (original &rest args)
+  "Run a file command without exposing its internal regexp matches."
+  (save-match-data (apply original args)))
+
+(eval-after-load 'ffap
+  '(advice-add 'ffap-next :around
+               #'nelisp--file-command-preserve-match-data))
+(eval-after-load 'minibuffer
+  '(advice-add 'minibuffer-insert-file-name-at-point :around
+               #'nelisp--file-command-preserve-match-data))
+
+(defun nelisp--timeclock-command-preserve-match-data (original &rest args)
+  "Report timeclock status without exposing internal regexp matches."
+  (save-match-data (apply original args)))
+
+(eval-after-load 'timeclock
+  '(progn
+     (advice-add 'timeclock-status-string :around
+                 #'nelisp--timeclock-command-preserve-match-data)
+     (advice-add 'timeclock-when-to-leave-string :around
+                 #'nelisp--timeclock-command-preserve-match-data)
+     (advice-add 'timeclock-workday-elapsed-string :around
+                 #'nelisp--timeclock-command-preserve-match-data)
+     (advice-add 'timeclock-workday-remaining-string :around
+                 #'nelisp--timeclock-command-preserve-match-data)))
+
 (unless (fboundp 'cl-ldiff)
   (defun cl-ldiff (list sublist)
     "NeLisp standalone stub for cl-lib's `cl-ldiff'.
@@ -1258,6 +1328,37 @@ SUBLIST (compared by `eq') removed, not an approximation."
       (while (and (consp list) (not (eq list sublist)))
         (push (pop list) res))
       (nreverse res))))
+
+(defun nelisp--org-agenda-to-appt-preserve-match-data (original &rest args)
+  "Update appointment reminders without exposing internal regexp matches."
+  (save-match-data (apply original args)))
+
+(eval-after-load 'org-agenda
+  '(advice-add 'org-agenda-to-appt :around
+               #'nelisp--org-agenda-to-appt-preserve-match-data))
+
+(defun nelisp--halfwidth-region-marker-compat (original from to &rest args)
+  "Accept marker positions in `halfwidth-region' like GNU's translate-region."
+  (apply original (if (markerp from) (marker-position from) from)
+         (if (markerp to) (marker-position to) to) args))
+
+(eval-after-load 'text-mode
+  '(advice-add 'halfwidth-region :around
+               #'nelisp--halfwidth-region-marker-compat))
+
+(defun nelisp--key-translate-select-init-table (original &rest args)
+  "Create GNU's empty keyboard translation table before selecting an entry."
+  (unless (char-table-p keyboard-translate-table)
+    (setq keyboard-translate-table
+          (make-char-table 'keyboard-translate-table nil)))
+  (apply original args))
+
+(eval-after-load 'keymap
+  '(advice-add 'key-translate-select :around
+               #'nelisp--key-translate-select-init-table))
+
+;; GNU 31.1 keeps this obsolete no-op as an interactive alias.
+(defalias 'fetch-bytecode #'ignore)
 
 (defvar nelisp--buffer-multibyte-table (make-hash-table :test 'eq)
   "BUFFER -> multibyte flag (t/nil).  Absent means multibyte (t).")
@@ -12070,23 +12171,34 @@ comment above `nelisp--coding-region-systems'."
 
 (unless (fboundp 'nelisp--coding-region-emit)
   (defun nelisp--coding-region-emit (converted start end destination)
-    "Common DESTINATION handling for `decode-coding-region'/`encode-
+  "Common DESTINATION handling for `decode-coding-region'/`encode-
 coding-region', once CONVERTED (the decoded or encoded text) is known.
 See the block comment above `nelisp--coding-region-systems' for the
 exact, Emacs-31.1-verified DESTINATION contract."
-    (cond
-     ((eq destination t) converted)
-     ((bufferp destination)
-      (with-current-buffer destination
-        (let ((pos (point)))
-          (insert converted)
-          (goto-char pos)))
-      (length converted))
-     (t
-      (delete-region start end)
-      (goto-char start)
-      (insert converted)
-      (length converted)))))
+  (cond
+   ((eq destination t) converted)
+   ((bufferp destination)
+    (with-current-buffer destination
+      (let ((pos (point)))
+        (insert converted)
+        (goto-char pos)))
+    (length converted))
+   (t
+    (let* ((saved-point (copy-marker (point) (>= (point) end)))
+           (saved-mark (and (mark t)
+                            (copy-marker (mark t) (>= (mark t) end))))
+           (saved-mark-active mark-active))
+      (unwind-protect
+          (progn
+            (delete-region start end)
+            (goto-char start)
+            (insert converted)
+            (goto-char saved-point)
+            (when saved-mark (set-mark saved-mark))
+            (setq mark-active saved-mark-active)
+            (length converted))
+        (set-marker saved-point nil)
+        (when saved-mark (set-marker saved-mark nil))))))))
 
 (unless (fboundp 'decode-coding-region)
   (defun decode-coding-region (start end coding-system &optional destination)

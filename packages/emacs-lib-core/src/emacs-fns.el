@@ -353,23 +353,24 @@ batch tests and local runtime modules."
       (nelisp--lh-req feature))
     ;; Frequire consults the registry directly.  Redefining the public
     ;; `featurep' function does not change how GNU `require' checks it.
-    (if (memq feature features)
-        feature
-      (let ((base (or filename (symbol-name feature))))
-        (if (fboundp 'emacs-load--resolve-file)
-            (when (load base noerror t nil (not filename))
-              (if (memq feature features)
-                  feature
-                (error "Required feature was not provided: %S" feature)))
-          (let ((path (locate-file
-                       base (and (boundp 'load-path) load-path)
-                       (emacs-fns--load-candidate-suffixes base nil (not filename))
-                       #'emacs-fns--regular-file-p)))
-            (cond
-             (path
-              (emacs-fns--load-and-check-required-feature feature path noerror))
-             (noerror nil)
-             (t (error "Cannot open load file: %S" feature))))))))
+    (save-match-data
+      (if (memq feature features)
+          feature
+        (let ((base (or filename (symbol-name feature))))
+          (if (fboundp 'emacs-load--resolve-file)
+              (when (load base noerror t nil (not filename))
+                (if (memq feature features)
+                    feature
+                  (error "Required feature was not provided: %S" feature)))
+            (let ((path (locate-file
+                         base (and (boundp 'load-path) load-path)
+                         (emacs-fns--load-candidate-suffixes base nil (not filename))
+                         #'emacs-fns--regular-file-p)))
+              (cond
+               (path
+                (emacs-fns--load-and-check-required-feature feature path noerror))
+               (noerror nil)
+               (t (error "Cannot open load file: %S" feature)))))))))
 
   ;; Self-check (nemacs init loader reconcile, Phase 1): prove the
   ;; `require' just defined above actually shadows reader-native

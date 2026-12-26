@@ -1,0 +1,1 @@
+result=elapsed match=nil\n
