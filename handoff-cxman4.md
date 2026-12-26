@@ -1,8 +1,8 @@
 ## Progress
 
-- Current `par-cxman4` sweep: 231 row files; 230 eligible rows completed, 192 matched and 38 differ. The excluded `format-time` suffix is covered by the equivalent passing `time-format` row.
-- Those rows contain 657 comparable output cases: 553 equal and 104 differ. Cumulative fixed count from the prior census: 84. The current unresolved row names are listed below.
-- Manual census: 97 marked blocks, 222 result/error/print marks, 219 parsed forms and 3 unparsed transcripts or generic errors. The safe GNU/runtime form sweep matches 117/117 calls. 360 of 615 callable directives have a test call; 255 still need normal, edge and wrong-argument coverage. Many are interactive, window-dependent or host-specific, but those properties do not excuse safe callable gaps.
+- Current `par-cxman4` sweep: 235 row files; 234 eligible rows completed, 196 matched and 38 differ. The excluded `format-time` suffix is covered by the equivalent passing `time-format` row.
+- Those rows contain 668 comparable output cases: 564 equal and 104 differ. Cumulative fixed count from the prior census: 84. The current unresolved row names are listed below.
+- Manual census: 97 marked blocks, 222 result/error/print marks, 219 parsed forms and 3 unparsed transcripts or generic errors. The safe GNU/runtime form sweep matches 117/117 calls. 365 of 615 callable directives have a test call; 250 still need normal, edge and wrong-argument coverage. Many are interactive, window-dependent or host-specific, but those properties do not excuse safe callable gaps.
 - Next: resolve the remaining 38 row differences, beginning with primitive and compiled-function identity behavior, then continue safe-call coverage for the 259 unmentioned names.
 
 - Census: 97 marked blocks; 222 result/error/print marks; 219 marks have a candidate Lisp form and 3 remain unparsed (two keyboard-prefix transcript outputs and one generic file-lock error with no executable input). 968 definition directives; 960 unique names.
@@ -78,3 +78,4 @@ The 38 open eligible rows from the latest sweep are:
 
 Most remaining error differences require a runtime representation decision: native subr objects need stable identity in wrong-arity data, and compiled Lisp functions/advice need a portable named identity. The rows also retain TRAMP-dependent `file-remote-p` output, primitive argument-name metadata for `help-function-arglist`, and tabulated-list compiled-function errors. `command-entry` now differs only for `this-command-keys`; `keymap-construction` normal and edge printer output match, with `make-keymap` native identity left. I have not declared the 259 unmentioned manual callables complete; the next pass must continue adding safe calls and isolate which remaining names are window, interaction, host, or unsupported-owner cases.
 \n\nAdded normal, empty and wrong-argument calls for `smie-precs->prec2`, `smie-bnf->prec2`, `smie-merge-prec2s`, and `smie-prec2->grammar`; all four rows match GNU and their goldens match from unrelated directories.
+\n\nExpanded deterministic SMIE coverage: `smie-setup`, `smie-rule-next-p`, `smie-rule-prev-p`, `smie-rule-bolp`, and `smie-rule-hanging-p` now have normal, edge and wrong-argument/type cases; all four added rows match GNU. Goldens matched from unrelated working directories.
