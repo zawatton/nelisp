@@ -588,3 +588,12 @@ emacs-cc-print-1--prin1-to-string-current
 emacs-cc-print-1--escape-byte8
 nelisp--var-probe-reference
 emacs-edit--self-insert-hooked
+emacs-buffer-builtins--subst-char-next
+emacs-buffer-builtins--subst-char-prepare
+emacs-buffer-builtins--subst-char-replace
+emacs-buffer-builtins--subst-char-touch
+emacs-cc-z-textentry-1--undo-auto-stock-p
+files--column-char-width
+files--column-display-width
+files--column-scan
+files--column-scan-needed-p
