@@ -327,7 +327,13 @@ representations are admitted (never byte code or malformed objects)."
           (ignore-errors (nelisp--fx-register-fn name fn t))
           (setq rec (gethash body nelisp--fx-table)))
         rec))))
-(defun compall-gen--refresh-compiler-macro-record (name fn rec compiled)
+(defun compall-gen--rerecord (name fn)
+  "Drop the fx record of FN's body and compile NAME again."
+  (remhash (plist-get (nelisp-function--source-parts fn) :body) nelisp--fx-table)
+  (compall-gen--fx-record name fn))
+
+(defun compall-gen--refresh-compiler-macro-record
+ (name fn rec compiled)
   "Refresh REC only for a proven late compiler-macro transition.
 GNU bytecomp installs compiler macros after some image functions have
 already acquired FX records.  Accept that transition only when recompiling
@@ -611,6 +617,11 @@ This bypasses bytecode or already-prepared FX lambdas in the seed image.")
            (refreshed (and baked
                            (compall-gen--refresh-compiler-macro-record name fn rec c)))
            (rec (or refreshed rec))
+           ;; A pinned name without a base row can have a stale record too.
+           (rec (if (and baked c (memq name compall-gen--pinned)
+                         (not (nelisp-nc--code-same-p (car c) (aref rec 0))))
+                    (compall-gen--rerecord name fn)
+                  rec))
            (irlen (and c (nth 2 c) (length (prin1-to-string (nth 2 c)))))
            (reason
             (cond ((gethash name exclude) (gethash name exclude))
