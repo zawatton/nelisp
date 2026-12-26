@@ -362,3 +362,10 @@ gamma delta
 - Fringe command remains open: `menu-bar-showhide-fringe-ind-box` still yields `(0 4)` in runtime versus nil in GNU. Tried twice; exact owner path unresolved.
 - Next: take the next remaining mode/region group output differences and trace the first component that changes match data.
 - anvil: used `nested-defun-read`, `file-create`, `file-replace-string`, `nested-parens-check`, `anvil-golden`, and `file-append`. No patch.
+
+## Single-attribute face setter group (2026-06-10)
+- The first `make-face-bold` row showed GNU retaining buffer-qualified match data for one attribute, while runtime's unconditional cleanup removed it. Reading GNU `faces.el` and the setter call paths motivated restricting cleanup to multi-attribute face updates.
+- Added focused rows for `make-face-bold`, `set-face-inverse-video`, `set-face-background`, `set-face-foreground`, `set-face-underline`, `set-face-extend`, and `set-face-inverse-video-p`. All seven match GNU; the existing `invert-face` and `modify-face` rows still match (9/9).
+- Counts: 2,372 compared, 1,722 equal, 379 fixed, 650 left (523 output differences, 127 process failures); 749 skipped. Fixed is a subset of equal.
+- Next: revisit the remaining grouped match-data differences, starting with multi-attribute face commands and then the 41 mode/region rows.
+- anvil: `nested-defun-read`, `file-create`, `file-replace-string`, `nested-parens-check`, `anvil-golden`, and `file-append` helped; no tool failed or misled. No Anvil patch.

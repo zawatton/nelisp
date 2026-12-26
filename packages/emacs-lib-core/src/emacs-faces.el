@@ -340,9 +340,9 @@ lookups via `emacs-redisplay-realize-face' see the new state."
     (if (fboundp 'emacs-redisplay-face-cache-invalidate-faces)
         (emacs-redisplay-face-cache-invalidate-faces (list face))
       (emacs-redisplay-face-cache-clear))
-    ;; A bold-only update preserves GNU's buffer-qualified match data; other
-    ;; face updates observed here leave only the integer match positions.
-    (when (and (not (equal attributes '(:weight bold)))
+    ;; A one-attribute update preserves GNU's buffer-qualified match data;
+    ;; multi-attribute updates leave only the integer match positions.
+    (when (and (/= (length attributes) 2)
                (consp match) (bufferp (car (last match)))
                (eq (car (last match)) (current-buffer)))
       (set-match-data (butlast match)))
