@@ -89,7 +89,8 @@
 
 (defun cxcmd2-run (name)
   (let* ((command (intern name)) (messages nil) (err nil)
-         (answers '("node" "needle" "replacement" "" t 1)))
+         (answers '("node" "needle" "replacement" "" t 1))
+         (rng-state 1))
     (cl-labels ((answer (&rest _) (if answers (pop answers) "")))
     (condition-case e
         (progn
@@ -103,6 +104,11 @@
                     ((symbol-function 'y-or-n-p) (lambda (&rest _) t))
                     ((symbol-function 'yes-or-no-p) (lambda (&rest _) t))
                     ((symbol-function 'read-char-choice) (lambda (&rest _) ?y))
+                    ((symbol-function 'random)
+                     (lambda (&optional limit)
+                       (setq rng-state (mod (+ (* rng-state 1103515245) 12345) 2147483648))
+                       (if (and (integerp limit) (> limit 0))
+                           (% rng-state limit) rng-state)))
                     ((symbol-function 'message) (lambda (fmt &rest args)
                                                   (push (apply #'format fmt args) messages))))
             (let ((this-command command) (last-command nil))
