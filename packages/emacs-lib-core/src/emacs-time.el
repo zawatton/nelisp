@@ -151,6 +151,17 @@ not route through the standalone `float-time', which ignores its argument."
 (unless (emacs-time--function-cell-live-p 'display-time-mode)
   (defalias 'display-time-mode #'ignore))
 
+(defun emacs-time--display-time-preserve-match-data (function &rest args)
+  "Call display-time FUNCTION without allowing it to replace match data."
+  (save-match-data
+    (if (called-interactively-p 'any)
+        (apply #'funcall-interactively function args)
+      (apply function args))))
+
+(when (fboundp 'advice-add)
+  (advice-add 'display-time-mode :around
+              #'emacs-time--display-time-preserve-match-data))
+
 (unless (fboundp 'decoded-time-second)
   (defun decoded-time-second (time) (nth 0 time)))
 
