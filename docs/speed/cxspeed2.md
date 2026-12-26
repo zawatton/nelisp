@@ -252,3 +252,13 @@ Other measured groups that remain over GNU need these owner-level designs before
 - Substrings: property-free copy should allocate only the result and copy the requested range once; property-preserving copy adds one property-span pass, both O(n) time and O(n) result storage.
 
 These are design decisions, not timing-only special cases. They remain pending instruction-level evidence and owner review; no further runtime edits were made.
+
+## Instruction-profile implementation progress
+
+Callgrind counts below use `tools/ai/native-profile.py`, 1K iterations, same setup and form before/after. This is the 4K equal ASCII case for `compare-buffer-substrings`.
+
+| Operation | Before instructions/op | After instructions/op | Change | Neighbor rows checked |
+|---|---:|---:|---:|---|
+| `compare-buffer-substrings` | 982,490.5 | 228,586.4 | -76.7% | `buffer-substring`: 18,021.8 → 18,020.7 (-0.006%); no-properties: 9,300.2 → 9,304.2 (+0.043%). |
+
+At the owner `compare-buffer-substrings`, both extracted ranges still use `buffer-substring-no-properties`; the loop now delegates comparison to the existing `compare-strings` path. It maps an equal `t` result to GNU’s `0` and normalizes range errors. `par-compare-buffer-substrings-speed3` matched GNU on 6/6 rows: equal with properties, both mismatch directions, both prefix directions, case folding, multibyte mismatch, and range error. (The row includes six grouped outcomes.)
