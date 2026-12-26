@@ -1,0 +1,10 @@
+pairlis ((a . 1) (b . 2))
+pairlis vector short ((a . 1))
+pairlis empty nil
+subst tree (x (x . b) (c x))
+subst test (error wrong-type-argument (number-or-marker-p (1 2 1)))
+subst dotted (x . b)
+tree equal (t nil)
+delete duplicates (a c b)
+delete duplicates from end (a b c)
+delete duplicates destructive ((a b c) (a b c))

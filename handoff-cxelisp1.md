@@ -202,4 +202,7 @@ Macro/compiled parity added: `par-cxelisp1-pcase` covers ten normalized macroexp
 `let-alist` row added: ten normalized macroexpansions plus interpreted and byte-compiled results, including nested/missing values, alist input and invalid type; all outputs match. Counts now: 845 `par-*.el` files, 831 runnable rows, 157,094 expected/actual outputs, 157,088 equal, 6 left.
 
 
-Failed step recorded for `wid-edit`: two attempts at a small `widget-create` sweep failed before row output on both GNU and runtime with `void-variable n`; no goldens or parity claims were retained. Minimal triggering form is `(with-temp-buffer (widget-create '(editable-field :value "alpha")))`. A correct focused setup should follow GNU's `widget-test-editable-field-widget-get/put` fixture, which constructs `(widget-create 'editable-field :size 13 :format "Name: %v " "My Name")`; continue with that owner/test shape.
+The `wid-edit` probe attempts did not reach valid widget behavior: a tool argument passed a literal backslash-n where a source newline was intended, producing `void-variable n` on both sides. The invalid temporary row was removed. This was command quoting, not a wid-edit difference or an anvil defect. Use GNU test `widget-test-editable-field-widget-get/put` as the next fixture source.
+
+
+`cl-extra` row added: ten guarded calls cover `cl-pairlis`, `cl-subst`, `cl-tree-equal`, and `cl-delete-duplicates`, including sequence forms, dotted trees and destructive state; all match. Counts now: 846 `par-*.el` files, 832 runnable rows, 157,104 expected/actual outputs, 157,098 equal, 6 left. Next: continue library coverage; the six remaining outputs are closure free-variable trimming and still require an active evaluator construction design.
