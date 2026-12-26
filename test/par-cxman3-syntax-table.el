@@ -1,0 +1,11 @@
+(defun cxman3-syntax-table-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (let ((table (copy-syntax-table (syntax-table))))
+    (set-syntax-table table)
+    (modify-syntax-entry ?@ "." table)
+    (prin1 (list (syntax-table-p table) (char-syntax ?@)
+                 (cxman3-syntax-table-capture (lambda () (set-syntax-table "x")))
+                 (cxman3-syntax-table-capture (lambda () (modify-syntax-entry ?@ 7 table)))))
+    (terpri)))
