@@ -1,0 +1,23 @@
+;;; -*- lexical-binding: t; -*-
+(require 'cl-lib)
+(let ((cases '((nil-zero . (cl-subseq nil 0))
+               (nil-empty . (cl-subseq nil 0 0))
+               (nil-positive . (cl-subseq nil 1))
+               (list-empty . (cl-subseq '(a b c) 1 1))
+               (list-range . (cl-subseq '(a b c) 1 3))
+               (list-tail . (cl-subseq '(a b c) 2))
+               (vector . (cl-subseq [a b c] 1 3))
+               (string . (cl-subseq "abc" 1 3))
+               (multibyte . (cl-subseq "λx" 0 1))
+               (unibyte . (cl-subseq (string-as-unibyte "abc") 1 3))
+               (negative-start . (cl-subseq '(a b c) -1))
+               (negative-end . (cl-subseq '(a b c) 0 -1))
+               (backwards . (cl-subseq '(a b c) 2 1))
+               (end-overflow . (cl-subseq '(a b c) 0 9))
+               (wrong-sequence . (cl-subseq 42 0))
+               (wrong-index . (cl-subseq '(a b c) "1")))))
+  (dolist (case cases)
+    (condition-case err
+        (princ (format "%S %S\n" (car case) (eval (cdr case))))
+      (error (princ (format "%S (error %S %S)\n"
+                            (car case) (car err) (cdr err)))))))

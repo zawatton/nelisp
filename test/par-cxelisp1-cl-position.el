@@ -1,0 +1,28 @@
+;;; -*- lexical-binding: t; -*-
+(require 'cl-lib)
+(let ((cases '(
+  (first . (cl-position 'a '(a b a)))
+  (last . (cl-position 'a '(a b a) :from-end t))
+  (missing . (cl-position 'z '(a b)))
+  (nil . (cl-position nil '(a nil b)))
+  (start . (cl-position 'a '(a b a) :start 1))
+  (end . (cl-position 'a '(a b a) :end 2))
+  (range . (cl-position 'b '(a b c) :start 1 :end 2))
+  (vector . (cl-position 2 [1 2 3]))
+  (string . (cl-position ?b "abc"))
+  (multibyte . (cl-position ?λ "λx"))
+  (unibyte . (cl-position ?b (string-as-unibyte "abc")))
+  (key . (cl-position 2 '(-1 -2 -3) :key #'abs))
+  (test . (cl-position "B" '("a" "b") :test #'string-equal))
+  (if . (cl-position 3 '(1 2 3 4) :if #'oddp))
+  (if-not . (cl-position 2 '(1 2 3) :if-not #'oddp))
+  (bad-keyword . (cl-position 'a '(a) :unknown t))
+  (wrong-sequence . (cl-position 'a 12))
+  (bad-start . (cl-position 'a '(a b) :start -1))
+  )))
+  (dolist (case cases)
+    (condition-case err
+        (princ (format "%S %S\n" (car case) (eval (cdr case))))
+      (error (princ (format "%S (error %S %S)\n"
+                            (car case) (car err) (cdr err))))))
+)

@@ -1,0 +1,45 @@
+remove-list (b)
+remove-nil (a b)
+remove-missing (a b)
+remove-start (a b)
+remove-end (b a)
+remove-range (a b a)
+remove-count (a a)
+remove-from-end (a a)
+remove-vector [1 3]
+remove-string "bc"
+remove-multibyte "x"
+remove-unibyte "bc"
+remove-key (-1 -3)
+remove-test ("a" "B")
+remove-if (1 3)
+remove-if-not (1 3)
+remove-bad-keyword (error error ("Bad keyword argument :unknown"))
+remove-wrong-sequence (error wrong-type-argument (sequencep 12))
+if-list (a b)
+if-vector [1 3]
+if-string (error void-function (digit-char-p))
+if-key (-1 2)
+if-start (1 3)
+if-end (1 3 4)
+if-count (4 6)
+if-from-end (4 6)
+if-multibyte "x"
+if-unibyte (error void-function (digit-char-p))
+if-ifnil (error void-function (nil))
+if-bad-keyword (error error ("Bad keyword argument :unknown"))
+if-wrong-sequence (error wrong-type-argument (sequencep 12))
+if-bad-start (nil)
+if-not-list (a b)
+if-not-vector [1 2]
+if-not-string (error void-function (digit-char-p))
+if-not-start (1 2 4)
+if-not-end (2 4)
+if-not-count (2 4 6)
+if-not-from-end (2 4 6)
+if-not-multibyte "λλ"
+if-not-unibyte (error void-function (digit-char-p))
+if-not-ifnil (error void-function (nil))
+if-not-bad-keyword (error error ("Bad keyword argument :unknown"))
+if-not-wrong-sequence (error wrong-type-argument (sequencep 12))
+if-not-bad-start (nil)

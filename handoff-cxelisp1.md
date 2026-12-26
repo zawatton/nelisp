@@ -7,7 +7,7 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Focused existing par rows (map, JSON, RX, time/date, URL, color, EIEIO, subr, text-property, widget; RX long rows rerun) | 50,157 internal rows | 50,157 | 0 | No differences in this selection. |
 | `par-comp-subr-x-census` with changed Lisp owner loaded | 1 row | 1 | 1 | Compiler bridge initialization regression fixed. |
 | `par-cxelisp1-uninterned-condition` on rebuilt dynamic binary | 3 rows | 3 | 1 | Uninterned condition-variable binding regression fixed; `iter-do` cases now match. |
-| All repository plus new `par-*.el` row files | 801 row files | 772 runnable row files matched | 6 | 9 complete mismatches, 4 rows aborted/crashed, 16 excluded by runner. `file-name-base`, `buffer-enable-undo`, and an indirect-buffer probe now match. |
+| All repository plus new `par-*.el` row files | 806 row files | 777 runnable row files matched | 6 | 9 complete mismatches, 4 rows aborted/crashed, 16 excluded by runner. `file-name-base`, `buffer-enable-undo`, and an indirect-buffer probe now match. |
 | Direct seq and CL edge probes | 80 forms | 80 | 0 | No differences in these probes. |
 | Direct pcase, ansi-color, format-spec probes | 32 forms | 32 | 0 | No differences in valid-pattern and formatting probes. |
 | Direct ring probes | 20 forms | 20 | 0 | No differences in ring operations and error cases. |
@@ -61,4 +61,7 @@ Current whole-suite sweep used four workers with an isolated evidence directory 
 Failed step: dotted evaluator guard. Minimal GNU/runtime mismatch remains `(eval '((alpha . 1)))`: GNU reports `(invalid-function (alpha . 1))`; runtime reports `(void-function alpha)`. I added an improper-tail check to the evaluator lookup-failure branch, rebuilt, and the 2-case `par-cxelisp1-dotted-call` row stayed 0/2. I then moved the check into the empty function-slot branch, rebuilt and rebaked, and the same row again stayed 0/2. Both source experiments were reverted. Next step: take another task-library owner group; do not retry this evaluator guard without tracing the actual `eval` dispatch/error path.
 
 
-After the isolated sweep, the 125 existing `par-*` files whose names cover the requested Lisp libraries all complete and match: 33,770 internal output rows equal. This includes the focused JSON writer/insertion rows, generator lifecycle/macros, URL parse/ports, and text-property mutation/random/cache rows. The requested per-public-function 10–40 call coverage and macroexpansion census is still not complete.
+After the isolated sweep, the 130 `par-*` files whose names cover the requested Lisp libraries all complete and match: 33,885 internal output rows equal. This includes the focused JSON writer/insertion rows, generator lifecycle/macros, URL parse/ports, and text-property mutation/random/cache rows. The requested per-public-function 10–40 call coverage and macroexpansion census is still not complete.
+
+
+Added five table-driven cl-seq rows: `cl-subseq` 16/16, `cl-position` 18/18, `cl-count` 18/18, `cl-delete` 18/18, and `cl-remove`/`cl-remove-if`/`cl-remove-if-not` 45/45. GNU goldens were regenerated from `/tmp` and checked byte-identical from `/` under C.UTF-8/UTC; all five comparison rows pass against the dynamic runtime.

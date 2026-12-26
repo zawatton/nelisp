@@ -1,0 +1,28 @@
+;;; -*- lexical-binding: t; -*-
+(require 'cl-lib)
+(let ((cases '(
+  (list . (let ((s (list 'a 'b 'a))) (list (cl-delete 'a s) s)))
+  (list-start . (let ((s (list 'a 'b 'a))) (list (cl-delete 'a s :start 1) s)))
+  (list-end . (let ((s (list 'a 'b 'a))) (list (cl-delete 'a s :end 2) s)))
+  (list-count . (let ((s (list 'a 'a 'a))) (list (cl-delete 'a s :count 1) s)))
+  (list-from-end . (let ((s (list 'a 'a 'a))) (list (cl-delete 'a s :count 1 :from-end t) s)))
+  (vector . (let ((s (vector 'a 'b 'a))) (list (cl-delete 'a s) s)))
+  (vector-start . (let ((s (vector 'a 'b 'a))) (list (cl-delete 'a s :start 1) s)))
+  (string . (let ((s (copy-sequence "abaca"))) (list (cl-delete ?a s) s)))
+  (multibyte . (let ((s (copy-sequence "λxλ"))) (list (cl-delete ?λ s) s)))
+  (unibyte . (let ((s (string-as-unibyte "abaca"))) (list (cl-delete ?a s) s)))
+  (key . (let ((s (list -1 -2 -3))) (list (cl-delete 2 s :key #'abs) s)))
+  (test . (let ((s (list "a" "B" "b"))) (list (cl-delete "b" s :test #'string-equal) s)))
+  (if . (let ((s (list 1 2 3 4))) (list (cl-delete-if #'evenp s) s)))
+  (if-not . (let ((s (list 1 2 3 4))) (list (cl-delete-if-not #'oddp s) s)))
+  (wrong-seq . (cl-delete 'a 12))
+  (negative-start . (cl-delete 'a '(a b) :start -1))
+  (bad-keyword . (cl-delete 'a '(a) :unknown t))
+  (negative-count . (cl-delete 'a '(a a) :count -1))
+  )))
+  (dolist (case cases)
+    (condition-case err
+        (princ (format "%S %S\n" (car case) (eval (cdr case))))
+      (error (princ (format "%S (error %S %S)\n"
+                            (car case) (car err) (cdr err))))))
+)
