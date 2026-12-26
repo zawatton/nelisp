@@ -108,10 +108,10 @@
 ## Current checkpoint
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across all eight requested chapters. This census is complete.
-- Current test inventory: 138 `par-cxman3-*` rows. Last full sweep: 136/136 equal; later `buffer-selection` passed and `subst-char-in-region` passed with its updated Lisp source loaded. The changed source-loaded row and full sweep need rerunning before the final push.
+- Current test inventory: 139 `par-cxman3-*` rows. Latest focused checks pass: buffer-selection; source-loaded subst-char-in-region (range-before-type and symbol arity fix); source-loaded buffer-match-p/match-buffers (new GNU-compatible implementations). The 136-row full sweep predates these three rows and must be rerun.
 - GNU golden portability sweep from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`: 136/136 byte-identical.
 - Distinct documented names referenced by current rows: 266. Of 541 callable/command definition forms, 255 distinct names are referenced; required three-call coverage for every callable/macro is incomplete. The 74 extracted manual example forms have not all been run individually yet.
-- Difference fixes recorded through this checkpoint: 50 mismatch groups fixed, 0 open in the last checked focused rows. `subst-char-in-region` now validates range before character types and uses a named public arity wrapper; its source-loaded comparison passes. Newest unverified broad sweep remains pending.
+- Difference fixes recorded through this checkpoint: 51 mismatch groups fixed, 0 open in the checked focused rows. `buffer-match-p` and `match-buffers` were absent from the runtime; the GNU subr.el definitions now live behind `fboundp` guards in `emacs-subr-extras.el`. Focused source-loaded comparison passes.
 - Skipped only commands that require a window system. Tree-sitter examples that need a grammar or node setup are not yet covered.
 
 ## Next
