@@ -869,7 +869,8 @@ REQUIRED means the package policy selected this source over bytecode."
     (load (expand-file-name "tools/ai/bootstrap-fx-admission.el" root) nil t t))
   (let ((pin-file (expand-file-name "tools/ai/compall-baked-pin.txt" root))
         (had-log (get-buffer byte-compile-log-buffer))
-        (pinned nil))
+        (pinned nil)
+        (kept nil))
     (when (file-readable-p pin-file)
       ;; Read the pin list without creating another buffer in the image.
       (let ((contents (rdf pin-file)))
@@ -882,6 +883,13 @@ REQUIRED means the package policy selected this source over bytecode."
     ;; dump, before compall has generated its row.
     ;; Custom declarations repeatedly call these helpers during init. Compile
     ;; their existing providers before dumping the runtime.
+    ;; Compiling a caller also compiles a `defsubst' that it inlines.  A pinned
+    ;; one must stay a source closure for its native row: put it back below.
+    (dolist (name pinned)
+      (let ((symbol (intern-soft name)))
+        (when (and symbol (fboundp symbol)
+                   (eq (type-of (symbol-function symbol)) (quote interpreted-function)))
+          (push (cons symbol (symbol-function symbol)) kept))))
     ;; tools/ai/dump-bytecode-functions.txt names the functions which have no
     ;; native row and would run interpreted.
     (dolist (name (append
@@ -940,6 +948,9 @@ REQUIRED means the package policy selected this source over bytecode."
                          name))
                 (aset nelisp--fl-state slot code))))
           (setq slot (1+ slot)))))
+    (dolist (cell kept)
+      (when (byte-code-function-p (symbol-function (car cell)))
+        (fset (car cell) (cdr cell))))
     ;; The byte compiler creates a log buffer even for a successful bake.
     ;; Drop its directory binding before killing it so that cold file tests
     ;; do not have to walk an extra buffer-local cell.
