@@ -8,6 +8,7 @@
 - Dedicated source attribution row: 1 compared, 1 equal.
 - `describe-mode` fundamental-mode buffer row: 1 compared, 0 equal (268/318 lines match); GNU source header attribution fixed, remaining minor-mode listing and text differences remain.
 - Apropos row: 1 compared, 1 equal for `apropos-command` and `apropos-variable` on controlled symbols; other variants not covered.
+- Face row: 1 compared, 0 equal; `default` source attribution fixed, one `Fontset` value mismatch remains.
 - Other numbered command families: not yet compared (0/0/0); see parity ledger.
 
 ## Commits
@@ -25,6 +26,7 @@ GNU help remains the source for help text. `emacs-help.el` normalizes virtual bo
 - A dedicated source-map row now passes after the source-map helper resolves the GNU `.el` source file next to its loaded `.elc`; census moved to 162 equal with no regressions.
 - Customization: `customize-save-variable` was attempted twice under GNU `emacs -Q --batch`; both runs left the scratch custom file empty and emitted the temporary-only warning. Minimal case is `customize-save-variable 'cxhelp1-custom-value 9` with a dynamic `custom-file` pointing at an existing `/tmp` file. Inspect GNU `custom-file` resolution before designing a supported scratch flow.
 - `ert-run-distilled` under GNU Emacs fails loading `nelisp-emacs`, a runtime-only library; runtime `target/nelisp -Q --batch -l test/cxhelp1-menu-helper-test.el -f ert-run-tests-batch-and-exit` passes 2/2.
+- Theme paths: GNU sources include 24 themes under `$GNU_SRC/etc/themes`; both clean GNU and runtime default `custom-theme-load-path` fail to resolve `tango-theme`. Set a stable explicit test load path before exercising every theme.
 - Dynamic runtime build succeeded, but its binary cannot consume the pre-existing dump format. A runtime-dump regeneration attempt failed because `build/nemacs-bootstrap.el` was missing.
 - Next, isolate the remaining `describe-mode` output causes, then add `describe-bindings` and `describe-keymap` rows. Script remaining Info, customization, theme, menu-command and navigation families; expand key help with unbound and prefix cases. Do not overlap cloud/gui2 built-in/consp/docstring fixes.
 - Before final push, run required ERTs, gates, preflight and tier-precheck; record any inability to run with exact cause.

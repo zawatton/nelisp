@@ -252,6 +252,7 @@ KIND is either `function' or `variable'."
 
 (defconst emacs-help--gnu-source-file-map
   '(
+    (default defface "faces.el")
     (fundamental-mode defun "simple.el")
     (command-apropos defun "apropos.el")
     (display-time-world defun "time.el")

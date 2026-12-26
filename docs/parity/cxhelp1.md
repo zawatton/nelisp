@@ -9,13 +9,13 @@ Base: `origin/lane/cloud-base-r188d`; GNU reference: Emacs 31.1 (`C.UTF-8`, UTC)
 | describe-function, describe-variable | 400 names (200 each; mixed definitions and variable kinds) | 162 | 89 | 238 | Captured buffer text, point, buttons, text properties/faces and local-map signature. Source attribution/bootstrap and GNU source-history fixes account for 74 net newly equal cases with no regressions. Remaining mixed causes include implementation kind, built-in classification (owned by cloud/gui2; not changed here), help properties/maps, variable values and unresolved source metadata. |
 | describe-key, describe-key-briefly, where-is | 1 bound key + key lookup | 1 | 0 | 0 | `C-c z` bound to a local interactive command; help buffer text/point, brief message and `where-is-internal` result all match. |
 | describe-mode, describe-bindings, describe-keymap | 1 mode-help buffer | 0 | 0 | 1 | `describe-mode` scripted on `fundamental-mode`; 268/318 output lines match. Added GNU source mapping for `fundamental-mode` so the header now names `simple.el`; remaining line differences include minor-mode documentation and global-mode listings. `describe-bindings` and `describe-keymap` not yet scripted. |
-| describe-face, describe-symbol, describe-char, describe-text-properties | 0 | 0 | 0 | 0 | Not yet scripted. |
+| describe-face, describe-symbol, describe-char, describe-text-properties | 1 default face | 0 | 0 | 1 | Added GNU source mapping so `Defined in faces.el` matches; one remaining output field differs (`Fontset: nil` in GNU vs `unspecified` in runtime). Symbol, char and text-property cases remain. |
 | apropos and variants | 1 controlled command + variable | 1 | 0 | 0 | `apropos-command` and `apropos-variable` buffers and points match for test symbols. Remaining apropos variants are not yet covered. |
 | info | 0 | 0 | 0 | 0 | GNU Texinfo / makeinfo manual run not yet performed. |
 | help-go-back, view-lossage, C-h C-h | 0 | 0 | 0 | 0 | Not yet scripted. |
 | menu bar, tmm-menubar, easy-menu, widget-insert | 1 row; 107 menu entries | 1 | 1 | 0 | Fixed startup ordering in `nemacs-init`: GNU loaddefs and Ediff hooks load after startup, and VC entry is attached to the existing tools map. Menu row passes. |
 | customize-variable, customize-group, customize-face, customize-save-variable | 1 variable buffer; save attempted twice | 0 | 0 | 1 | `customize-variable` opens and captures the GNU Customize buffer. `customize-save-variable` under `emacs -Q --batch` reports temporary-only and leaves the scratch file empty even when `custom-file` is dynamically bound; investigate `custom-file` resolution. Group and face cases not yet scripted. |
-| custom-theme-load, load-theme | 0 | 0 | 0 | 0 | Shipped themes not yet enumerated or exercised. |
+| custom-theme-load, load-theme | 0 | 0 | 0 | 0 | GNU source tree has 24 themes under `$GNU_SRC/etc/themes`, but both default theme paths resolve `tango-theme` to nil. Need explicitly make GNU theme files available to both test runtimes. |
 
 ## Fixed causes
 
