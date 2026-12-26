@@ -3,4 +3,4 @@
 ;; tty-rows: [4, 5]
 ;; tty-keys: ["\u0015a", "\u0015\u0015b", "\u00153c", "d"]
 
-(write-region "ready\n" nil (getenv "TTY_OUT"))
+(write-region "ready\n" nil (getenv "TTY_OUT") nil (quote silent))

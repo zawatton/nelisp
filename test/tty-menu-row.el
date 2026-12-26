@@ -3,4 +3,4 @@
 ;; tty-rows: [0]
 ;; tty-keys: ["x", "\u001bxwhat-cursor-position\r"]
 
-(write-region "ready\n" nil (getenv "TTY_OUT"))
+(write-region "ready\n" nil (getenv "TTY_OUT") nil (quote silent))

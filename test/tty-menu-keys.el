@@ -6,4 +6,4 @@
 ;; tty-keys: ["\u0013", "\u0007", "\u0018b", "\u0007", "\u0018\u0006note.org\r"]
 
 (setq default-directory (file-name-as-directory (getenv "HOME")))
-(write-region "ready\n" nil (getenv "TTY_OUT"))
+(write-region "ready\n" nil (getenv "TTY_OUT") nil (quote silent))
