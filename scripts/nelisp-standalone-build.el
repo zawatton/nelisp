@@ -52336,15 +52336,22 @@ avoiding a second name lookup on healthy calls."
 
 (defun nelisp-standalone--n2-direct-arity-helper ()
   "Guard direct calls with the shared min/max arity contract.
-GNU eval reports the original call symbol; funcall/apply report the callable."
+GNU eval reports the original call symbol; Lisp byte-code providers report their min/max pair."
   (let* ((table
           (mapcar
            (lambda (entry)
-             (cons (list :lit (car entry))
-                   `(let ((argc (m5_list_len args 0)))
-                      (if ,(nelisp-standalone--builtin-arity-condition entry 'argc) 0
-                        (bf_wrong_number_of_args
-                         (if (= call_name 0) func call_name) argc)))))
+             (let* ((gnu-name (intern-soft (car entry)))
+                    (gnu-bytecode-p
+                     (and gnu-name (fboundp gnu-name)
+                          (byte-code-function-p (symbol-function gnu-name))))
+                    (reported
+                     (if gnu-bytecode-p
+                         `(cons ,(nth 1 entry) ',(nth 2 entry))
+                       '(if (= call_name 0) func call_name))))
+               (cons (list :lit (car entry))
+                     `(let ((argc (m5_list_len args 0)))
+                        (if ,(nelisp-standalone--builtin-arity-condition entry 'argc) 0
+                          (bf_wrong_number_of_args ,reported argc))))))
            (seq-remove (lambda (entry) (and (= (nth 1 entry) 0)
                                            (eq (nth 2 entry) 'many)))
                        (nelisp-standalone--builtin-arities))))
