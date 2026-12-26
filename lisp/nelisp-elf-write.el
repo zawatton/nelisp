@@ -889,9 +889,26 @@ table starts with a NUL byte (offset 0 = the empty string), as ELF requires."
           (nelisp-elf--u64le 0)                           ; st_value
           (nelisp-elf--u64le 0)))                         ; st_size
 
+(defconst nelisp-elf--r-aarch64-glob-dat 1025 "R_AARCH64_GLOB_DAT.")
+
+(defun nelisp-elf--aarch64-plt-stub (stub-va got-va)
+  "Return the AArch64 PLT stub at STUB-VA that jumps through the slot GOT-VA.
+`adrp x16, page; ldr x17, [x16, #off]; br x17'."
+  (let ((pages (logand (ash (- (logand got-va (lognot #xfff))
+                               (logand stub-va (lognot #xfff)))
+                            -12)
+                       #x1fffff)))
+    (concat
+     (nelisp-elf--u32le (logior #x90000000 16
+                                (ash (logand pages 3) 29)
+                                (ash (ash pages -2) 5)))
+     (nelisp-elf--u32le (logior #xf9400000 17 (ash 16 5)
+                                (ash (/ (logand got-va #xfff) 8) 10)))
+     (nelisp-elf--u32le #xd61f0220))))
+
 (defun nelisp-elf--dynamic-layout (text-size imports
                                              &optional interp rodata-size
-                                             data-size bss-size)
+                                             data-size bss-size machine)
   "Deterministic dynamic-ELF section layout for TEXT-SIZE bytes + IMPORTS.
 Optional RODATA-SIZE (placed in the RX segment after .text), DATA-SIZE and
 BSS-SIZE (placed in the RW segment after .got/.dynamic).  Shared by
@@ -904,7 +921,7 @@ Returns a plist of offsets/sizes/VAs + the .dynstr/.dynsym/.hash blobs +
          (data-size (or data-size 0))
          (bss-size (or bss-size 0))
          (base nelisp-elf--minimal-vaddr-base)
-         (page #x1000)
+         (page (nelisp-elf-machine-page-size machine))
          (nimp (length imports))
          (sonames (let ((seen nil))
                     (dolist (im imports)
@@ -1092,12 +1109,14 @@ PLIST:
             reloc into a .got slot, with DT_NEEDED + .dynsym/.dynstr/.hash/
             .rela.dyn.  ld.so resolves the GOT slots at load.
   :interp   interpreter path (default /lib64/ld-linux-x86-64.so.2).
+  :machine  nil for x86-64 or `aarch64' (R_AARCH64_GLOB_DAT, AArch64 PLT).
 Returns a unibyte string (the whole file).
 RX segment: Ehdr+Phdrs / .interp / .hash / .dynsym / .dynstr / .rela.dyn / .text.
 RW segment: .got / .dynamic."
   (let* ((imports (plist-get plist :imports))
          (text-fn (plist-get plist :text-fn))
          (interp (plist-get plist :interp))
+         (arm (memq (plist-get plist :machine) '(aarch64 arm64)))
          (rodata (or (plist-get plist :rodata) ""))
          (data (or (plist-get plist :data) ""))
          (bss-size (or (plist-get plist :bss-size) 0))
@@ -1107,13 +1126,14 @@ RW segment: .got / .dynamic."
                          (or (plist-get plist :text)
                              (error "nelisp-elf: :text or :text-fn required"))))
          (l (nelisp-elf--dynamic-layout (length text-measure) imports interp
-                                        (length rodata) (length data) bss-size))
+                                        (length rodata) (length data) bss-size
+                                        (plist-get plist :machine)))
          (got-va-map (plist-get l :got-va-map))
          (text (if text-fn (funcall text-fn got-va-map) text-measure))
          (base (plist-get l :base)) (page (plist-get l :page))
          (nimp (plist-get l :nimp)) (phnum (plist-get l :phnum))
          (phoff (plist-get l :phoff))
-         (machine-em nelisp-elf--em-x86-64)
+         (machine-em (if arm nelisp-elf--em-aarch64 nelisp-elf--em-x86-64))
          (interp-off (plist-get l :interp-off)) (interp-sz (plist-get l :interp-sz))
          (hash-off (plist-get l :hash-off)) (dynsym-off (plist-get l :dynsym-off))
          (dynstr-off (plist-get l :dynstr-off)) (rela-off (plist-get l :rela-off))
@@ -1135,8 +1155,10 @@ RW segment: .got / .dynamic."
               (let* ((stub-va (cdr (assoc s plt-va-map)))
                      (got-va (cdr (assoc s got-va-map)))
                      (disp (logand (- got-va (+ stub-va 6)) #xffffffff))
-                     (stub (concat (unibyte-string #xff #x25)
-                                   (nelisp-elf--u32le disp))))
+                     (stub (if arm
+                               (nelisp-elf--aarch64-plt-stub stub-va got-va)
+                             (concat (unibyte-string #xff #x25)
+                                     (nelisp-elf--u32le disp)))))
                 (setq acc (concat acc (nelisp-elf--pad-to stub plt-stub-size)))))
             acc))
          (rela-bytes
@@ -1146,7 +1168,8 @@ RW segment: .got / .dynamic."
                                 (nelisp-elf--u64le (cdr (assoc s got-va-map)))
                                 (nelisp-elf--u64le
                                  (nelisp-elf-rela-info
-                                  (1+ i) nelisp-elf--r-x86-64-glob-dat))
+                                  (1+ i) (if arm nelisp-elf--r-aarch64-glob-dat
+                                           nelisp-elf--r-x86-64-glob-dat)))
                                 (nelisp-elf--u64le 0)))
               (setq i (1+ i)))
             acc))

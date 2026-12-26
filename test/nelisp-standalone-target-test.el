@@ -1083,6 +1083,8 @@ check is `b.cs fail' straight after the mmap `svc #0x80'."
           (let ((nelisp-standalone--target 'linux-x86_64))
             (should (nelisp-standalone--reader-ffi-live-p)))
           (let ((nelisp-standalone--target 'linux-aarch64))
+            (should (nelisp-standalone--reader-ffi-live-p)))
+          (let ((nelisp-standalone--target 'macos-aarch64))
             (should-not (nelisp-standalone--reader-ffi-live-p))))
       (setenv "NELISP_READER_DYNAMIC" old))))
 

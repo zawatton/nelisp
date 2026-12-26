@@ -1321,7 +1321,7 @@ sections of a writable __DATA segment."
 
 ;; ---- Phase 47.D P3: dynamically linked output ----
 
-(defun nelisp-link-units-dynamic (file-path units imports &optional entry-sym interp)
+(defun nelisp-link-units-dynamic (file-path units imports &optional entry-sym interp machine)
   "Link UNITS into a *dynamically linked* ELF importing IMPORTS, to FILE-PATH.
 IMPORTS is a list of (SONAME . SYMBOL): each is resolved by ld.so into a .got
 slot, exposed to UNITS as a `__got_<SYMBOL>' symbol (an `abs64' reloc target)
@@ -1330,19 +1330,20 @@ e.g. `movabs rax, __got_foo; mov rax,[rax]; call rax'.  ENTRY-SYM (default
 \"_start\") names the entry point; its resolved VA becomes e_entry.  Links
 .text/.rodata/.data/.bss and reuses `nelisp-elf-build-dynamic-binary' so the
 GOT + section VAs pinned here match the emitted bytes.  Returns FILE-PATH
-\(Phase 47.D P3)."
+\(Phase 47.D P3).  MACHINE is nil (x86-64) or `aarch64'."
   (require 'nelisp-elf-write)
   (declare-function nelisp-elf--dynamic-layout "nelisp-elf-write"
                     (text-size imports &optional interp rodata-size data-size
-                               bss-size))
+                               bss-size machine))
   (declare-function nelisp-elf-build-dynamic-binary "nelisp-elf-write" (plist))
-  (let* ((combined (nelisp-link-combine-sections units 'x86_64))
+  (let* ((mach (or machine 'x86_64))
+         (combined (nelisp-link-combine-sections units mach))
          (text-size (nelisp-link--section-len combined 'text))
          (rodata-size (nelisp-link--section-len combined 'rodata))
          (data-size (nelisp-link--section-len combined 'data))
          (bss-size (nelisp-link--section-len combined 'bss))
          (lay (nelisp-elf--dynamic-layout text-size imports interp
-                                          rodata-size data-size bss-size))
+                                          rodata-size data-size bss-size mach))
          (got-alist (plist-get lay :got-va-map))
          ;; Pin every section + GOT slot at the SAME VAs the emitter will use,
          ;; so the 2-pass reloc resolution patches against the emitted layout.
@@ -1351,7 +1352,7 @@ GOT + section VAs pinned here match the emitted bytes.  Returns FILE-PATH
                        (cons 'data   (plist-get lay :data-vaddr))
                        (cons 'bss    (plist-get lay :bss-vaddr))))
          (symtab (nelisp-link--collect-defined-symbols units combined layout)))
-    (nelisp-link--check-hot-alignment units combined layout symtab 'x86_64)
+    (nelisp-link--check-hot-alignment units combined layout symtab mach)
     (dolist (g got-alist)
       (nelisp-link-symtab-add
        symtab (nelisp-link-symbol (concat "__got_" (car g)) (cdr g))))
@@ -1380,7 +1381,7 @@ GOT + section VAs pinned here match the emitted bytes.  Returns FILE-PATH
                                      (remhash (cdr import) copy)
                                      (remhash (concat "__got_" (cdr import)) copy))
                                    copy) layout)
-                       :imports imports :interp interp)))
+                       :imports imports :interp interp :machine mach)))
            (coding-system-for-write 'binary))
       (with-temp-file file-path
         (set-buffer-multibyte nil)

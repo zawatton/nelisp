@@ -280,5 +280,27 @@ with no codegen change.  call toupper(?a=97) => 65."
           (should (eq 65 (call-process path nil nil nil))))
       (ignore-errors (delete-file path)))))
 
+;;;; ---- AArch64 ----
+
+(ert-deftest nelisp-elf-dynamic-aarch64-plt-stub ()
+  ;; adrp x16, +1 page; ldr x17, [x16, #8]; br x17.
+  (should (equal (nelisp-elf--aarch64-plt-stub #x400010 #x401008)
+                 (concat (nelisp-elf--u32le #xb0000010)
+                         (nelisp-elf--u32le #xf9400611)
+                         (nelisp-elf--u32le #xd61f0220)))))
+
+(ert-deftest nelisp-elf-dynamic-aarch64-headers ()
+  (let* ((file (nelisp-elf-build-dynamic-binary
+                (list :text (nelisp-elf--u32le #xd4200000)
+                      :imports (quote (("libc.so.6" . "getpid")))
+                      :interp "/lib/ld-linux-aarch64.so.1"
+                      :machine (quote aarch64))))
+         (u16 (lambda (off) (+ (aref file off) (ash (aref file (1+ off)) 8)))))
+    (should (= (funcall u16 18) 183))        ; EM_AARCH64
+    ;; The second PT_LOAD starts on its own 64 KiB page.
+    (should (= (nelisp-elf-machine-page-size (quote aarch64)) #x10000))
+    (should (string-match-p "ld-linux-aarch64" file))))
+
+
 (provide 'nelisp-elf-dynamic-test)
 ;;; nelisp-elf-dynamic-test.el ends here

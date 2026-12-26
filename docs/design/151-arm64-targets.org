@@ -130,16 +130,16 @@ crt0-arm64 の svc#0 規約 / `nelisp-aot-compiler--os` による syscall 規約
   （par-regexp-narrowed-long、200 秒）。
 
 ** 未実装・未確認
-- dynamic FFI は x86-64 だけ。そのため arm64 の静的 reader は libm を呼べず、
-  =expt= や =exp= は Lisp の級数で、最後の桁が GNU と違うことがある。最小例:
-  =(expt 10.0 -23)= は GNU と x86-64 で =1e-23=、arm64 で =1.0000000000000001e-23=。
-  dump を使う par-json-floats はこれで不一致。
+- dynamic FFI は x86-64 と linux-aarch64（=NELISP_READER_DYNAMIC=1=）。arm64 の
+  動的 reader は libm・=nl-ffi-call=・=ptr-call-typed= を使い、=expt= や =sin= は
+  GNU と一致する。静的 reader は libm を呼べず、=expt= や =exp= は Lisp の級数で、
+  最後の桁が違うことがある（=(expt 10.0 -23)= が =1.0000000000000001e-23=）。
 - par-natcall-varref は両機械で "Cannot initialize the NeLisp native compiler"。
 - x86-64 だけの最適化: fx の dense dispatch（arm64 の compiler に jump table が要る）、
-  =--nelisp-context= の特殊化版、register 昇格、型付き ptr call、=nl_gc_linux_vsize=。
+  =--nelisp-context= の特殊化版、register 昇格、=nl_gc_linux_vsize=。
 - 解釈実行される Lisp が渡す生の番号（=nelisp--syscall=、=syscall-direct=）は変換しない。
   例: =emacs-time.el= の 201、=nelisp-async.el= の poll 7。
-- 拒否する（誤った答えは出さない）: =extern-call= の =(:f64 X)= 引数、可変長引数
+- 拒否する（誤った答えは出さない）: 可変長引数
   （=va-list=）。9 個以上の引数を持つ =call-ptr= も未対応。
 - カーネル試験が比べないもの: システムコールの結果に依存する 3 objects。
 - LSE の無い ARMv8.0（例: Cortex-A72）では動かない。

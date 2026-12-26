@@ -22221,7 +22221,9 @@ single flat binop plus one MOVQ, yielding the result bits in rax
       ;; `(f64-bits (extern-call-f64 ...))' bridges a `double' return back
       ;; to cfront's i64-bits gp representation (one MOVQ / FMOV below) —
       ;; the f64-extern-return half of Doc 122 §122.C.
-      (nelisp-aot-compiler--emit-extern-call f64-expr buf))
+      (if aarch64-p
+          (nelisp-aot-compiler--emit-extern-call-arm64 f64-expr buf)
+        (nelisp-aot-compiler--emit-extern-call f64-expr buf)))
      (t
       (nelisp-aot-compiler--emit-f64-leaf-into f64-expr buf xmm0)))
     (if aarch64-p
@@ -25845,24 +25847,31 @@ the full reader, whose units define the helper (possibly in another unit).")
   (nelisp-asm-arm64-bl buf 'nl_str_is_alphanumeric_at))
 
 (defun nelisp-aot-compiler--emit-extern-call-arm64 (node buf)
-  "Emit a GP-only `extern-call' for aarch64.
-This matches the existing AAPCS64 call path: evaluate args left-to-right,
-spill them in 16-byte stack slots, pop into x0..x7, then BL the target.
+  "Emit an `extern-call' for aarch64 (AAPCS64), direct or indirect.
+Arguments are evaluated left to right and spilled in 16-byte stack slots,
+then popped: the integer ones into x0..x7 and the f64 ones into d0..d7, each
+class counted on its own.  Linux passes variadic arguments like any others.
+An f64 result comes back in d0, an integer one in x0.  With `:fn-value'
+\(`extern-call-ptr') the pointer is spilled below the arguments and called
+with `BLR x9'.
 
-Arguments past the eighth travel in the ABI-visible outgoing stack area,
-laid out exactly as `--emit-call-arm64' lays them out for a direct call:
-8-byte slots at SP when the BL executes, with the temporary 16-byte
-spills still above them.  That path had been written for direct calls
-only, so an `extern-call' with a ninth GP argument raised
-`:extern-call-too-many-args-aarch64' -- which is what stopped the macOS
-reader building once Doc 180 Phase 1 grew `nl_eval_source_all' to ten.
-
-f64 arguments remain explicitly unsupported on this arm64 path."
+Integer arguments past the eighth travel in the outgoing stack area, laid
+out as `--emit-call-arm64' lays them out for a direct call; that path does not
+take f64 arguments or a function value."
   (let* ((name (nelisp-aot-compiler--ir-get node :name))
+         (fn-value (nelisp-aot-compiler--ir-get node :fn-value))
          (args (nelisp-aot-compiler--ir-get node :args))
          (gp-regs nelisp-aot-compiler--aarch64-arg-regs)
          (reg-budget (length gp-regs))
          (n (length args))
+         (ngp 0)
+         (nfp 0)
+         ;; (CLASS . INDEX-WITHIN-CLASS) for every argument, in order.
+         (places (mapcar (lambda (a)
+                           (if (eq (nelisp-aot-compiler--ir-get a :cls) 'f64)
+                               (prog1 (cons 'f64 nfp) (setq nfp (1+ nfp)))
+                             (prog1 (cons 'gp ngp) (setq ngp (1+ ngp)))))
+                         args))
          ;; Executable/selfhost smoke resolves helper defuns as in-buffer
          ;; labels, possibly forward-defined.  Relocatable object mode
          ;; records externs.  Both stack modes need the same BL.
@@ -25875,18 +25884,34 @@ f64 arguments remain explicitly unsupported on this arm64 path."
               (nelisp-asm-arm64--emit-word buf #x94000000)
               (nelisp-asm-arm64-emit-fixup
                buf (- (nelisp-asm-arm64-buffer-pos buf) 4) name 'bl26)))))
-    (dolist (a args)
-      (unless (eq (nelisp-aot-compiler--ir-get a :cls) 'gp)
-        (signal 'nelisp-aot-compiler-error
-                (list :extern-call-f64-arg-unsupported-aarch64 name))))
-    (dolist (a args)
-      (nelisp-aot-compiler--emit-value a buf)
+    (when (and (> ngp reg-budget) (or fn-value (> nfp 0)))
+      (signal 'nelisp-aot-compiler-error
+              (list :extern-call-stack-args-unsupported-aarch64 name)))
+    (when fn-value
+      (nelisp-aot-compiler--emit-value fn-value buf)
       (nelisp-asm-arm64-str-pre-sp-16 buf 'x0))
-    (if (<= n reg-budget)
+    (dolist (a args)
+      (if (eq (nelisp-aot-compiler--ir-get a :cls) 'f64)
+          (progn
+            (nelisp-aot-compiler--emit-f64-leaf-into a buf 'd0)
+            (nelisp-asm-arm64-fmov-x-from-d buf 'x0 'd0))
+        (nelisp-aot-compiler--emit-value a buf))
+      (nelisp-asm-arm64-str-pre-sp-16 buf 'x0))
+    (if (<= ngp reg-budget)
         (progn
-          (cl-loop for i from (1- n) downto 0
-                   do (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf (nth i gp-regs)))
-          (funcall emit-bl))
+          (dolist (place (reverse places))
+            (if (eq (car place) 'f64)
+                (progn
+                  (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x10)
+                  (nelisp-asm-arm64-fmov-d-from-x
+                   buf (intern (format "d%d" (cdr place))) 'x10))
+              (nelisp-heap-accessors-arm64-ldr-post-sp-16
+               buf (nth (cdr place) gp-regs))))
+          (if fn-value
+              (progn
+                (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x9)
+                (nelisp-asm-arm64-blr buf 'x9))
+            (funcall emit-bl)))
       ;; AAPCS64 stack-argument path.  The temporary arg saves are 16-byte
       ;; slots above the outgoing stack area; ABI-visible stack args are
       ;; 8-byte slots at SP when BL executes.  SP stays 16-byte aligned

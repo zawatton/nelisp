@@ -50217,20 +50217,15 @@ own `dlsym' result before calling it."
 (defun nelisp-standalone--ptr-call-typed-live-p ()
   "Non-nil where `ptr-call-typed''s generated arms can actually be emitted.
 
-The arms lower to `extern-call-ptr-f64', whose f64 return is read from
-`xmm0' -- an x86-64 register.  On an aarch64 target the arm64 assembler is
-handed that register name and signals `nelisp-asm-arm64-error
-(:unknown-fp-register xmm0)', which killed `make standalone-reader' outright
-rather than refusing anything (measured 2026-09-17: a `macos-aarch64' build
-at b7f2c103b produced 52 `xmm' mentions and exit 255, while the same build
-at 0ad122d69 linked 112 units cleanly).  Same failure class the extern arms
-already solved with `nelisp-standalone--reader-ffi-live-p', whose own
-comment records the earlier version of this mistake: a predicate that was
-too broad emitted extern-call units on targets that cannot link them."
-  (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 windows-x86_64)))
+The arms lower to `extern-call-ptr-f64', whose f64 return comes back in
+xmm0 on x86-64 and d0 on Linux aarch64.  macOS aarch64 stays refused: its
+variadic and stack conventions differ and nothing here tests them.  A
+predicate that is too broad emits units a target cannot assemble or link."
+  (memq (nelisp-standalone-arena-rewrite-target)
+        '(linux-x86_64 linux-aarch64 windows-x86_64)))
 
 (defun nelisp-standalone--applyfn-ptr-call-typed-unsupported-form ()
-  "Codegen IR for the `ptr-call-typed' arm on a target that cannot emit xmm0.
+  "Codegen IR for the `ptr-call-typed' arm on a target without f64 calls.
 Raises the catchable `nelisp-unsupported-primitive' with data
 `(ptr-call-typed)', exactly as `nelisp-standalone--applyfn-ffi-unsupported-
 form' does for `nl-ffi-call', so the builtin NAME stays registered on every
@@ -50269,7 +50264,7 @@ reaches this arm for a signature that names `:double'."
 
 (defun nelisp-standalone--applyfn-ptr-call-typed-arms ()
   "The `ptr-call-typed' dispatch arm: the real 32-arm dispatch where the
-target can emit xmm0, the catchable refusal everywhere else -- always one or
+target has f64 calls, the catchable refusal everywhere else -- always one or
 the other, never neither, the same shape the `nl-ffi-call' pair uses.
 
 A FUNCTION, not a `defconst', for two reasons: the refusing form calls
@@ -51455,13 +51450,19 @@ fixed-table shared-library entry point directly from elisp."
                   ;; cannot emit a `bits-to-f64' value arg; the grammar op can.)
                   `(let* ((frb (f64-bits (extern-call-f64 ,(intern sym) ,@argforms))))
                      (let ((object (alloc-bytes 32 8))) (seq (sexp-write-float object (bits-to-f64 frb)) object)))
+                (if (and (eq ret-class 'i64) (plist-get sig :windows-ret)
+                         (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64))
+                    ;; AAPCS64 leaves the upper half of an `int' result
+                    ;; undefined.  Zero it, as x86-64 does.
+                    `(wf_write_int_w 0 (logand (extern-call ,(intern sym) ,@argforms)
+                                               4294967295))
                 (if (eq ret-class 's32)
                     `(let* ((irv (extern-call ,(intern sym) ,@argforms)))
                        (wf_write_int_w 0
                                      (if (> irv 2147483647)
                                          (- irv 4294967296)
                                        irv)))
-                  `(wf_write_int_w 0 (extern-call ,(intern sym) ,@argforms)))))
+                  `(wf_write_int_w 0 (extern-call ,(intern sym) ,@argforms))))))
              (arm (if f64-binds
                       `(let* ,(nreverse f64-binds) ,body)
                     body)))
@@ -51518,13 +51519,14 @@ static answer into the .elc (breaking the dynamic build that loads it)."
 (defun nelisp-standalone--reader-ffi-live-p ()
   "Non-nil where the real `nl-ffi-call' dispatcher can link.
 
-Linux x86_64 keeps its existing opt-in NELISP_READER_DYNAMIC contract exactly.
+Linux x86_64 and aarch64 keep the opt-in NELISP_READER_DYNAMIC contract.
 Windows x86_64 is always live for the subset mapped to system DLLs because the
 PE writer already emits an import directory; the ELF-only flag has no meaning
 on that target.  Other targets keep the catchable unsupported arm."
   (or (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
       (and (nelisp-standalone--reader-dynamic-p)
-           (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64))))
+           (memq (nelisp-standalone-arena-rewrite-target)
+                 '(linux-x86_64 linux-aarch64)))))
 
 (defun nelisp-standalone--applyfn-ffi-unsupported-form ()
   "Codegen IR for the `nl-ffi-call' dispatch arm when the real extern
@@ -82360,7 +82362,12 @@ The trace parent directory must exist; tracing never skips a build stage."
        (set-file-modes out #o755)
        (nelisp-standalone--codesign-macos-adhoc out))
       ('linux-aarch64
-       (nelisp-link-units out units "_start" nil 'aarch64)
+       (if (getenv "NELISP_READER_DYNAMIC")
+           (nelisp-link-units-dynamic out units
+                                      nelisp-standalone--reader-extern-imports
+                                      "_start" "/lib/ld-linux-aarch64.so.1"
+                                      'aarch64)
+         (nelisp-link-units out units "_start" nil 'aarch64))
        (set-file-modes out #o755))
       (_
        ;; Phase 47.D Step B: opt into a dynamically linked reader (PT_INTERP +
