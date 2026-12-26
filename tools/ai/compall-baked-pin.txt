@@ -592,3 +592,13 @@ emacs-buffer-builtins--checked-char-motion
 emacs-buffer-builtins--checked-subr-arity
 emacs-cc-editfns-2--transpose-regions
 emacs-cc-editfns-2--replace-region-contents
+buffer-local-variables
+emacs-buffer-builtins--checked-function-arity
+emacs-cc-editfns-1--checked-arity
+emacs-cc-marker-1--remember-buffer-markers
+emacs-fileio-builtins--checked-arity
+emacs-line-builtins--checked-line-motion
+emacs-search-builtins--checked-arity
+emacs-search-builtins--checked-function-arity
+marker-last-position
+move-marker
