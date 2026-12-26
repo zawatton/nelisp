@@ -129,10 +129,13 @@ nil, use point and move point to the result."
       new-pos)))
 
 (unless (fboundp 'delete-field)
-  (defun delete-field (&optional pos)
-    "Delete the field surrounding POS."
-    (let* ((p (or pos (point))) (bounds (emacs-cc-editfns-1--field-bounds p)))
-      (delete-region (car bounds) (cdr bounds)))))
+  (defun delete-field (&rest arguments)
+  "Delete the field surrounding POS."
+  (unless (<= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list 'delete-field (length arguments))))
+  (let* ((p (or (car arguments) (point)))
+         (bounds (emacs-cc-editfns-1--field-bounds p)))
+    (delete-region (car bounds) (cdr bounds)))))
 
 (unless (fboundp 'field-string)
   (defun field-string (&optional pos)
@@ -141,10 +144,14 @@ nil, use point and move point to the result."
       (buffer-substring (car bounds) (cdr bounds)))))
 
 (unless (fboundp 'field-string-no-properties)
-  (defun field-string-no-properties (&optional pos)
-    "Return the contents of the field surrounding POS without text properties."
-    (let* ((p (or pos (point))) (bounds (emacs-cc-editfns-1--field-bounds p)))
-      (buffer-substring-no-properties (car bounds) (cdr bounds)))))
+  (defun field-string-no-properties (&rest arguments)
+  "Return the contents of the field surrounding POS without text properties."
+  (unless (<= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'field-string-no-properties (length arguments))))
+  (let* ((p (or (car arguments) (point)))
+         (bounds (emacs-cc-editfns-1--field-bounds p)))
+    (buffer-substring-no-properties (car bounds) (cdr bounds)))))
 
 (unless (fboundp 'gap-position)
   (defun gap-position ()
