@@ -3,8 +3,8 @@ sqlite-transaction 3 !wrong-type-argument sqlitep t
 sqlite-transaction 4 !wrong-type-argument sqlitep 0
 sqlite-transaction 5-29 !wrong-type-argument sqlitep $1
 sqlitep 2-29 =nil
-sqrt 0 !wrong-number-of-arguments #<subr sqrt> 0
-sqrt 1 !wrong-number-of-arguments #<subr sqrt> 2
+sqrt 0 !wrong-number-of-arguments (1 . 1) 0
+sqrt 1 !wrong-number-of-arguments (1 . 1) 2
 sqrt 2 !wrong-type-argument numberp nil
 sqrt 3 !wrong-type-argument numberp t
 sqrt 4 =0.0
@@ -31,16 +31,16 @@ string-as-multibyte 15 ="abc"
 string-as-multibyte 16 ="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100002]
 string-as-multibyte 17 =$1
 string-as-multibyte 18 ="\310\377\0"
-string-as-unibyte 0 !wrong-number-of-arguments #<subr string-as-unibyte> 0
-string-as-unibyte 1 !wrong-number-of-arguments #<subr string-as-unibyte> 2
+string-as-unibyte 0 !wrong-number-of-arguments (1 . 1) 0
+string-as-unibyte 1 !wrong-number-of-arguments (1 . 1) 2
 string-as-unibyte 2 !wrong-type-argument stringp nil
 string-as-unibyte 3 !wrong-type-argument stringp t
 string-as-unibyte 4 !wrong-type-argument stringp 0
 string-as-unibyte 5-13,19-29 !wrong-type-argument stringp $1
 string-as-unibyte 14-16,18 =$1
 string-as-unibyte 17 ="\346\227\245\346\234\254\350\252\236\303\251"
-string-bytes 0 !wrong-number-of-arguments #<subr string-bytes> 0
-string-bytes 1 !wrong-number-of-arguments #<subr string-bytes> 2
+string-bytes 0 !wrong-number-of-arguments (1 . 1) 0
+string-bytes 1 !wrong-number-of-arguments (1 . 1) 2
 string-bytes 2 !wrong-type-argument stringp nil
 string-bytes 3 !wrong-type-argument stringp t
 string-bytes 4 !wrong-type-argument stringp 0
@@ -63,9 +63,9 @@ string-distance 5,33 !wrong-type-argument stringp 0
 string-distance 6-14,20-30,34-41,47-112 !wrong-type-argument stringp $1
 string-distance 15-16,18-19 =0
 string-distance 42-46 !wrong-type-argument stringp $2
-string-equal 0 !wrong-number-of-arguments #<subr string-equal> 0
-string-equal 1 !wrong-number-of-arguments #<subr string-equal> 1
-string-equal 2 !wrong-number-of-arguments #<subr string-equal> 3
+string-equal 0 !wrong-number-of-arguments (2 . 2) 0
+string-equal 1 !wrong-number-of-arguments (2 . 2) 1
+string-equal 2 !wrong-number-of-arguments (2 . 2) 3
 string-equal 3-4,15-21 =t
 string-equal 5,33 !wrong-type-argument stringp 0
 string-equal 6-14,22-30,34-41,49-84 !wrong-type-argument stringp $1
@@ -74,8 +74,8 @@ string-lessp 3-4,15-21 =nil
 string-lessp 5,33 !wrong-type-argument stringp 0
 string-lessp 6-14,22-30,34-41,49-84 !wrong-type-argument stringp $1
 string-lessp 31-32,42-48 !wrong-type-argument stringp $2
-string-make-multibyte 0 !wrong-number-of-arguments #<subr string-make-multibyte> 0
-string-make-multibyte 1 !wrong-number-of-arguments #<subr string-make-multibyte> 2
+string-make-multibyte 0 !wrong-number-of-arguments (1 . 1) 0
+string-make-multibyte 1 !wrong-number-of-arguments (1 . 1) 2
 string-make-multibyte 2 !wrong-type-argument stringp nil
 string-make-multibyte 3 !wrong-type-argument stringp t
 string-make-multibyte 4 !wrong-type-argument stringp 0
@@ -88,9 +88,9 @@ string-make-unibyte 4 !wrong-type-argument stringp 0
 string-make-unibyte 5-13,19-29 !wrong-type-argument stringp $1
 string-make-unibyte 14-16,18 =$1
 string-make-unibyte 17 ="\345,\236\351"
-string-match 0 !wrong-number-of-arguments #<subr string-match> 0
-string-match 1 !wrong-number-of-arguments #<subr string-match> 1
-string-match 2 !wrong-number-of-arguments #<subr string-match> 5
+string-match 0 !wrong-number-of-arguments (2 . 4) 0
+string-match 1 !wrong-number-of-arguments (2 . 4) 1
+string-match 2 !wrong-number-of-arguments (2 . 4) 5
 string-match 3,31 !wrong-type-argument stringp nil
 string-match 4,32 !wrong-type-argument stringp t
 string-match 5,33 !wrong-type-argument stringp 0
@@ -104,8 +104,8 @@ string-search 5,33 !wrong-type-argument stringp 0
 string-search 6-14,20-30,34-41,47-112 !wrong-type-argument stringp $1
 string-search 15-19 =0
 string-search 42-46 !wrong-type-argument stringp $2
-string-to-char 0 !wrong-number-of-arguments #<subr string-to-char> 0
-string-to-char 1 !wrong-number-of-arguments #<subr string-to-char> 2
+string-to-char 0 !wrong-number-of-arguments (1 . 1) 0
+string-to-char 1 !wrong-number-of-arguments (1 . 1) 2
 string-to-char 2 !wrong-type-argument stringp nil
 string-to-char 3 !wrong-type-argument stringp t
 string-to-char 4 !wrong-type-argument stringp 0
@@ -114,8 +114,8 @@ string-to-char 14 =0
 string-to-char 15-16 =97
 string-to-char 17 =26085
 string-to-char 18 =200
-string-to-multibyte 0 !wrong-number-of-arguments #<subr string-to-multibyte> 0
-string-to-multibyte 1 !wrong-number-of-arguments #<subr string-to-multibyte> 2
+string-to-multibyte 0 !wrong-number-of-arguments (1 . 1) 0
+string-to-multibyte 1 !wrong-number-of-arguments (1 . 1) 2
 string-to-multibyte 2 !wrong-type-argument stringp nil
 string-to-multibyte 3 !wrong-type-argument stringp t
 string-to-multibyte 4 !wrong-type-argument stringp 0
@@ -155,8 +155,8 @@ string-width 15,43 =3
 string-width 16,44 =100000
 string-width 17,45 =7
 string-width 18,46 =4
-stringp 0 !wrong-number-of-arguments #<subr stringp> 0
-stringp 1 !wrong-number-of-arguments #<subr stringp> 2
+stringp 0 !wrong-number-of-arguments (1 . 1) 0
+stringp 1 !wrong-number-of-arguments (1 . 1) 2
 stringp 2-13,19-29 =nil
 stringp 14-18 =t
 subr-arity 2 !wrong-type-argument subrp nil
@@ -175,8 +175,8 @@ subr-type 2 !wrong-type-argument subrp nil
 subr-type 3 !wrong-type-argument subrp t
 subr-type 4 !wrong-type-argument subrp 0
 subr-type 5-29 !wrong-type-argument subrp $1
-subrp 0 !wrong-number-of-arguments #<subr subrp> 0
-subrp 1 !wrong-number-of-arguments #<subr subrp> 2
+subrp 0 !wrong-number-of-arguments (1 . 1) 0
+subrp 1 !wrong-number-of-arguments (1 . 1) 2
 subrp 2-29 =nil
 subst-char-in-region 3,31,58 !wrong-type-argument integer-or-marker-p nil
 subst-char-in-region 4,32,59 !wrong-type-argument integer-or-marker-p t
@@ -194,8 +194,8 @@ substitute-in-file-name 3 !wrong-type-argument stringp t
 substitute-in-file-name 4 !wrong-type-argument stringp 0
 substitute-in-file-name 5-13,19-29 !wrong-type-argument stringp $1
 substitute-in-file-name 14-18 =$1
-substring 0 !wrong-number-of-arguments #<subr substring> 0
-substring 1 !wrong-number-of-arguments #<subr substring> 4
+substring 0 !wrong-number-of-arguments (1 . 3) 0
+substring 1 !wrong-number-of-arguments (1 . 3) 4
 substring 2,30 !wrong-type-argument arrayp nil
 substring 3,31 !wrong-type-argument arrayp t
 substring 4,32 !wrong-type-argument arrayp 0
@@ -215,51 +215,51 @@ substring-no-properties 15,43 ="abc"
 substring-no-properties 16,44 ="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100002]
 substring-no-properties 17,45 ="\x65e5\x672c\x8a9e\x00e9"
 substring-no-properties 18,46 ="\310\377\0"
-sxhash-eq 0 !wrong-number-of-arguments #<subr sxhash-eq> 0
-sxhash-eq 1 !wrong-number-of-arguments #<subr sxhash-eq> 2
+sxhash-eq 0 !wrong-number-of-arguments (1 . 1) 0
+sxhash-eq 1 !wrong-number-of-arguments (1 . 1) 2
 sxhash-eq 2-29 =integer
-sxhash-eql 0 !wrong-number-of-arguments #<subr sxhash-eql> 0
-sxhash-eql 1 !wrong-number-of-arguments #<subr sxhash-eql> 2
+sxhash-eql 0 !wrong-number-of-arguments (1 . 1) 0
+sxhash-eql 1 !wrong-number-of-arguments (1 . 1) 2
 sxhash-eql 2-29 =integer
-sxhash-equal 0 !wrong-number-of-arguments #<subr sxhash-equal> 0
-sxhash-equal 1 !wrong-number-of-arguments #<subr sxhash-equal> 2
+sxhash-equal 0 !wrong-number-of-arguments (1 . 1) 0
+sxhash-equal 1 !wrong-number-of-arguments (1 . 1) 2
 sxhash-equal 2-29 =integer
 sxhash-equal-including-properties 2-29 =integer
-symbol-function 0 !wrong-number-of-arguments #<subr symbol-function> 0
-symbol-function 1 !wrong-number-of-arguments #<subr symbol-function> 2
+symbol-function 0 !wrong-number-of-arguments (1 . 1) 0
+symbol-function 1 !wrong-number-of-arguments (1 . 1) 2
 symbol-function 2-3,19-20 =nil
 symbol-function 4 !wrong-type-argument symbolp 0
 symbol-function 5-18,21-29 !wrong-type-argument symbolp $1
-symbol-name 0 !wrong-number-of-arguments #<subr symbol-name> 0
-symbol-name 1 !wrong-number-of-arguments #<subr symbol-name> 2
+symbol-name 0 !wrong-number-of-arguments (1 . 1) 0
+symbol-name 1 !wrong-number-of-arguments (1 . 1) 2
 symbol-name 2 ="nil"
 symbol-name 3 ="t"
 symbol-name 4 !wrong-type-argument symbolp 0
 symbol-name 5-18,21-29 !wrong-type-argument symbolp $1
 symbol-name 19 ="rf-sym"
 symbol-name 20 =":rf-key"
-symbol-plist 0 !wrong-number-of-arguments #<subr symbol-plist> 0
-symbol-plist 1 !wrong-number-of-arguments #<subr symbol-plist> 2
+symbol-plist 0 !wrong-number-of-arguments (1 . 1) 0
+symbol-plist 1 !wrong-number-of-arguments (1 . 1) 2
 symbol-plist 4 !wrong-type-argument symbolp 0
 symbol-plist 5-18,21-29 !wrong-type-argument symbolp $1
 symbol-plist 19-20 =nil
-symbol-value 0 !wrong-number-of-arguments #<subr symbol-value> 0
-symbol-value 1 !wrong-number-of-arguments #<subr symbol-value> 2
+symbol-value 0 !wrong-number-of-arguments (1 . 1) 0
+symbol-value 1 !wrong-number-of-arguments (1 . 1) 2
 symbol-value 2 =nil
 symbol-value 3 =t
 symbol-value 4 !wrong-type-argument symbolp 0
 symbol-value 5-18,21-29 !wrong-type-argument symbolp $1
 symbol-value 19 !void-variable $1
 symbol-value 20 =$1
-symbol-with-pos-p 0 !wrong-number-of-arguments #<subr symbol-with-pos-p> 0
-symbol-with-pos-p 1 !wrong-number-of-arguments #<subr symbol-with-pos-p> 2
+symbol-with-pos-p 0 !wrong-number-of-arguments (1 . 1) 0
+symbol-with-pos-p 1 !wrong-number-of-arguments (1 . 1) 2
 symbol-with-pos-p 2-29 =nil
 symbol-with-pos-pos 2 !wrong-type-argument symbol-with-pos-p nil
 symbol-with-pos-pos 3 !wrong-type-argument symbol-with-pos-p t
 symbol-with-pos-pos 4 !wrong-type-argument symbol-with-pos-p 0
 symbol-with-pos-pos 5-29 !wrong-type-argument symbol-with-pos-p $1
-symbolp 0 !wrong-number-of-arguments #<subr symbolp> 0
-symbolp 1 !wrong-number-of-arguments #<subr symbolp> 2
+symbolp 0 !wrong-number-of-arguments (1 . 1) 0
+symbolp 1 !wrong-number-of-arguments (1 . 1) 2
 symbolp 2-3,19-20 =t
 symbolp 4-18,21-29 =nil
 syntax-class-to-char 2 !wrong-type-argument fixnump nil
@@ -281,8 +281,8 @@ take 35,37,61-75,79-84 !wrong-type-argument listp $2
 take 59 !wrong-type-argument listp t
 take 60 !wrong-type-argument listp 0
 take 76-78 =(1)
-tan 0 !wrong-number-of-arguments #<subr tan> 0
-tan 1 !wrong-number-of-arguments #<subr tan> 2
+tan 0 !wrong-number-of-arguments (1 . 1) 0
+tan 1 !wrong-number-of-arguments (1 . 1) 2
 tan 2 !wrong-type-argument numberp nil
 tan 3 !wrong-type-argument numberp t
 tan 4 =0.0

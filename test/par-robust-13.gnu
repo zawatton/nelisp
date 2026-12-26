@@ -17,8 +17,8 @@ set-marker-insertion-type 4,32 !wrong-type-argument markerp t
 set-marker-insertion-type 5,33 !wrong-type-argument markerp 0
 set-marker-insertion-type 6-27,29-30,34-54,56-84 !wrong-type-argument markerp $1
 set-marker-insertion-type 28,55 =$2
-set-match-data 0 !wrong-number-of-arguments #<subr set-match-data> 0
-set-match-data 1 !wrong-number-of-arguments #<subr set-match-data> 3
+set-match-data 0 !wrong-number-of-arguments (1 . 2) 0
+set-match-data 1 !wrong-number-of-arguments (1 . 2) 3
 set-match-data 2,21,30,49 =nil
 set-match-data 3,31 !wrong-type-argument listp t
 set-match-data 4,32 !wrong-type-argument listp 0
@@ -205,33 +205,33 @@ set-window-start 3 =nil
 set-window-start 31 =$2
 set-window-vscroll 3 !wrong-type-argument numberp nil
 set-window-vscroll 31 =0
-setcar 0 !wrong-number-of-arguments #<subr setcar> 0
-setcar 1 !wrong-number-of-arguments #<subr setcar> 1
-setcar 2 !wrong-number-of-arguments #<subr setcar> 3
+setcar 0 !wrong-number-of-arguments (2 . 2) 0
+setcar 1 !wrong-number-of-arguments (2 . 2) 1
+setcar 2 !wrong-number-of-arguments (2 . 2) 3
 setcar 3,31 !wrong-type-argument consp nil
 setcar 4,32 !wrong-type-argument consp t
 setcar 5,33 !wrong-type-argument consp 0
 setcar 6-21,25-30,34-48,52-84 !wrong-type-argument consp $1
 setcar 22-24,49-51 =$2
-setcdr 0 !wrong-number-of-arguments #<subr setcdr> 0
-setcdr 1 !wrong-number-of-arguments #<subr setcdr> 1
-setcdr 2 !wrong-number-of-arguments #<subr setcdr> 3
+setcdr 0 !wrong-number-of-arguments (2 . 2) 0
+setcdr 1 !wrong-number-of-arguments (2 . 2) 1
+setcdr 2 !wrong-number-of-arguments (2 . 2) 3
 setcdr 3,31 !wrong-type-argument consp nil
 setcdr 4,32 !wrong-type-argument consp t
 setcdr 5,33 !wrong-type-argument consp 0
 setcdr 6-21,25-30,34-48,52-84 !wrong-type-argument consp $1
 setcdr 22-24,49-51 =$2
-setplist 0 !wrong-number-of-arguments #<subr setplist> 0
-setplist 1 !wrong-number-of-arguments #<subr setplist> 1
-setplist 2 !wrong-number-of-arguments #<subr setplist> 3
+setplist 0 !wrong-number-of-arguments (2 . 2) 0
+setplist 1 !wrong-number-of-arguments (2 . 2) 1
+setplist 2 !wrong-number-of-arguments (2 . 2) 3
 setplist 3 =nil
 setplist 4 =t
 setplist 5,33 !wrong-type-argument symbolp 0
 setplist 6-19,22-30,34-46,49-84 !wrong-type-argument symbolp $1
 setplist 20-21 =$1
 setplist 31-32,47-48 =$2
-signal 0 !wrong-number-of-arguments #<subr signal> 0
-signal 1 !wrong-number-of-arguments #<subr signal> 3
+signal 0 !wrong-number-of-arguments (1 . 2) 0
+signal 1 !wrong-number-of-arguments (1 . 2) 3
 signal 2,30 !error
 signal 3,31 !error "Invalid error symbol" t
 signal 4,32 !wrong-type-argument symbolp 0
@@ -239,8 +239,8 @@ signal 5-18,24-29,33-46,52-84 !wrong-type-argument symbolp $1
 signal 19-20,47-48 !error "Invalid error symbol" $1
 signal 21-23,49-51 !wrong-type-argument symbolp 1
 signal-names 0 =("RTMAX" "RTMAX-1" "RTMAX-2" "RTMAX-3" "RTMAX-4" "RTMAX-5" "RTMAX-6" "RTMAX-7" ...)
-sin 0 !wrong-number-of-arguments #<subr sin> 0
-sin 1 !wrong-number-of-arguments #<subr sin> 2
+sin 0 !wrong-number-of-arguments (1 . 1) 0
+sin 1 !wrong-number-of-arguments (1 . 1) 2
 sin 2 !wrong-type-argument numberp nil
 sin 3 !wrong-type-argument numberp t
 sin 4 =0.0
@@ -285,7 +285,7 @@ skip-syntax-forward 3,31 !wrong-type-argument stringp t
 skip-syntax-forward 4,32 !wrong-type-argument stringp 0
 skip-syntax-forward 5-13,19-29,33-41,47-84 !wrong-type-argument stringp $1
 skip-syntax-forward 14-18,42-46 =0
-sort 0 !wrong-number-of-arguments #<subr sort> 0
+sort 0 !wrong-number-of-arguments (1 . many) 0
 sort 1,29 =nil
 sort 2,30 !wrong-type-argument list-or-vector-p t
 sort 3,31 !wrong-type-argument list-or-vector-p 0

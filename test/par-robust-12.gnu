@@ -20,9 +20,9 @@ register-code-conversion-map 4 !wrong-type-argument vectorp t
 register-code-conversion-map 20-21 !wrong-type-argument vectorp $1
 register-code-conversion-map 25-26,79-80 !wrong-type-argument symbolp $1
 register-code-conversion-map 31-32,47-48 !wrong-type-argument vectorp $2
-remhash 0 !wrong-number-of-arguments #<subr remhash> 0
-remhash 1 !wrong-number-of-arguments #<subr remhash> 1
-remhash 2 !wrong-number-of-arguments #<subr remhash> 3
+remhash 0 !wrong-number-of-arguments (2 . 2) 0
+remhash 1 !wrong-number-of-arguments (2 . 2) 1
+remhash 2 !wrong-number-of-arguments (2 . 2) 3
 remhash 3,58 !wrong-type-argument hash-table-p nil
 remhash 4,59 !wrong-type-argument hash-table-p t
 remhash 5,60 !wrong-type-argument hash-table-p 0
@@ -207,14 +207,14 @@ secure-hash-algorithms 0 =cons
 select-window 3,31 !wrong-type-argument window-live-p t
 select-window 4,32 !wrong-type-argument window-live-p 0
 select-window 5-29,33-84 !wrong-type-argument window-live-p $1
-sequencep 0 !wrong-number-of-arguments #<subr sequencep> 0
-sequencep 1 !wrong-number-of-arguments #<subr sequencep> 2
+sequencep 0 !wrong-number-of-arguments (1 . 1) 0
+sequencep 1 !wrong-number-of-arguments (1 . 1) 2
 sequencep 2,14-18,21-25 =t
 sequencep 3-13,19-20,26-29 =nil
 serial-process-configure 0,29-83 !error "Buffer rf-work has no process"
-set 0 !wrong-number-of-arguments #<subr set> 0
-set 1 !wrong-number-of-arguments #<subr set> 1
-set 2 !wrong-number-of-arguments #<subr set> 3
+set 0 !wrong-number-of-arguments (2 . 2) 0
+set 1 !wrong-number-of-arguments (2 . 2) 1
+set 2 !wrong-number-of-arguments (2 . 2) 3
 set 3,31 !setting-constant nil
 set 4,32 !setting-constant t
 set 5,33 !wrong-type-argument symbolp 0

@@ -51,9 +51,9 @@ make-overlay 87 !wrong-type-argument bufferp 0
 make-overlay 88 !wrong-type-argument bufferp $1
 make-overlay 89-108,110-112 !wrong-type-argument bufferp $3
 make-overlay 109 !error "Attempt to create overlay in a dead buffer"
-make-record 0 !wrong-number-of-arguments #<subr make-record> 0
-make-record 1 !wrong-number-of-arguments #<subr make-record> 2
-make-record 2 !wrong-number-of-arguments #<subr make-record> 4
+make-record 0 !wrong-number-of-arguments (3 . 3) 0
+make-record 1 !wrong-number-of-arguments (3 . 3) 2
+make-record 2 !wrong-number-of-arguments (3 . 3) 4
 make-record 3,58 !wrong-type-argument wholenump nil
 make-record 4,59 !wrong-type-argument wholenump t
 make-record 5 =#s(0)
@@ -144,9 +144,9 @@ make-sparse-keymap 26 =(keymap #<killed buffer>)
 make-sparse-keymap 27 =(keymap #<marker in no buffer>)
 make-sparse-keymap 28 =(keymap #s(hash-table))
 make-sparse-keymap 29 =(keymap #[(&rest _) (nil) (t)])
-make-string 0 !wrong-number-of-arguments #<subr make-string> 0
-make-string 1 !wrong-number-of-arguments #<subr make-string> 1
-make-string 2 !wrong-number-of-arguments #<subr make-string> 4
+make-string 0 !wrong-number-of-arguments (2 . 3) 0
+make-string 1 !wrong-number-of-arguments (2 . 3) 1
+make-string 2 !wrong-number-of-arguments (2 . 3) 4
 make-string 3,31 !wrong-type-argument wholenump nil
 make-string 4,32 !wrong-type-argument wholenump t
 make-string 5,33 =""
@@ -157,8 +157,8 @@ make-string 58 !wrong-type-argument characterp nil
 make-string 59 !wrong-type-argument characterp t
 make-string 60 ="\0"
 make-string 61-84 !wrong-type-argument characterp $2
-make-symbol 0 !wrong-number-of-arguments #<subr make-symbol> 0
-make-symbol 1 !wrong-number-of-arguments #<subr make-symbol> 2
+make-symbol 0 !wrong-number-of-arguments (1 . 1) 0
+make-symbol 1 !wrong-number-of-arguments (1 . 1) 2
 make-symbol 2 !wrong-type-argument stringp nil
 make-symbol 3 !wrong-type-argument stringp t
 make-symbol 4 !wrong-type-argument stringp 0
@@ -197,9 +197,9 @@ make-variable-buffer-local 4 !wrong-type-argument symbolp 0
 make-variable-buffer-local 5-18,21-29 !wrong-type-argument symbolp $1
 make-variable-buffer-local 19 =$1
 make-variable-buffer-local 20 !setting-constant $1
-make-vector 0 !wrong-number-of-arguments #<subr make-vector> 0
-make-vector 1 !wrong-number-of-arguments #<subr make-vector> 1
-make-vector 2 !wrong-number-of-arguments #<subr make-vector> 3
+make-vector 0 !wrong-number-of-arguments (2 . 2) 0
+make-vector 1 !wrong-number-of-arguments (2 . 2) 1
+make-vector 2 !wrong-number-of-arguments (2 . 2) 3
 make-vector 3,31 !wrong-type-argument wholenump nil
 make-vector 4,32 !wrong-type-argument wholenump t
 make-vector 5,33 =[]
@@ -232,8 +232,8 @@ make-vector 81 =[#<killed buffer>]
 make-vector 82 =[#<marker in no buffer>]
 make-vector 83 =[#s(hash-table)]
 make-vector 84 =[#[(&rest _) (nil) (t)]]
-makunbound 0 !wrong-number-of-arguments #<subr makunbound> 0
-makunbound 1 !wrong-number-of-arguments #<subr makunbound> 2
+makunbound 0 !wrong-number-of-arguments (1 . 1) 0
+makunbound 1 !wrong-number-of-arguments (1 . 1) 2
 makunbound 2 !setting-constant nil
 makunbound 3 !setting-constant t
 makunbound 4 !wrong-type-argument symbolp 0
@@ -280,9 +280,9 @@ mapbacktrace 4,32 !invalid-function 0
 mapbacktrace 5-18,21-28,33-46,49-56 !invalid-function $1
 mapbacktrace 19-20,47-48 !void-function $1
 mapbacktrace 29,57-84 =nil
-mapc 0 !wrong-number-of-arguments #<subr mapc> 0
-mapc 1 !wrong-number-of-arguments #<subr mapc> 1
-mapc 2 !wrong-number-of-arguments #<subr mapc> 3
+mapc 0 !wrong-number-of-arguments (2 . 2) 0
+mapc 1 !wrong-number-of-arguments (2 . 2) 1
+mapc 2 !wrong-number-of-arguments (2 . 2) 3
 mapc 3,58 =nil
 mapc 4,59 !wrong-type-argument sequencep t
 mapc 5,60 !wrong-type-argument sequencep 0
@@ -301,9 +301,9 @@ mapcan 16-19,22,25,70-73,76,79 !invalid-function $1
 mapcan 23,77 !circular-list #1=(3 1 2 . #1#)
 mapcan 24,78 !wrong-type-argument listp 2
 mapcan 27-29,31-57,61-68,74-75,81-83 !wrong-type-argument sequencep $2
-mapcar 0 !wrong-number-of-arguments #<subr mapcar> 0
-mapcar 1 !wrong-number-of-arguments #<subr mapcar> 1
-mapcar 2 !wrong-number-of-arguments #<subr mapcar> 3
+mapcar 0 !wrong-number-of-arguments (2 . 2) 0
+mapcar 1 !wrong-number-of-arguments (2 . 2) 1
+mapcar 2 !wrong-number-of-arguments (2 . 2) 3
 mapcar 3,15,26,58,69,80 =nil
 mapcar 4,59 !wrong-type-argument sequencep t
 mapcar 5,60 !wrong-type-argument sequencep 0
@@ -322,9 +322,9 @@ mapconcat 23,77 !circular-list #1=(3 1 2 . #1#)
 mapconcat 24,78 !wrong-type-argument listp 2
 mapconcat 27-29,31-57,61-68,74-75,81-83 !wrong-type-argument sequencep $2
 mapconcat 69 =$2
-maphash 0 !wrong-number-of-arguments #<subr maphash> 0
-maphash 1 !wrong-number-of-arguments #<subr maphash> 1
-maphash 2 !wrong-number-of-arguments #<subr maphash> 3
+maphash 0 !wrong-number-of-arguments (2 . 2) 0
+maphash 1 !wrong-number-of-arguments (2 . 2) 1
+maphash 2 !wrong-number-of-arguments (2 . 2) 3
 maphash 3,58 !wrong-type-argument hash-table-p nil
 maphash 4,59 !wrong-type-argument hash-table-p t
 maphash 5,60 !wrong-type-argument hash-table-p 0
@@ -351,26 +351,26 @@ marker-position 3 !wrong-type-argument markerp t
 marker-position 4 !wrong-type-argument markerp 0
 marker-position 5-26,28-29 !wrong-type-argument markerp $1
 marker-position 27 =nil
-markerp 0 !wrong-number-of-arguments #<subr markerp> 0
-markerp 1 !wrong-number-of-arguments #<subr markerp> 2
+markerp 0 !wrong-number-of-arguments (1 . 1) 0
+markerp 1 !wrong-number-of-arguments (1 . 1) 2
 markerp 2-26,28-29 =nil
 markerp 27 =t
-match-beginning 0 !wrong-number-of-arguments #<subr match-beginning> 0
-match-beginning 1 !wrong-number-of-arguments #<subr match-beginning> 2
+match-beginning 0 !wrong-number-of-arguments (1 . 1) 0
+match-beginning 1 !wrong-number-of-arguments (1 . 1) 2
 match-beginning 2 !wrong-type-argument fixnump nil
 match-beginning 3 !wrong-type-argument fixnump t
 match-beginning 4 =0
 match-beginning 6,8 !args-out-of-range $1 0
 match-beginning 7 =nil
 match-beginning 9-29 !wrong-type-argument fixnump $1
-match-data 1 !wrong-number-of-arguments #<subr match-data> 4
+match-data 1 !wrong-number-of-arguments (0 . 3) 4
 match-data 76,78 =$2
 match-data--translate 2 !wrong-type-argument fixnump nil
 match-data--translate 3 !wrong-type-argument fixnump t
 match-data--translate 4-8 =nil
 match-data--translate 9-29 !wrong-type-argument fixnump $1
-match-end 0 !wrong-number-of-arguments #<subr match-end> 0
-match-end 1 !wrong-number-of-arguments #<subr match-end> 2
+match-end 0 !wrong-number-of-arguments (1 . 1) 0
+match-end 1 !wrong-number-of-arguments (1 . 1) 2
 match-end 2 !wrong-type-argument fixnump nil
 match-end 3 !wrong-type-argument fixnump t
 match-end 6,8 !args-out-of-range $1 0
@@ -380,7 +380,7 @@ matching-paren 2 !wrong-type-argument characterp nil
 matching-paren 3 !wrong-type-argument characterp t
 matching-paren 4-5 =nil
 matching-paren 6-29 !wrong-type-argument characterp $1
-max 0 !wrong-number-of-arguments #<subr max> 0
+max 0 !wrong-number-of-arguments (1 . many) 0
 max 1,29,31-40,84-111 !wrong-type-argument number-or-marker-p nil
 max 2,30,57 !wrong-type-argument number-or-marker-p t
 max 3 =0
@@ -400,9 +400,9 @@ md5 16,44 ="1af6d6f2f682f76f80e606aeaaee1680"
 md5 17,45 ="1557f7fa77c1b1d542d1450eb428f033"
 md5 18,46 ="0713b5ca306e3b7f1012c23fe38678f0"
 md5 26,54 !error "Selecting deleted buffer"
-member 0 !wrong-number-of-arguments #<subr member> 0
-member 1 !wrong-number-of-arguments #<subr member> 1
-member 2 !wrong-number-of-arguments #<subr member> 3
+member 0 !wrong-number-of-arguments (2 . 2) 0
+member 1 !wrong-number-of-arguments (2 . 2) 1
+member 2 !wrong-number-of-arguments (2 . 2) 3
 member 3,22,58 =nil
 member 4,59 !wrong-type-argument listp t
 member 5,60 !wrong-type-argument listp 0
@@ -412,9 +412,9 @@ member 23 !circular-list #1=(3 1 2 . #1#)
 member 76-78 =$2
 memory-info 0 =cons
 memory-use-counts 0 =cons
-memq 0 !wrong-number-of-arguments #<subr memq> 0
-memq 1 !wrong-number-of-arguments #<subr memq> 1
-memq 2 !wrong-number-of-arguments #<subr memq> 3
+memq 0 !wrong-number-of-arguments (2 . 2) 0
+memq 1 !wrong-number-of-arguments (2 . 2) 1
+memq 2 !wrong-number-of-arguments (2 . 2) 3
 memq 3,22,58 =nil
 memq 4,59 !wrong-type-argument listp t
 memq 5,60 !wrong-type-argument listp 0
@@ -450,7 +450,7 @@ message-or-box 2,30 !wrong-type-argument stringp t
 message-or-box 3,31 !wrong-type-argument stringp 0
 message-or-box 4-12,18-28,32-40,46-111 !wrong-type-argument stringp $1
 message-or-box 13-16,41-44 =$1
-min 0 !wrong-number-of-arguments #<subr min> 0
+min 0 !wrong-number-of-arguments (1 . many) 0
 min 1,29,31-40,84-111 !wrong-type-argument number-or-marker-p nil
 min 2,30,57 !wrong-type-argument number-or-marker-p t
 min 3,58 =0

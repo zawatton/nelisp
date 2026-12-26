@@ -13,8 +13,8 @@ multibyte-char-to-unibyte 3 !wrong-type-argument characterp t
 multibyte-char-to-unibyte 4 =0
 multibyte-char-to-unibyte 5 =$1
 multibyte-char-to-unibyte 6-29 !wrong-type-argument characterp $1
-multibyte-string-p 0 !wrong-number-of-arguments #<subr multibyte-string-p> 0
-multibyte-string-p 1 !wrong-number-of-arguments #<subr multibyte-string-p> 2
+multibyte-string-p 0 !wrong-number-of-arguments (1 . 1) 0
+multibyte-string-p 1 !wrong-number-of-arguments (1 . 1) 2
 multibyte-string-p 2-16,18-29 =nil
 multibyte-string-p 17 =t
 mutex-lock 2 !wrong-type-argument mutexp nil
@@ -30,9 +30,9 @@ mutex-unlock 3 !wrong-type-argument mutexp t
 mutex-unlock 4 !wrong-type-argument mutexp 0
 mutex-unlock 5-29 !wrong-type-argument mutexp $1
 mutexp 2-29 =nil
-narrow-to-region 0 !wrong-number-of-arguments #<subr narrow-to-region> 0
-narrow-to-region 1 !wrong-number-of-arguments #<subr narrow-to-region> 1
-narrow-to-region 2 !wrong-number-of-arguments #<subr narrow-to-region> 3
+narrow-to-region 0 !wrong-number-of-arguments (2 . 2) 0
+narrow-to-region 1 !wrong-number-of-arguments (2 . 2) 1
+narrow-to-region 2 !wrong-number-of-arguments (2 . 2) 3
 narrow-to-region 3,31,58 !wrong-type-argument integer-or-marker-p nil
 narrow-to-region 4,32,59 !wrong-type-argument integer-or-marker-p t
 narrow-to-region 5 !args-out-of-range 0 0
@@ -144,8 +144,8 @@ ngettext 6-14,20-30,34-41,47-111 !wrong-type-argument stringp $1
 ngettext 15 !wrong-type-argument integerp $1
 ngettext 16-19 !wrong-type-argument integerp $3
 ngettext 42-46 !wrong-type-argument stringp $2
-nlistp 0 !wrong-number-of-arguments #<subr nlistp> 0
-nlistp 1 !wrong-number-of-arguments #<subr nlistp> 2
+nlistp 0 !wrong-number-of-arguments (1 . 1) 0
+nlistp 1 !wrong-number-of-arguments (1 . 1) 2
 nlistp 2,21-23 =nil
 nlistp 3-20,24-29 =t
 nreverse 2 =nil
@@ -168,9 +168,9 @@ ntake 12-30,39-57 !wrong-type-argument integerp $1
 ntake 35,37,61-75,79-84 !wrong-type-argument listp $2
 ntake 59 !wrong-type-argument listp t
 ntake 60 !wrong-type-argument listp 0
-nth 0 !wrong-number-of-arguments #<subr nth> 0
-nth 1 !wrong-number-of-arguments #<subr nth> 1
-nth 2 !wrong-number-of-arguments #<subr nth> 3
+nth 0 !wrong-number-of-arguments (2 . 2) 0
+nth 1 !wrong-number-of-arguments (2 . 2) 1
+nth 2 !wrong-number-of-arguments (2 . 2) 3
 nth 3,31 !wrong-type-argument integerp nil
 nth 4,32 !wrong-type-argument integerp t
 nth 5,60 !wrong-type-argument listp 0
@@ -181,9 +181,9 @@ nth 58 =nil
 nth 59 !wrong-type-argument listp t
 nth 76-77 =2
 nth 78 !wrong-type-argument listp 2
-nthcdr 0 !wrong-number-of-arguments #<subr nthcdr> 0
-nthcdr 1 !wrong-number-of-arguments #<subr nthcdr> 1
-nthcdr 2 !wrong-number-of-arguments #<subr nthcdr> 3
+nthcdr 0 !wrong-number-of-arguments (2 . 2) 0
+nthcdr 1 !wrong-number-of-arguments (2 . 2) 1
+nthcdr 2 !wrong-number-of-arguments (2 . 2) 3
 nthcdr 3,31 !wrong-type-argument integerp nil
 nthcdr 4,32 !wrong-type-argument integerp t
 nthcdr 5 =0
@@ -198,15 +198,15 @@ nthcdr 60 !wrong-type-argument listp 0
 nthcdr 76 =(2 3)
 nthcdr 77 =#1=(2 3 1 . #1#)
 nthcdr 78 =2
-null 0 !wrong-number-of-arguments #<subr null> 0
-null 1 !wrong-number-of-arguments #<subr null> 2
+null 0 !wrong-number-of-arguments (1 . 1) 0
+null 1 !wrong-number-of-arguments (1 . 1) 2
 null 2 =t
 null 3-29 =nil
 num-processors 0,2-29 =integer
 number-or-marker-p 2-3,14-26,28-29 =nil
 number-or-marker-p 4-13,27 =t
-number-to-string 0 !wrong-number-of-arguments #<subr number-to-string> 0
-number-to-string 1 !wrong-number-of-arguments #<subr number-to-string> 2
+number-to-string 0 !wrong-number-of-arguments (1 . 1) 0
+number-to-string 1 !wrong-number-of-arguments (1 . 1) 2
 number-to-string 2 !wrong-type-argument numberp nil
 number-to-string 3 !wrong-type-argument numberp t
 number-to-string 4 ="0"
@@ -220,8 +220,8 @@ number-to-string 11 ="1.5"
 number-to-string 12 ="1.0e+INF"
 number-to-string 13 ="0.0e+NaN"
 number-to-string 14-29 !wrong-type-argument numberp $1
-numberp 0 !wrong-number-of-arguments #<subr numberp> 0
-numberp 1 !wrong-number-of-arguments #<subr numberp> 2
+numberp 0 !wrong-number-of-arguments (1 . 1) 0
+numberp 1 !wrong-number-of-arguments (1 . 1) 2
 numberp 2-3,14-29 =nil
 numberp 4-13 =t
 obarray-clear 2 !wrong-type-argument obarrayp nil
@@ -310,9 +310,9 @@ parse-partial-sexp 34,36,38,62,64 !args-out-of-range #<buffer rf-work> $1 $2
 parse-partial-sexp 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
 parse-partial-sexp 86 !wrong-type-argument fixnump t
 parse-partial-sexp 94-112 !wrong-type-argument fixnump $3
-plist-get 0 !wrong-number-of-arguments #<subr plist-get> 0
-plist-get 1 !wrong-number-of-arguments #<subr plist-get> 1
-plist-get 2 !wrong-number-of-arguments #<subr plist-get> 4
+plist-get 0 !wrong-number-of-arguments (2 . 3) 0
+plist-get 1 !wrong-number-of-arguments (2 . 3) 1
+plist-get 2 !wrong-number-of-arguments (2 . 3) 4
 plist-get 3-48,51-112 =nil
 plist-get 49-50 =2
 plist-member 3,22,31 =nil
@@ -328,22 +328,22 @@ plist-put 23 !circular-list #1=(2 3 1 . #1#)
 plist-put 31 =(1 1)
 plist-put 49-50 =$1
 point 0 =3
-point 1 !wrong-number-of-arguments #<subr point> 1
+point 1 !wrong-number-of-arguments (0 . 0) 1
 point-marker 0 =#<marker at 3 in rf-work>
 point-max 0 =15
-point-max 1 !wrong-number-of-arguments #<subr point-max> 1
+point-max 1 !wrong-number-of-arguments (0 . 0) 1
 point-max-marker 0 =#<marker at 15 in rf-work>
 point-min 0 =1
-point-min 1 !wrong-number-of-arguments #<subr point-min> 1
+point-min 1 !wrong-number-of-arguments (0 . 0) 1
 point-min-marker 0 =#<marker at 1 in rf-work>
 pos-bol 0,2,4,6,8,10 =1
-pos-bol 1 !wrong-number-of-arguments #<subr pos-bol> 2
+pos-bol 1 !wrong-number-of-arguments (0 . 1) 2
 pos-bol 3 !wrong-type-argument integerp t
 pos-bol 5 =$1
 pos-bol 7,9 =15
 pos-bol 11-29 !wrong-type-argument integerp $1
 pos-eol 0,2,5 =8
-pos-eol 1 !wrong-number-of-arguments #<subr pos-eol> 2
+pos-eol 1 !wrong-number-of-arguments (0 . 1) 2
 pos-eol 3 !wrong-type-argument integerp t
 pos-eol 4,6,8,10 =1
 pos-eol 7,9 =15

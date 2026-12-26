@@ -47,9 +47,9 @@ buffer-substring 33 !args-out-of-range #<buffer rf-work> 0 $2
 buffer-substring 34-38,61-65 !args-out-of-range #<buffer rf-work> $1 $2
 buffer-substring 60 !args-out-of-range #<buffer rf-work> $1 0
 buffer-substring 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
-buffer-substring-no-properties 0 !wrong-number-of-arguments #<subr buffer-substring-no-properties> 0
-buffer-substring-no-properties 1 !wrong-number-of-arguments #<subr buffer-substring-no-properties> 1
-buffer-substring-no-properties 2 !wrong-number-of-arguments #<subr buffer-substring-no-properties> 3
+buffer-substring-no-properties 0 !wrong-number-of-arguments (2 . 2) 0
+buffer-substring-no-properties 1 !wrong-number-of-arguments (2 . 2) 1
+buffer-substring-no-properties 2 !wrong-number-of-arguments (2 . 2) 3
 buffer-substring-no-properties 3,31,58 !wrong-type-argument integer-or-marker-p nil
 buffer-substring-no-properties 4,32,59 !wrong-type-argument integer-or-marker-p t
 buffer-substring-no-properties 5 !args-out-of-range #<buffer rf-work> 0 0
@@ -65,19 +65,19 @@ buffer-swap-text 2 !wrong-type-argument bufferp nil
 buffer-swap-text 3 !wrong-type-argument bufferp t
 buffer-swap-text 4 !wrong-type-argument bufferp 0
 buffer-swap-text 5-25,27-29 !wrong-type-argument bufferp $1
-bufferp 0 !wrong-number-of-arguments #<subr bufferp> 0
-bufferp 1 !wrong-number-of-arguments #<subr bufferp> 2
+bufferp 0 !wrong-number-of-arguments (1 . 1) 0
+bufferp 1 !wrong-number-of-arguments (1 . 1) 2
 bufferp 2-25,27-29 =nil
 bufferp 26 =t
 bury-buffer-internal 2 !wrong-type-argument bufferp nil
 bury-buffer-internal 3 !wrong-type-argument bufferp t
 bury-buffer-internal 4 !wrong-type-argument bufferp 0
 bury-buffer-internal 5-25,27-29 !wrong-type-argument bufferp $1
-byte-code 0 !wrong-number-of-arguments #<subr byte-code> 0
-byte-code 1 !wrong-number-of-arguments #<subr byte-code> 2
-byte-code 2 !wrong-number-of-arguments #<subr byte-code> 4
-byte-code-function-p 0 !wrong-number-of-arguments #<subr byte-code-function-p> 0
-byte-code-function-p 1 !wrong-number-of-arguments #<subr byte-code-function-p> 2
+byte-code 0 !wrong-number-of-arguments (3 . 3) 0
+byte-code 1 !wrong-number-of-arguments (3 . 3) 2
+byte-code 2 !wrong-number-of-arguments (3 . 3) 4
+byte-code-function-p 0 !wrong-number-of-arguments (1 . 1) 0
+byte-code-function-p 1 !wrong-number-of-arguments (1 . 1) 2
 byte-code-function-p 2-29 =nil
 byte-to-position 2 !wrong-type-argument fixnump nil
 byte-to-position 3 !wrong-type-argument fixnump t
@@ -135,8 +135,8 @@ capitalize-word 2 !wrong-type-argument fixnump nil
 capitalize-word 3 !wrong-type-argument fixnump t
 capitalize-word 4-8 =nil
 capitalize-word 11-29 !wrong-type-argument fixnump $1
-car 0 !wrong-number-of-arguments #<subr car> 0
-car 1 !wrong-number-of-arguments #<subr car> 2
+car 0 !wrong-number-of-arguments (1 . 1) 0
+car 1 !wrong-number-of-arguments (1 . 1) 2
 car 2 =nil
 car 3 !wrong-type-argument listp t
 car 4 !wrong-type-argument listp 0
@@ -163,8 +163,8 @@ category-table-p 2-29 =nil
 ccl-execute 4-30,32-84 !error "Invalid CCL program"
 ccl-execute-on-string 4-30,32-111 !error "Invalid CCL program"
 ccl-program-p 2-23,26-29 =nil
-cdr 0 !wrong-number-of-arguments #<subr cdr> 0
-cdr 1 !wrong-number-of-arguments #<subr cdr> 2
+cdr 0 !wrong-number-of-arguments (1 . 1) 0
+cdr 1 !wrong-number-of-arguments (1 . 1) 2
 cdr 2 =nil
 cdr 3 !wrong-type-argument listp t
 cdr 4 !wrong-type-argument listp 0
@@ -187,14 +187,14 @@ ceiling 59 !arith-error
 ceiling 61 =$2
 ceiling 69-84 !wrong-type-argument numberp $2
 char-after 0,2 =101
-char-after 1 !wrong-number-of-arguments #<subr char-after> 2
+char-after 1 !wrong-number-of-arguments (0 . 1) 2
 char-after 3 !wrong-type-argument integer-or-marker-p t
 char-after 4,6-10 =nil
 char-after 5 =111
 char-after 11-26,28-29 !wrong-type-argument integer-or-marker-p $1
 char-after 27 !error "Marker does not point anywhere"
 char-before 0,2 =110
-char-before 1 !wrong-number-of-arguments #<subr char-before> 2
+char-before 1 !wrong-number-of-arguments (0 . 1) 2
 char-before 3 !wrong-type-argument integer-or-marker-p t
 char-before 4-10 =nil
 char-before 11-26,28-29 !wrong-type-argument integer-or-marker-p $1
@@ -234,8 +234,8 @@ char-table-extra-slot 3,31 !wrong-type-argument char-table-p nil
 char-table-extra-slot 4,32 !wrong-type-argument char-table-p t
 char-table-extra-slot 5,33 !wrong-type-argument char-table-p 0
 char-table-extra-slot 6-30,34-84 !wrong-type-argument char-table-p $1
-char-table-p 0 !wrong-number-of-arguments #<subr char-table-p> 0
-char-table-p 1 !wrong-number-of-arguments #<subr char-table-p> 2
+char-table-p 0 !wrong-number-of-arguments (1 . 1) 0
+char-table-p 1 !wrong-number-of-arguments (1 . 1) 2
 char-table-p 2-29 =nil
 char-table-parent 2 !wrong-type-argument char-table-p nil
 char-table-parent 3 !wrong-type-argument char-table-p t
@@ -249,8 +249,8 @@ char-table-subtype 2 !wrong-type-argument char-table-p nil
 char-table-subtype 3 !wrong-type-argument char-table-p t
 char-table-subtype 4 !wrong-type-argument char-table-p 0
 char-table-subtype 5-29 !wrong-type-argument char-table-p $1
-char-to-string 0 !wrong-number-of-arguments #<subr char-to-string> 0
-char-to-string 1 !wrong-number-of-arguments #<subr char-to-string> 2
+char-to-string 0 !wrong-number-of-arguments (1 . 1) 0
+char-to-string 1 !wrong-number-of-arguments (1 . 1) 2
 char-to-string 2 !wrong-type-argument characterp nil
 char-to-string 3 !wrong-type-argument characterp t
 char-to-string 4 ="\0"

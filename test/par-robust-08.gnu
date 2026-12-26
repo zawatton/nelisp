@@ -256,8 +256,8 @@ ldexp 59 !wrong-type-argument fixnump t
 ldexp 60 =1.0
 ldexp 61 =0.5
 ldexp 66-84 !wrong-type-argument fixnump $2
-length 0 !wrong-number-of-arguments #<subr length> 0
-length 1 !wrong-number-of-arguments #<subr length> 2
+length 0 !wrong-number-of-arguments (1 . 1) 0
+length 1 !wrong-number-of-arguments (1 . 1) 2
 length 2,14,25 =0
 length 3 !wrong-type-argument sequencep t
 length 4 !wrong-type-argument sequencep 0
@@ -431,8 +431,8 @@ list-fonts 2,30 !wrong-type-argument font-spec nil
 list-fonts 3,31 !wrong-type-argument font-spec t
 list-fonts 4,32 !wrong-type-argument font-spec 0
 list-fonts 5-29,33-57,85-112 !wrong-type-argument font-spec $1
-listp 0 !wrong-number-of-arguments #<subr listp> 0
-listp 1 !wrong-number-of-arguments #<subr listp> 2
+listp 0 !wrong-number-of-arguments (1 . 1) 0
+listp 1 !wrong-number-of-arguments (1 . 1) 2
 listp 2,21-23 =t
 listp 3-20,24-29 =nil
 load 2,30 !wrong-type-argument stringp nil
@@ -461,8 +461,8 @@ lock-buffer 5-13,19-29 !wrong-type-argument stringp $1
 lock-file 4 !wrong-type-argument stringp 0
 lock-file 5-13,21-29 !wrong-type-argument stringp $1
 lock-file 14-17 =nil
-log 0 !wrong-number-of-arguments #<subr log> 0
-log 1 !wrong-number-of-arguments #<subr log> 3
+log 0 !wrong-number-of-arguments (1 . 2) 0
+log 1 !wrong-number-of-arguments (1 . 2) 3
 log 2,30 !wrong-type-argument numberp nil
 log 3,31,58 !wrong-type-argument numberp t
 log 4,32 =-1.0e+INF
@@ -484,8 +484,8 @@ logand 4-9 =$1
 logand 10-25,27-28,38-53,55-56 !wrong-type-argument integer-or-marker-p $1
 logand 26,54 !error "Marker does not point anywhere"
 logand 31-37 !wrong-type-argument number-or-marker-p nil
-logb 0 !wrong-number-of-arguments #<subr logb> 0
-logb 1 !wrong-number-of-arguments #<subr logb> 2
+logb 0 !wrong-number-of-arguments (1 . 1) 0
+logb 1 !wrong-number-of-arguments (1 . 1) 2
 logb 2 !wrong-type-argument numberp nil
 logb 3 !wrong-type-argument numberp t
 logb 4 =-1.0e+INF
@@ -509,8 +509,8 @@ logior 2,30 !wrong-type-argument integer-or-marker-p t
 logior 4-9 =$1
 logior 10-25,27-28,38-53,55-56 !wrong-type-argument integer-or-marker-p $1
 logior 31-37 !wrong-type-argument number-or-marker-p nil
-lognot 0 !wrong-number-of-arguments #<subr lognot> 0
-lognot 1 !wrong-number-of-arguments #<subr lognot> 2
+lognot 0 !wrong-number-of-arguments (1 . 1) 0
+lognot 1 !wrong-number-of-arguments (1 . 1) 2
 lognot 2 !wrong-type-argument integerp nil
 lognot 3 !wrong-type-argument integerp t
 lognot 4 =-1
@@ -528,8 +528,8 @@ logxor 4-9 =$1
 logxor 10-25,27-28,38-53,55-56 !wrong-type-argument integer-or-marker-p $1
 logxor 31-37 !wrong-type-argument number-or-marker-p nil
 long-line-optimizations-p 0 =nil
-looking-at 0 !wrong-number-of-arguments #<subr looking-at> 0
-looking-at 1 !wrong-number-of-arguments #<subr looking-at> 3
+looking-at 0 !wrong-number-of-arguments (1 . 2) 0
+looking-at 1 !wrong-number-of-arguments (1 . 2) 3
 looking-at 2,30 !wrong-type-argument stringp nil
 looking-at 3,31 !wrong-type-argument stringp t
 looking-at 4,32 !wrong-type-argument stringp 0
@@ -550,17 +550,17 @@ macroexpand 2,30 =nil
 macroexpand 3,31 =t
 macroexpand 4,32 =0
 macroexpand 5-29,33-84 =$1
-make-bool-vector 0 !wrong-number-of-arguments #<subr make-bool-vector> 0
-make-bool-vector 1 !wrong-number-of-arguments #<subr make-bool-vector> 1
-make-bool-vector 2 !wrong-number-of-arguments #<subr make-bool-vector> 3
+make-bool-vector 0 !wrong-number-of-arguments (2 . 2) 0
+make-bool-vector 1 !wrong-number-of-arguments (2 . 2) 1
+make-bool-vector 2 !wrong-number-of-arguments (2 . 2) 3
 make-bool-vector 3,31 !wrong-type-argument wholenump nil
 make-bool-vector 4,32 !wrong-type-argument wholenump t
 make-bool-vector 5,33 =#&0""
 make-bool-vector 6,59-84 =#&1"\1"
 make-bool-vector 7,9-30,34,36-57 !wrong-type-argument wholenump $1
 make-bool-vector 58 =#&1"\0"
-make-byte-code 0 !wrong-number-of-arguments #<subr make-byte-code> 0
-make-byte-code 1 !wrong-number-of-arguments #<subr make-byte-code> 3
+make-byte-code 0 !wrong-number-of-arguments (4 . many) 0
+make-byte-code 1 !wrong-number-of-arguments (4 . many) 3
 make-category-set 2 !wrong-type-argument stringp nil
 make-category-set 3 !wrong-type-argument stringp t
 make-category-set 4 !wrong-type-argument stringp 0
@@ -574,7 +574,7 @@ make-char 4,32 !wrong-type-argument charsetp 0
 make-char 5-29,33-112 !wrong-type-argument charsetp $1
 make-char-table 4,32 !wrong-type-argument symbolp 0
 make-char-table 5-18,21-29,33-46,49-84 !wrong-type-argument symbolp $1
-make-closure 0 !wrong-number-of-arguments #<subr make-closure> 0
+make-closure 0 !wrong-number-of-arguments (1 . many) 0
 make-closure 1,29 !wrong-type-argument byte-code-function-p nil
 make-closure 2,30 !wrong-type-argument byte-code-function-p t
 make-closure 3,31 !wrong-type-argument byte-code-function-p 0
