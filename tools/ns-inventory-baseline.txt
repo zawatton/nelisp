@@ -900,7 +900,8 @@ ns-collision-divergent 723
 # own names for primitives.
 # 2026-12-26 integration: 2461 -> 2479 (modules1-s): the module API, mutex and
 # thread units; the lane's own notes above give the names.
-ns-prefix-violation 2479
+# 2026-12-26 integration: 2479 -> 2483, names the arm64img runtime code adds.
+ns-prefix-violation 2483
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
 # 2026-12-26 cloud/modules1: ns-prefix-violation 2433 -> 2448 is GNU names that
 # must keep their GNU spelling (threads in emacs-cc-thread-1.el, `module-load',
@@ -1205,7 +1206,8 @@ ns-prefix-violation 2479
 # thread units; the lane's own notes above give the names.
 # 2026-12-26 integration: 4892 -> 4894 (langs2): two more runtime primitive
 # calls from the packages (the child image arguments and comment skipping).
-ns-private-escape 4894
+# 2026-12-26 integration: 4894 -> 4895, names the arm64img runtime code adds.
+ns-private-escape 4895
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
 # 2026-12-26 (net3): 4727 -> 4728: the pipe-process constructor numbers a taken
 # name with `emacs-process--unique-name', as subprocesses do.
