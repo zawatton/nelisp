@@ -8,7 +8,7 @@
 - Dedicated source attribution row: 1 compared, 1 equal.
 - `describe-mode` fundamental-mode buffer row: 1 compared, 0 equal (268/318 lines match); GNU source header attribution fixed, remaining minor-mode listing and text differences remain.
 - Sparse `describe-keymap` row matches (1/1). Global `describe-bindings` differs: GNU 2,251 lines, runtime 2,110; runtime adds frame/mode-line/tab-line mouse bindings and has different key alignment. I fetched `origin/cloud/gui2` (tip `5b7d5f319`); its relevant frame/menu/command-loop work is separate, and no changes from it were applied. Leave frame/menu binding inventory to that task.
-- Apropos variants: `apropos-command`, `apropos-variable`, `apropos`, and `apropos-documentation` now match. Runtime `lisp-directory` is initialized from the loaded GNU apropos library path, with an ERT check.
+- Apropos variants: `apropos-command`, `apropos-variable`, `apropos`, and `apropos-documentation` match. `apropos-library` remains different: function-history properties and docstring ellipsis differ; this may overlap GUI2 metadata/documentation work. Runtime `lisp-directory` is initialized from the loaded GNU apropos library path, with ERT.
 - Face/symbol/char/text-property rows: 4/4 equal. Runtime maps default face `:fontset` `unspecified` to GNU nil, and maps `emacs-internal` encoding to `no-conversion`; both have ERT coverage.
 - Customize variable/group/face/save row: 1 compared, 1 equal; GNU `custom-file` also needs non-nil `user-init-file` under `-Q`.
 - Themes: all 24 staged GNU Emacs 31.1 themes load in both runtimes, 1 sweep row equal.

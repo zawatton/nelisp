@@ -25,3 +25,8 @@
 (with-current-buffer "*Apropos*"
   (princ (format "DOCUMENTATION\n%s\nPOINT=%d\n"
                  (buffer-substring-no-properties (point-min) (point-max)) (point))))
+
+(apropos-library "apropos")
+(with-current-buffer "*Apropos*"
+  (princ (format "LIBRARY\n%s\nPOINT=%d\n"
+                 (buffer-substring-no-properties (point-min) (point-max)) (point))))
