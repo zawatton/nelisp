@@ -2951,7 +2951,7 @@ SPEC is the body of `(interactive ...)':
         (setq mi (1+ mi)))
       (setq spec (substring spec mi)))
     (let ((args nil)
-          (lines (split-string spec "\n"))
+          (lines (save-match-data (split-string spec "\n")))
           (rs (lambda (p) (if (fboundp 'read-string) (read-string p) ""))))
       (dolist (line lines)
         (when (> (length line) 0)

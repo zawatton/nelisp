@@ -1,0 +1,640 @@
+command	reason
+Buffer-menu-1-window	window-system command
+Buffer-menu-2-window	window-system command
+Buffer-menu-backup-unmark	file mutation or package installation
+Buffer-menu-mouse-select	window-system command
+Buffer-menu-other-window	window-system command
+Buffer-menu-save	file mutation or package installation
+Buffer-menu-switch-other-window	window-system command
+Buffer-menu-this-window	window-system command
+Buffer-menu-view-other-window	window-system command
+Info-speedbar-browser	network or remote service
+abbrev-edit-save-buffer	file mutation or package installation
+abbrev-edit-save-to-file	file mutation or package installation
+add-change-log-entry-other-window	window-system command
+ange-ftp-re-read-dir	network or remote service
+ange-ftp-reread-dir	network or remote service
+ansi-term	external process
+async-shell-command	external process
+auto-save-mode	file mutation or package installation
+auto-save-visited-mode	file mutation or package installation
+base64url-encode-region	network or remote service
+basic-save-buffer	file mutation or package installation
+beginning-of-buffer-other-window	window-system command
+bookmark-jump-other-frame	window-system command
+bookmark-jump-other-window	window-system command
+bookmark-save	file mutation or package installation
+bookmark-write	file mutation or package installation
+browse-url	network or remote service
+browse-url-at-mouse	window-system command
+browse-url-at-point	network or remote service
+browse-url-button-open	network or remote service
+browse-url-chromium	network or remote service
+browse-url-default-android-browser	network or remote service
+browse-url-default-gtk-browser	network or remote service
+browse-url-default-haiku-browser	network or remote service
+browse-url-elinks	network or remote service
+browse-url-emacs	network or remote service
+browse-url-firefox	network or remote service
+browse-url-generic	network or remote service
+browse-url-kde	network or remote service
+browse-url-mail	network or remote service
+browse-url-mozilla	network or remote service
+browse-url-of-buffer	network or remote service
+browse-url-of-dired-file	network or remote service
+browse-url-of-file	network or remote service
+browse-url-of-region	network or remote service
+browse-url-text-emacs	network or remote service
+browse-url-text-xterm	network or remote service
+browse-url-w3	network or remote service
+browse-url-webpositive	network or remote service
+browse-url-with-browser-kind	network or remote service
+browse-url-xdg-open	network or remote service
+browse-web	network or remote service
+buffer-menu-other-window	window-system command
+byte-compile-file	external process
+byte-force-recompile	external process
+byte-recompile-directory	external process
+chmod	file mutation or package installation
+clipboard-kill-ring-save	file mutation or package installation
+clone-frame	window-system command
+clone-indirect-buffer-other-window	window-system command
+comint-redirect-send-command-to-process	external process
+compilation-shell-minor-mode	external process
+compile	external process
+compile-defun	external process
+compose-mail	network or remote service
+compose-mail-other-frame	window-system command
+compose-mail-other-window	window-system command
+copy-file	file mutation or package installation
+copy-file-locals-to-dir-locals	file mutation or package installation
+customize-browse	network or remote service
+customize-face-other-window	window-system command
+customize-group-other-window	window-system command
+customize-option-other-window	window-system command
+customize-save-customized	file mutation or package installation
+customize-save-variable	file mutation or package installation
+customize-saved	file mutation or package installation
+customize-variable-other-window	window-system command
+define-mail-abbrev	network or remote service
+define-mail-alias	network or remote service
+delete-completion-window	window-system command
+delete-directory	file mutation or package installation
+delete-file	file mutation or package installation
+delete-file-local-variable	file mutation or package installation
+delete-file-local-variable-prop-line	file mutation or package installation
+delete-frame	window-system command
+delete-other-windows	window-system command
+delete-other-windows-internal	window-system command
+delete-other-windows-vertically	window-system command
+delete-process	external process
+delete-window	window-system command
+desktop-save	file mutation or package installation
+desktop-save-in-desktop-dir	file mutation or package installation
+desktop-save-mode	file mutation or package installation
+diary-mail-entries	network or remote service
+dictionary-mouse-popup-matching-words	window-system command
+diff-backup	file mutation or package installation
+dired-jump-other-window	window-system command
+dired-other-frame	window-system command
+dired-other-window	window-system command
+display-buffer	window-system command
+display-buffer-other-frame	window-system command
+do-auto-save	file mutation or package installation
+ebrowse-back-in-position-stack	network or remote service
+ebrowse-electric-choose-tree	network or remote service
+ebrowse-electric-position-menu	network or remote service
+ebrowse-forward-in-position-stack	network or remote service
+ebrowse-member-mode	network or remote service
+ebrowse-save-tree	network or remote service
+ebrowse-save-tree-as	network or remote service
+ebrowse-statistics	network or remote service
+ebrowse-tags-complete-symbol	network or remote service
+ebrowse-tags-find-declaration	network or remote service
+ebrowse-tags-find-declaration-other-frame	window-system command
+ebrowse-tags-find-declaration-other-window	window-system command
+ebrowse-tags-find-definition	network or remote service
+ebrowse-tags-find-definition-other-frame	window-system command
+ebrowse-tags-find-definition-other-window	window-system command
+ebrowse-tags-loop-continue	network or remote service
+ebrowse-tags-query-replace	network or remote service
+ebrowse-tags-search	network or remote service
+ebrowse-tags-search-member-use	network or remote service
+ebrowse-tags-view-declaration	network or remote service
+ebrowse-tags-view-definition	network or remote service
+ebrowse-tags-view-definition-other-frame	window-system command
+ebrowse-tags-view-definition-other-window	window-system command
+ebrowse-tree-mode	network or remote service
+ediff-backup	file mutation or package installation
+edt-set-scroll-margins	window-system command
+eieio-browse	network or remote service
+elisp-byte-compile-buffer	external process
+elisp-byte-compile-file	external process
+elisp-flymake--batch-compile-for-flymake	external process
+emacs-lisp-byte-compile	external process
+emacs-lisp-byte-compile-and-load	external process
+emacs-lisp-native-compile	external process
+emacs-lisp-native-compile-and-load	external process
+emacs-news-mode	network or remote service
+emacs-news-view-mode	network or remote service
+end-of-buffer-other-window	window-system command
+enlarge-window	window-system command
+enlarge-window-horizontally	window-system command
+epa-global-mail-mode	network or remote service
+epa-mail-decrypt	network or remote service
+epa-mail-encrypt	network or remote service
+epa-mail-import-keys	network or remote service
+epa-mail-mode	network or remote service
+epa-mail-sign	network or remote service
+epa-mail-verify	network or remote service
+erc	network or remote service
+erc-select	network or remote service
+erc-server-select	network or remote service
+erc-tls	network or remote service
+eshell	external process
+eshell-command	external process
+eshell-execute-file	external process
+eshell-mode	external process
+eudc-get-email	network or remote service
+eww	network or remote service
+eww-browse	network or remote service
+eww-list-bookmarks	network or remote service
+eww-open-file	network or remote service
+eww-search-words	network or remote service
+expand-mail-aliases	network or remote service
+faceup-write-file	file mutation or package installation
+feedmail-queue-reminder	network or remote service
+feedmail-run-the-queue	network or remote service
+feedmail-run-the-queue-global-prompt	network or remote service
+feedmail-run-the-queue-no-prompts	network or remote service
+ff-find-other-file-other-window	window-system command
+ff-mouse-find-other-file	window-system command
+ff-mouse-find-other-file-other-window	window-system command
+ffap-at-mouse	window-system command
+find-alternate-file-other-window	window-system command
+find-file-other-frame	window-system command
+find-file-other-window	window-system command
+find-file-read-only-other-frame	window-system command
+find-file-read-only-other-window	window-system command
+find-function-on-key-other-frame	window-system command
+find-function-on-key-other-window	window-system command
+find-function-other-frame	window-system command
+find-function-other-window	window-system command
+find-library-other-frame	window-system command
+find-library-other-window	window-system command
+find-lisp-find-dired-subdirs-other-window	window-system command
+find-tag-other-frame	window-system command
+find-tag-other-window	window-system command
+find-variable-other-frame	window-system command
+find-variable-other-window	window-system command
+fit-frame-to-buffer	window-system command
+fit-window-to-buffer	window-system command
+follow-delete-other-windows-and-split	window-system command
+follow-scroll-down	window-system command
+follow-scroll-down-window	window-system command
+follow-scroll-up	window-system command
+follow-scroll-up-window	window-system command
+format-write-file	file mutation or package installation
+forms-find-file-other-window	window-system command
+fortune-compile	external process
+frame-configuration-to-register	window-system command
+ftp	network or remote service
+global-window-tool-bar-mode	window-system command
+global-xref-mouse-mode	window-system command
+gnus	network or remote service
+gnus-agent-batch	network or remote service
+gnus-agent-batch-fetch	network or remote service
+gnus-agent-regenerate	network or remote service
+gnus-agentize	network or remote service
+gnus-article-outlook-deuglify-article	network or remote service
+gnus-article-outlook-rearrange-citation	network or remote service
+gnus-article-outlook-repair-attribution	network or remote service
+gnus-article-outlook-unwrap-lines	network or remote service
+gnus-batch-kill	network or remote service
+gnus-batch-score	network or remote service
+gnus-bookmark-bmenu-list	network or remote service
+gnus-bookmark-jump	network or remote service
+gnus-bookmark-set	network or remote service
+gnus-button-reply	network or remote service
+gnus-cache-generate-active	network or remote service
+gnus-cache-generate-nov-databases	network or remote service
+gnus-child	network or remote service
+gnus-child-no-server	network or remote service
+gnus-child-unplugged	network or remote service
+gnus-delay-article	network or remote service
+gnus-delay-send-queue	network or remote service
+gnus-draft-reminder	network or remote service
+gnus-face-from-file	network or remote service
+gnus-fetch-group	network or remote service
+gnus-fetch-group-other-frame	window-system command
+gnus-group-split-setup	network or remote service
+gnus-group-split-update	network or remote service
+gnus-insert-random-x-face-header	network or remote service
+gnus-jog-cache	network or remote service
+gnus-mailing-list-insinuate	network or remote service
+gnus-mailing-list-mode	network or remote service
+gnus-msg-mail	network or remote service
+gnus-no-server	network or remote service
+gnus-other-frame	window-system command
+gnus-outlook-deuglify-article	network or remote service
+gnus-plugged	network or remote service
+gnus-random-face	network or remote service
+gnus-random-x-face	network or remote service
+gnus-read-ephemeral-emacs-bug-group	network or remote service
+gnus-registry-initialize	network or remote service
+gnus-score-mode	network or remote service
+gnus-sieve-article-add-rule	network or remote service
+gnus-sieve-generate	network or remote service
+gnus-sieve-update	network or remote service
+gnus-slave	network or remote service
+gnus-slave-no-server	network or remote service
+gnus-slave-unplugged	network or remote service
+gnus-treat-from-gravatar	network or remote service
+gnus-treat-from-picon	network or remote service
+gnus-treat-mail-gravatar	network or remote service
+gnus-treat-mail-picon	network or remote service
+gnus-treat-newsgroups-picon	network or remote service
+gnus-unplugged	network or remote service
+gnus-update-format	network or remote service
+gnus-x-face-from-file	network or remote service
+gpm-mouse-mode	window-system command
+handle-delete-frame	window-system command
+handle-move-frame	window-system command
+handle-select-window	window-system command
+handle-switch-frame	window-system command
+hi-lock-write-interactive-patterns	file mutation or package installation
+ibuffer-other-window	window-system command
+iconify-frame	window-system command
+iconify-or-deiconify-frame	window-system command
+ido-dired-other-frame	window-system command
+ido-dired-other-window	window-system command
+ido-display-buffer	window-system command
+ido-display-buffer-other-frame	window-system command
+ido-find-alternate-file-other-window	window-system command
+ido-find-file-other-frame	window-system command
+ido-find-file-other-window	window-system command
+ido-find-file-read-only-other-frame	window-system command
+ido-find-file-read-only-other-window	window-system command
+ido-switch-buffer-other-frame	window-system command
+ido-switch-buffer-other-window	window-system command
+ido-write-file	file mutation or package installation
+image-dired-dired-with-window-configuration	window-system command
+info-other-window	window-system command
+inhibit-remote-files	network or remote service
+irc	network or remote service
+isearch-mouse-2	window-system command
+iso-cvt-write-only	file mutation or package installation
+ispell-pdict-save	file mutation or package installation
+kill-buffer-and-window	window-system command
+kill-process	external process
+kill-ring-save	file mutation or package installation
+kmacro-end-call-mouse	window-system command
+lock-file-mode	file mutation or package installation
+lower-frame	window-system command
+lua-start-process	external process
+mail	network or remote service
+mail-abbrevs-mode	network or remote service
+mail-mode	network or remote service
+mail-other-frame	window-system command
+mail-other-window	window-system command
+mail-quote-printable-region	network or remote service
+mail-send-and-exit	network or remote service
+mail-unquote-printable-region	network or remote service
+make-directory	file mutation or package installation
+make-directory-autoloads	file mutation or package installation
+make-frame	window-system command
+make-frame-command	window-system command
+make-frame-invisible	window-system command
+make-frame-on-current-monitor	window-system command
+make-frame-on-display	window-system command
+make-frame-on-monitor	window-system command
+make-frame-visible	window-system command
+maximize-window	window-system command
+menu-bar--wrap-long-lines-window-edge	window-system command
+menu-bar-bottom-and-right-window-divider	window-system command
+menu-bar-bottom-window-divider	window-system command
+menu-bar-left-scroll-bar	window-system command
+menu-bar-no-scroll-bar	window-system command
+menu-bar-no-window-divider	window-system command
+menu-bar-open-mouse	window-system command
+menu-bar-options-save	file mutation or package installation
+menu-bar-read-mail	network or remote service
+menu-bar-right-scroll-bar	window-system command
+menu-bar-right-window-divider	window-system command
+menu-bar-window-divider-customize	window-system command
+message-cancel-news	network or remote service
+message-insinuate-rmail	network or remote service
+message-mail	network or remote service
+message-mail-other-frame	window-system command
+message-mail-other-window	window-system command
+message-mailto	network or remote service
+message-news	network or remote service
+message-news-other-frame	window-system command
+message-news-other-window	window-system command
+mh-nmail	network or remote service
+mh-rmail	network or remote service
+mh-smail	network or remote service
+mh-smail-other-window	window-system command
+minibuffer-recenter-top-bottom	window-system command
+minibuffer-scroll-down-command	window-system command
+minibuffer-scroll-other-window	window-system command
+minibuffer-scroll-other-window-down	window-system command
+minibuffer-scroll-up-command	window-system command
+minimize-window	window-system command
+mouse-appearance-menu	window-system command
+mouse-avoidance-mode	window-system command
+mouse-buffer-menu	window-system command
+mouse-delete-other-windows	window-system command
+mouse-delete-window	window-system command
+mouse-drag-and-drop-region	window-system command
+mouse-drag-bottom-edge	window-system command
+mouse-drag-bottom-left-corner	window-system command
+mouse-drag-bottom-right-corner	window-system command
+mouse-drag-drag	window-system command
+mouse-drag-header-line	window-system command
+mouse-drag-left-edge	window-system command
+mouse-drag-mode-line	window-system command
+mouse-drag-region	window-system command
+mouse-drag-region-rectangle	window-system command
+mouse-drag-region-shift-adjust	window-system command
+mouse-drag-right-edge	window-system command
+mouse-drag-secondary	window-system command
+mouse-drag-tab-line	window-system command
+mouse-drag-throw	window-system command
+mouse-drag-top-edge	window-system command
+mouse-drag-top-left-corner	window-system command
+mouse-drag-top-right-corner	window-system command
+mouse-drag-vertical-line	window-system command
+mouse-kill	window-system command
+mouse-kill-ring-save	window-system command
+mouse-kill-secondary	window-system command
+mouse-minor-mode-menu	window-system command
+mouse-save-then-kill	window-system command
+mouse-secondary-save-then-kill	window-system command
+mouse-select-font	window-system command
+mouse-select-window	window-system command
+mouse-set-font	window-system command
+mouse-set-mark	window-system command
+mouse-set-point	window-system command
+mouse-set-region	window-system command
+mouse-set-secondary	window-system command
+mouse-shift-adjust-mode	window-system command
+mouse-split-window-horizontally	window-system command
+mouse-split-window-vertically	window-system command
+mouse-start-secondary	window-system command
+mouse-tear-off-window	window-system command
+mouse-wheel-mode	window-system command
+mouse-yank-at-click	window-system command
+mouse-yank-primary	window-system command
+mouse-yank-secondary	window-system command
+move-file-to-trash	file mutation or package installation
+move-to-window-line	window-system command
+move-to-window-line-top-bottom	window-system command
+native-compile-prune-cache	external process
+network-connection	network or remote service
+network-connection-to-service	network or remote service
+newsticker-plainview	network or remote service
+newsticker-show-news	network or remote service
+newsticker-start	network or remote service
+newsticker-start-ticker	network or remote service
+newsticker-treeview	network or remote service
+next-multiframe-window	window-system command
+next-window-any-frame	window-system command
+occur-mode-goto-occurrence-other-window	window-system command
+occur-mode-mouse-goto	window-system command
+occur-symbol-at-mouse	window-system command
+occur-word-at-mouse	window-system command
+other-frame	window-system command
+other-frame-prefix	window-system command
+other-window	window-system command
+other-window-backward	window-system command
+other-window-prefix	window-system command
+package-browse-url	network or remote service
+package-install	file mutation or package installation
+package-install-file	file mutation or package installation
+package-install-from-buffer	file mutation or package installation
+package-install-selected-packages	file mutation or package installation
+package-recompile	external process
+package-recompile-all	external process
+package-refresh-contents	file mutation or package installation
+pixel-scroll-interpolate-down	window-system command
+pixel-scroll-interpolate-up	window-system command
+pixel-scroll-mode	window-system command
+pixel-scroll-precision-mode	window-system command
+play-sound-file	sound output
+pr-toggle-header-frame	window-system command
+previous-multiframe-window	window-system command
+previous-window-any-frame	window-system command
+process-menu-delete-process	external process
+process-menu-mode	external process
+profiler-find-profile-other-frame	window-system command
+profiler-find-profile-other-window	window-system command
+project-async-shell-command	external process
+project-compile	external process
+project-display-buffer	window-system command
+project-display-buffer-other-frame	window-system command
+project-eshell	external process
+project-other-frame-command	window-system command
+project-other-window-command	window-system command
+project-recompile	external process
+project-save-some-buffers	file mutation or package installation
+project-shell	external process
+project-shell-command	external process
+quit-window	window-system command
+raise-frame	window-system command
+rcirc	network or remote service
+rcirc-track-minor-mode	network or remote service
+recenter	window-system command
+recenter-current-error	window-system command
+recenter-other-window	window-system command
+recenter-top-bottom	window-system command
+recompile	external process
+remember-other-frame	window-system command
+rename-file	file mutation or package installation
+reposition-window	window-system command
+rmail	network or remote service
+rmail-add-label	network or remote service
+rmail-edit-current-message	network or remote service
+rmail-input	network or remote service
+rmail-kill-label	network or remote service
+rmail-mime	network or remote service
+rmail-mode	network or remote service
+rmail-next-labeled-message	network or remote service
+rmail-output	network or remote service
+rmail-output-as-seen	network or remote service
+rmail-output-body-to-file	network or remote service
+rmail-previous-labeled-message	network or remote service
+rmail-set-remote-password	network or remote service
+rmail-sort-by-author	network or remote service
+rmail-sort-by-correspondent	network or remote service
+rmail-sort-by-date	network or remote service
+rmail-sort-by-labels	network or remote service
+rmail-sort-by-lines	network or remote service
+rmail-sort-by-recipient	network or remote service
+rmail-sort-by-subject	network or remote service
+rmail-summary	network or remote service
+rmail-summary-by-labels	network or remote service
+rmail-summary-by-recipients	network or remote service
+rmail-summary-by-regexp	network or remote service
+rmail-summary-by-senders	network or remote service
+rmail-summary-by-thread	network or remote service
+rmail-summary-by-topic	network or remote service
+rot13-other-window	window-system command
+run-python	external process
+same-window-prefix	window-system command
+save-buffer	file mutation or package installation
+save-buffers-kill-emacs	file mutation or package installation
+save-buffers-kill-terminal	file mutation or package installation
+save-place-local-mode	file mutation or package installation
+save-place-mode	file mutation or package installation
+save-some-buffers	file mutation or package installation
+scroll-all-mode	window-system command
+scroll-down	window-system command
+scroll-down-command	window-system command
+scroll-down-line	window-system command
+scroll-left	window-system command
+scroll-lock-mode	window-system command
+scroll-other-window	window-system command
+scroll-other-window-down	window-system command
+scroll-right	window-system command
+scroll-up	window-system command
+scroll-up-command	window-system command
+scroll-up-line	window-system command
+select-frame	window-system command
+select-frame-by-id	window-system command
+select-frame-by-name	window-system command
+serial-term	external process
+server-start	network or remote service
+set-buffer-process-coding-system	external process
+set-file-modes	file mutation or package installation
+set-frame-font	window-system command
+set-frame-height	window-system command
+set-frame-name	window-system command
+set-frame-width	window-system command
+set-mouse-color	window-system command
+set-rmail-inbox-list	network or remote service
+shell	external process
+shell-command	external process
+shell-command-on-region	external process
+shell-script-mode	external process
+shrink-window	window-system command
+shrink-window-horizontally	window-system command
+shrink-window-if-larger-than-buffer	window-system command
+signal-process	external process
+smtpmail-send-queued-mail	network or remote service
+spam-report-process-queue	external process
+speedbar-frame	window-system command
+speedbar-frame-mode	window-system command
+speedbar-window	window-system command
+speedbar-window-mode	window-system command
+split-frame	window-system command
+split-root-window-below	window-system command
+split-root-window-right	window-system command
+split-window-below	window-system command
+split-window-horizontally	window-system command
+split-window-right	window-system command
+split-window-vertically	window-system command
+suspend-frame	window-system command
+switch-to-buffer-other-frame	window-system command
+switch-to-buffer-other-window	window-system command
+tab-bar-mouse-1	window-system command
+tab-bar-mouse-close-tab	window-system command
+tab-bar-mouse-context-menu	window-system command
+tab-bar-mouse-down-1	window-system command
+tab-bar-mouse-move-tab	window-system command
+tab-bar-move-tab-to-frame	window-system command
+tab-bar-move-window-to-tab	window-system command
+tab-switcher-backup-unmark	file mutation or package installation
+tab-switcher-mouse-select	window-system command
+tab-window-detach	window-system command
+tear-off-window	window-system command
+telnet	network or remote service
+term	external process
+tmm-menubar-mouse	window-system command
+toggle-frame-fullscreen	window-system command
+toggle-frame-maximized	window-system command
+toggle-frame-tab-bar	window-system command
+toggle-menu-bar-mode-from-frame	window-system command
+toggle-save-desktop-globally	file mutation or package installation
+toggle-save-place-globally	file mutation or package installation
+toggle-tab-bar-mode-from-frame	window-system command
+toggle-tool-bar-mode-from-frame	window-system command
+toggle-window-dedicated	window-system command
+tramp-dired-find-file-with-sudo	network or remote service
+tramp-revert-buffer-with-sudo	network or remote service
+tramp-unload-tramp	network or remote service
+turn-on-gnus-dired-mode	network or remote service
+undelete-frame	window-system command
+undelete-frame-by-id	window-system command
+undelete-frame-mode	window-system command
+undigestify-rmail-message	network or remote service
+unforward-rmail-message	network or remote service
+unrmail	network or remote service
+url-gateway-nslookup-host	network or remote service
+url-handler-mode	network or remote service
+url-mail	network or remote service
+url-setup-privacy-info	network or remote service
+url-view-url	network or remote service
+vc-delete-file	file mutation or package installation
+vc-diff-remote-unintegrated	network or remote service
+vc-log-remote-unintegrated	network or remote service
+vc-rename-file	file mutation or package installation
+vc-revision-other-window	window-system command
+vc-root-diff-remote-unintegrated	network or remote service
+vc-root-log-remote-unintegrated	network or remote service
+view-buffer-other-frame	window-system command
+view-buffer-other-window	window-system command
+view-emacs-news	network or remote service
+view-file-other-frame	window-system command
+view-file-other-window	window-system command
+which-key-setup-side-window-bottom	window-system command
+which-key-setup-side-window-right	window-system command
+which-key-setup-side-window-right-bottom	window-system command
+widget-browse	network or remote service
+widget-browse-at	network or remote service
+widget-browse-other-window	window-system command
+windmove-default-keybindings	window-system command
+windmove-delete-default-keybindings	window-system command
+windmove-delete-down	window-system command
+windmove-delete-left	window-system command
+windmove-delete-right	window-system command
+windmove-delete-up	window-system command
+windmove-display-default-keybindings	window-system command
+windmove-display-down	window-system command
+windmove-display-left	window-system command
+windmove-display-new-frame	window-system command
+windmove-display-new-tab	window-system command
+windmove-display-right	window-system command
+windmove-display-same-window	window-system command
+windmove-display-up	window-system command
+windmove-down	window-system command
+windmove-left	window-system command
+windmove-mode	window-system command
+windmove-right	window-system command
+windmove-swap-states-default-keybindings	window-system command
+windmove-swap-states-down	window-system command
+windmove-swap-states-left	window-system command
+windmove-swap-states-right	window-system command
+windmove-swap-states-up	window-system command
+windmove-up	window-system command
+window-configuration-to-register	window-system command
+window-divider-mode	window-system command
+window-layout-flip-leftright	window-system command
+window-layout-flip-topdown	window-system command
+window-layout-rotate-anticlockwise	window-system command
+window-layout-rotate-clockwise	window-system command
+window-layout-transpose	window-system command
+window-swap-states	window-system command
+window-toggle-side-windows	window-system command
+window-tool-bar-mode	window-system command
+winner-mode	window-system command
+write-abbrev-file	file mutation or package installation
+write-file	file mutation or package installation
+write-region	file mutation or package installation
+xref-find-definitions-at-mouse	window-system command
+xref-find-definitions-other-frame	window-system command
+xref-find-definitions-other-window	window-system command
+xref-find-references-at-mouse	window-system command
+xref-mouse-mode	window-system command
+xterm-mouse-mode	window-system command
+xwidget-webkit-browse-url	network or remote service
