@@ -1,4 +1,19 @@
 ;;; par-cxman4-process-state.el --- Process state parity -*- lexical-binding: t; -*-
+(let ((test-file (or load-file-name buffer-file-name)))
+  (when (and test-file (fboundp 'nelisp--syscall-path-int))
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name "../lisp/nelisp-process-buffer.el" (file-name-directory test-file)))
+      (goto-char (point-min))
+      (search-forward "(defvar nelisp-process-buffer--original-command")
+      (backward-char (length "(defvar nelisp-process-buffer--original-command"))
+      (eval (read (current-buffer)))
+      (dolist (definition '("(defun process-status (&rest arguments)" "(defun process-buffer (&rest arguments)" "(defun process-exit-status (&rest arguments)" "(defun process-command (&rest arguments)"))
+        (goto-char (point-min))
+        (search-forward definition)
+        (backward-char (length definition))
+        (eval (read (current-buffer)))))))
+
+
 
 (prin1 (let ((proc (make-process :name "cxman4-state"
                                 :command '("/bin/sh" "-c" "exit 7")
