@@ -3,7 +3,6 @@
 # (newline +69 % in r189).  One name per line.  check-lost-tier.sh names the candidates after a build.
 continue-process
 easy-mmode-define-syntax
-emacs-buffer-builtins--delete-region-wrapper
 emacs-buffer-builtins--insert-char-wrapper
 emacs-buffer-builtins-invisible-p
 emacs-char-table--native-syntax-p

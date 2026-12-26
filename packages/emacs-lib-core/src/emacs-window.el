@@ -2259,6 +2259,8 @@ help/completion/popup workflow."
   (let ((frame (emacs-window--sizing-frame window)))
     (cond
      ((or (fboundp 'nl-write-file) (fboundp 'nelisp--write-stdout-bytes))
+      ;; The public accessors take a public frame, not the shared owner record.
+      (setq frame (window-frame window))
       (if horizontal (frame-char-width frame) (frame-char-height frame)))
      ((fboundp 'emacs-frame-frame-char-width)
       (if horizontal (emacs-frame-frame-char-width frame)

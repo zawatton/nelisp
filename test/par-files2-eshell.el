@@ -30,13 +30,22 @@
       eshell-banner-message "" eshell-prompt-function (lambda () "$ ") eshell-prompt-regexp "^\\$ ")
 (f2 "command-string" (eshell-command-result "echo hi"))
 (defun f2-e (cmd) (let ((v (eshell-command-result cmd))) v))
+;; The help button of `which' names the file by its installed path: keep the file's own name.
+(defun f2-own-names (v)
+  (let ((i 0))
+    (while (< i (length v))
+      (let ((a (get-text-property i 'help-args v)) (e (or (next-single-property-change i 'help-args v) (length v))))
+        (when (and (consp (cdr-safe a)) (stringp (cadr a)))
+          (put-text-property i e 'help-args (list (car a) (file-name-nondirectory (cadr a))) v))
+        (setq i e))))
+  v)
 (dolist (c '("echo a b" "echo (+ 1 2)" "echo {echo nested}" "echo ${echo sub}" "echo $f2-var-unset" "setq f2-v 5" "echo $f2-v" "(* 6 7)" "+ 1 2"
              "echo *.txt" "ls" "ls -a" "pwd" "cat x.txt" "cat x.txt | wc -l" "seq 3 | sort -r" "cat y.txt | sort | head -n 1"
              "which echo" "basename /a/b.txt" "dirname /a/b.txt" "env | grep -c ^HOME=" "printnl a b c" "length (list 1 2 3)"
              "echo 1; echo 2" "false && echo no" "false || echo yes" "true && echo yes" "for i in 1 2 3 { echo $i }" "if {true} {echo t} {echo f}"
              "echo \"q $f2-v\"" "echo 'q $f2-v'" "cp x.txt z.txt" "cat z.txt" "mv z.txt w.txt" "ls" "rm w.txt" "ls" "mkdir d1" "cd d1" "pwd" "cd .." "rmdir d1"
              "du -s x.txt" "diff x.txt y.txt" "date +%Y" "whoami" "uname" "echo $?" "nosuchcommand_f2" "*cat x.txt" "export F2X=1" "echo $F2X" "history"))
-  (f2 c (let ((v (f2-e c))) (if (stringp v) (replace-regexp-in-string "[0-9]+ +[A-Z][a-z][a-z] +[0-9]+ +[0-9:]+" "N" v) v))))
+  (f2 c (let ((v (f2-e c))) (if (stringp v) (replace-regexp-in-string "[0-9]+ +[A-Z][a-z][a-z] +[0-9]+ +[0-9:]+" "N" (f2-own-names (copy-sequence v))) v))))
 (f2 "redirect-buffer" (let ((b (get-buffer-create "f2out"))) (f2-e "echo redirected > #<buffer f2out>") (with-current-buffer b (buffer-string))))
 (f2 "redirect-file" (f2-e "echo one > o.txt") (f2-e "echo two >> o.txt") (f2-e "cat o.txt"))
 (f2 "eshell-buffer" (eshell) (list major-mode (buffer-substring-no-properties (point-min) (point-max))))

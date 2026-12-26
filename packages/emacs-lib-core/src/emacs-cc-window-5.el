@@ -148,6 +148,7 @@ units.  Windows without a requested size keep theirs.  Return t."
 The sizes come from `set-window-new-pixel'; windows here are sized in
 cells, so each new pixel size becomes the nearest number of cells."
     (let ((f (or frame (selected-frame))))
+      (unless (frame-live-p f) (signal 'wrong-type-argument (list 'frame-live-p f)))
       (emacs-cc-window-5--apply-new-sizes
        f horizontal 'new-pixel
        (max 1 (if horizontal (frame-char-width f) (frame-char-height f)))))))

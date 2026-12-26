@@ -8369,7 +8369,7 @@
             (if (= mode 2) 7 3)
           (nl_hk_args_run args env mode sym))))
     (defun nl_hk_args_run (args env mode sym)
-      (let* ((owners (if (= (logand sym 7) 6) (nl_hk_owners env) 0))
+      (let* ((owners (if (= (nl_hk_symbol_p sym) 1) (nl_hk_owners env) 0))
              (mark (if (= owners 0) 0 (nl_root_mark env)))
              (roots (if (= owners 0) 0 (nl_root_frame env 6))))
         (if (= roots 0)

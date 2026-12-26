@@ -32009,16 +32009,15 @@ already had this check and it never ran.  ENSURE is accepted, unused."
 
 (unless (fboundp 'write-char)
   (defun write-char (character &optional stream)
-  (unless (integerp character) (signal 'wrong-type-argument (list 'fixnump character)))
+    "Output CHARACTER to STREAM or `standard-output' (Doc 22 A9)."
     (unless (integerp character) (signal 'wrong-type-argument (list 'fixnump character)))
     (when (and stream (not (nelisp--valid-print-stream-p stream)))
       (signal (if (symbolp stream) 'void-function 'invalid-function)
               (list stream)))
-    "Output CHARACTER to STREAM or `standard-output' (Doc 22 A9)."
     (let ((s (or stream standard-output)))
       (if (or (null s) (eq s t))
           ;; print.c takes any fixnum; no character lies above #x3fffff.
-          (unless (> character #x3fffff)
+          (unless (or (< character 0) (> character #x3fffff))
             (nelisp--native-princ (char-to-string character)))
         (nelisp--emit-to-stream (char-to-string character) s)))
     character))
