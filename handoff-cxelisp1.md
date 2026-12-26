@@ -194,3 +194,6 @@ Macro/compiled parity added: `par-cxelisp1-pcase` covers ten normalized macroexp
 
 
 `subr-x` coverage added: `string-empty-p`, `string-trim`, five normalized `if-let*`/`when-let*`/`and-let*` expansions, and interpreted/byte-compiled behavior (34 outputs), all match. Counts now: 843 `par-*.el` files, 829 runnable rows, 157,069 expected/actual outputs, 157,063 equal, 6 left.
+
+
+`ring` row added: 15 operations cover empty/overflow, sequence conversion, insert/remove, rotate, copy isolation, clear, invalid indices/types and zero capacity; all match. Counts now: 844 `par-*.el` files, 830 runnable rows, 157,084 expected/actual outputs, 157,078 equal, 6 left.
