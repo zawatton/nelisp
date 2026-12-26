@@ -34583,9 +34583,22 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
     xw-color-defined-p xw-color-values xw-display-color-p yes-or-no-p zlib-available-p
     zlib-decompress-region))
     (let ((nelisp--fn (and (fboundp nelisp--name) (symbol-function nelisp--name))))
-      (when (and nelisp--fn (nelisp--closure-p nelisp--fn)
+      (when (and nelisp--fn
+                 (or (nelisp--closure-p nelisp--fn)
+                     (and (fboundp 'byte-code-function-p)
+                          (byte-code-function-p nelisp--fn)))
                  (not (nelisp--lisp-primitive-p nelisp--fn)))
-        (fset nelisp--name (nelisp--make-lisp-primitive nelisp--fn nelisp--name))))))
+        (let ((nelisp--primitive-implementation
+               (if (nelisp--closure-p nelisp--fn)
+                   nelisp--fn
+                 (nelisp--closure-make
+                  (list 'closure
+                        (list (cons 'nelisp--primitive-implementation nelisp--fn))
+                        '(&rest args)
+                        '(apply nelisp--primitive-implementation args))))))
+          (fset nelisp--name
+                (nelisp--make-lisp-primitive
+                 nelisp--primitive-implementation nelisp--name)))))))
 ;; Mark before the buffer bridge below captures `set-buffer' and
 ;; `current-buffer': it compares their function cells with EQ.
 (when (fboundp 'nelisp--make-lisp-primitive)
