@@ -492,6 +492,7 @@ must be no overlays, text property intervals or pending insert hooks."
 
 (defmacro emacs-buffer-builtins--edit (from to string &optional hooked)
   "Replace FROM..TO by STRING natively, with the undo record; nil if declined.
+FROM and TO nil mean point.
 HOOKED non-nil means the caller runs the change hooks around it."
   (list 'and
         '(or (eq buffer-undo-list t)
@@ -507,8 +508,7 @@ HOOKED non-nil means the caller runs the change hooks around it."
 Return nil with nothing done when the native edit does not apply; it
 declines on hooks, text properties, overlays and unmodified buffers."
   (and (eq count 1) (< char #x80)
-       (let ((pos (point)))
-         (emacs-buffer-builtins--edit pos pos (unibyte-string char)))))
+       (emacs-buffer-builtins--edit nil nil (unibyte-string char))))
 
 (defmacro emacs-buffer-builtins--unmodified-p ()
   "Non-nil when the current buffer records undo and is still unmodified."

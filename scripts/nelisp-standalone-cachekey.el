@@ -356,6 +356,9 @@ scanner without being listed here fails the ERT (and the key refuses).")
     ;; FUNCALL of the callback argument: every caller passes the literal
     ;; #'walk of its own `cl-labels', whose text is in the closure.
     (nelisp-standalone--map-list-spine . funcall)
+    ;; FUNCALL of the position map `nelisp-asm-x86_64-relax' returns: a lambda
+    ;; of that file, whose whole text is in the toolchain digest.
+    (nelisp-standalone--relax-unit . funcall)
     ;; INTERN derives `NAME_w' style names from the defun name text.
     (nelisp-standalone--abi-box-split-defun . intern)
     (nelisp-standalone--abi-box-split-source . intern)

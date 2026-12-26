@@ -1108,6 +1108,7 @@ of the same alist in the same buffer admits the watcher-backed cache."
 ;; This loop-free entry otherwise inherits the cold source-load countdown.
 ;; Compile the small dispatcher once, while baking/loading the package.
 (when (fboundp 'nelisp--fx-register)
+  (nelisp--fx-register 'emacs-keymap--collect-minor-mode-maps)
   (nelisp--fx-register 'emacs-keymap--active-minor-mode-maps))
 
 (defun emacs-keymap--resolve-emulation-alist (element)

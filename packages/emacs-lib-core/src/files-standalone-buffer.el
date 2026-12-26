@@ -870,7 +870,7 @@ every plain insertion sets up."
        ((and (null (cdr strings)) (stringp first)
              (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
              (null (gethash first nelisp--tp-string-properties))
-             (emacs-buffer-builtins--edit (point) (point) first))
+             (emacs-buffer-builtins--edit nil nil first))
         nil)
        ((and (null (cdr strings)) (stringp first)
                (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
