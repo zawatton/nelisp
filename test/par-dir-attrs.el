@@ -2,6 +2,8 @@
 (defmacro par-row (name &rest body)
   (declare (indent 1))
   `(progn (prin1 (par-rel (list ,name (condition-case err (progn ,@body) (error err))))) (terpri)))
+;; The listed modes must not depend on the umask of whoever runs the test.
+(set-default-file-modes #o755)
 (defvar par-root (file-name-as-directory (make-temp-file "par-dir" t)))
 (defun par-rel (x) (cond ((stringp x) (replace-regexp-in-string (regexp-quote (directory-file-name par-root)) "$R" x t t)) ((consp x) (cons (par-rel (car x)) (par-rel (cdr x)))) (t x)))
 (let ((default-directory par-root))
