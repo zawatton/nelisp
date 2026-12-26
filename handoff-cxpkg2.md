@@ -9,7 +9,8 @@
 - A fresh no-source suite sweep for Company, Compat, Markdown, and YASnippet had 970 GNU-passing tests and 381 runtime passes. Results are provisional because the rebuilt standalone image rejected the packed dump; Markdown also reports missing `pandoc`. An overlay sweep of the same core packages previously recorded 1,059 GNU / 915 runtime passes across nine added packages.
 - Reproduced `eq` identity mismatch for NaN: GNU prints nil for `(eq 0.0e+NaN 0.0e+NaN)`, runtime prints t. Row `par-cxpkg2-float-eq` captures it. The fast native `eq` path currently equates identical float words; fixing it needs a float identity representation decision because equal-valued boxed floats can lose whether they were separately allocated. No package code was changed.
 - Callgrind completed GNU/runtime counts for all 24 packages. The largest load-time ratios were Helm 643/118 ms, Markdown 504/107 ms, and YASnippet 592/143 ms. Their hot paths point to runtime reader escape/string handling and evaluator call dispatch. Counts and load timings are in `docs/packages/cxpkg2.md`.
-- A standard `standalone-reader` rebuild is running with current source changes. The earlier dynamic binary rejected the available packed image and was excluded from package counts.
+- The standard `standalone-reader` build stopped without a stamp because inputs changed during the build. `target/nelisp` and `build/nemacs-runtime.dump` are incompatible; direct runtime row execution works but the selfgate dump comparison cannot use that pair.
+- Counts at this handoff: 24 package pins compared; baseline 1,059 GNU / 915 runtime cases across nine added suites, plus 207 exact matches across LSP, Helm, f, ht, avy, which-key, and transient; five causes fixed; 589 GNU-passing cases currently fail in the provisional Company/Compat/Markdown/YASnippet sweep (970 GNU / 381 runtime). Remaining test results and causes are open.
 
 ## Left / next
 
