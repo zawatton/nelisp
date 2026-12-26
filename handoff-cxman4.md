@@ -1,8 +1,8 @@
 ## Progress
 
-- Current `par-cxman4` sweep: 240 row files; 239 eligible rows completed, 201 matched and 38 differ. The excluded `format-time` suffix is covered by the equivalent passing `time-format` row.
-- Those rows contain 689 comparable output cases: 585 equal and 104 differ. Cumulative fixed count from the prior census: 86. The current unresolved row names are listed below.
-- Manual census: 97 marked blocks, 222 result/error/print marks, 219 parsed forms and 3 unparsed transcripts or generic errors. The safe GNU/runtime form sweep matches 117/117 calls. 372 of 615 callable directives have a test call; 243 still need normal, edge and wrong-argument coverage. Many are interactive, window-dependent or host-specific, but those properties do not excuse safe callable gaps.
+- Current `par-cxman4` sweep: 243 row files; 242 eligible rows completed, 204 matched and 38 differ. The excluded `format-time` suffix is covered by the equivalent passing `time-format` row.
+- Those rows contain 698 comparable output cases: 594 equal and 104 differ. Cumulative fixed count from the prior census: 86. The current unresolved row names are listed below.
+- Manual census: 97 marked blocks, 222 result/error/print marks, 219 parsed forms and 3 unparsed transcripts or generic errors. The safe GNU/runtime form sweep matches 117/117 calls. 375 of 615 callable directives have a test call; 240 still need normal, edge and wrong-argument coverage. Many are interactive, window-dependent or host-specific, but those properties do not excuse safe callable gaps.
 - Next: resolve the remaining 38 row differences, beginning with primitive and compiled-function identity behavior, then continue safe-call coverage for the 243 unmentioned names.
 
 - Census: 97 marked blocks; 222 result/error/print marks; 219 marks have a candidate Lisp form and 3 remain unparsed (two keyboard-prefix transcript outputs and one generic file-lock error with no executable input). 968 definition directives; 960 unique names.

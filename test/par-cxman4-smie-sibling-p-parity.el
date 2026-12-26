@@ -1,0 +1,22 @@
+;;; par-cxman4-smie-sibling-p-parity.el --- SMIE sibling rule predicate -*- lexical-binding: t; -*-
+(require 'smie)
+(defvar smie--parent nil)
+(defvar smie--token nil)
+
+(prin1 (let ((smie--parent '(nil 1))
+             (smie--token "tok")
+             (smie-grammar '(("tok" nil))))
+         (smie-rule-sibling-p)))
+(terpri)
+(prin1 (let ((smie--parent '(other 1))
+             (smie--token "tok")
+             (smie-grammar '(("tok" nil))))
+         (smie-rule-sibling-p)))
+(terpri)
+(prin1 (condition-case err
+           (let ((smie--parent 17)
+                 (smie--token "tok")
+                 (smie-grammar '(("tok" nil))))
+             (smie-rule-sibling-p))
+         (error (list (car err) (cdr err)))))
+(terpri)
