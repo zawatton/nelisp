@@ -18,7 +18,7 @@ const proofs = [
 ];
 let allOk = true;
 for (const file of proofs) {
-  const r = spawnSync(process.execPath, [path.join(here, file)], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [...process.execArgv, path.join(here, file)], { encoding: 'utf8' });
   const out = (r.stdout || '').trim();
   const ok = r.status === 0 && /result:\s*OK/.test(out) && !/FAIL|NaN|error:/i.test(out);
   allOk = allOk && ok;

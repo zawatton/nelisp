@@ -1,0 +1,84 @@
+;;; nelisp-wasm-lisp-test.el --- wasm Lisp subset vs GNU -*- lexical-binding: t; -*-
+
+;;; Commentary:
+
+;; Each test/wasm-lisp-NAME.el is compiled to wasm, run under node, and
+;; its output compared with test/wasm-lisp-NAME.gnu (what GNU prints).
+
+;;; Code:
+
+(require 'ert)
+(require 'nelisp-wasm-lisp)
+
+(defconst nelisp-wasm-lisp-test--root
+  (file-name-directory
+   (directory-file-name
+    (file-name-directory (or load-file-name buffer-file-name)))))
+
+(defun nelisp-wasm-lisp-test--check (name)
+  (let* ((default-directory nelisp-wasm-lisp-test--root)
+         (module (make-temp-file "nlw" nil ".wasm"))
+         (count (nelisp-wasm-lisp-compile-file
+                 (format "test/wasm-lisp-%s.el" name) module)))
+    (unwind-protect
+        (should (equal (with-temp-buffer
+                         (insert-file-contents
+                          (format "test/wasm-lisp-%s.gnu" name))
+                         (buffer-string))
+                       (with-temp-buffer
+                         (let ((coding-system-for-read 'utf-8))
+                           ;; The flag lets node run under `ulimit -v'.
+                           (apply #'call-process "node" nil '(t nil) nil
+                                  "--disable-wasm-trap-handler"
+                                  "tools/wasm-lisp-driver.mjs"
+                                  module (number-to-string count)
+                                  (let ((host (format "test/wasm-lisp-%s.mjs" name)))
+                                    (and (file-exists-p host) (list host)))))
+                         (buffer-string))))
+      (delete-file module))))
+
+(defmacro nelisp-wasm-lisp-test--deftest (name)
+  `(ert-deftest ,(intern (concat "nelisp-wasm-lisp-" name)) ()
+     (skip-unless (executable-find "node"))
+     (nelisp-wasm-lisp-test--check ,name)))
+
+(nelisp-wasm-lisp-test--deftest "data")
+(nelisp-wasm-lisp-test--deftest "control")
+(nelisp-wasm-lisp-test--deftest "closure")
+(nelisp-wasm-lisp-test--deftest "condition")
+(nelisp-wasm-lisp-test--deftest "string")
+(nelisp-wasm-lisp-test--deftest "host")
+(nelisp-wasm-lisp-test--deftest "edge")
+
+(ert-deftest nelisp-wasm-lisp-refuses-outside-the-subset ()
+  (let ((module (make-temp-file "nlw" nil ".wasm")))
+    (unwind-protect
+        (progn
+          (should-error (nelisp-wasm-lisp-compile '((nlw-test (+ 1.5 1))) module)
+                        :type 'nelisp-wasm-lisp-unsupported)
+          (should-error (nelisp-wasm-lisp-compile '((nlw-test (read "1"))) module)
+                        :type 'nelisp-wasm-lisp-unsupported))
+      (delete-file module))))
+
+(ert-deftest nelisp-wasm-lisp-declines-at-run-time ()
+  (skip-unless (executable-find "node"))
+  (let ((default-directory nelisp-wasm-lisp-test--root)
+        (module (make-temp-file "nlw" nil ".wasm")))
+    (unwind-protect
+        (let ((count (nelisp-wasm-lisp-compile
+                      '((nlw-test (+ 2305843009213693951 1))
+                        (nlw-test (* 4611686018427 4611686018427))
+                        (nlw-test (funcall 'format "x")))
+                      module)))
+          (should (equal (with-temp-buffer
+                           (call-process "node" nil t nil
+                                         "--disable-wasm-trap-handler"
+                                         "tools/wasm-lisp-driver.mjs"
+                                         module (number-to-string count))
+                           (buffer-string))
+                         "declined 1\ndeclined 1\ndeclined 7\n")))
+      (delete-file module))))
+
+(provide 'nelisp-wasm-lisp-test)
+
+;;; nelisp-wasm-lisp-test.el ends here

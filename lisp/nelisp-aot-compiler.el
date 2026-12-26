@@ -32975,7 +32975,11 @@ also returns the slot pointer)."
                 (append function-index-names
                         (list (cons (if (stringp name) name (symbol-name name))
                                     index))))
-          (setq table-indices (append table-indices (list (cons name index))))
+          ;; A function handle is the funcref table slot, which does not
+          ;; count the imports that precede the defuns in the index space.
+          (setq table-indices
+                (append table-indices
+                        (list (cons name (- index (length imports))))))
           (setq index (1+ index))))
       (let* ((layout (and data-blobs
                           (nelisp-aot-compiler--wasm-patch-data-relocs

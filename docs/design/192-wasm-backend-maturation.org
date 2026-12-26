@@ -581,3 +581,79 @@ new, harsher policy specifically for wasm with no stated reason to.
   question, unresolved for those two.  =nelisp_aot_make_closure=/
   =nelisp_env_set_value= and the ~4700-4870 call sites remain
   unmeasured for wasm — this session did not reach them.
+
+* 7. What works today (measured 2026-12-26, base r187)
+
+Method: each form wrapped in a defun, compiled with =:arch 'wasm32 :format
+'wasm=, validated and run with node 22 (imports stubbed to 0, so a silent
+host import shows as a wrong value).  "AOT input" is what
+=nelisp-aot-compile-to-object= accepts directly.  Its values are *raw i64
+machine words, not Lisp objects*: =0= is false, =nil= is =0=, there is no
+type check.
+
+| language feature                        | status on AOT input                                         | test                          |
+|-----------------------------------------+-------------------------------------------------------------+-------------------------------|
+| + - * / mod logand logior logxor, shl sar | runs (raw i64, wraps on overflow)                          | wasm-smoke (+ *); rest probed |
+| =%= =ash= =1+= =1-= =sqrt=              | compile to *host imports* (silently wrong without a host)    | probed only                   |
+| comparisons, if cond and or when unless | runs; truth is "non-zero"                                    | probed only                   |
+| let let* setq while, direct recursion   | runs                                                         | wasm-smoke (let); rest probed |
+| dotimes dolist                          | fails: =sexp-int-make= / =sexp-write-nil= unsupported         | none                          |
+| =addr-of= + =call-ptr=                  | runs (table index was wrong beside imports; fixed, §8)       | wasm-lisp closure             |
+| lambda without free variables           | inlined                                                      | probed only                   |
+| closures, =funcall= of a function value | host imports =nelisp_aot_make_closure= / =funcall1=          | none                          |
+| =catch= / =throw= (raw tags)            | runs (wasm legacy EH)                                        | proofs only                   |
+| =condition-case= (raw tag selectors)    | runs; a condition *name* (=error=) does not compile           | probed only                   |
+| cons list vector                        | fails: =sexp-int-make=, =sexp-write-nil=, =vector-make=       | none                          |
+| strings                                 | literal returns 0; =length= / =concat= are host imports       | wasm-smoke (symbol-lit only)  |
+| alloc-bytes, ptr-read/write, memory.grow | runs                                                        | genuine-alloc ERT             |
+| host imports (=extern-call=, =wasi-call=) | runs                                                      | wasm-smoke, p2 proofs         |
+| baked runtime image, DTW skeleton       | runs (DTW game slice needs an external checkout)             | wasm-runtime-image-smoke, wasm-dtw-skeleton-smoke |
+
+=wasm-dtw-skeleton-smoke= (and =wasm-smoke=) failed on machines with a
+=ulimit -v= cap: node could not reserve the Wasm guard region.  Fixed in the
+Makefile (=NELISP_NODE_FLAGS=).
+
+* 8. The wasm Lisp subset (=lisp/nelisp-wasm-lisp.el=)
+
+Decision (2026-12-26).  Phase B is not built as a host-side builtin
+dispatcher.  The calln bridge needs 17 caller-filled boundary slots that
+ordinary defuns do not have even natively (§3), and a JavaScript
+dispatcher would be a second implementation of Lisp in the host, against
+Doc 164 §1.3.  Instead a front end lowers Lisp to the raw input §7
+describes, with tagged values, and compiles its runtime (written in that
+input) into the same module.  The compiler and the x86-64 generator are
+used unchanged.
+
+- A fixnum is =(N << 2) | 1= (GNU's range); any other value is the address
+  of an 8-aligned object whose first u64 is the type.  Strings hold one
+  u32 per character.
+- Constants and interned symbols are static data; =nil= is at 4096.
+- An error is a wasm throw on the raw tag 0 carrying =(nil . CONDITION)=.
+- What the subset cannot do is refused at compile time
+  (=nelisp-wasm-lisp-unsupported=); what only run time shows (integer
+  overflow, for one) calls the host import =nlw_decline=.  No floats,
+  bignums or buffers.  Memory is never reclaimed.
+
+Slices, each with =test/wasm-lisp-NAME.el= (run by GNU, NeLisp and the
+wasm module; =make wasm-lisp-smoke=):
+
+| slice | contents                                                        |
+|-------+-----------------------------------------------------------------|
+| data  | fixnums, conses, vectors, symbols, strings as values, error data |
+| control | let* cond and or while prog1, macros (when dolist push ...), defun recursion, defvar, dynamic let |
+| closure | lambda with shared captured variables, funcall apply mapcar mapc, &optional &rest |
+| condition | catch throw signal condition-case unwind-protect define-error, GNU error data |
+| string    | concat substring comparisons case (ASCII) intern symbol-name number conversion format error prin1-to-string mapconcat |
+| host      | =nlw-import= functions of the host, princ prin1 terpri message |
+| edge      | argument checks, evaluation order, scope                        |
+
+Not in the subset (refused): floats, bignums, symbol properties, hash
+tables, records, buffers, =cl-lib= functions, many GNU primitives
+(=abs=, =zerop=, ...), format flags and widths, =eval= and =read=, macros
+defined at run time.  Run-time declines also cover =prin1= of symbols that
+need escaping and of closures.  Deep recursion ends in an engine trap, not
+=excessive-lisp-nesting=.  Not done from Doc 164: WASI through the Lisp
+subset, a baked full image, memory reclamation.
+
+Seen while testing, not fixed here: the NeLisp binary of r187 segfaults on
+=(format "%s")= and =(error "%s")= (too few arguments).
