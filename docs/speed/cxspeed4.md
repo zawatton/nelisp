@@ -1,6 +1,8 @@
 # Part 4 speed census
 
-Branch: `cloud/cxspeed4` from `origin/lane/cloud-base-r188d`. GNU is Emacs 31.1. The local census could not be measured: `tools/ai/native-profile.py` reports `neither valgrind nor perf is installed`; both executables are absent. No GNU/runtime instruction counts, ratios, or profile rankings are asserted. This is recorded as unavailable evidence, not a performance result.
+Branch: `cloud/cxspeed4` from `origin/lane/cloud-base-r188d`. GNU is Emacs 31.1. Progress update: 46 bounded runtime profiler attempts (two per item) exited before running any operation; direct `perf_event_open` also failed with `Operation not permitted`. GNU 31.1 source for `isearch-search` was read at `lisp/isearch.el:3727`; no corresponding indexed runtime definition was found. The remaining GNU definitions and all operation comparisons are not yet inspected. Compared: 0/138 shape rows; equal: 0; fixed: 0; left: 138.
+
+The local census could not be measured: `tools/ai/native-profile.py` reports `neither valgrind nor perf is installed`; both executables are absent. No GNU/runtime instruction counts, ratios, or profile rankings are asserted. This is recorded as unavailable evidence, not a performance result.
 
 | Item | Shape | GNU instructions/call | Runtime instructions/call | Ratio | Runtime top three functions |
 |---|---|---:|---:|---:|---|
