@@ -1934,22 +1934,28 @@ for API compatibility and ignored in Phase 1."
   ;; including positioned mouse events and recursive minibuffer readers.
   (let* ((old emacs-window--selected)
          (old-buffer (and old (emacs-window-buffer old)))
-         (buffer (emacs-window-window-buffer window)))
-    (cond
-     ((and (nelisp-ec-buffer-p old-buffer)
-           (eq old-buffer (nelisp-ec-current-buffer)))
-      (setf (emacs-window-point old) (nelisp-ec-point)))
-     ((and (bufferp old-buffer) (eq old-buffer (current-buffer)))
-      (setf (emacs-window-point old) (point))))
+         (buffer (emacs-window-window-buffer window))
+         ;; window.c select_window: the selected window's point is its
+         ;; buffer's point, so reselecting it moves nothing, and leaving it
+         ;; keeps that point even when another buffer is current.
+         (same (eq old window)))
+    (unless same
+      (cond
+       ((and (nelisp-ec-buffer-p old-buffer)
+             (eq old-buffer (nelisp-ec-current-buffer)))
+        (setf (emacs-window-point old) (nelisp-ec-point)))
+       ((and (bufferp old-buffer) (buffer-live-p old-buffer))
+        (setf (emacs-window-point old)
+              (with-current-buffer old-buffer (point))))))
     (setq emacs-window--selected window)
     (cond
      ((nelisp-ec-buffer-p buffer)
       (nelisp-ec-set-buffer buffer)
-      (nelisp-ec-goto-char (emacs-window-point window)))
+      (unless same (nelisp-ec-goto-char (emacs-window-point window))))
      ((and (bufferp buffer) (buffer-live-p buffer))
       (nelisp-ec-clear-current-buffer)
       (set-buffer buffer)
-      (goto-char (emacs-window-point window)))))
+      (unless same (goto-char (emacs-window-point window))))))
   (unless norecord
     (setf (emacs-window-use-time window)
           (cl-incf emacs-window--use-time-counter))

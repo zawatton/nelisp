@@ -580,11 +580,12 @@ sentinels for control-flow tests."
                 #'emacs-minibuffer--read-line-default)))
     (funcall fn prompt initial default hist keymap read)))
 
-(defun emacs-minibuffer--with-frame (prompt initial body)
+(defun emacs-minibuffer--with-frame (prompt initial body &optional keymap)
   "Run BODY (a thunk) inside a fresh minibuffer frame.
 Pushes a new buffer + prompt + prompt-end stack entry, ensures the
 window exists, calls the thunk, and pops the frame on normal *or*
-abnormal exit.  Returns the BODY's value."
+abnormal exit.  KEYMAP, when non-nil, is the read's local map, installed as
+in minibuf.c before `minibuffer-setup-hook' runs.  Returns the BODY's value."
   (emacs-minibuffer--ensure-window)
   (let* ((buf       (emacs-minibuffer--allocate-buffer))
          (prompt-end (emacs-minibuffer--insert-prompt buf prompt))
@@ -601,7 +602,12 @@ abnormal exit.  Returns the BODY's value."
          (update-saved-window-p
           (and select-window-p selected-window
                (or (= emacs-minibuffer--depth 0)
-                   (not (eq selected-window emacs-minibuffer--window))))))
+                   (not (eq selected-window emacs-minibuffer--window)))))
+         ;; read_minibuf saves the window configuration, so that windows the
+         ;; read popped up (*Completions*) go away with it.
+         (configuration (and (bound-and-true-p read-minibuffer-restore-windows)
+                             (fboundp 'current-window-configuration)
+                             (current-window-configuration))))
     (emacs-minibuffer--insert-initial buf initial)
     (emacs-minibuffer--push buf prompt prompt-end)
     (when select-window-p
@@ -619,9 +625,10 @@ abnormal exit.  Returns the BODY's value."
           ;; runs `minibuffer-setup-hook' / `minibuffer-exit-hook' in it.
           (save-current-buffer
             (set-buffer buf)
-            (when (boundp 'minibuffer-local-map)
-              (when (keymapp minibuffer-local-map)
-                (use-local-map minibuffer-local-map)))
+            (cond ((keymapp keymap) (use-local-map keymap))
+                  ((and (boundp 'minibuffer-local-map)
+                        (keymapp minibuffer-local-map))
+                   (use-local-map minibuffer-local-map)))
             (when (boundp 'minibuffer-setup-hook)
               (run-hooks 'minibuffer-setup-hook))
             (unwind-protect
@@ -630,6 +637,8 @@ abnormal exit.  Returns the BODY's value."
                          (boundp 'minibuffer-exit-hook))
                 (with-current-buffer buf
                   (run-hooks 'minibuffer-exit-hook))))))
+      (when configuration
+        (ignore-errors (set-window-configuration configuration t)))
       (when saved-mini-buffer
         (emacs-window-set-window-buffer emacs-minibuffer--window saved-mini-buffer))
       (emacs-minibuffer--pop)
@@ -1772,8 +1781,6 @@ object before returning (matches Emacs precedent)."
           (emacs-minibuffer--with-frame
            prompt initial
            (lambda ()
-             (when (keymapp keymap)
-               (use-local-map keymap))
              (let* ((line (emacs-minibuffer--read-line
                            prompt initial default hist keymap read))
                     (value (cond
@@ -1781,7 +1788,8 @@ object before returning (matches Emacs precedent)."
                              default-str)
                             (t line))))
                (emacs-minibuffer--push-history hist value)
-               (if read (read value) value))))
+               (if read (read value) value)))
+           keymap)
         (setq minibuffer-completion-table saved-table
               minibuffer-completion-confirm saved-confirm)))))
 
@@ -2041,7 +2049,9 @@ RET and `minibuffer-complete-and-exit' behave as in GNU Emacs.")
 
 (defun emacs-minibuffer--gnu-completion-p ()
   "Return non-nil when GNU's completion layer should handle the read."
-  (and emacs-minibuffer-use-gnu-completion
+  (and (or emacs-minibuffer-use-gnu-completion
+           ;; A keyboard macro types into the real minibuffer.
+           (bound-and-true-p executing-kbd-macro))
        (boundp 'completing-read-function)
        (functionp completing-read-function)
        (not (eq completing-read-function #'emacs-minibuffer-completing-read))
