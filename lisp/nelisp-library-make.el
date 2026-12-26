@@ -10,6 +10,10 @@
 ;;; Code:
 
 (require 'nelisp-library)
+
+(declare-function nelisp-library--import-lib-name "nelisp-library-windows")
+(declare-function nelisp-library--module-definition-name "nelisp-library-windows")
+(declare-function nelisp-library--windows-shared "nelisp-library-windows")
 (declare-function nelisp-library--windows-unit "nelisp-library-windows" (plan))
 (declare-function nelisp-library-windows-object-bytes "nelisp-library-windows" (unit))
 (declare-function nelisp-library-windows-archive-bytes "nelisp-library-windows"

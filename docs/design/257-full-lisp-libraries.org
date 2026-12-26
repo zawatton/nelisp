@@ -186,3 +186,70 @@ profilers that rely on tables stop at a library frame. A callback must
 therefore catch its own exceptions. Unwind tables need a hook at each frame
 change in the compiler, for all shapes, and belong to the full library, whose
 errors must cross native frames.
+
+* Step b: a runtime and an application in one executable file
+
+=bin/nelisp --make-application= writes one executable for Linux or Windows
+with the NeLisp runtime alone. [[file:../executables.org][docs/executables.org]] describes its use.
+
+** Layout
+
+#+begin_example
+runtime | zeros to 4096 | heap image | application files | file list | start form | footer
+#+end_example
+
+- The runtime is =target/nelisp= or =nelisp.exe= with eight marker bytes in
+  its header: bytes 8 to 15 of the ELF identification, or bytes 40 to 47 of
+  the DOS header. An ordinary runtime reads its header, sees no marker and
+  looks no further. A marked file without a valid footer is damaged
+  and exits with status 1. It never starts as a plain runtime, which would
+  take the user's arguments for its own options.
+- The heap image is the editor image, unchanged. It starts at a page
+  boundary, so on Linux the image inside the program is mapped like the
+  separate file.
+- The footer has 64 bytes: the magic =NLAPPEX1=, the file size, offset and
+  size of the image and of the start form, two zero words.
+- The start form is Lisp text. It defines a file name handler for
+  =/application:/=, reads the file list, sets =load-path= and
+  =command-line-args-left=, loads the application and calls its entry
+  function.
+
+The native part only finds the image and the start form
+(=nl_boot_application*= in =scripts/nelisp-boot-image.el=). It must be native,
+because the image is found before the first Lisp form can run. Everything
+about files is Lisp (=lisp/nelisp-application.el=).
+
+** Decisions
+
+- The files stay inside the program and appear through a file name handler.
+  Unpacking to a temporary directory would cost time at each start, leave
+  files after a crash and need a writable disk.
+- The program holds the editor image and not the 49 MB core image. In the core
+  image =load=, =require= and =insert-file-contents= do not ask file name
+  handlers, and an application expects the libraries of Emacs. The price is
+  the size of the file.
+- The runtime binary is used as built. The older =nelisp-project= overlay
+  (=tools/nelisp_project_payload.py=) links a runtime for each application
+  and limits its source to 16 MiB. It stays as it is.
+- Windows resources are added to the finished =nelisp.exe= as a new last
+  section (=lisp/nelisp-pe-edit.el=).
+- A signature would have to be added after the footer or cover it. The runtime
+  reads the footer at the end of the file, so signed programs need another
+  place for it. Not solved.
+
+** Start time
+
+Medians of 40 starts in a cloud container, Linux x86-64, a program that prints
+one line. Local evidence only.
+Under Wine, the plain runtime needs 209 ms and the program 264 ms, of which
+100 ms are Wine's own start.
+
+| Start | Time |
+|-------+------|
+| Plain runtime with the editor image, =--batch --load hello.el= | 33 ms |
+| The same as one program | 50 ms |
+| Plain runtime with the core image | 155 ms |
+
+The 17 ms are Lisp work: reading and defining the file name handler, the file
+list, and loading the first file through the handler. A plain start
+opens its own file once more and reads 64 bytes to look for the marker.

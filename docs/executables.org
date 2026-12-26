@@ -1,0 +1,87 @@
+#+TITLE: Applications as one executable file
+
+One command writes a program that contains the runtime, its heap image and
+all files of an application:
+
+#+begin_src sh
+bin/nelisp --make-application words-app.el words     # or: make application SPEC=... PROGRAM=...
+bin/nelisp --make-application --target=windows-x86_64 words-app.el words.exe
+#+end_src
+
+It runs on the NeLisp runtime alone, without GNU Emacs, a compiler or
+binutils. Programs for Windows can be written on Linux and the reverse. The
+program runs without NeLisp, GNU Emacs or any file of the application being
+installed. On Linux it needs the system's C library.
+
+* Specification
+
+The specification file holds one property list, which is read and not
+evaluated. Paths in it start at its own directory.
+
+#+begin_src emacs-lisp
+(:name "words" :version "1.4" :entry words-main
+ :lisp ("words.el" "more-lisp")
+ :packages ("packages/table")
+ :libraries ("nelisp-json")
+ :data ("data/plans" "words.txt")
+ :icon "words.ico" :version-info (:company "Example"))
+#+end_src
+
+| Key | Value |
+|-----+-------|
+| =:name= | Name of the application and default name of the program. |
+| =:version= | Numbers separated by dots. Defaults to ="0.0.0"=. |
+| =:entry= | Function that is called without arguments. |
+| =:lisp= | Lisp files and directories. Appear below =lisp/=. |
+| =:load= | Libraries to load before the entry function is called. Defaults to the first Lisp file. |
+| =:packages= | Package directories. Their Lisp files are in =src/=, if there is one, or at the top. The directories =test=, =tests=, =build= and =target= of a package are left out. |
+| =:libraries= | Libraries from the =load-path= of the runtime that writes the program. |
+| =:data= | Files and directories. Appear below =data/= under their base names. |
+| =:subsystem= | Windows: =console= (default) or =gui=, which opens no console window. |
+| =:icon=, =:version-info=, =:manifest= | Windows resources as in [[file:libraries.org][libraries.org]]. |
+
+Libraries that a file requires at its top level are added when the runtime
+does not hold them already. Name others, such as those that an =autoload=
+or a =require= inside a function needs, in =:libraries=. Hidden files and
+backup files are left out.
+
+* Inside the program
+
+The files are a read-only tree at =/application:/=, which only the program
+itself sees. =(nelisp-application-file "data/words.txt")= returns the name of
+a file in it. A file name handler gives them to =load=, =require=, autoloads,
+=insert-file-contents=, =directory-files=, =copy-file= and the other file
+functions, and nothing is unpacked. =load-path= holds only the directories
+of the application, and =default-directory= is that of the caller. An
+external program can't open these files: give it the name that
+=file-local-copy= returns, and delete that file afterwards. Changes signal
+=file-error= with "Read-only file system".
+
+All words of the command line belong to the application, in
+=command-line-args-left=, including words like =--version= or =--eval= that
+the runtime itself would understand. =command-line-args= starts with the name
+of the program. An integer from the entry function becomes the exit status
+(its low eight bits), any other value the status 0. =kill-emacs= works as
+usual, and an error that nothing handles is reported on standard error with
+the status 255.
+
+* Runtime and image
+
+The writer needs a runtime for the target and the editor image that was
+baked with exactly this runtime (=make -f mk/emacs-lib.mk bake-runtime-dump=,
+on Windows =scripts/nemacs-win32-image.el=). By default it takes the running
+runtime, or =nelisp.exe= beside it for Windows, and searches the usual places
+for the image. =--runtime=FILE= and =--image=FILE= name others. It compares
+the build digests and refuses a wrong pair.
+
+The program has the size of both files together, about 150 MB for Linux. The
+operating system maps the image, so a program reads only the pages that it
+uses, and several running copies share them. A program whose data is damaged
+or cut off says so and exits with the status 1.
+
+* Test
+
+=make application-test= builds two applications and compares every output
+and exit status with GNU Emacs, which runs the same embedded files. The
+Windows part needs =target/nelisp.exe=, or =NELISP_WINDOWS_BIN= and
+=NELISP_WINDOWS_IMAGE=, and Wine.
