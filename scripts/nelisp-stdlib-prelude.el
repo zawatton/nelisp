@@ -22602,8 +22602,18 @@ remote, otherwise search locally."
                       (exec-path))
               (exec-suffixes) 'file-executable-p)))
         (when (stringp result) (file-local-name result)))
-    (let ((default-directory (file-name-quote default-directory 'top)))
-      (locate-file command exec-path (default-value 'exec-suffixes) 1)))))
+    (if (boundp 'exec-path)
+        (let ((default-directory (file-name-quote default-directory 'top)))
+          (locate-file command exec-path (default-value 'exec-suffixes) 1))
+      ;; The bare runtime has no `exec-path'; its search path is PATH.
+      (if (string-match-p "/" command)
+          (and (file-executable-p command) command)
+        (locate-file command
+                     (nelisp--path-entries
+                      (or (getenv "PATH") "/usr/local/bin:/usr/bin:/bin")
+                      (aref (if (boundp 'path-separator) path-separator ":") 0))
+                     (nelisp--exec-suffixes)
+                     'file-executable-p))))))
 (unless (fboundp 'make-process)
   (defun make-process (&rest plist)
     (let* ((name (or (plist-get plist :name) "process"))
