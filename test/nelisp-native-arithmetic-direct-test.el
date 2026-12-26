@@ -59,11 +59,12 @@
     ;; nelisp--native-substring (41a1fa63c, character positions) and
     ;; nelisp--rx-exec (52e25fd1e and later regexp work).
     ;; 2026-12-26: +5 native search, skip-chars and move-column rows,
-    ;; then +2 for skip-syntax-forward and -backward.
+    ;; then +2 for skip-syntax-forward and -backward, and +4 for
+    ;; char-syntax, syntax-class-to-char, syntax-table and nelisp--syntax-after.
     (should (eq (cadar table) :word))
-    (should (= (length table) 223))
+    (should (= (length table) 227))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "42bea9d4c822fd6597a82d87917e4fe360c2fb59b54a11a50c9403dd3a5a9afa"))))
+                   "7d8346b83ac1f6fc2989ff7bce6dd69a68c3a7aed974d87f3a1da4d65e522a98"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)

@@ -23,7 +23,8 @@
 
 (defconst nss--functions
   '(nl_ss_letter nl_ss_spec nl_ss_member nl_ss_kind nl_ss_match nl_ss_scan
-    nl_ss_bounds nl_ss_props nl_ss_ready nl_skip_syntax))
+    nl_ss_bounds nl_ss_props nl_ss_ready nl_skip_syntax
+    nl_ss_designator nl_ss_char_syntax nl_ss_char_at nl_ss_after))
 
 (defvar nss--values nil "Word -> property value.")
 
@@ -61,6 +62,9 @@
     (let ((nss--values (make-hash-table :test #'eql)))
       (cl-letf (((symbol-function 'nl_val_tag) #'nss--tag)
                 ((symbol-function 'nk_chars_syntax_code) #'nss--code)
+                ((symbol-function 'nk_chars_table_ref)
+                 (lambda (table c _env)
+                   (nss--word (aref (if (= table 99) (syntax-table) (gethash table nss--values)) c))))
                 ((symbol-function 'nl_rx_syntax_table_kind) (lambda (_) 2))
                 ((symbol-function 'nl_rx_default_syntax) (lambda (_) 3))
                 ((symbol-function 'nl_rx_syntax_aliases) (lambda (_) 3))
@@ -160,6 +164,59 @@
                                                 (concat "a" (unibyte-string b)))))
                               return code)))))
        (should (= class (or host 16)))))))
+
+;; `syntax-after' of every position, through the same buffer model.
+(ert-deftest nss-syntax-after-matches-the-host ()
+  (nss--with
+   (let (failures (cases 0))
+     (dolist (entry (par-ss-texts))
+       (let ((buffer (par-ss-buffer (car entry) (cdr entry))))
+         (with-current-buffer buffer
+           (dolist (narrow '(nil t))
+             (when (and narrow (> (buffer-size) 8))
+               (narrow-to-region 4 (- (point-max) 4)))
+             (dotimes (i (+ 4 (buffer-size)))
+               (let* ((pos (1- i)) got
+                      (want (condition-case nil (syntax-after pos) (error 'declined))))
+                 (cl-letf (((symbol-function 'nl_skip_chars)
+                            (lambda (env b _spec _lim resw _back)
+                              (puthash (+ b -6 80) 960006 nsk--words)
+                              (puthash (+ b -6 56) 3 nsk--words)
+                              (let ((r (nl_ss_after env b (nsk--fix pos) resw)))
+                                (setq got (if (= r 0)
+                                              (let ((w (gethash resw nsk--words)))
+                                                (if (= w 3) nil (gethash w nss--values)))
+                                            'declined))
+                                -3))))
+                   (nsk--run 0 nil nil))
+                 (cl-incf cases)
+                 (unless (equal got want)
+                   (push (list (car entry) narrow pos want got) failures))))
+             (widen)))
+         (kill-buffer buffer)))
+     (should (> cases 500))
+     ;; The leaf leaves a property that is no descriptor to Lisp; there GNU
+     ;; signals.
+     (should-not (last failures 5)))))
+
+(ert-deftest nss-char-syntax-matches-the-host ()
+  (nss--with
+   (dolist (multibyte '(t nil))
+     (with-temp-buffer
+       (set-buffer-multibyte multibyte)
+       (let ((table (make-syntax-table)) (resw 500000) (b 200006))
+         (modify-syntax-entry #xe9 "$" table)
+         (modify-syntax-entry #x3fffe9 "/" table)
+         (dotimes (class 16)
+           (aset table (+ ?a class) (list class)))
+         (set-syntax-table table)
+         (puthash (+ b -6 32) (if multibyte 3 7) nsk--words)
+         (dolist (c (append (number-sequence 0 255)
+                            (and multibyte '(#x3042 #x4e00 #x3fffe9 #x3fffff))))
+           (should (= 0 (nl_ss_char_syntax (nsk--fix c) resw b 0)))
+           (should (= (nsk--fix (char-syntax c)) (gethash resw nsk--words))))
+         (dolist (w (list 3 7 (nsk--fix -1) (nsk--fix #x400000)))
+           (should (= -3 (nl_ss_char_syntax w resw b 0)))))))))
 
 (provide 'nelisp-skip-syntax-leaf-test)
 ;;; nelisp-skip-syntax-leaf-test.el ends here

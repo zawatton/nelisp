@@ -19497,17 +19497,25 @@ the value of a `syntax-table' text property."
               (aref nelisp--syntax-code-objects code)
             (cons code match)))))))
 
+;; `syntax-class-to-char', `syntax-table', `char-syntax' and the work of
+;; `syntax-after' are native in the standalone reader (`nl_syntax_w'); the
+;; functions named -reference answer what it declines, and signal.
+(defun nelisp--syntax-class-to-char-reference (syntax)
+  "Lisp reference of `syntax-class-to-char' for SYNTAX (GNU syntax.c:1119-1134)."
+  (unless (fixnump syntax)
+    (signal 'wrong-type-argument (list 'fixnump syntax)))
+  ;; GNU reads the number into a C int before it compares.
+  (let ((class (logand syntax #xffffffff)))
+    (when (>= class 16)
+      (signal 'args-out-of-range (list 15 syntax)))
+    (aref nelisp--syntax-code-classes class)))
+
 (unless (fboundp 'syntax-class-to-char)
   (defun syntax-class-to-char (syntax)
     "Return the syntax char of CLASS, described by an integer.
 For example, if SYNTAX is word constituent (the integer 2), the
 character `w' (119) is returned."
-    ;; GNU syntax.c:1119-1134.
-    (unless (integerp syntax)
-      (signal 'wrong-type-argument (list 'fixnump syntax)))
-    (when (or (< syntax 0) (>= syntax 16))
-      (signal 'args-out-of-range (list 15 syntax)))
-    (aref nelisp--syntax-code-classes syntax)))
+    (nelisp--syntax-class-to-char-reference syntax)))
 
 (unless (fboundp 'syntax-table-p)
   (defun syntax-table-p (object)
@@ -19529,11 +19537,18 @@ from `standard-syntax-table' otherwise."
     ;; GNU subr.el:6547-6553, on the native constructor (see above).
     (nelisp--syntax-make-table (or oldtable nelisp--syntax-standard-table))))
 
+(defun nelisp--syntax-table-reference ()
+  "Lisp reference of `syntax-table'.
+The library's syntax tables own the current table once they are loaded."
+  (if (fboundp 'emacs-syntax-table-current)
+      (emacs-syntax-table-current)
+    (nelisp--syntax-current-table)))
+
 (unless (fboundp 'syntax-table)
   (defun syntax-table ()
     "Return the current syntax table.
 This is the one specified by the current buffer."
-    (nelisp--syntax-current-table)))
+    (nelisp--syntax-table-reference)))
 
 (unless (fboundp 'copy-syntax-table)
   (defun copy-syntax-table (&optional table)
@@ -19590,24 +19605,25 @@ in the range MIN to MAX are changed."
         (aset syntax-table char entry)))
     nil))
 
+(defun nelisp--char-syntax-reference (character)
+  "Lisp reference of `char-syntax' for CHARACTER.
+GNU syntax.c:1098-1117: CHECK_CHARACTER, the buffer's table, one
+CHAR_TABLE_REF and `syntax_code_spec'."
+  (unless (and (integerp character) (>= character 0) (<= character #x3fffff))
+    (signal 'wrong-type-argument (list 'characterp character)))
+  (when (and (> character 127) (< character 256)
+             (not (nelisp--buffer-multibyte-p nelisp--current-buffer)))
+    (setq character (+ character #x3fff00)))
+  (let ((entry (aref (nelisp--syntax-table-reference) character)))
+    (aref nelisp--syntax-code-classes
+          (if (consp entry) (logand (car entry) 255) 0))))
+
 (unless (fboundp 'char-syntax)
   (defun char-syntax (character)
     "Return the syntax code of CHARACTER, described by a character.
 For example, if CHARACTER is a word constituent, the
 character `w' (119) is returned."
-    ;; GNU syntax.c:1098-1117: CHECK_CHARACTER, the buffer's table, one
-    ;; CHAR_TABLE_REF and `syntax_code_spec'.
-    (unless (and (integerp character) (>= character 0) (<= character #x3fffff))
-      (signal 'wrong-type-argument (list 'characterp character)))
-    (when (and (> character 127) (< character 256)
-               (not (nelisp--buffer-multibyte-p nelisp--current-buffer)))
-      (setq character (+ character #x3fff00)))
-    (let ((entry (aref (or (gethash nelisp--current-buffer
-                                    nelisp--syntax-buffer-tables)
-                           nelisp--buffer-defaults-syntax-table)
-                       character)))
-      (aref nelisp--syntax-code-classes
-            (if (consp entry) (logand (car entry) 255) 0))))
+    (nelisp--char-syntax-reference character))
   ;; Remember the prelude definition so `nelisp--case-string-ascii' can
   ;; tell when it may inline the same table lookup.
   (setq nelisp--char-syntax-prelude-def (symbol-function 'char-syntax)))
@@ -19632,19 +19648,24 @@ node `(elisp)Syntax Table Internals' for a list of codes.
 If SYNTAX is nil, return nil."
     (and syntax (logand (car syntax) 65535))))
 
+(defun nelisp--syntax-after-reference (pos)
+  "Lisp reference of `syntax-after' at POS (GNU subr.el:6555-6563)."
+  ;; The bare runtime has text properties but no overlays, so
+  ;; `get-text-property' stands in for `get-char-property' there.
+  (unless (or (< pos (point-min)) (>= pos (point-max)))
+    (let ((st (if parse-sexp-lookup-properties
+                  (if (fboundp 'get-char-property)
+                      (get-char-property pos 'syntax-table)
+                    (get-text-property pos 'syntax-table)))))
+      (if (consp st) st
+        (aref (or st (syntax-table)) (char-after pos))))))
+
+;; A Lisp function, as in GNU subr.el; its body is native.
 (unless (fboundp 'syntax-after)
   (defun syntax-after (pos)
     "Return the raw syntax descriptor for the char after POS.
 If POS is outside the buffer's accessible portion, return nil."
-    ;; GNU subr.el:6555-6563.  The bare runtime has text properties but no
-    ;; overlays, so `get-text-property' stands in for `get-char-property'.
-    (unless (or (< pos (point-min)) (>= pos (point-max)))
-      (let ((st (if parse-sexp-lookup-properties
-                    (if (fboundp 'get-char-property)
-                        (get-char-property pos 'syntax-table)
-                      (get-text-property pos 'syntax-table)))))
-        (if (consp st) st
-          (aref (or st (syntax-table)) (char-after pos)))))))
+    (nelisp--syntax-after pos)))
 
 (defun nelisp--syntax-entry-at (table text pos)
   "Raw syntax entry at POS in TEXT, using TABLE and syntax properties.

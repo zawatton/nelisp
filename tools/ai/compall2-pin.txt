@@ -476,3 +476,7 @@ nelisp--gb-move-column-reference
 nelisp--skip-syntax-forward
 nelisp--skip-syntax-backward
 nelisp--skip-syntaxes
+nelisp--char-syntax-reference
+nelisp--syntax-table-reference
+nelisp--syntax-class-to-char-reference
+nelisp--syntax-after-reference

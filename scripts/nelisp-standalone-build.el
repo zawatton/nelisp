@@ -16004,6 +16004,11 @@ argument (reachability + in-arena bounds checks).")
     ;; GNU syntax.c skip_syntaxes (see `nl_skip_syntax').
     ((:lit "skip-syntax-forward") :word . (nl_skip_syntax_w args env 0))
     ((:lit "skip-syntax-backward") :word . (nl_skip_syntax_w args env 1))
+    ;; GNU syntax.c Fchar_syntax, Fsyntax_class_to_char, Fsyntax_table and subr.el syntax-after.
+    ((:lit "char-syntax") :word . (nl_syntax_w args env 0))
+    ((:lit "syntax-class-to-char") :word . (nl_syntax_w args env 1))
+    ((:lit "syntax-table") :word . (nl_syntax_w args env 2))
+    ((:lit "nelisp--syntax-after") :word . (nl_syntax_w args env 3))
     ((:lit "nelisp--gb-count-lines") :word . (nl_gb_wprim_w 79 args env))
     ((:lit "nelisp--gb-column") :word . (nl_gb_wprim_w 80 args env))
     ((:lit "buffer-substring") :word . (nl_gb_bufsub_w 62 args env))
@@ -31624,7 +31629,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_bufleaf (raw)
       (cond ((= raw 96) 40) ((= raw 98) 43) ((= raw 100) 42) ((= raw 101) 41) ((= raw 109) 47) ((= raw 111) 46)
             ((= raw 125) 48) ((= raw 126) 49) ((= raw 102) 50) ((= raw 103) 52) ((= raw 104) 53) ((= raw 108) 57)
-            ((= raw 110) 56) ((= raw 117) 67) ((= raw 119) 68) ((= raw 120) 63) ((= raw 121) 64) (t 0)))
+            ((= raw 110) 56) ((= raw 117) 67) ((= raw 119) 68) ((= raw 120) 63) ((= raw 121) 64) ((= raw 122) 44) (t 0)))
     ;; vm1: thin arms.  The loop's handlers for the buffer reads (point, point-min/max, char-after,
     ;; following/preceding-char, eolp/eobp/bolp/bobp, goto-char), current-buffer and aset call this
     ;; directly, without the block save/restore of the generic arm.  Same routes and order as the
@@ -51542,7 +51547,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
   '(
     ((0 . 0)
       ;; bufnative: the buffer read path (WORD bodies in `nl_buf_leaf_run').
-      point point-min point-max bobp eobp widen following-char preceding-char bolp eolp
+      point point-min point-max bobp eobp widen following-char preceding-char bolp eolp syntax-table
       garbage-collect nelisp--alloc-check-report nelisp--arena-dump-copy-verify
       nelisp--arena-dump-table-verify nelisp--arena-force-grow-smoke
       nelisp--arena-image-root-verify nelisp--arena-load-relocate-verify
@@ -51561,7 +51566,8 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       exit float-time nelisp--exit-process)
     ((0 . 3)
       nelisp--intern-table-symbols nelisp--match-data-words match-data)
-    ((1 . 1) nelisp--nconc-tail nelisp--looking-at-p-words looking-at-p)
+    ((1 . 1) nelisp--nconc-tail nelisp--looking-at-p-words looking-at-p
+             char-syntax syntax-class-to-char nelisp--syntax-after)
     ((1 . 2)
       nelisp--set-match-data set-match-data nelisp--looking-at looking-at nelisp--profiler-control
       skip-chars-forward skip-chars-backward skip-syntax-forward skip-syntax-backward)
@@ -59084,7 +59090,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; bufedit: the gap buffer text
     "char-after" "char-before" "following-char" "preceding-char" "line-beginning-position"
     "line-end-position" "bolp" "eolp" "insert" "pos-bol" "pos-eol" "delete-region"
-    "buffer-substring" "buffer-substring-no-properties" "forward-line" "forward-word" "skip-chars-forward" "skip-chars-backward" "skip-syntax-forward" "skip-syntax-backward" "nelisp--gb-count-lines" "nelisp--gb-column" "insert-char" "delete-char"
+    "buffer-substring" "buffer-substring-no-properties" "forward-line" "forward-word" "skip-chars-forward" "skip-chars-backward" "skip-syntax-forward" "skip-syntax-backward" "char-syntax" "syntax-class-to-char" "syntax-table" "nelisp--syntax-after" "nelisp--gb-count-lines" "nelisp--gb-column" "insert-char" "delete-char"
     "nelisp--gb-char" "nelisp--gb-move" "nelisp--gb-reserve" "nelisp--gb-insert" "nelisp--gb-delete"
     "nelisp--gb-substring" "nelisp--gb-find-char" "nelisp--gb-count-nl" "nelisp--gb-overwrite" "nelisp--gb-insert-file" "nelisp--gb-move-column"
     "nelisp--gb-find-nonascii"
