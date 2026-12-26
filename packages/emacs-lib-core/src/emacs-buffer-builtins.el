@@ -456,7 +456,7 @@ It also does when the buffer visits a file to lock."
                  (bound-and-true-p create-lockfiles)))
         (not (files--current-native-buffer-modified-p))))
 
-(defun emacs-buffer-builtins--run-first-change ()
+(defun emacs-buffer-builtins-run-first-change ()
   "Lock the visited file, then run `first-change-hook' (insdel.c)."
   (when (bound-and-true-p buffer-file-truename)
     (lock-file buffer-file-truename))
@@ -978,7 +978,7 @@ NOTIFIED means the short edit path has already run `first-change-hook' and
           (when (or (and before-change-functions (not notified)) overlays first-change)
             (let ((inhibit-modification-hooks t))
               (when first-change
-                (emacs-buffer-builtins--run-first-change))
+                (emacs-buffer-builtins-run-first-change))
               (when (and before-change-functions (not notified))
                 (emacs-buffer-builtins--run-before-change beg end))
               (when overlays

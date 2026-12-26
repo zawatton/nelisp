@@ -336,7 +336,7 @@ DOS enables the decoder's lookahead after a source CR byte."
   (defun emacs-cc-coding-4--detected-eol (string)
     "The line-end type `detect_eol' sees in the bytes STRING, or nil."
     (and (string-match "[\n\r]" string)
-         (files--detect-eol string)))
+         (files-detect-eol string)))
   (defun emacs-cc-coding-4--decode-plain (string coding base)
     "Decode STRING by CODING of BASE, a UTF-8 or raw-bytes system."
     (let* ((raw (memq base '(raw-text no-conversion)))

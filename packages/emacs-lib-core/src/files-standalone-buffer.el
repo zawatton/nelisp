@@ -1281,6 +1281,9 @@ which kinds of line end occur: a bare LF together with CR or CRLF gives
      (lf 'dos)
      (t 'mac))))
 
+;; For the coding functions, which see the same line ends.
+(defalias 'files-detect-eol #'files--detect-eol)
+
 (defun files--replace-literal (from to text)
   "Replace every FROM in TEXT with TO.
 `string-replace' is the fast path.  A string holding raw-byte characters

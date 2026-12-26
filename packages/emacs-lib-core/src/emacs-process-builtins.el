@@ -63,7 +63,7 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
   (unless (stringp value)
     (signal 'wrong-type-argument (list 'stringp value))))
 
-(defun emacs-process-builtins--check-call-arguments (program infile destination args)
+(defun emacs-process-builtins-check-call-arguments (program infile destination args)
   "Validate the string arguments to synchronous program execution."
   (emacs-process-builtins--check-string program)
   (when infile
@@ -143,7 +143,7 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
 (when (emacs-process-builtins--install-function-p 'call-process)
   (defun call-process (program &optional infile destination display &rest args)
     "Run PROGRAM synchronously with INFILE, DESTINATION, DISPLAY and ARGS."
-    (emacs-process-builtins--check-call-arguments program infile destination args)
+    (emacs-process-builtins-check-call-arguments program infile destination args)
     (apply #'emacs-process-call-process program infile destination display args)))
 
 (when (emacs-process-builtins--install-function-p 'call-process-region)
@@ -165,7 +165,7 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
       ;; child; the empty-input path uses call-process's string predicate.
       (when (and (> size 0) (not (stringp program)))
         (error "Invalid argument 3 of operation ‘call-process-region’"))
-      (emacs-process-builtins--check-call-arguments program nil buffer args)
+      (emacs-process-builtins-check-call-arguments program nil buffer args)
       (apply #'emacs-process-call-process-region
              start end program delete buffer display args))))
 

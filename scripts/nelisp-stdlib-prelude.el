@@ -10790,8 +10790,7 @@ A symbol with a function definition is like t, except
 also call that function before the next warning."))
 ;; File locks, as GNU filelock.c: a `.#NAME' symlink whose target is
 ;; "USER@HOST.PID".  `file-locked-p' answers nil, t (ours) or the user.
-(defvar create-lockfiles t
-  "Non-nil means use lockfiles to avoid editing collisions.")
+;; `create-lockfiles' belongs to the C-variable unit; unbound means t.
 (defun nelisp--lock-file-name (filename)
   (if (fboundp 'make-lock-file-name)
       (make-lock-file-name filename)
@@ -10830,7 +10829,8 @@ A lock of a dead process on this host is removed."
                         (find-file-name-handler filename 'lock-file))))
       (if handler
           (funcall handler 'lock-file filename)
-        (when create-lockfiles
+        (when (or (not (boundp 'create-lockfiles))
+                  (symbol-value 'create-lockfiles))
           (let* ((lfname (nelisp--lock-file-name (expand-file-name filename)))
                  (owner (and lfname (nelisp--lock-owner lfname)))
                  (info (and lfname
@@ -21935,8 +21935,8 @@ filter it already wrote."
     (vector 'pipe-process
             (or (plist-get plist :name) "pipe")
             'open -1 nil (plist-get plist :filter) "")))
-(unless (fboundp 'nelisp--process-result)
-  (defun nelisp--process-result (status)
+(unless (fboundp 'nelisp-process-result-value)
+  (defun nelisp-process-result-value (status)
     "Turn a synchronous child STATUS into `call-process's value.
 A negative STATUS is minus a signal number; answer its strsignal text."
     (if (and (integerp status) (< status 0))
@@ -22020,7 +22020,7 @@ A negative STATUS is minus a signal number; answer its strsignal text."
                            (if prefix (append (cdr prefix) (list resolved) args)
                              args))))
             (nelisp--process-insert-output out-file out-dest)
-            (nelisp--process-result rc))
+            (nelisp-process-result-value rc))
         (when out-file (ignore-errors (delete-file out-file)))))))
 (unless (fboundp 'start-process)
   (defun start-process (name buffer program &rest args)
