@@ -51,3 +51,68 @@ a
 (args-out-of-range [a] 2)
 [b]
 (args-out-of-range [a] 2)
+0
+6
+(wrong-type-argument number-or-marker-p bad)
+1
+-2
+(wrong-type-argument number-or-marker-p bad)
+7
+0
+(wrong-type-argument numberp bad)
+2
+(arith-error)
+(wrong-type-argument number-or-marker-p bad)
+symbol
+string
+(wrong-number-of-arguments type-of 0)
+t
+t
+nil
+t
+nil
+(wrong-number-of-arguments stringp 0)
+t
+nil
+(wrong-type-argument stringp 7)
+"λ"
+""
+(wrong-type-argument stringp 7)
+nil
+12
+(wrong-type-argument hash-table-p nil)
+3
+nil
+(wrong-type-argument hash-table-p nil)
+nil
+nil
+(wrong-type-argument hash-table-p nil)
+0
+0
+(wrong-type-argument hash-table-p nil)
+t
+nil
+(wrong-number-of-arguments hash-table-p 0)
+1
+0
+(wrong-type-argument hash-table-p nil)
+t
+nil
+(wrong-type-argument hash-table-p nil)
+eql
+(wrong-type-argument hash-table-p nil)
+#s(hash-table)
+1
+(wrong-type-argument hash-table-p nil)
+t
+nil
+(wrong-type-argument hash-table-p nil)
+t
+nil
+(wrong-number-of-arguments recordp 0)
+#s(foo)
+#s(foo 1 2)
+#s(7)
+#s(foo)
+#s(foo x x)
+(wrong-type-argument wholenump -1)
