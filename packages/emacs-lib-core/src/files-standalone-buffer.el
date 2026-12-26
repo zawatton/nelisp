@@ -1427,10 +1427,7 @@ the whole accessible buffer is decoded.  Return the new count."
       length
     (let ((opoint (point))
           (tick (buffer-chars-modified-tick)))
-      (if replace
-          (progn (goto-char (point-min))
-                 (setq length (- (point-max) (point-min))))
-        (goto-char start))
+      (goto-char (if replace (point-min) start))
       (when (fboundp 'format-decode)
         (let ((inhibit-modification-hooks t)
               (inhibit-point-motion-hooks t)
