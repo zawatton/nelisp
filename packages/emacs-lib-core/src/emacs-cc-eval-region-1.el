@@ -12,6 +12,7 @@
   (< (point) limit))
 
 (defvar nelisp--lh-file)
+(defvar nelisp--lh-seg)
 (unless (fboundp 'eval-region)
   (defalias 'emacs-eval-region--original-read (symbol-function 'read))
 
@@ -53,6 +54,20 @@
         (set-marker cursor (point))
         (cons t form))))
 
+  (defun emacs-eval-region--eval (form lexical)
+    "Evaluate FORM as lread.c readevalloop does, expanding its macros first.
+The children of a top-level `progn' are expanded one at a time, so that an
+earlier one can define a macro the later ones use."
+    (if (not (and (bound-and-true-p emacs-load--eager-all)
+                  (fboundp 'internal-macroexpand-for-load)))
+        (eval form lexical)
+      (setq form (internal-macroexpand-for-load form nil))
+      (if (eq (car-safe form) 'progn)
+          (let (value)
+            (dolist (child (cdr form) value)
+              (setq value (emacs-eval-region--eval child lexical))))
+        (eval (internal-macroexpand-for-load form t) lexical))))
+
   (defun eval-region (start end &optional printflag read-function)
     "Evaluate forms between START and END, optionally printing their values."
     (let ((private-point (not (null start))))
@@ -71,6 +86,7 @@
             ;; buffer's file, which ends `current-load-list'.
             (current-load-list (if file (list file) current-load-list))
             (nelisp--lh-file (or file (bound-and-true-p nelisp--lh-file)))
+            (nelisp--lh-seg (or file (bound-and-true-p nelisp--lh-seg)))
             (emacs-eval-region--source (current-buffer))
             (emacs-eval-region--end (copy-marker end))
             (cursor (copy-marker (max (point-min) (min start (point-max)))))
@@ -89,7 +105,7 @@
                          (emacs-eval-region--next cursor reader read-function)))))
                 (if (null item)
                     (setq finished t)
-                  (let ((value (eval (cdr item) lexical)))
+                  (let ((value (emacs-eval-region--eval (cdr item) lexical)))
                     (when printflag (print value printflag))))))
           (when (and file (fboundp 'nelisp--lh-record))
             (let ((old (cdr (assoc file load-history))))

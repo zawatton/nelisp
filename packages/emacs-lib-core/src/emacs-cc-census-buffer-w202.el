@@ -20,6 +20,7 @@
   (or (get-buffer buffer) (signal 'error '("No such buffer"))))
 
 (defvar load-read-function)
+(defvar nelisp--lh-seg)
 (unless (fboundp 'eval-buffer)
   (defun eval-buffer (&optional buffer printflag filename unibyte do-allow-print)
     "Evaluate accessible Lisp in BUFFER, preserving point and returning nil.
@@ -53,10 +54,9 @@ UNIBYTE is obsolete.  DO-ALLOW-PRINT permits output without PRINTFLAG."
         (let* ((file (or filename (buffer-local-value 'buffer-file-name source)))
                (entire (with-current-buffer source (not (buffer-narrowed-p))))
                (current-load-list (and file (list file)))
-               ;; GNU leaves this alone; code run here still needs it
-               ;; (edebug-tests fails with wrong-type-argument without it).
-               (load-file-name file)
                (nelisp--lh-file file)
+               ;; Definitions belong to FILE even while another one loads.
+               (nelisp--lh-seg (or file (bound-and-true-p nelisp--lh-seg)))
                (lexical-binding lexical)
               (standard-input source)
               (standard-output (or printflag
@@ -69,11 +69,12 @@ UNIBYTE is obsolete.  DO-ALLOW-PRINT permits output without PRINTFLAG."
                    (emacs-eval-region--skip-space (point-max)))
             ;; lread.c readevalloop: `load-read-function' reads the form,
             ;; with the source buffer current (Edebug instruments this way).
-            (let ((value (eval (if (memq load-read-function '(read nil))
-                                   (read source)
-                                 (with-current-buffer source
-                                   (funcall load-read-function source)))
-                               lexical)))
+            (let ((value (emacs-eval-region--eval
+                          (if (memq load-read-function '(read nil))
+                              (read source)
+                            (with-current-buffer source
+                              (funcall load-read-function source)))
+                          lexical)))
               (when printflag (print value printflag))))
           (when (and file (fboundp 'nelisp--lh-record))
             (let ((entries (cdr (nreverse current-load-list))))

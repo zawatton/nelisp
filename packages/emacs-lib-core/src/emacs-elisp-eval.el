@@ -157,8 +157,11 @@ Return the last value, or nil when TEXT contains no forms."
   (ignore edebug-it)
   (condition-case err
       (pcase-let* ((`(,start . ,end) (emacs-elisp-eval--defun-bounds))
-                   (value (emacs-elisp-eval--eval-string
-                           (buffer-substring-no-properties start end))))
+                   (value (let ((current-load-list
+                                 (if buffer-file-name (list buffer-file-name)
+                                   current-load-list)))
+                            (emacs-elisp-eval--eval-string
+                             (buffer-substring-no-properties start end)))))
         (emacs-elisp-eval--echo-result value))
     (error
      (emacs-elisp-eval--echo-error err))))
