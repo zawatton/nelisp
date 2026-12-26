@@ -28354,6 +28354,28 @@ TIMES is a list of four integers: seconds and nanoseconds of each."
                 (syscall-direct 11 page room 0 0 0 0))))
       (when (< rc 0)
         (nelisp--signal-file-errno "Setting file times" rc (list path))))))
+(defun nelisp--copy-file-owner (source path)
+  "Give PATH the owner and group of SOURCE where the system lets us.
+fileio.c ignores a failing fchown, so a system without the call, or a
+caller without the privilege, keeps the new file's owner."
+  (let ((attributes (file-attributes source)))
+    (when (and attributes
+               (eq system-type 'gnu/linux)
+               (string-prefix-p "x86_64" system-configuration))
+      (let* ((bytes (string-as-unibyte path))
+             (size (length bytes))
+             (room (+ size 1))
+             (page (syscall-direct 9 0 room 3 34 -1 0)))
+        (when (>= page 0)
+          (unwind-protect
+              (progn
+                (ptr-write-bytes page bytes)
+                (ptr-write-u8 page size 0)
+                ;; chown(2)
+                (syscall-direct 92 page (nth 2 attributes) (nth 3 attributes)
+                                0 0 0))
+            (syscall-direct 11 page room 0 0 0 0)))))))
+
 (unless (fboundp 'copy-file)
   (defun copy-file (file newname &optional ok-if-already-exists keep-time
                          preserve-uid-gid preserve-permissions)
@@ -28365,7 +28387,7 @@ NEWNAME is never replaced.  Copying a file onto itself signals
 `file-error' before anything is written.
 Unsupported options are refused with a plain `error' before anything
 is read or written, never ignored: a non-nil KEEP-TIME outside
-x86_64 GNU/Linux, PRESERVE-UID-GID (no chown) or PRESERVE-PERMISSIONS
+x86_64 GNU/Linux, or PRESERVE-PERMISSIONS
 (`set-file-modes' fails on the Windows standalone binary, and probing it
 would chmod FILE).  An integer
 OK-IF-ALREADY-EXISTS asks GNU to prompt, which has no answerer in this
@@ -28381,8 +28403,6 @@ through an undecoded unibyte buffer, so every byte value survives.
                (not (and (eq system-type 'gnu/linux)
                          (string-prefix-p "x86_64" system-configuration))))
       (error "copy-file: KEEP-TIME is not supported on this system"))
-    (when preserve-uid-gid
-      (error "copy-file: PRESERVE-UID-GID is not supported (no chown primitive)"))
     (when preserve-permissions
       (error "copy-file: PRESERVE-PERMISSIONS is not supported (no reliable chmod primitive)"))
     (let* ((src (expand-file-name file))
@@ -28422,6 +28442,8 @@ through an undecoded unibyte buffer, so every byte value survives.
             (write-region (point-min) (point-max) dst nil 'silent)))
         (when times
           (nelisp--copy-file-times times dst)))
+      (when preserve-uid-gid
+        (nelisp--copy-file-owner src dst))
       nil)))
 (unless (fboundp 'make-symbolic-link)
   (defun make-symbolic-link (target linkname &optional ok-if-already-exists)

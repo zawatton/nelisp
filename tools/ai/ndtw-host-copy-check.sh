@@ -97,7 +97,7 @@ focused)
 
     # Refusals this runtime makes on purpose: fixed expectations, not GNU's.
     nl=$OUT/focused.nl
-    for want in 'flag-uid-gid => (refused error "copy-file: PRESERVE-UID-GID")' 'flag-uid-gid-nothing-written => nil'                 'flag-perm => (refused error "copy-file: PRESERVE-PERMISSIONS")' 'flag-perm-nothing-written => nil'                 'flag-perm-overwrite => (refused error "copy-file: PRESERVE-PERMISSIONS")' 'flag-perm-overwrite-untouched => "old"'                 'flag-perm-source-modes-unchanged => t'                 'flag-integer-ok => (refused error "copy-file: integer OK-IF-ALREADY-EXISTS (interactive confirmation)")' 'flag-integer-ok-untouched => "hi"'; do
+    for want in 'flag-perm => (refused error "copy-file: PRESERVE-PERMISSIONS")' 'flag-perm-nothing-written => nil'                 'flag-perm-overwrite => (refused error "copy-file: PRESERVE-PERMISSIONS")' 'flag-perm-overwrite-untouched => "old"'                 'flag-perm-source-modes-unchanged => t'                 'flag-integer-ok => (refused error "copy-file: integer OK-IF-ALREADY-EXISTS (interactive confirmation)")' 'flag-integer-ok-untouched => "hi"'; do
         grep -qxF "$want" "$nl" || { echo "FAIL expected refusal line missing: $want"; grep '^flag-' "$nl"; exit 1; }
     done
     perm="unsupported options refused before writing (uid-gid, permissions, integer ok)"
