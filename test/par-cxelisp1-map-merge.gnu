@@ -1,0 +1,10 @@
+merge-alist ((a . 1) (b . 2))
+merge-plist (a 1 b 2)
+merge-precedence ((x . 2))
+merge-with-sum ((x . 5) (a . 1) (b . 4))
+merge-with-list ((x one two))
+merge-one ((a . 1) (b . 2))
+merge-empty nil
+merge-inputs-unchanged (((x . 1)) ((y . 2)))
+merge-with-nonoverlap ((a . 1) (b . 2))
+merge-invalid-type (error cl-no-applicable-method (map-into ((a . 1)) unsupported))

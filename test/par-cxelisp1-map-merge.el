@@ -1,0 +1,13 @@
+;;; -*- lexical-binding: t; -*-
+(require (quote map))
+(defun cxelisp-map-run (name thunk) (condition-case err (princ (format "%S %S\n" name (funcall thunk))) (error (princ (format "%S (error %S %S)\n" name (car err) (cdr err))))))
+(cxelisp-map-run (quote merge-alist) (lambda () (map-merge (quote alist) (quote ((a . 1))) (quote ((b . 2))))))
+(cxelisp-map-run (quote merge-plist) (lambda () (map-merge (quote plist) (quote ((a . 1))) (quote ((b . 2))))))
+(cxelisp-map-run (quote merge-precedence) (lambda () (map-merge (quote alist) (quote ((x . 1))) (quote ((x . 2))))))
+(cxelisp-map-run (quote merge-with-sum) (lambda () (map-merge-with (quote alist) (lambda (a b) (+ a b)) (quote ((x . 2) (a . 1))) (quote ((x . 3) (b . 4))))))
+(cxelisp-map-run (quote merge-with-list) (lambda () (map-merge-with (quote alist) (lambda (a b) (list a b)) (quote ((x . one))) (quote ((x . two))))))
+(cxelisp-map-run (quote merge-one) (lambda () (map-merge (quote alist) (quote ((a . 1) (b . 2))))))
+(cxelisp-map-run (quote merge-empty) (lambda () (map-merge (quote alist))))
+(cxelisp-map-run (quote merge-inputs-unchanged) (lambda () (let ((a (list (cons (quote x) 1))) (b (list (cons (quote y) 2)))) (map-merge (quote alist) a b) (list a b))))
+(cxelisp-map-run (quote merge-with-nonoverlap) (lambda () (map-merge-with (quote alist) (lambda (a b) (+ a b)) (quote ((a . 1))) (quote ((b . 2))))))
+(cxelisp-map-run (quote merge-invalid-type) (lambda () (map-merge (quote unsupported) (quote ((a . 1))))))

@@ -312,3 +312,6 @@ The prior handoff arithmetic was off by one file and overcounted output totals. 
 
 
 `subr-x` work-buffer row added: ten `with-work-buffer` calls cover content and point, restoration, reuse, nesting, error cleanup, and return values. Runtime comparison and Anvil golden check pass. Counts: 866 files, 852 runnable, 157,414 expected, 157,409 equal, 5 left.
+
+
+`map-merge` row added using one guarded call per form: ten calls cover alist/plist output, precedence, duplicate keys, custom combiners, empty inputs, input preservation, and invalid type. GNU/runtime and Anvil golden check pass. Counts: 867 files, 853 runnable, 157,424 expected, 157,419 equal, 5 left.
