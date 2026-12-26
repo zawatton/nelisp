@@ -179,7 +179,8 @@ int main (void)
   {
     long first = 0, last = 0;
     int bad = 0;
-    for (int i = 0; i < 100000; i++)
+    int calls = getenv ("EMB_CALLS") ? atoi (getenv ("EMB_CALLS")) : 100000;
+    for (int i = 0; i < calls; i++)
       {
         args[0] = emb_string ("x");
         if (emb_call ("emb-greet", args, 1, &r) != EMB_OK)
@@ -189,7 +190,7 @@ int main (void)
       }
     last = resident ();
     printf ("calls => %d failed\n", bad);
-    fprintf (stderr, "resident KB after 20000 calls %ld, after 100000 %ld\n", first, last);
+    fprintf (stderr, "resident KB after 20000 calls %ld, at the end %ld\n", first, last);
   }
 
   raise (SIGPIPE);

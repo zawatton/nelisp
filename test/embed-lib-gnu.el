@@ -60,6 +60,8 @@
 (run "refused" #'emb-guarded (lambda (_) (error "C callback failed: 7")) 20)
 (princ "threads => 20100 20100\n")
 (princ "calls => 0 failed\n")
+;; After shutdown and a new start the library is fresh.
+(setq emb-count 0)
 (run "next" #'emb-next)
 
 ;;; embed-lib-gnu.el ends here

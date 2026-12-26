@@ -15,6 +15,7 @@
 
 (require 'cl-lib)
 (require 'nelisp-library)
+(require 'nelisp-heap-accessors)
 (require 'nelisp-library-interface)
 
 (defconst nelisp-embed-abi 1
@@ -101,10 +102,6 @@ DIGEST tells two builds of the runtime apart."
     `(,@(mapcar (lambda (s) (nelisp-embed--bytes (car s) (cdr s))) strings)
       (data-blob nle_swap_code ,(concat nelisp-embed--swap-code (make-string 2 0)) data)
       (data-blob nle_own ,(make-string 8 0) data)
-
-      ;; The compiler guards a 64-bit read for a Lisp String address, which
-      ;; the loader never has.
-      (defun nl_string_read64 (string offset) 0)
 
       ;; Text of the last failed call of this thread.
       (defun nle_set_message (text)
@@ -752,7 +749,9 @@ static inline @p_value @p_function (@p_callback f, void *user)
 (defun nelisp-embed--unit (prefix digest payload exports)
   "Compile the loader and add PAYLOAD as its read-only data."
   (let* ((forms (nelisp-embed--loader-forms prefix digest))
-         (unit (nelisp-library--compile forms exports 'elf)))
+         ;; The loader reads raw addresses, never Lisp String words.
+         (unit (let ((nelisp-heap-accessors-gnu-string-words nil))
+                 (nelisp-library--compile forms exports 'elf))))
     (unless (member (plist-get unit :rodata) '(nil ""))
       (error "The loader may not have read-only data of its own"))
     (plist-put unit :rodata payload)

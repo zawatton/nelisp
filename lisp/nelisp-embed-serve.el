@@ -17,6 +17,8 @@
 (defvar nelisp-embed--handles (make-hash-table))
 (defvar nelisp-embed--next-handle 0)
 
+(defvar nelisp-embed--requests 0)
+
 (define-error 'nelisp-embed-exit "The program asked to exit" nil)
 
 (defun nelisp-embed--c (function &optional a b c)
@@ -46,6 +48,12 @@
     (ptr-write-u8 p size 0)
     p))
 
+(defun nelisp-embed--scale (x exponent)
+  "Return the float X times two to the power EXPONENT."
+  (while (>= exponent 30) (setq x (* x 1073741824.0) exponent (- exponent 30)))
+  (while (<= exponent -30) (setq x (/ x 1073741824.0) exponent (+ exponent 30)))
+  (if (>= exponent 0) (* x (ash 1 exponent)) (/ x (ash 1 (- exponent)))))
+
 (defun nelisp-embed--float (address)
   "Return the float whose IEEE bits are at ADDRESS."
   (let* ((low (ptr-read-u32 address 0))
@@ -54,9 +62,11 @@
          (exponent (logand (ash high -20) 2047))
          (mantissa (+ (* (logand high #xfffff) 4294967296) low)))
     (cond ((= exponent 2047) (* sign (if (= mantissa 0) 1.0e+INF 0.0e+NaN)))
-          ((= exponent 0) (* sign (ldexp (float mantissa) -1074)))
-          (t (* sign (ldexp (float (+ mantissa 4503599627370496))
-                            (- exponent 1075)))))))
+          ((= exponent 0)
+           (* sign (nelisp-embed--scale (float mantissa) -1074)))
+          (t (* sign (nelisp-embed--scale
+                      (float (+ mantissa 4503599627370496))
+                      (- exponent 1075)))))))
 
 (defun nelisp-embed--read (value)
   "Return the Lisp object of the C VALUE.  Its memory stays the caller's."
@@ -220,7 +230,14 @@
 (defun nelisp-embed--pump (request)
   "Answer requests, from REQUEST on, until one ends a callback."
   (while (/= (ptr-read-u64 request 0) 5)
-    (setq request (nelisp-embed--yield (nelisp-embed--request request)))))
+    (let ((status (nelisp-embed--request request)))
+      ;; A restored heap collects late.  Collect now and then, so that a
+      ;; program that calls forever does not grow without bound.
+      (setq nelisp-embed--requests (1+ nelisp-embed--requests))
+      (when (>= nelisp-embed--requests 20000)
+        (setq nelisp-embed--requests 0)
+        (garbage-collect))
+      (setq request (nelisp-embed--yield status)))))
 
 (defun nelisp-embed--serve (registry)
   "Serve the requests of the program that uses the registry at REGISTRY."

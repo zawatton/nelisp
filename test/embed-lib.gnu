@@ -16,7 +16,7 @@ quit !! 3 nelisp-embed-exit: The program asked to exit
 after => 3
 callback => 41
 nested => 1021
-refused => error
+refused => bytes 101 114 114 111 114
 threads => 20100 20100
 calls => 0 failed
-next => 4
+next => 1

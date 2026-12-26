@@ -21,7 +21,7 @@
 (defun emb-quit () (kill-emacs 3))
 (defun emb-apply (function x) (+ 1 (funcall function x)))
 (defun emb-guarded (function x)
-  (condition-case e (funcall function x) (error (car e))))
+  (condition-case e (funcall function x) (error (symbol-name (car e)))))
 (defun emb-churn (n)
   "Allocate, collect and return N."
   (let ((v (make-vector 100 nil)))
