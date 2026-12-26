@@ -3,6 +3,11 @@
 ;; default, which would turn every loop variable into a dynamic one.
 (setq-default lexical-binding t)
 
+;; Since r189 *scratch* starts in `lisp-interaction-mode', as in GNU.  Its
+;; syntax table makes the same word and symbol searches cost up to 34 % less or
+;; 27 % more (r188 in both modes), so the rows keep the mode of their baseline.
+(when (eq major-mode 'lisp-interaction-mode) (fundamental-mode))
+
 ;; Each row is a function `selfgate-ROW' taking an iteration count N.
 ;; lane-selfgate.sh runs every row twice under callgrind, with N = 0 and
 ;; N = the row's count, and reports (Ir(N) - Ir(0)) / N as Ir per call.

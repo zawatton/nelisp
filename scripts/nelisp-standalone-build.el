@@ -49618,6 +49618,18 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (if (= b 13) (logior flags 4)
           (if (= b 0) (logior flags 8)
             (if (or (= b 27) (or (= b 14) (= b 15))) (logior flags 16) flags)))))
+    ;; 1 if the low six bytes of W are two characters of three bytes each, E1
+    ;; to EF without ED: both leads and all four continuation bytes by one
+    ;; mask, then neither lead's low nibble 0 (E0) nor 13 (ED).  Adding 7F to
+    ;; a nibble sets the byte's top bit when it is not zero.
+    (defun bf_two_wide_chars_p (w)
+      (if (= (logand w 211934905417968) 141291010687200)
+          (let* ((n (logand w 251658255)))
+            (if (= (logand (logand (+ n 2130706559) (+ (logxor n 218103821) 2130706559))
+                           2147483776)
+                   2147483776)
+                1 0))
+        0))
     (defun bf_scan_file_bytes_w (args _pad)
       (let* ((src (wf_arg_ptr args 0)))
         (if (/= (bf_string_unibyte_p src) 1) 3
@@ -49633,6 +49645,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                    -9187201950435737472)
                            -9187201950435737472))
                    (setq pos (+ pos 8))
+                (if (and (<= (+ pos 8) end)
+                         (= (bf_two_wide_chars_p (ptr-read-u64 data pos)) 1))
+                    (seq (if (< high 0) (setq high pos) 0)
+                         (setq pos (+ pos 6)))
                  (let* ((b (heap-read-u8 data pos)))
                    (if (< b 128)
                        (seq
@@ -49661,7 +49677,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                (if (and (= b 237) (< (+ pos 1) end)
                                         (= (logand (heap-read-u8 data (+ pos 1)) 224) 160))
                                    (setq flags (logior flags 32)) 0)
-                               (setq pos (+ pos 1))))))))))))
+                               (setq pos (+ pos 1)))))))))))))
              (let* ((box (nl_alloc_consbox)))
                (seq
                 (ptr-write-u64 box 0 (nl_word_int_word (+ flags (* (+ high 1) 64))))
