@@ -23,7 +23,13 @@
     ;; tells an immediate, which Doc 252 does not keep.
     (swap :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
           :view 0 :cons 6 :string 4 :vectorlike 2 :symbol 2 :float 0
-          :exit 0 :decline 2 :runtime t :immediate-bit t)
+          :exit 0 :decline 2 :runtime t :immediate-bit t :null-guard vectorlike)
+    ;; `swap' puts vectorlike on 2, which is also the raw decline result: its
+    ;; test must not match an address below 8 (`:null-guard').  `swap-sv'
+    ;; exchanges string and vectorlike, keeps cons at 2 and needs no guard.
+    (swap-sv :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
+             :view 0 :cons 2 :string 6 :vectorlike 4 :symbol 4 :float 0
+             :exit 0 :decline 2 :runtime t :immediate-bit t)
     (swap-wide :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
                :view 0 :cons 6 :string 4 :vectorlike 2 :symbol 2 :float 0
                :exit 0 :decline 2 :runtime t :immediate-bit nil)
@@ -47,7 +53,7 @@ These numbers do not change when a WORD class changes.")
 (defvar nelisp-value-layout-profile
   (let ((switch (getenv "NELISP_VALUE_LAYOUT_SCRATCH")))
     (cond ((or (null switch) (equal switch "")) 'v1)
-          ((member switch '("swap" "swap-wide" "doc252")) (intern switch))
+          ((member switch '("swap" "swap-sv" "swap-wide" "doc252")) (intern switch))
           (t (error "Unknown NELISP_VALUE_LAYOUT_SCRATCH: %s" switch))))
   "Build-time selection, default v1.  doc252 is for isolated generators only;
 swap and swap-wide build a complete runtime for measurements.
@@ -193,6 +199,15 @@ The caller owns type validation and nil/error handling."
     ('t `(,operator ,word ,(nelisp-value-layout-constant :t)))
     ('fixnum `(,operator (logand ,word ,(nelisp-value-layout-constant :fixnum-mask))
                          ,(nelisp-value-layout-constant :fixnum-tag)))
+    ((guard (eq class (plist-get (cdr (assq nelisp-value-layout-profile
+                                            nelisp-value-layout--profiles))
+                                 :null-guard)))
+     (let* ((w (if (symbolp word) word (make-symbol "word")))
+            (test `(if (< ,w 8) ,(if (eq operator '=) 0 1)
+                     (,operator (logand ,w 7)
+                                ,(nelisp-value-layout-constant
+                                  (nelisp-value-layout--class-key class))))))
+       (if (eq w word) test `(let* ((,w ,word)) ,test))))
     (_ `(,operator (logand ,word 7)
                    ,(or (nelisp-value-layout-constant (nelisp-value-layout--class-key class))
                         (error "No WORD of class %S in %S" class
