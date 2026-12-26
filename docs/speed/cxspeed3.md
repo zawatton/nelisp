@@ -214,3 +214,14 @@ The byte-compiled `read` driver passed an explicit buffer stream and reset point
 | Function | Shape | GNU Ir/call | Runtime Ir/call | Ratio | Top profile functions |
 |---|---|---:|---:|---:|---|
 | base64-encode-string | multibyte text preconverted to UTF-8 bytes | 4,813.1 | 6,148.8 | 1.28 | m5_fx_callout_resolve, nc_call, nc_run |
+
+
+## After file-name-extension
+
+The long basename uses a suffix regexp to avoid one interpreted `aref` call per character. Short basenames retain the single scan; the version helper is used only for special handlers, customized version rules, or version suffixes. The generated comparison row matches GNU 21 / 21, including backup names, multibyte input, errors, and match-data preservation.
+
+| Function | Shape | GNU Ir/call | Runtime before | Ratio before | Runtime after | Ratio after | Top profile functions |
+|---|---|---:|---:|---:|---:|---:|---|
+| file-name-extension | short | 60,916.0 | 38,859.8 | 0.64 | 36,044.7 | 0.59 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-name-extension | long | 76,344.2 | 211,516.8 | 2.77 | 46,418.0 | 0.61 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-name-extension | multibyte | 61,346.4 | 55,468.3 | 0.90 | 52,912.9 | 0.86 | m5_fx_callout_resolve, nc_call, nc_run |

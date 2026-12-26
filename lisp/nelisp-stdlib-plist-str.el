@@ -670,23 +670,45 @@ Result keeps the trailing slash."
 ;; the leading `.') is also accepted+ignored here because the prior
 ;; Rust impl ignored args[1] as well.
 (defun file-name-extension (path &optional period)
-  "Return the extension of file name PATH (= text after the last `.').
-Returns nil when PATH has no `.', or when the basename starts with
-`.' (= a dotfile such as \".bashrc\" has no extension).  With PERIOD
-non-nil, include the leading `.', and return \"\" instead of nil when there
-is no extension."
-  (let* ((non (file-name-nondirectory path))
-         (n (length non))
-         (idx -1)
-         (i 0))
-    (while (< i n)
-      (when (eq (aref non i) ?.)
-        (setq idx i))
-      (setq i (1+ i)))
-    (cond
-     ((< idx 0) (if period "" nil))
-     ((= idx 0) (if period "" nil))
-     (t (substring non (if period idx (1+ idx)))))))
+  "Return PATH's extension after the last period.
+Return nil when PATH has no period or its basename starts with one.  With
+PERIOD non-nil, include the period and return the empty string if absent."
+  (let* ((file (file-name-nondirectory path))
+         (n (length file))
+         (default-version-regexp
+          "\\(?:~\\|\\.~[-[:alnum:]:#@^._]+\\(?:~[[:digit:]]+\\)?~\\)"))
+    ;; Keep handlers and custom version rules on the general path.  With
+    ;; GNU's default regexp, a version suffix always ends in ~.
+    (let* ((versioned (or file-name-handler-alist
+                          (and (boundp 'file-name-version-regexp)
+                               (not (equal file-name-version-regexp
+                                           default-version-regexp)))
+                          (and (> n 0) (eq (aref file (1- n)) ?~))))
+           (scan-with-regexp (or versioned (> n 32)))
+           (idx -1))
+      (if scan-with-regexp
+          (save-match-data
+            (when versioned
+              (setq file (file-name-sans-versions file)
+                    n (length file)))
+            (if (> n 32)
+                (setq idx (or (string-match "\\.[^.]*\\'" file) -1))
+              (let ((i 0))
+                (while (< i n)
+                  (when (eq (aref file i) ?.) (setq idx i))
+                  (setq i (1+ i)))))
+            (cond
+             ((< idx 0) (if period "" nil))
+             ((= idx 0) (if period "" nil))
+             (t (substring file (+ idx (if period 0 1))))))
+        (let ((i 0))
+          (while (< i n)
+            (when (eq (aref file i) ?.) (setq idx i))
+            (setq i (1+ i)))
+          (cond
+           ((< idx 0) (if period "" nil))
+           ((= idx 0) (if period "" nil))
+           (t (substring file (+ idx (if period 0 1))))))))))
 
 ;; Rust-min (2026-05-06): shared whitespace predicate for string splitting
 ;; and numeric parsing; the trim and prefix/suffix helpers come from GNU.

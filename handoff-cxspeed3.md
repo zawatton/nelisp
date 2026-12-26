@@ -3,8 +3,8 @@
 ## Progress
 
 - Census progress: 38 / 39 functions measured (11 call/control, 16 time/collection/hash, all 10 file/environment, plus `read`); `split-line` is not implemented in the current runtime and cannot be timed there. The file/environment sweeps use matched empty baselines; all functions except `split-line` now have short/long/multibyte census rows.
-- Comparison progress: 19 rows exercised, 16 equal; 1 runtime function fixed; 38 / 39 functions remain without a performance fix. Three rows have known pre-existing or host-specific mismatches. `par-char-table-walk-reverse` matches 22 / 22 rows; `par-varref1-buffer-cell` matches 23 / 23, including direct `set-default` ordinary, unbound, local, watcher, and error cases.
-- The embedded substitution comparison remains 11 / 11. The native `set-default` path reuses its already-resolved symbol entry; current runtime cost fell from 10,168.1 to 10,070.1 Ir/call (GNU 304.0; 33.45x to 33.12x).
+- Comparison progress: 20 rows exercised, 17 equal; 2 runtime functions fixed; 37 / 39 functions remain without a performance fix. `par-file-name-extension-speed` matches GNU 21 / 21; three unrelated rows have known pre-existing or host-specific mismatches. `par-char-table-walk-reverse` matches 22 / 22 rows; `par-varref1-buffer-cell` matches 23 / 23, including direct `set-default` ordinary, unbound, local, watcher, and error cases.
+- The embedded substitution comparison remains 11 / 11. `set-default` reuses its resolved symbol entry (10,168.1 to 10,070.1 Ir/call; GNU 304.0; 33.45x to 33.12x). `file-name-extension` now uses one suffix scan for long basenames (211,516.8 to 46,418.0 Ir/call; GNU 76,344.2; 2.77x to 0.61x); short and multibyte rows also improved.
 - The current-branch standalone build completed at `target/nelisp-dynamic`; its cold image is `target/nelisp-dynamic.cold`. The current-branch pre-fix table is in `docs/speed/cxspeed3.md`; the final after table is pending runtime fixes.
 
 ## Callgrind evidence
