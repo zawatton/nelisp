@@ -12226,4 +12226,3 @@ zz" 2 8 (face bold)) 6 8 8 t)
 ((char-category-set -1) read-only 6 (error (wrong-type-argument characterp -1)) "ab	'a
  (é	aa
 " 6 6 6 8 nil 0 nil)
-

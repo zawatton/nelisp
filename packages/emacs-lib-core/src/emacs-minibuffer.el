@@ -1798,7 +1798,11 @@ object before returning (matches Emacs precedent)."
     (let ((default-str (and (or (stringp default) (consp default))
                             (emacs-minibuffer--default-as-string default)))
           (saved-table minibuffer-completion-table)
-          (saved-confirm minibuffer-completion-confirm))
+          (saved-confirm minibuffer-completion-confirm)
+          (minibuffer-history-variable
+           (if (and hist (not (eq hist t)))
+               (or (car-safe hist) hist)
+             minibuffer-history-variable)))
       (setq emacs-minibuffer-default default)
       (unwind-protect
           (emacs-minibuffer--with-frame
@@ -2078,16 +2082,17 @@ global map) sets this: `completing-read' then calls
 RET and `minibuffer-complete-and-exit' behave as in GNU Emacs.")
 
 (defun emacs-minibuffer--gnu-completion-p ()
-  "Return non-nil when GNU's completion layer should handle the read."
-  (and (or emacs-minibuffer-use-gnu-completion
-           ;; Queued keys (`ert-simulate-keys', a keyboard macro) mean
-           ;; what GNU's minibuffer keymaps say, TAB included.
-           (and (boundp 'unread-command-events) unread-command-events)
-           (and (boundp 'executing-kbd-macro) executing-kbd-macro))
-       (boundp 'completing-read-function)
+  "Return non-nil when GNU completion or an explicit override handles reads."
+  (and (boundp 'completing-read-function)
        (functionp completing-read-function)
        (not (eq completing-read-function #'emacs-minibuffer-completing-read))
-       (not (eq completing-read-function #'completing-read))))
+       (not (eq completing-read-function #'completing-read))
+       (or (bound-and-true-p emacs-minibuffer-use-gnu-completion)
+           ;; Queued keys (`ert-simulate-keys', a keyboard macro) mean
+           ;; what GNU's minibuffer keymaps say, TAB included.
+           (bound-and-true-p unread-command-events)
+           (bound-and-true-p executing-kbd-macro)
+           (not (eq completing-read-function #'completing-read-default)))))
 
 (defun emacs-minibuffer-completing-read
     (prompt collection &optional predicate require-match initial-input

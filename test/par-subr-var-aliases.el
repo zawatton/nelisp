@@ -5,6 +5,7 @@
   (with-temp-buffer
     (call-process (expand-file-name invocation-name invocation-directory)
                   nil t nil "--batch" "-Q" "--eval" (prin1-to-string form))
-    (prin1 (buffer-string))
+    ;; A native-compiled GNU says so while loading.
+    (prin1 (replace-regexp-in-string " (native-compiled elisp)" "" (buffer-string)))
     (terpri)))
 (par-said '(load "subr"))

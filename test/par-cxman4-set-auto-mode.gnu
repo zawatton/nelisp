@@ -1,3 +1,3 @@
 text-mode
 fundamental-mode
-(wrong-number-of-arguments (2))
+(wrong-number-of-arguments (set-auto-mode 2))

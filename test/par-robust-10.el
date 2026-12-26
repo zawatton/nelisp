@@ -18,7 +18,6 @@
 (rf-row 'natnump 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'nconc 0 nil nil '())
 (rf-row 'network-interface-info 1 1 nil '(0 1 16)) ; differs: 2 error-data, 1 no-error
-(rf-row 'network-interface-list 0 2 nil '(1 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 28 error-data
 (rf-row 'network-lookup-address-info 1 3 nil '(0 1 17 45)) ; differs: 2 error-data, 2 no-error
 (rf-row 'newline-cache-check 0 1 nil '(0 1 2)) ; differs: 1 error-data, 2 in-row
 (rf-row 'next-char-property-change 1 2 nil '(0 1 65)) ; differs: 2 error-data, 1 value

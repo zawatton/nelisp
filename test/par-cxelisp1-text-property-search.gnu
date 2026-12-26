@@ -1,0 +1,7 @@
+(forward-bold (("bold1" bold) ("bold2" bold)))
+(forward-not-bold (("plain" nil) (" gap italic1" nil) (" end" nil)))
+(forward-nil-value (("plain" nil) (" gap " nil) (" end" nil)))
+(forward-nil-predicate (("bold1" bold) ("italic1" italic) ("bold2" bold)))
+(forward-not-current (("bold1" bold) ("bold2" bold)))
+(backward-bold (("bold2" bold) ("bold1" bold)))
+(backward-not-bold ((" end" nil) (" gap italic1" nil) ("plain" nil)))

@@ -1,7 +1,7 @@
 ;;; -*- lexical-binding: t; -*-
 (defun cxman3-bmatch-capture (fn)
   (condition-case err (funcall fn)
-    (error (list 'error (car err) (if (eq (car err) 'wrong-number-of-arguments) (cddr err) (cdr err))))))
+    (error (list 'error (car err) (let ((d (cdr err))) (if (and (eq (car err) 'wrong-number-of-arguments) (consp d) (not (symbolp (car d))) (functionp (car d))) (cons (func-arity (car d)) (cdr d)) d))))))
 (let ((a (get-buffer-create "*cxman3-match-a*"))
       (b (get-buffer-create "*cxman3-match-b*")))
   (unwind-protect

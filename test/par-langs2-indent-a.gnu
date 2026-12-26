@@ -363,4 +363,3 @@ lines 135 135
 132 "	drawable.damageRect (x, y, x + width + 1, y + height + 1);"
 133 "    }"
 changed 94
-

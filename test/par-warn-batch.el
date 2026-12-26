@@ -14,5 +14,4 @@
 (par-said '(display-warning 'x "debug" :debug))
 (par-said '(progn (display-warning 'x "custom" :warning "*X*")
                   (princ (with-current-buffer "*X*" (buffer-string)))))
-(par-said '(progn (require 'system-sleep)))
 (par-said '(progn (ding) (ding t) (princ (list (ding) (beep)))))

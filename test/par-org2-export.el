@@ -1,4 +1,11 @@
 ;;; par-org2-export.el --- source blocks, tangle, export backends, links and ids -*- lexical-binding: t; -*-
+;; Pin the environment GNU reads so the golden does not depend on the caller.
+;; The author name is the login name of whoever runs it.
+(setq user-full-name "root")
+(setenv "LC_ALL" "C.UTF-8")
+(setenv "TZ" "UTC")
+(setq system-time-locale "C")
+(set-default-file-modes #o755)
 
 (load (expand-file-name "org2-common.el" (file-name-directory load-file-name)) nil t t)
 (require 'org) (require 'ob) (require 'ob-shell) (require 'ob-emacs-lisp) (require 'ob-tangle) (require 'org-id)
