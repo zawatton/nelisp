@@ -1396,7 +1396,10 @@ whole search reads the text about twice."
          (detected nil)
          (used nil))
     (unless text
-      (when visit (files--visit-file-direct filename))
+      (when visit
+        (files--visit-file-direct filename)
+        ;; fileio.c leaves a visit of a missing file unmodified.
+        (set-buffer-modified-p nil))
       (signal 'file-missing
               (list "Opening input file" "No such file or directory" filename)))
     (when (or beg end)
@@ -1641,6 +1644,22 @@ path is resolved component by component the way open(2) does."
                           '(undecided prefer-utf-8 raw-text no-conversion)))
                coding))))))
 
+(defun files--splice-at-offset (filename offset text)
+  "Return the bytes of FILENAME with TEXT written over them at OFFSET."
+  (when (< offset 0)
+    (signal 'wrong-type-argument (list 'file-offset offset)))
+  (let ((old (if (file-exists-p filename)
+                 (with-temp-buffer
+                   (set-buffer-multibyte nil)
+                   (insert-file-contents-literally filename)
+                   (buffer-string))
+               ""))
+        (new (if (multibyte-string-p text) (string-as-unibyte text) text)))
+    (concat (substring old 0 (min offset (length old)))
+            (make-string (max 0 (- offset (length old))) 0)
+            new
+            (substring old (min (length old) (+ offset (length new)))))))
+
 (defun files--write-file-text (filename text append visit lockname mustbenew)
   "Write TEXT to FILENAME through the best available backend."
   ;; GNU fileio.c `barf_or_query_if_file_exists': MUSTBENEW `excl' refuses an
@@ -1651,6 +1670,11 @@ path is resolved component by component the way open(2) does."
                        (format "File %s already exists; overwrite anyway? "
                                filename)))))
     (signal 'file-already-exists (list "File already exists" filename)))
+  ;; A numeric APPEND is a byte offset to seek to (fileio.c): overwrite from
+  ;; there, keeping the rest and filling any gap with NULs.
+  (when (integerp append)
+    (setq text (files--splice-at-offset filename append text)
+          append nil))
   (cond
    ((fboundp 'nl-syscall-write-file)
     (nl-syscall-write-file filename text (if append 1 0)))
@@ -1756,14 +1780,53 @@ One system call does both, so two processes cannot create the same file."
      ((or (file-exists-p filename) (file-symlink-p filename))
       (signal 'file-already-exists exists)))))
 
+(defun files--annotate-region (start end)
+  "Return the text of START..END as `write-region' writes it (fileio.c).
+Each of `write-region-annotate-functions' may return (POSITION . STRING)
+pairs to splice in; one that switches buffers replaces the whole text with
+that buffer's."
+  (let ((annotations nil))
+    (unless start
+      (save-restriction
+        (widen)
+        (setq start (point-min) end (point-max))))
+    (dolist (function write-region-annotate-functions)
+      (let* ((buffer (current-buffer))
+             (result (funcall function start end)))
+        (unless (eq buffer (current-buffer))
+          (setq start (point-min) end (point-max) annotations nil))
+        (setq annotations (append annotations result))))
+    (when (markerp start) (setq start (marker-position start)))
+    (when (markerp end) (setq end (marker-position end)))
+    (when (> start end) (setq start (prog1 end (setq end start))))
+    (setq annotations
+          (sort (copy-sequence annotations)
+                (lambda (a b) (< (car a) (car b)))))
+    (let ((pos start) (pieces nil))
+      (save-restriction
+        (widen)
+        (dolist (note annotations)
+          (when (and (>= (car note) start) (<= (car note) end))
+            (push (buffer-substring pos (car note)) pieces)
+            (push (cdr note) pieces)
+            (setq pos (car note))))
+        (push (buffer-substring pos end) pieces))
+      (apply #'concat (nreverse pieces)))))
+
 (defun files--write-region-1
     (start end filename append visit lockname mustbenew)
   "Write text between START and END to FILENAME when no handler applies."
-  (let ((text (cond
-               ((stringp start) start)
-               ;; GNU: a nil START means the entire buffer, narrowed or not.
-               ((null start) (save-restriction (widen) (buffer-string)))
-               (t (buffer-substring start end)))))
+  (let* ((original (current-buffer))
+         (used original)
+         (text (cond
+                ((stringp start) start)
+                ((bound-and-true-p write-region-annotate-functions)
+                 (save-current-buffer
+                   (prog1 (files--annotate-region start end)
+                     (setq used (current-buffer)))))
+                ;; GNU: a nil START means the entire buffer, narrowed or not.
+                ((null start) (save-restriction (widen) (buffer-string)))
+                (t (buffer-substring start end)))))
     (unless (stringp filename)
       (signal 'wrong-type-argument (list 'stringp filename)))
     (when (and lockname (not (stringp lockname)))
@@ -1792,6 +1855,9 @@ One system call does both, so two processes cannot create the same file."
         (when (fboundp 'set-visited-file-modtime)
           (set-visited-file-modtime))
         (set-buffer-modified-p nil))
+      (when (bound-and-true-p write-region-post-annotation-function)
+        (with-current-buffer (if (buffer-live-p used) used original)
+          (funcall write-region-post-annotation-function)))
       ;; GNU `write-region' returns nil.
       nil)))
 
