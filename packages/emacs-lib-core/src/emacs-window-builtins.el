@@ -1846,3 +1846,16 @@ window, whose resize predicate is false."
 (provide 'emacs-window-builtins)
 
 ;;; emacs-window-builtins.el ends here
+
+(when (emacs-window-builtins--install-function-p 'window-normalize-buffer)
+  (defun window-normalize-buffer (buffer-or-name)
+    "Return BUFFER-OR-NAME as a live buffer, or signal an error."
+    (let ((buffer
+           (cond
+            ((not buffer-or-name) (current-buffer))
+            ((bufferp buffer-or-name) buffer-or-name)
+            ((stringp buffer-or-name) (get-buffer buffer-or-name))
+            (t (error "No such buffer %s" buffer-or-name)))))
+      (if (buffer-live-p buffer)
+          buffer
+        (error "No such live buffer %s" buffer-or-name)))))
