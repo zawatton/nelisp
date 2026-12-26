@@ -155,3 +155,62 @@ The change reuses the already-resolved symbol entry in the native default setter
 | run-hooks | one hook with one callback | 602.0 | 3,691 | 6.13 | 9,430 | 15.66 | m5_fx_callout_resolve, nc_call, nc_run |
 
 Both trials were reverted after Callgrind showed a regression. `par-char-table-walk-reverse` remains 22 / 22 rows against GNU. `par-hooks` emits 45 / 45 rows; its one existing mismatch is the wrong-arity function object text for `run-hook-with-args`.
+
+## File and environment census (before fixes)
+
+Callgrind Ir/call after matched empty-loop subtraction. String and environment shapes used 1,000 or 10,000 calls; filesystem shapes used 100 calls because the larger sweep timed out. The multibyte `setenv` shape used 100 calls. The three top inclusive profile functions are listed per row.
+
+| Function | Shape | GNU | Runtime | Ratio | Top profile functions |
+|---|---|---:|---:|---:|---|
+| expand-file-name | short relative | 23228.0 | 5552.1 | 0.24 | m5_fx_callout_resolve, nc_call, nc_run |
+| expand-file-name | long absolute | 19240.3 | 8843.7 | 0.46 | m5_fx_callout_resolve, nc_call, nc_run |
+| expand-file-name | multibyte relative | 24196.9 | 183781.7 | 7.60 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-name-directory | short | 6392.7 | 2219.2 | 0.35 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-name-directory | long | 11956.6 | 3070.7 | 0.26 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-name-directory | multibyte | 6569.0 | 2188.5 | 0.33 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-name-nondirectory | short | 6389.6 | 2236.2 | 0.35 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-name-nondirectory | long | 11986.0 | 4757.8 | 0.40 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-name-nondirectory | multibyte | 6591.2 | 2283.3 | 0.35 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-name-extension | short | 60916.0 | 38859.8 | 0.64 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-name-extension | long | 76344.2 | 211516.8 | 2.77 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-name-extension | multibyte | 61346.4 | 55468.3 | 0.90 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-exists-p | existing path | 16529.6 | 8119.2 | 0.49 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-exists-p | missing path | 17056.3 | 8337.7 | 0.49 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-exists-p | multibyte missing path | 36620.5 | 186874.4 | 5.10 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-attributes | existing path | 59863.3 | 8700.8 | 0.15 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-attributes | missing path | 17298.4 | 4431.1 | 0.26 | m5_fx_callout_resolve, nc_call, nc_run |
+| file-attributes | multibyte missing path | 36954.1 | 186842.6 | 5.07 | m5_fx_callout_resolve, nc_call, nc_run |
+| directory-files | short directory /tmp | 7629349.1 | 13259032.5 | 1.74 | m5_fx_callout_resolve, nc_call, nc_run |
+| directory-files | long directory | 2595515.9 | 4381133.2 | 1.69 | m5_fx_callout_resolve, nc_call, nc_run |
+| directory-files | multibyte directory | 28114.5 | 677868.8 | 24.11 | m5_fx_callout_resolve, nc_call, nc_run |
+| locate-library | subr | 66426.4 | 2975851.5 | 44.80 | m5_fx_callout_resolve, nc_call, nc_run |
+| locate-library | files | 66488.6 | 2977660.0 | 44.78 | m5_fx_callout_resolve, nc_call, nc_run |
+| locate-library | multibyte missing library | 5322647.0 | 3474110.1 | 0.65 | m5_fx_callout_resolve, nc_call, nc_run |
+| getenv | PATH | 16066.7 | 249810.4 | 15.55 | m5_fx_callout_resolve, nl_eval_inner_w, nl_eval_inner_cons_w |
+| getenv | long missing name | 3071.1 | 94143.7 | 30.65 | m5_fx_callout_resolve, nl_eval_inner_w, nl_eval_inner_cons_w |
+| getenv | multibyte present name | 4709.5 | 65925.2 | 14.00 | m5_fx_callout_resolve, nl_eval_inner_w, nl_eval_inner_cons_w |
+| setenv | short name/value | 5987.1 | 58633.7 | 9.79 | m5_fx_callout_resolve, nc_call, nc_run |
+| setenv | long name/value | 8454.2 | 143640.8 | 16.99 | m5_fx_callout_resolve, nc_call, nc_run |
+| setenv | multibyte name | 3434347.2 | 217267.9 | 0.06 | m5_fx_callout_resolve, nc_call, nc_run |
+
+## Reader census (before fixes)
+
+The byte-compiled `read` driver passed an explicit buffer stream and reset point in both measured and empty loops. GNU and runtime values matched for all three shapes. The runtime has no `split-line` definition (`fboundp` is nil); GNU costs are shown for a possible native design, and no ratio exists yet.
+
+| Function | Shape | GNU Ir/call | Runtime Ir/call | Ratio | Top profile functions |
+|---|---|---:|---:|---:|---|
+| read | short buffer expression | 914.1 | 22519.9 | 24.64 | m5_fx_callout_resolve, nc_call, nc_run |
+| read | long list expression | 8220.9 | 52743.4 | 6.42 | m5_fx_callout_resolve, nc_call, nc_run |
+| read | multibyte string expression | 1051.4 | 22912.5 | 21.79 | m5_fx_callout_resolve, nc_call, nc_run |
+| split-line | short line | 70846.9 | n/a | n/a | Runtime function unavailable; GNU source is Lisp `simple.el` |
+| split-line | long line | 75223.5 | n/a | n/a | Runtime function unavailable; GNU source is Lisp `simple.el` |
+| split-line | multibyte line | 77752.2 | n/a | n/a | Runtime function unavailable; GNU source is Lisp `simple.el` |
+
+
+## Base64 multibyte shape
+
+`base64-encode-string` rejects a multibyte Lisp string on both sides. The measured shape first converts the multibyte text to UTF-8 bytes, then passes those bytes with `NO-LINE-BREAK=t`; GNU/runtime output matched exactly.
+
+| Function | Shape | GNU Ir/call | Runtime Ir/call | Ratio | Top profile functions |
+|---|---|---:|---:|---:|---|
+| base64-encode-string | multibyte text preconverted to UTF-8 bytes | 4,813.1 | 6,148.8 | 1.28 | m5_fx_callout_resolve, nc_call, nc_run |

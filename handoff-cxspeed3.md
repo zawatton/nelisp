@@ -2,7 +2,7 @@
 
 ## Progress
 
-- Census progress: 27 / 39 functions measured (11 call/control, 16 time/collection/hash); 12 functions still need measurement (10 file/environment, `split-line`, `read`). The file group is partial on the older runtime.
+- Census progress: 38 / 39 functions measured (11 call/control, 16 time/collection/hash, all 10 file/environment, plus `read`); `split-line` is not implemented in the current runtime and cannot be timed there. The file/environment sweeps use matched empty baselines; all functions except `split-line` now have short/long/multibyte census rows.
 - Comparison progress: 19 rows exercised, 16 equal; 1 runtime function fixed; 38 / 39 functions remain without a performance fix. Three rows have known pre-existing or host-specific mismatches. `par-char-table-walk-reverse` matches 22 / 22 rows; `par-varref1-buffer-cell` matches 23 / 23, including direct `set-default` ordinary, unbound, local, watcher, and error cases.
 - The embedded substitution comparison remains 11 / 11. The native `set-default` path reuses its already-resolved symbol entry; current runtime cost fell from 10,168.1 to 10,070.1 Ir/call (GNU 304.0; 33.45x to 33.12x).
 - The current-branch standalone build completed at `target/nelisp-dynamic`; its cold image is `target/nelisp-dynamic.cold`. The current-branch pre-fix table is in `docs/speed/cxspeed3.md`; the final after table is pending runtime fixes.
@@ -18,7 +18,7 @@ Callgrind 3.24 is extracted under `/tmp/cxspeed3-valgrind`; use `VALGRIND_LIB=/t
 - `callpath-perf-wall.py floors` expects absent `target/callpath-perf/study-queued/gnu-capped/functions.el` fixtures.
 - A generated multi-case Lisp timing driver failed twice on unbalanced parentheses; the temporary driver was checked with `nested-parens-check` and call/control sweeps succeeded after correction.
 - The manual per-function Callgrind detail helper timed out twice waiting for the runtime REPL readiness string; minimal case: write setup to the REPL pipe without flush. Full-process profiles and baseline subtraction supplied the group evidence instead.
-- The file-path performance sweep timed out repeatedly at 20,000 iterations for `directory-files` and `locate-library`; file/environment functions remain unmeasured on the current branch. The time/hash/collection group is now measured with empty baselines matched by iteration count. The `read` driver reads stdin instead of its buffer and is invalid; the multibyte `base64-encode-string` driver also needs an explicit conversion argument before its performance case can be counted.
+- The file-path performance sweep timed out repeatedly at 20,000 iterations for `directory-files` and `locate-library`; file/environment functions remain unmeasured on the current branch. The time/hash/collection group is now measured with empty baselines matched by iteration count. The `read` driver was corrected to pass an explicit buffer stream and is now measured. `base64-encode-string` rejects a multibyte Lisp string on both sides; its valid multibyte-text shape preconverts to UTF-8 bytes and passes `NO-LINE-BREAK=t`, with matching output.
 
 ## Next
 
@@ -31,4 +31,4 @@ Measured designs still open:
 - `aref` is 5.42x short/long; `aset` is 4.97x. Both existing vector entries already accept the benchmarked tag-8 vector. Profiles show `nl_directcall_invoke_id`, then watch/entry resolution frames. A version-checked callsite target cache should remove repeated direct-call resolution and leave O(argc) argument work, preserving redefinition, advice, arity, errors, and backtraces.
 - Generic `funcall` / `apply` (0-6 args), `catch` / `throw`, and unwind/control paths share the same `nl_directcall_invoke_id` / interpreter overhead. A callsite cache must be designed once and validated across the full arity/error matrix before reuse.
 
-The 12 unmeasured functions still need a valid byte-compiled harness; `read` currently reads stdin and `base64-encode-string` needs an explicit conversion argument. File sweeps timed out at 20,000 loops for `directory-files` and `locate-library`; those require smaller bounded batches and independent profiles.
+`read` is measured with explicit buffer streams and matched setup loops: GNU/runtime outputs agree for short, long, and multibyte expressions. `split-line` is missing in the current runtime (`fboundp` nil); GNU simple.el costs are 70,847 / 75,224 / 77,752 Ir/call for short / long / multibyte lines. Implementing it needs a runtime owner and a semantic comparison row before its cost can be compared.
