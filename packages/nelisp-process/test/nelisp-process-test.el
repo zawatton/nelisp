@@ -23,6 +23,13 @@
 
 (require 'ert)
 (require 'cl-lib)
+;; The evaluator and the module under test are not on the default `load-path'.
+(let ((root (expand-file-name "../../../" (file-name-directory
+                                           (or load-file-name buffer-file-name)))))
+  (dolist (dir (list (concat root "src") (concat root "lisp")))
+    (add-to-list 'load-path dir))
+  (dolist (dir (file-expand-wildcards (concat root "packages/*/src")))
+    (add-to-list 'load-path dir)))
 ;; The filter/sentinel trampolines dispatch through `nelisp--apply'
 ;; (from `nelisp-eval'); require it explicitly so these tests are
 ;; hermetic rather than relying on a sibling test file to load it first
