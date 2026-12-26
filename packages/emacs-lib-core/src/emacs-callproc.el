@@ -152,33 +152,35 @@ Non-alist members and non-string keys/values are ignored."
 (when (fboundp 'nl-ffi-call)
   (when (or (not (fboundp 'setenv)) (fboundp 'rdf))
     (defun setenv (variable &optional value substitute-env-vars)
-      "Polyfill: prepend `VARIABLE=VALUE' to `process-environment'.
-Returns VALUE.  When VALUE is nil this removes the entry (= matches
-Emacs C semantics).  SUBSTITUTE-ENV-VARS is accepted for arglist
-parity and ignored (= no `$VAR' interpolation in the polyfill)."
-      (ignore substitute-env-vars)
-      ;; Strip any existing entry for VARIABLE.
-      (let ((prefix (concat variable "="))
-            (prefix-len 0)
-            (acc nil)
-            (cur process-environment))
-	(setq prefix-len (length prefix))
-	(while cur
-          (let ((entry (car cur)))
-            (unless (and (>= (length entry) prefix-len)
-			 (equal (substring entry 0 prefix-len) prefix))
-              (setq acc (cons entry acc))))
-          (setq cur (cdr cur)))
-	;; Reverse acc back to original order, then prepend new entry.
-	(let ((forward nil))
-          (while acc
-            (setq forward (cons (car acc) forward))
-            (setq acc (cdr acc)))
-          (setq process-environment
-		(if value
-                    (cons (concat variable "=" value) forward)
-                  forward))))
-      value)))
+  "Polyfill: update `process-environment' with VARIABLE and VALUE.
+Returns VALUE.  SUBSTITUTE-ENV-VARS is accepted for Emacs API parity."
+  (ignore substitute-env-vars)
+  (unless (stringp variable)
+    (signal 'wrong-type-argument (list 'stringp variable)))
+  (when (and value substitute-env-vars)
+    (setq value (substitute-env-vars value)))
+  (when (multibyte-string-p variable)
+    (setq variable (encode-coding-string variable locale-coding-system)))
+  (when (and value (multibyte-string-p value))
+    (setq value (encode-coding-string value locale-coding-system)))
+  (when (string-match "=" variable)
+    (error "Environment variable name ‘%s’ contains ‘=’" variable))
+  (let ((prefix (concat variable "="))
+        (scan process-environment)
+        found)
+    (while (and scan (stringp (car scan)) (not found))
+      (let ((entry (car scan)))
+        (if (or (string= entry variable)
+                (string-prefix-p prefix entry))
+            (progn
+              (setcar scan (if value (concat prefix value) variable))
+              (setq found t))
+          (setq scan (cdr scan)))))
+    (unless found
+      (setq process-environment
+            (cons (if value (concat prefix value) variable)
+                  process-environment)))
+    value))))
 
 
 ;;;; --- standalone-reader environment seeding --------------------------

@@ -225,3 +225,14 @@ The long basename uses a suffix regexp to avoid one interpreted `aref` call per 
 | file-name-extension | short | 60,916.0 | 38,859.8 | 0.64 | 36,044.7 | 0.59 | m5_fx_callout_resolve, nc_call, nc_run |
 | file-name-extension | long | 76,344.2 | 211,516.8 | 2.77 | 46,418.0 | 0.61 | m5_fx_callout_resolve, nc_call, nc_run |
 | file-name-extension | multibyte | 61,346.4 | 55,468.3 | 0.90 | 52,912.9 | 0.86 | m5_fx_callout_resolve, nc_call, nc_run |
+
+
+## After setenv
+
+`setenv` now updates the first matching environment entry in one pass, or prepends a new entry when none matches. It preserves an unset name as an empty entry, handles multibyte names and values using the locale coding system, and expands values when `SUBSTITUTE-ENV-VARS` is non-nil. `par-setenv-speed` matches GNU 6 / 6, including type and invalid-name errors and non-string environment entries. These rows use a matched 1,000-call byte-compiled loop and empty-loop subtraction; counts are local Callgrind evidence.
+
+| Function | Shape | GNU Ir/call | Runtime before | Ratio before | Runtime after | Ratio after | Top profile functions |
+|---|---|---:|---:|---:|---:|---:|---|
+| setenv | short name/value | 6,120.1 | 63,028.1 | 10.30 | 51,311.2 | 8.38 | m5_fx_callout_resolve, nc_call, nc_run |
+| setenv | long name/value | 51,164.5 | 214,580.9 | 4.19 | 57,501.4 | 1.12 | m5_fx_callout_resolve, nc_call, nc_run |
+| setenv | multibyte name/value | 3,639,532.5 | 86,282.3 | 0.02 | 67,814.2 | 0.02 | m5_fx_callout_resolve, nc_call, nc_run |
