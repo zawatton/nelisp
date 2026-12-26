@@ -428,6 +428,12 @@ def main():
                         (setq-default lexical-binding nil)
                         (with-current-buffer (get-buffer-create "*scratch*")
                           (setq-local lexical-binding t)))""",
+                   # The regexp category caches refill on first use.  Saved
+                   # filled, their 40,960 slots of boxed bool-vectors add
+                   # some 33M instructions to every full collection.
+                   """(setq nlre--nat-category-leaf nil
+                            nlre--nat-category-ascii nil
+                            nlre--category-bmp-memo nil)""",
                    # Reclaim absolute filename strings replaced above; warming
                    # can be a no-op, so its conditional collection is insufficient.
                    "(garbage-collect)"]
