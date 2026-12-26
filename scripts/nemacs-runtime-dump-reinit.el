@@ -897,6 +897,17 @@ REQUIRED means the package policy selected this source over bytecode."
   (when (fboundp 'auto-coding-alist-lookup)
     (auto-coding-alist-lookup "/nelisp"))
   (nemacs-runtime-dump-reinit--record-load-path root)
+  ;; A vendored library that the bundle compiled into its own directory is
+  ;; still that library.  GNU records the installed file name, and
+  ;; `require-with-check' compares it with what `load-path' finds now.
+  (dolist (history (list load-history
+                         (and (boundp 'nelisp--lh-parked) nelisp--lh-parked)))
+    (dolist (entry history)
+      (when (and (stringp (car entry))
+                 ;; An earlier stage may already have made it tree-relative.
+                 (string-match "\\(\\`\\|/\\)build/[^/]+\\.el\\.bytecode/vendor/"
+                               (car entry)))
+        (setcar entry (replace-match "\\1vendor/" t nil (car entry))))))
   (nemacs-runtime-dump-reinit--package-paths (file-name-as-directory root) t)
   (setq load-path
         (mapcar (lambda (path)
