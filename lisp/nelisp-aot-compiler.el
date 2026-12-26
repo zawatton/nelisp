@@ -15955,6 +15955,9 @@ IMM9 is a signed unscaled byte offset in the range -256..255."
         (nelisp-asm-arm64-mov-imm64 buf 'x9 off)
         (nelisp-asm-arm64-sub-reg-reg buf 'x9 'x29 'x9)))))
 
+;; Documented where the promotion plan is; declared here for the helpers below.
+(defvar nelisp-aot-compiler--arm64-promoted)
+
 (defun nelisp-aot-compiler--arm64-emit-frame-load (buf dst slot)
   "Load GP frame SLOT into DST on arm64, supporting large standalone frames."
   (let ((disp (- (* 16 (1+ slot))))
