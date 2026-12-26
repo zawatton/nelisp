@@ -1957,45 +1957,32 @@ The elements before the error are removed first, as there."
 ;; answered void-variable.
 (defun mapconcat (fn seq &optional sep)
   ;; GNU Fmapconcat: the length is taken first (Flength), then mapcar1 calls FN
-  ;; on that many elements, reading the sequence live (a list is followed by
-  ;; its cdrs after each call, a vector or string by index).  Elements FN adds
-  ;; to the end of a list are never visited.  A list FN shortens makes
-  ;; mapcar1 stop early; GNU 31.1 then concatenates the unfilled argument
-  ;; slots and signals wrong-type-argument (its eassert(nmapped == leni)
-  ;; is compiled out), so this does too.
+  ;; on that many elements, reading the sequence live; `mapcar' walks it the
+  ;; same way.  Elements FN adds to the end of a list are never visited.  A
+  ;; list FN shortens makes mapcar1 stop early; GNU 31.1 then concatenates the
+  ;; unfilled argument slots and signals wrong-type-argument (its
+  ;; eassert(nmapped == leni) is compiled out), so this does too.
   (nelisp--check-seq-list seq)
   (let* ((n (length seq))
-         (i 0)
-         (parts nil)
-         (tail seq)
          ;; GNU joins a list or vector without calling FN when it is the
          ;; symbol `identity', whatever its definition.
-         (plain (and (eq fn 'identity) (or (consp seq) (vectorp seq))))
-         (joined (if plain
-                     (nelisp--join-strings (if (consp seq) seq (append seq nil)) sep)
-                   t)))
-   (if (not (eq joined t))
-       joined
-    (if plain
-        (progn (setq parts (nreverse (append seq nil))) (setq i n))
-    (if (listp seq)
-        (while (and (< i n) (consp tail))
-          (setq parts (cons (funcall fn (car tail)) parts))
-          (setq tail (cdr tail))
-          (setq i (1+ i)))
-      (while (< i n)
-        (setq parts (cons (funcall fn (aref seq i)) parts))
-        (setq i (1+ i)))))
-    (when (< i n) (signal 'wrong-type-argument (list 'sequencep nil)))
-    ;; GNU: a nil or empty separator is not interleaved.
-    (if (or (null sep) (and (stringp sep) (= (length sep) 0)))
-        (apply #'concat (nreverse parts))
-      (let ((out nil) (first t) (rest (nreverse parts)))
-        (while rest
-          (if first (setq first nil) (setq out (cons sep out)))
-          (setq out (cons (car rest) out))
-          (setq rest (cdr rest)))
-        (apply #'concat (nreverse out)))))))
+         (parts (if (and (eq fn 'identity) (or (consp seq) (vectorp seq)))
+                    (if (consp seq) seq (append seq nil))
+                  (mapcar fn seq))))
+    (unless (= (length parts) n)
+      (signal 'wrong-type-argument (list 'sequencep nil)))
+    (let ((joined (nelisp--join-strings parts sep)))
+      (cond
+       ((not (eq joined t)) joined)
+       ;; GNU: a nil or empty separator is not interleaved.
+       ((or (null sep) (and (stringp sep) (= (length sep) 0)))
+        (apply #'concat parts))
+       (t (let ((out nil))
+            (while parts
+              (when out (setq out (cons sep out)))
+              (setq out (cons (car parts) out))
+              (setq parts (cdr parts)))
+            (apply #'concat (nreverse out))))))))
 
 (defun nelisp--case-pair-p (c lo hi even-is-upper)
   "Non-nil when C sits in the LO..HI block of alternating case pairs."
@@ -5924,7 +5911,12 @@ The matcher accepts some incomplete expressions; searches must reject them."
   ;; This is the four-flag decision in GNU 31.1 search.c's
   ;; `replace-match': the case of the previous character determines whether
   ;; the current one is a word initial, including caseless constituents.
-  (let ((i 0) (n (length text)) (prevc ?\n)
+  ;; Without a cased character the answer is nil whatever the syntax table
+  ;; says, so caseless characters before the first cased one wait in
+  ;; PENDING: their syntax is read only when a cased character follows.
+  (let ((i 0) (n (length text)) (prevc ?\n) (pending nil) (cased nil)
+        (table (and (fboundp 'nelisp--casify-fast) (fboundp 'current-case-table)
+                    (current-case-table)))
         (some-multiletter-word nil) (some-lowercase nil)
         (some-nonuppercase-initial nil) (some-uppercase nil))
     ;; Every flag only ever turns on, and once SOME-LOWERCASE and
@@ -5934,30 +5926,36 @@ The matcher accepts some incomplete expressions; searches must reject them."
     ;; (gnu562: each `char-syntax' is the cost of this loop).
     (while (and (< i n) (not (and some-lowercase some-nonuppercase-initial)))
       (let* ((c (aref text i))
-             (up (upcase c)) (down (downcase c))
+             (up (or (and table (nelisp--casify-fast c 1 table)) (upcase c)))
+             (down (or (and table (nelisp--casify-fast c 0 table)) (downcase c)))
              (lower (and (/= up down) (= c down)))
-             (upper (and (not lower) (/= down c)))
-             (prevc-word
-              (when (if upper (not some-multiletter-word)
-                      (not some-nonuppercase-initial))
-                (let ((prevc-syntax (char-syntax prevc)))
-                  (or (eq prevc-syntax ?w)
-                      (and (boundp 'case-symbols-as-words)
-                           case-symbols-as-words (eq prevc-syntax ?_)))))))
-        (cond
-         (lower
-          (setq some-lowercase t)
-          (if prevc-word
-              (setq some-multiletter-word t)
-            (setq some-nonuppercase-initial t)))
-         ;; GNU's `uppercasep' is true when downcasing changes C.  That also
-         ;; includes Unicode titlecase characters such as U+01C5, which are
-         ;; distinct from both their uppercase and lowercase mappings.
-         (upper
-          (setq some-uppercase t)
-          (when prevc-word (setq some-multiletter-word t)))
-         ((not prevc-word)
-          (setq some-nonuppercase-initial t)))
+             (upper (and (not lower) (/= down c))))
+        (when (and (not cased) (or lower upper))
+          (setq cased t)
+          (while (and pending (not some-nonuppercase-initial))
+            (unless (nelisp--cc03-word-syntax-p (car pending))
+              (setq some-nonuppercase-initial t))
+            (setq pending (cdr pending))))
+        (if (not cased)
+            (setq pending (cons prevc pending))
+          (let ((prevc-word
+                 (when (if upper (not some-multiletter-word)
+                         (not some-nonuppercase-initial))
+                   (nelisp--cc03-word-syntax-p prevc))))
+            (cond
+             (lower
+              (setq some-lowercase t)
+              (if prevc-word
+                  (setq some-multiletter-word t)
+                (setq some-nonuppercase-initial t)))
+             ;; GNU's `uppercasep' is true when downcasing changes C.  That also
+             ;; includes Unicode titlecase characters such as U+01C5, which are
+             ;; distinct from both their uppercase and lowercase mappings.
+             (upper
+              (setq some-uppercase t)
+              (when prevc-word (setq some-multiletter-word t)))
+             ((not prevc-word)
+              (setq some-nonuppercase-initial t)))))
         (setq prevc c))
       (setq i (1+ i)))
     (cond
@@ -5965,9 +5963,24 @@ The matcher accepts some incomplete expressions; searches must reject them."
      ((and (not some-nonuppercase-initial) some-multiletter-word) 'capitalize)
      ((and (not some-nonuppercase-initial) some-uppercase) 'upper))))
 
-(defun nelisp--cc03-expand-replacement (newtext literal string case-action)
-  "Expand NEWTEXT, then apply CASE-ACTION across the complete result."
-  (let ((i 0) (start 0) (n (length newtext)) pieces part)
+(defun nelisp--cc03-word-syntax-p (c)
+  "Non-nil when C counts as a word constituent for `replace-match' case."
+  (let ((syntax (char-syntax c)))
+    (or (eq syntax ?w)
+        (and (boundp 'case-symbols-as-words)
+             case-symbols-as-words (eq syntax ?_)))))
+
+(defun nelisp--cc03-expand-replacement (newtext literal string case-action
+                                                &optional sub)
+  "Expand NEWTEXT, then apply CASE-ACTION across the complete result.
+`\\&' stands for the text of group SUB, the one being replaced."
+  (let* ((n (length newtext))
+         (escaped (and (not literal) (string-search "\\" newtext)))
+         ;; Without escapes or a case conversion NEWTEXT is the result, and
+         ;; the walk below would only copy it.
+         (plain (and (not case-action) (not escaped)))
+         (i (if plain n 0)) (start (if plain n 0))
+         pieces part)
     (while (< i n)
       (if (and (not literal) (eq (aref newtext i) ?\\))
           (progn
@@ -5977,7 +5990,7 @@ The matcher accepts some incomplete expressions; searches must reject them."
             (when (= i n) (error "Invalid use of ‘\\’ in replacement text"))
             (let ((c (aref newtext i)))
               (cond
-               ((eq c ?&) (setq part (nelisp--cc03-match-slice string 0)))
+               ((eq c ?&) (setq part (nelisp--cc03-match-slice string (or sub 0))))
                ((and (>= c ?1) (<= c ?9))
                 (setq part (nelisp--cc03-match-slice string (- c ?0))))
                ((eq c ?\\) (setq part "\\"))
@@ -5990,7 +6003,10 @@ The matcher accepts some incomplete expressions; searches must reject them."
         (setq i (1+ i))))
     (when (> n start)
       (setq pieces (cons (substring newtext start n) pieces)))
-    (let ((expanded (apply #'concat (nreverse pieces))))
+    (let ((expanded (if plain newtext (apply #'concat (nreverse pieces)))))
+      ;; In a buffer GNU builds an escaped replacement from bytes alone.
+      (when (and escaped (not string))
+        (setq expanded (substring-no-properties expanded)))
       ;; Apply conversion once to the fully expanded string.  Besides making
       ;; word boundaries span backreferences, this preserves GNU's full
       ;; titlecase mappings (ǆ -> ǅ, ﬃ -> Ffi).
@@ -7357,28 +7373,25 @@ path, which asks for a NUMBER first and only then for an integer."
     ;; Emacs checks FROM, then IN, then TO -- and the offender it names is
     ;; the first one that is wrong in THAT order.  Checking in argument order
     ;; reported a different argument for the same call.
-    (nelisp--check-string from)
-    (when (= (length from) 0) (signal 'wrong-length-argument (list 0)))
-    (nelisp--check-string in)
-    (if (= (length from) 0) in
-      ;; GNU's algorithm (vendor/staged-emacs-lisp/subr.el `string-replace'):
-      ;; find each match with `string-search', collect
-      ;; the unmatched slices and TO in order, and concatenate once.  The old
-      ;; character-at-a-time loop re-concatenated the whole result for every
-      ;; input character: O(n^2) bytes of garbage that exhausted the address
-      ;; space on a 120k-character string.
-      (let ((start 0) (result nil) pos)
-        (while (setq pos (string-search from in start))
-          (unless (= start pos)
-            (setq result (cons (substring in start pos) result)))
-          (setq result (cons to result))
-          (setq start (+ pos (length from))))
-        (if (null result)
-            ;; No replacement was made: answer the original string.
-            in
-          (unless (= start (length in))
-            (setq result (cons (substring in start) result)))
-          (apply #'concat (nreverse result)))))))
+    ;; The checks are written out: a call costs as much as a short search.
+    (unless (stringp from) (signal 'wrong-type-argument (list 'stringp from)))
+    (when (eq (length from) 0) (signal 'wrong-length-argument (list 0)))
+    (unless (stringp in) (signal 'wrong-type-argument (list 'stringp in)))
+    ;; GNU's algorithm (vendor/staged-emacs-lisp/subr.el `string-replace'):
+    ;; find each match with `string-search', collect the unmatched slices and
+    ;; TO in order, and concatenate once.
+    (let ((start 0) (result nil) pos)
+      (while (setq pos (string-search from in start))
+        (unless (= start pos)
+          (setq result (cons (substring in start pos) result)))
+        (setq result (cons to result))
+        (setq start (+ pos (length from))))
+      (if (null result)
+          ;; No replacement was made: answer the original string.
+          in
+        (unless (= start (length in))
+          (setq result (cons (substring in start) result)))
+        (apply #'concat (nreverse result))))))
 
 ;; Doc 143: purecopy (no pure space -> identity), destructive nconc (setcdr),
 ;; princ/terpri (via the wired printer + nelisp--write-stdout-bytes).
@@ -11963,15 +11976,21 @@ the flag as t or nil."
 (unless (fboundp 'set-buffer-multibyte)
   (defun set-buffer-multibyte (flag)
   "Set the current buffer's multibyte flag and return FLAG."
-  (let ((old (nelisp--buffer-multibyte-p (current-buffer))))
+  (let ((old (nelisp--buffer-multibyte-p (current-buffer)))
+        (old-undo buffer-undo-list))
     (unless (eq old (and flag t))
       ;; GNU Fset_buffer_multibyte returns before touching buffer slots
       ;; when the flag is unchanged (buffer.c:2753).
+      ;; buffer.c does not record the conversion itself.
+      (set (make-local-variable 'buffer-undo-list) t)
       (puthash (current-buffer) (and flag t) nelisp--buffer-multibyte-table)
       (when (nelisp-buffer-p (current-buffer))
         (nelisp-buffer--convert-multibyte (current-buffer) flag))
       (nelisp--bset-enable-multibyte-characters flag)
-      (set (make-local-variable 'buffer-undo-list) nil)))
+      (setq buffer-undo-list
+            (if (eq old-undo t) t
+              (cons (list 'apply 'set-buffer-multibyte (if flag nil t))
+                    old-undo)))))
   flag))
 ;; Doc 200 string representation primitives are native standalone builtins.
 ;; Do not install Elisp fallbacks for them here: a fallback binding shadows
@@ -21450,6 +21469,9 @@ With STRING, return an edited copy; otherwise edit the current buffer."
           (signal 'error (list "replace-match subexpression does not exist" subexp)))))
     (let ((b (match-beginning n)) (e (match-end n)))
       (unless (and b e) (error "No match data, or match data corrupted"))
+      ;; GNU names the bounds alone when they are past the string.
+      (when (and string (> e (length string)))
+        (signal 'args-out-of-range (list b e)))
       ;; The matched text decides the case conversion only.  A stale buffer
       ;; match still extracts it, which signals `args-out-of-range'.
       (let* ((matched (if string
@@ -21458,7 +21480,8 @@ With STRING, return an edited copy; otherwise edit the current buffer."
                                      (<= (point-min) b) (<= e (point-max)))
                           (nelisp--cc03-match-slice string n))))
              (action (unless fixedcase (nelisp--cc03-replacement-case matched)))
-             (replacement (nelisp--cc03-expand-replacement newtext literal string action)))
+             (replacement (nelisp--cc03-expand-replacement
+                           newtext literal string action n)))
         (if string
             (concat (substring string 0 b) replacement (substring string e))
           (nelisp--replace-match-region b e replacement)
@@ -29439,63 +29462,48 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
             (pieces nil))
         (while (and (< from l) (string-match regexp string from))
           (let* ((whole-b (match-beginning 0))
-                 (whole-match-end (match-end 0))
+                 (whole-e (match-end 0))
                  (mb (if subexp (match-beginning subexp) whole-b))
-                 (me (if subexp (match-end subexp) whole-match-end))
-                 (whole-e whole-match-end)
-                 (matched (substring string mb me))
-                 (text (if (stringp rep)
-                           (nelisp--rris-expand rep string literal matched)
-                         (let ((replacement
-                                ;; GNU translates match data to the matched
-                                ;; substring while calling a functional REP.
-                                (if (fboundp 'match-data--translate)
-                                    (let ((saved-data (match-data)))
-                                      (unwind-protect
-                                          (progn
-                                            (match-data--translate (- whole-b))
-                                            (funcall rep
-                                                     (substring string whole-b
-                                                                whole-match-end)))
-                                        (set-match-data saved-data)))
-                                  (let ((saved-caps nlre--last-caps)
-                                        (saved-buffer nlre--last-buffer)
-                                        (translated (copy-sequence (nlre--caps-vector nlre--last-caps)))
-                                        (i 0))
-                                    (while (< i (length translated))
-                                      (let ((cap (aref translated i)))
-                                        (when cap
-                                          (aset translated i
-                                                (cons (- (car cap) whole-b)
-                                                      (- (cdr cap) whole-b)))))
-                                      (setq i (1+ i)))
-                                    (unwind-protect
-                                        (progn
-                                          (setq nlre--last-caps translated
-                                                nlre--last-buffer nil)
-                                          (funcall rep
-                                                   (substring string whole-b
-                                                              whole-match-end)))
-                                      (setq nlre--last-caps saved-caps
-                                            nlre--last-buffer saved-buffer))))))
-                           ;; A function's result is still NEWTEXT: expand it
-                           ;; unless LITERAL requests verbatim insertion.
-                           ;; The function may reuse and change its string
-                           ;; later: keep the value it has now.
-                           (let ((new (nelisp--rris-expand replacement string literal matched)))
-                             (if (eq new replacement) (copy-sequence new) new))))))
+                 (me (if subexp (match-end subexp) whole-e)))
             (when (= whole-e whole-b)
               (setq whole-e (min l (1+ whole-b))))
-            (let ((next-from whole-e))
-              ;; Keep the rest of the whole match when replacing a subgroup,
-              ;; and the character skipped to advance after an empty match.
-              (let* ((suffix (unless (eq me next-from)
-                               (substring string me next-from)))
-                     (replacement (if fixedcase text (nelisp--rris-case matched text)))
-                     (prefix (substring string from mb)))
-                (setq pieces (cons replacement (cons prefix pieces)))
-                (when suffix (push suffix pieces))
-                (setq from next-from)))))
+            (if (stringp rep)
+                (let* ((matched (substring string mb me))
+                       (text (nelisp--rris-expand rep string literal matched))
+                       (replacement (if fixedcase text (nelisp--rris-case matched text)))
+                       (prefix (substring string from mb)))
+                  (setq pieces (cons replacement (cons prefix pieces)))
+                  ;; Keep the rest of the whole match when replacing a
+                  ;; subgroup, and the character skipped to advance after an
+                  ;; empty match.
+                  (unless (eq me whole-e)
+                    (push (substring string me whole-e) pieces)))
+              ;; A function: as subr.el, `replace-match' works on the matched
+              ;; substring with whatever match data REP leaves.  The match
+              ;; data is that of the substring while REP runs; shifting a
+              ;; copy of the capture vector is far cheaper than
+              ;; `match-data--translate'.
+              (let ((str (substring string whole-b whole-e)))
+                (if (fboundp 'nlre--caps-vector)
+                    (let ((translated (copy-sequence
+                                       (nlre--caps-vector nlre--last-caps)))
+                          (i 0))
+                      (while (< i (length translated))
+                        (let ((cap (aref translated i)))
+                          (when cap
+                            (aset translated i (cons (- (car cap) whole-b)
+                                                     (- (cdr cap) whole-b)))))
+                        (setq i (1+ i)))
+                      (setq nlre--last-caps translated
+                            nlre--last-buffer nil))
+                  (match-data--translate (- whole-b)))
+                (let ((replacement (replace-match
+                                    (funcall rep (match-string 0 str))
+                                    fixedcase literal str subexp)))
+                  (setq pieces (cons replacement
+                                     (cons (substring string from whole-b)
+                                           pieces))))))
+            (setq from whole-e)))
         (setq pieces (cons (substring string from l) pieces))
         (apply #'concat (nreverse pieces))))))
 (unless (fboundp 'nelisp--base64-value)
