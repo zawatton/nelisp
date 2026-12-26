@@ -61377,6 +61377,7 @@ skipped and re-run once cl-preloaded has defined the base types."
      ;; provides natively so `require' loads GNU's.
      "\n(setq features (delq 'cl-lib features))\n"
      "\n(require 'emacs-buffer-builtins)\n"
+     "\n(require 'emacs-cc-json-1)\n"
      "\n(require 'emacs-cc-census-buffer-b6601)\n"
      "\n(require 'emacs-undo-builtins)\n"
      "\n(require 'font-lock)\n"

@@ -7,6 +7,7 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | Library | Functions | Calls | Equal | Fixed | Left with reason |
 |---|---:|---:|---:|---:|---|
 | json (`json.el`, native) | `json-parse-string` and row-covered parser surface | 19 | 19 | 0 | No differences in `par-json-parse`; this row does not cover every public function or native entry. |
+| json insertion | `json-insert` owner implementation loaded in standalone bootstrap | 644 | 644 | 1 | Fixed: `emacs-cc-json-1.el` was available but not loaded; `par-json-write` now matches 643/643 internal cases, and `par-cxelisp1-json-insert` verifies insertion return value and buffer contents. |
 | subr-x / compiler bridge | `comp-subr-arities-h` initialization via `nelisp-comp` | 1 | 1 | 1 | Fixed: initialize the C-declared unbound variable when its `defvar` initializer was skipped. `par-comp-subr-x-census` passes with the changed owner loaded. |
 | files / subr helper | `file-name-base` loaded into standalone bootstrap | 6 | 6 | 1 | Fixed: the standalone omitted the existing pinned GNU `files.el` definition. `par-time-date` and `par-url-expand-owners` now pass 3/3 each. |
 | buffer undo | `buffer-enable-undo` standalone bootstrap bridge | 1 | 1 | 1 | Fixed: load the existing `emacs-undo-builtins` owner after CL preload. `par-cxelisp1-buffer-enable-undo` passes; broader text-property rows now execute but still differ in undo-list and notification state. |
@@ -51,6 +52,7 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | Cause | Comparison rows | Fixed | Left with reason |
 |---|---|---:|---|
 | No observed mismatch | `par-json-parse` (19 rows) and listed probe sets | 0 | No repair needed for these inputs. |
+| JSON insertion owner omitted at boot | `par-json-write` (643 internal rows), `par-cxelisp1-json-insert` (1 row) | 1 | Fixed: standalone startup now loads the existing JSON insertion owner after buffer builtins. Both rows pass on rebuilt dynamic image. |
 | Uninitialized compiler variable | `par-comp-subr-x-census` (1 row) | 1 | Fixed in `emacs-cc-comp-2.el`: a host-declared uninitialized variable can make `defvar` skip its initializer, so the owner now initializes it unless it is already a hash table. |
 | Uninterned condition variable not bound | `par-cxelisp1-uninterned-condition` (3 rows) | 1 | Fixed in `nelisp-cc-evalport-env-leaves-logic.el`: the condition matcher now accepts tag 16 uninterned symbols as binding targets. This makes generator `iter-do` resume and terminate correctly. |
 | Generator cleanup/finalizer behavior | Earlier generator lifecycle probes | 0 | Three cleanup probes still report `void-function make-finalizer`; the existing NeLisp GC registry is not equivalent to GNU finalizer object semantics. |
