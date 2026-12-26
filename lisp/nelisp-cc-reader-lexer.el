@@ -1221,7 +1221,9 @@
            (if (>= i n) (setq r i)
              (let* ((b (ptr-byte-at dp i)))
                (if (= b 92) (setq r -1)
-                 (if (= (nelisp_reader_is_atom_term b) 1) (setq r i)
+                 (if (or (= (nelisp_reader_is_atom_term b) 1)
+                         (= (nelisp_reader_nbsp_p dp i n) 1))
+                     (setq r i)
                    (setq i (+ i 1)))))))
          r)))
 
