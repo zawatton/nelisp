@@ -1212,6 +1212,9 @@ scan unchanged."
           (last nil)
           (count 0)
           (nelisp--load-file-local-specials nil)
+          ;; The native reader drops the text properties of a `#("...")'
+          ;; literal.  Start of the next one, or nil.
+          (propertized (string-search "#(\"" source))
           (native-probe-available (fboundp 'nelisp--read-all-from-string-native))
           (byte-source (not (multibyte-string-p source)))
           ;; The source is private to this load. Check the byte encoding and
@@ -1231,7 +1234,12 @@ scan unchanged."
         (let ((probe (and native-probe-available
                            (emacs-load--native-read-one
                             source pos len byte-source validated))))
+          (when (and propertized (< propertized pos))
+            (setq propertized (string-search "#(\"" source pos)))
           (cond
+           ((and probe propertized (< propertized (cdr probe)))
+            (setq last (nelisp--load-eval-lisp-read-slice source pos (cdr probe))
+                  pos (cdr probe)))
            (probe
             (setq last
                   (nelisp--load-eval-one-form
@@ -1248,8 +1256,12 @@ scan unchanged."
                        (> form-end pos)
                        (<= form-end len))
                   (let ((fallback
-                         (nelisp--load-eval-source-declined-form
-                          source pos form-end)))
+                         (if (and propertized (< propertized form-end))
+                             (cons (nelisp--load-eval-lisp-read-slice
+                                    source pos form-end)
+                                   form-end)
+                           (nelisp--load-eval-source-declined-form
+                            source pos form-end))))
                     (setq last (car fallback)
                           pos (cdr fallback)))
                 (setq last (nelisp--load-eval-source-tail source pos len)
@@ -1448,6 +1460,8 @@ per-form evaluator; names containing `load' are not dependency tokens."
             ;; The whole-source native path expands loop forms only.
             (and emacs-load-eager-expansion emacs-load--eager-loops)
             (nelisp--load-source-large-p source)
+            ;; The native reader drops string text properties.
+            (string-search "#(\"" source)
             ;; Dependencies may install symbolic macro aliases after this
             ;; decision.  Native whole-source eval does not recognize those
             ;; aliases; per-form evaluation expands them at their call site.
