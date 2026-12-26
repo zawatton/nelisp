@@ -489,7 +489,8 @@ must be no overlays, text property intervals or pending insert hooks."
 ;; The variables, symbols and keys the native text-property writer
 ;; (`nl_tpw_run') reads, by the slot numbers documented there.
 (defconst nelisp--tp-gate
-  (vconcat emacs-buffer-builtins--edit-gate
+  ;; Without the last slot of the edit gate, which only the edit reads.
+  (vconcat (substring emacs-buffer-builtins--edit-gate 0 21)
            [nelisp--tp-string-properties emacs-buffer--string-state
             inhibit-read-only char-property-alias-alist default-text-properties
             emacs-buffer--native-char-tick-snapshots emacs-buffer--char-props-seen

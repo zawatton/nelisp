@@ -8493,7 +8493,7 @@ quotes in OBJECTS are preserved.
         (signal 'circular-list (list seq)))
       prev))
    ((stringp seq) (reverse seq))
-   ((or (and (vectorp seq) (not (char-table-p seq))) (bool-vector-p seq))
+   ((or (vectorp seq) (bool-vector-p seq))
     (let ((i 0) (j (1- (length seq))) tmp)
       (while (< i j)
         (setq tmp (aref seq i))
@@ -30130,10 +30130,11 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
       (signal 'wrong-type-argument (list 'listp error-descriptor)))
     (if (not (consp error-descriptor))
         "peculiar error"
-      (nelisp--circular-error error-descriptor)
       (let* ((errname (car error-descriptor))
              (_ (unless (symbolp errname)
                   (signal 'wrong-type-argument (list 'symbolp errname))))
+             ;; print.c looks at the condition name before it walks the data.
+             (_ (nelisp--circular-error error-descriptor))
              (from-data (or (eq errname 'error) (eq errname 'user-error)))
              (file-error (and (not from-data)
                               (memq 'file-error (get errname 'error-conditions))))
