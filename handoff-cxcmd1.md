@@ -381,3 +381,10 @@ gamma delta
 - Counts: 2,372 compared, 1,723 equal, 380 fixed, 649 left (522 output differences, 127 process failures); 749 skipped.
 - Next: take the next largest current owner-backed group, especially remaining menu/fringe and region commands.
 - anvil: `nested-defun-read`, `file-read`, `defs-search`, `nested-defun-replace`, `file-create`, and `anvil-rowdiff` helped. No patch.
+
+## Major mode match-data group (2026-06-10)
+- `conf-mode` and `tex-mode` were two remaining commands in the raw `MATCH nil` versus `MATCH (0 4)` group. Their implementations leave regex match state while entering a major mode; GNU leaves the prior state unchanged. The existing interactive wrapper only recognized listed minor modes.
+- Extended `emacs-command-loop-funcall-interactively` to preserve match data for mode commands whose names end in `-mode`, covering major modes as well as the tracked minor modes. Added rows for `conf-mode`, `tex-mode`, `text-mode`, `lisp-mode`, plus `delete-char`, `delete-backward-char`, `delete-forward-char`, `next-line`, `previous-line`, `forward-sexp`, and `down-list`. All 11 rows pass; the first two reduce the remaining raw differences by two.
+- Counts: 2,372 compared, 1,725 equal, 382 fixed, 647 left (520 output differences, 127 process failures); 749 skipped.
+- A separate `transpose-words` probe still differs at `MATCH`: GNU nil, runtime `(0 4)`. Loading the current edit owner and adding an outer match-data save did not resolve it; the failing row was removed. Minimal input: `alpha beta gamma`, point 7, `transpose-words 1`. Next take a different owner-backed group, then revisit transposition if time permits.
+- anvil: `nested-defun-read`, `nested-defun-replace`, `file-create`, `file-replace-string`, `nested-parens-check`, `anvil-golden`, and `anvil-rowdiff` helped. No patches.

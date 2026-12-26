@@ -3140,7 +3140,11 @@ the call, then promotes `this-command' to `last-command'."
                 (or (and (boundp 'minor-mode-list)
                          (memq function minor-mode-list))
                     (and (boundp 'global-minor-modes)
-                         (memq function global-minor-modes))))))
+                         (memq function global-minor-modes))
+                    (let* ((name (symbol-name function))
+                           (length (length name)))
+                      (and (>= length 5)
+                           (equal (substring name (- length 5)) "-mode")))))))
       (if mode-command
           (save-match-data
             (if (fboundp 'nelisp-backtrace--apply)
