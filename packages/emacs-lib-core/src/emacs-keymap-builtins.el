@@ -794,6 +794,9 @@ A command symbol is replaced by its remapping unless NO-REMAP is non-nil."
 
 (when (emacs-keymap-builtins--install-function-p 'key-binding)
   (defalias 'key-binding #'emacs-keymap-builtins--key-binding))
+(defvar nelisp-keymap-builtins--key-description-implementation
+  (symbol-function 'key-description))
+
 (defun key-description (&rest arguments)
   "Return a pretty description of KEYS, optionally preceded by PREFIX."
   (unless (<= 1 (length arguments) 2)
@@ -1661,9 +1664,6 @@ menu adapter can show."
   (defalias 'easy-menu-add #'ignore))
 
 ;;; emacs-keymap-builtins.el ends here
-
-(defvar nelisp-keymap-builtins--key-description-implementation
-  (symbol-function 'key-description))
 
 ;; T92: `input-decode-map' / `function-key-map' / `key-translation-map'
 ;; are real, always-bound sparse keymaps on host Emacs (`keyboard.c' /
