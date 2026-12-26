@@ -1,0 +1,17 @@
+(defun cxman3-line-motion-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "abc\ndef\nghi")
+  (goto-char (point-max))
+  (beginning-of-line)
+  (let ((last-start (point)))
+    (end-of-line -1)
+    (let ((prior-end (point)))
+      (beginning-of-line 2)
+      (let ((later-start (point)))
+        (prin1 (list last-start prior-end later-start
+                     (cxman3-line-motion-capture (lambda () (beginning-of-line "x")))
+                     (cxman3-line-motion-capture (lambda () (end-of-line 1 2)))
+                     (cxman3-line-motion-capture (lambda () (end-of-line)))) )
+        (terpri)))))

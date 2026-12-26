@@ -179,6 +179,24 @@ Returns the new point.  Bound to C-e."
     (interactive "p")
     (nelisp-ec-goto-char (line-end-position n))))
 
+(defun emacs-line-builtins--checked-line-motion (name native &rest args)
+  "Call NATIVE with GNU's fixnum and symbol-based arity checks."
+  (let ((n (car args)))
+    (when (and args n (not (fixnump n)))
+      (signal 'wrong-type-argument (list 'fixnump n))))
+  (condition-case nil
+      (apply native args)
+    (wrong-number-of-arguments
+     (signal 'wrong-number-of-arguments (list name (length args))))))
+(when (emacs-line-builtins--install-function-p 'beginning-of-line)
+  (fset 'beginning-of-line
+        (apply-partially #'emacs-line-builtins--checked-line-motion
+                         'beginning-of-line (symbol-function 'beginning-of-line))))
+(when (emacs-line-builtins--install-function-p 'end-of-line)
+  (fset 'end-of-line
+        (apply-partially #'emacs-line-builtins--checked-line-motion
+                         'end-of-line (symbol-function 'end-of-line))))
+
 ;;;; --- forward-line ----------------------------------------------------
 
 (defun emacs-line-forward-line-direct (&optional n)
