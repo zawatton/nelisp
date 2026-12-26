@@ -4242,7 +4242,11 @@ representation (UTF-8, raw bytes as two bytes), a unibyte one as its bytes."
 ;; and the read-only text of the whole region once, then converts in place.
 ;; The native case commands check each character themselves and ignore the
 ;; `inhibit-read-only' text property, so check here the GNU way and let the
-;; native conversion run unchecked.
+;; native conversion run unchecked.  They record no undo entries either:
+;; casify_region records the deletion of the old text and the insertion of
+;; the new one, even when the conversion changes nothing, and reports to
+;; `after-change-functions' only the span from the first to the last changed
+;; character.
 (defun emacs-buffer-builtins--case-region-around (orig start end &rest more)
   "Run ORIG, a native region case command, after GNU's read-only check."
   (prog1 (emacs-buffer-builtins--case-region-checked orig start end more)
@@ -4251,7 +4255,7 @@ representation (UTF-8, raw bytes as two bytes), a unibyte one as its bytes."
       (emacs-buffer-builtins--share-current-text))))
 
 (defun emacs-buffer-builtins--case-region-checked (orig start end more)
-  "Run ORIG on START, END and MORE with GNU's check and change hooks."
+  "Run ORIG on START, END and MORE with GNU's check, undo and change hooks."
   (if (or (car more) (not (integerp (emacs-buffer-builtins--public-position start)))
           (not (integerp (emacs-buffer-builtins--public-position end))))
       (apply orig start end more)
@@ -4262,21 +4266,64 @@ representation (UTF-8, raw bytes as two bytes), a unibyte one as its bytes."
       (if (or (>= lo hi) (< lo (point-min)) (> hi (point-max)))
           (apply orig start end more)
         (emacs-buffer-builtins--barf-if-buffer-read-only lo hi)
-        ;; casify_region notifies once: before-change for START..END, and
-        ;; after-change with the length change of title-case expansions.
         (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi)
-        (let ((size (buffer-size)))
+        (let* ((record (and (boundp 'buffer-undo-list)
+                            (not (eq buffer-undo-list t))
+                            (fboundp 'files--record-delete)))
+               (notify (and after-change-functions
+                            (not inhibit-modification-hooks)))
+               (old (and (or record notify) (buffer-substring lo hi)))
+               (point-before (point))
+               (unmodified (and record (not (buffer-modified-p))))
+               (size (buffer-size)))
           (prog1 (let ((inhibit-read-only t) (inhibit-modification-hooks t))
                    (apply orig start end more))
-            (let ((added (- (buffer-size) size)))
-              (emacs-buffer-builtins--run-change-hook
-               'after-change-functions lo (+ hi added) (- hi lo)))))))))
+            (let ((new-end (+ hi (- (buffer-size) size))))
+              (when record
+                (files--record-delete lo old point-before unmodified nil)
+                (files--record-insert lo new-end nil))
+              (when notify
+                (emacs-buffer-builtins--case-after-change lo old new-end)))))))))
+
+(defun emacs-buffer-builtins--case-after-change (lo old new-end)
+  "Report the changed part of the case conversion of OLD, now LO..NEW-END."
+  (let* ((new (buffer-substring lo new-end))
+         (len (length old))
+         (new-len (length new))
+         (limit (min len new-len))
+         (first 0)
+         (last 0))
+    (while (and (< first limit) (= (aref old first) (aref new first)))
+      (setq first (1+ first)))
+    (unless (and (= first len) (= len new-len))
+      (while (and (< last (- limit first))
+                  (= (aref old (- len last 1)) (aref new (- new-len last 1))))
+        (setq last (1+ last)))
+      (emacs-buffer-builtins--run-change-hook
+       'after-change-functions (+ lo first) (- new-end last)
+       (- len first last)))))
 
 (when (emacs-buffer-builtins--standalone-p)
   (dolist (name '(upcase-region downcase-region capitalize-region
                   upcase-initials-region))
     (when (and (fboundp name) (subrp (symbol-function name)))
       (advice-add name :around #'emacs-buffer-builtins--case-region-around))))
+
+;; casefiddle.c casify_word: convert the words from point as one region
+;; edit.  A negative ARG leaves point where it was relative to the text.
+(defun emacs-buffer-builtins--casify-word (casify arg)
+  "Run CASIFY, a region case command, on ARG words from point."
+  (unless (fixnump arg)
+    (signal 'wrong-type-argument (list 'fixnump arg)))
+  (let* ((beg (point))
+         (end (save-excursion
+                (let ((inhibit-field-text-motion t))
+                  (forward-word arg))
+                (point)))
+         (size (buffer-size)))
+    (funcall casify (min beg end) (max beg end))
+    (goto-char (+ (max beg end) (- (buffer-size) size))))
+  nil)
 
 ;; search.c Freplace_match -> insdel.c replace_range: the buffer and the
 ;; read-only text of the match are checked before anything changes, so a
