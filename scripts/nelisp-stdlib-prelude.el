@@ -1281,6 +1281,17 @@ incremental and non-transactional."
   '(advice-add 'read-color :around
                #'nelisp--read-color-preserve-match-data))
 
+(defun nelisp--file-command-preserve-match-data (original &rest args)
+  "Run a file command without exposing its internal regexp matches."
+  (save-match-data (apply original args)))
+
+(eval-after-load 'ffap
+  '(advice-add 'ffap-next :around
+               #'nelisp--file-command-preserve-match-data))
+(eval-after-load 'minibuffer
+  '(advice-add 'minibuffer-insert-file-name-at-point :around
+               #'nelisp--file-command-preserve-match-data))
+
 (unless (fboundp 'cl-ldiff)
   (defun cl-ldiff (list sublist)
     "NeLisp standalone stub for cl-lib's `cl-ldiff'.
