@@ -15,3 +15,13 @@ Preliminary local data only; the branch-matched runtime was built with `make sta
 There is no `forward-char` native call entry in the current FXIR table. The polyfill makes separate point, point-min, point-max, and goto-char calls. A direct leaf could accept nil or a fixnum, compute `PT + N`, and update PT when the result is within BEGV..ZV. It would decline invalid types and boundary crossings to the existing Lisp path, preserving its type errors and clamped `beginning-of-buffer` / `end-of-buffer` behavior. Expected fast-path cost: decode the optional argument, read PT and bounds, add and compare, write PT, return nil. This needs a native-entry design and instruction evidence before implementation.
 
 The census and before/after table are incomplete. See `handoff-cxspeed2.md` for counts and the next item.
+
+`forward-line` was measured with 200,000 calls per row (100,000 forward/backward pairs), median of five runs:
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `forward-line` | short ASCII | 0.0086 | 0.0217 | 2.5x | Profile unavailable; Lisp path calls point/bounds/EOL/goto helpers. |
+| `forward-line` | long ASCII | 0.8170 | 0.4788 | 0.6x | Runtime polyfill scans line endings through its direct substrate loop. |
+| `forward-line` | multibyte | 0.9899 | 0.9676 | 1.0x | Runtime polyfill scans line endings through its direct substrate loop. |
+
+The GNU and runtime result/point pairs matched for short, long, and multibyte inputs (3/3). No change was made. The existing direct native call leaf for `forward-line` would need a design that accepts an integer count, scans newline bytes while tracking character and byte positions, updates point, and returns the remaining line count. It should decline unsupported buffer representations or edge cases to the Lisp polyfill. Expected cost is one argument decode plus one scan over the requested text distance, with no per-line Lisp helper dispatch.
