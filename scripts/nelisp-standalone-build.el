@@ -48894,10 +48894,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
      ;; slots. The recursive read has no evaluation safepoint and returns
      ;; only a Lisp word, never a pointer into this workspace.
      (nl_alloc_zero_fill pool 0 128)
+     ;; Byte 1 marks a view over external UTF-8 file bytes (the source
+     ;; loader's modes t and 2): its non-ASCII symbol names are multibyte.
      (ptr-write-u64 view 0
                     (if (and (= (bf_string_unibyte_p src) 1)
                              (/= (wf_arg_word args 3) (nl_imm_int 1)))
-                        14 5))
+                        (if (or (= (wf_arg_word args 3) 7)
+                                (= (wf_arg_word args 3) (nl_imm_int 2)))
+                            270 14)
+                      5))
      (ptr-write-u64 view 8 byte-end)
      (ptr-write-u64 view 16 (bf_str_ptr src)) (ptr-write-u64 view 24 byte-end)
      (while (= again 1)

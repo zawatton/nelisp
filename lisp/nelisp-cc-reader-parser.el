@@ -317,11 +317,21 @@
     ;; nelisp-sexp-layout.el for the offsets 16 / 24.
     ;; ===========================================================
 
+    (defun nelisp_reader_p_non_ascii (name i n)
+      (if (>= i n) 0
+        (if (>= (str-byte-at name i) 128) 1
+          (nelisp_reader_p_non_ascii name (+ i 1) n))))
+
     (defun nelisp_reader_p_symbol_name_kind (source name)
       ;; Symbol names inherit the reader input's representation, including
       ;; multibyte ASCII. Set it before the canonical name is registered.
       (let* ((tag (sexp-tag source))
-             (unibyte (if (or (= tag 14) (= tag 15)) 1 0))
+             (unibyte (if (or (= tag 14) (= tag 15))
+                          ;; File bytes that are UTF-8 decode, as in GNU.
+                          (if (and (= (ptr-read-u8 source 1) 1)
+                                   (= (nelisp_reader_p_non_ascii name 0 (str-len name)) 1))
+                              0 1)
+                        0))
              (header (nl_string_view_header name)))
         (if (/= header 0)
             (let* ((bytes (nl_string_nbytes header)))
