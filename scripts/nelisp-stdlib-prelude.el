@@ -14440,11 +14440,14 @@ in between, plus one when the region does not end at a line start (`count-lines'
       (if (eq (nelisp--gb-char b (- hi 2)) 10) n (1+ n)))))
 (unless (fboundp 'nelisp--gb-count-lines)
   (fset 'nelisp--gb-count-lines (symbol-function 'nelisp--gb-count-lines-reference)))
-(defun nelisp--gb-column-reference (b width)
-  "The display column of the point of B, with tabs advancing to WIDTH."
-  (let* ((pos (or (nelisp-buffer-pend b) (1+ (nelisp-buffer-blen b))))
-         (bol (nelisp--motion-bol pos b)) (col 0) (i (1- bol)))
-    (while (< i (1- pos))
+(defun nelisp--gb-column-reference (b width keys)
+  "The display column of the point of B, with tabs advancing to WIDTH.
+KEYS non-nil asks to read text properties; then `nelisp--gb-column' has
+declined, the answer is nil and the caller scans in Lisp."
+  (let* ((pos (and (not keys) (or (nelisp-buffer-pend b) (1+ (nelisp-buffer-blen b)))))
+         (bol (and pos (nelisp--motion-bol pos b))) (col (if pos 0 nil))
+         (i (if pos (1- bol) 0)))
+    (while (and pos (< i (1- pos)))
       (setq col (if (eq (nelisp--gb-char b i) 9)
                     (* width (1+ (/ col width)))
                   (let ((c (nelisp--gb-char b i)))
@@ -14455,7 +14458,7 @@ in between, plus one when the region does not end at a line start (`count-lines'
     col))
 (unless (fboundp 'nelisp--gb-column)
   (fset 'nelisp--gb-column (symbol-function 'nelisp--gb-column-reference)))
-(defun nelisp--gb-move-column-reference (_b _goal _width _display _cwt)
+(defun nelisp--gb-move-column-reference (_b _goal _width _display _cwt _keys)
   "Nil: `nelisp--gb-move-column' has declined, and the caller scans in Lisp."
   nil)
 (unless (fboundp 'nelisp--gb-move-column)
@@ -18732,7 +18735,8 @@ Interactively, you can set the buffer local value using \\[set-fill-column]."))
 `tab-width' (probed against Emacs 30.1, including the tab-expansion
 case)."
     (nelisp--gb-column nelisp--current-buffer
-                       (if (and (integerp tab-width) (> tab-width 0)) tab-width 8))))
+                       (if (and (integerp tab-width) (> tab-width 0)) tab-width 8)
+                       nil)))
 
 (defun nelisp--following-char-reference ()
   "Return the character after point, or 0 at `point-max' (probed 30.1)."
@@ -31483,6 +31487,23 @@ reflects the table's current contents."
      ((and (<= 32 char) (< char 127)) 1)
      (t (nelisp--character-width char)))))
 
+;; A composition draws its components over each other: its width is that of
+;; its widest character.
+(defun nelisp--composition-width (components text &optional table)
+  "Columns taken by a composition of TEXT with COMPONENTS under display TABLE."
+  (let* ((chars (vconcat (cond ((null components) text)
+                               ((integerp components) (list components))
+                               (t components))))
+         ;; A rule-based composition alternates characters and rules.
+         (rules (not (or (null components) (stringp components))))
+         (widest 0))
+    (dotimes (k (length chars))
+      (when (and (or (not rules) (= (% k 2) 0)) (characterp (aref chars k)))
+        (setq widest (max widest (if table
+                                     (nelisp--display-char-width (aref chars k) table)
+                                   (char-width (aref chars k)))))))
+    widest))
+
 (defun nelisp--composed-string-width (string table)
   "`string-width' of STRING with `composition' properties (character.c):
 a valid relative composition is as wide as its widest component."
@@ -31493,18 +31514,10 @@ a valid relative composition is as wide as its widest component."
              (end (and (consp header)
                        (next-single-property-change i 'composition string n))))
         (if (and end (eql (- end i) (car header)))
-            (let ((components (cdr header))
-                  (widest 0))
-              (cond ((null components) (setq components (substring string i end)))
-                    ((integerp components) (setq components (list components))))
-              (setq components (vconcat components))
-              ;; A rule-based composition alternates characters and rules.
-              (dotimes (k (length components))
-                (when (or (stringp (cdr header)) (null (cdr header))
-                          (= (% k 2) 0))
-                  (setq widest (max widest (nelisp--display-char-width
-                                            (aref components k) table)))))
-              (setq width (+ width widest) i end))
+            (progn
+              (setq width (+ width (nelisp--composition-width
+                                    (cdr header) (substring string i end) table))
+                    i end))
           (setq width (+ width (nelisp--display-char-width (aref string i) table))
                 i (1+ i)))))
     width))
@@ -32019,14 +32032,15 @@ any other -- to find the final function binding and return it."
     (2 nelisp--equal-leaf nelisp--string-mark-intervals cons eq eql equal setcar setcdr nth nthcdr elt aref rassoc memq member assq string=
        nelisp--native-pin-eq-slots
        string< make-vector fset ash nelisp--pow narrow-to-region
-       nelisp--gb-char nelisp--gb-move nelisp--gb-reserve nelisp--gb-insert nelisp--gb-column delete-region
+       nelisp--gb-char nelisp--gb-move nelisp--gb-reserve nelisp--gb-insert delete-region
        buffer-substring buffer-substring-no-properties)
     (3 nelisp--symbol-position-op aset nelisp--native-pin-copy nelisp--native-unbox-reference
        nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines
        nelisp--gb-find-nonascii
-       nelisp--tp-find)
+       nelisp--tp-find nelisp--gb-column)
     (4 nelisp--native-pin-copy-v2 nelisp--pbkdf2-sha256 nelisp--syntax-scan-run)
-    (5 nelisp--gb-find-char nelisp--gb-insert-file nelisp--gb-move-column)
+    (5 nelisp--gb-find-char nelisp--gb-insert-file)
+    (6 nelisp--gb-move-column)
     (7 ptr-call)
     (9 nelisp--syntax-parse-run))
   "Fixed argument counts shared by introspection and native reader dispatch.

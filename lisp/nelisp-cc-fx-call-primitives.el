@@ -2570,35 +2570,116 @@
                (c (+ (shl (logand x 15) 12) (+ (shl (logand y 63) 6) (logand z 63)))))
           (if (or (< x 227) (> x 233)) 0
             (if (or (<= 19968 c 40895) (<= 12353 c 12438) (<= 12448 c 12543) (<= 12288 c 12319)) 1 0)))))
-    ;; The column of the point of record R (its store state already validated): characters from the
-    ;; line start, a tab advancing to the next multiple of WIDTH. Only text whose width is
-    ;; certain is counted here: printable ASCII, kana and CJK ideographs. Any other character
-    ;; (control, Latin-1, symbols, halfwidth kana, combining marks, emoji) declines, and the
-    ;; Lisp reference asks `char-width'. The fixnum word, or 0 when declined or point is not a fixnum.
-    (defun nl_gb_column (r d len width)
-      (let* ((pend (ptr-read-u64 r 104)) (ns (ptr-read-u64 r 64))
-             (blen (sar (ptr-read-u64 r 112) 2))
-             (pt (if (= pend 3) (+ blen 1) (if (= (logand pend 3) 1) (sar pend 2) -9)))
-             (lo (if (= ns 3) 1 (if (= (logand ns 3) 1) (sar ns 2) -9))))
-        (if (< pt 1) 0
-          (if (< lo 1) 0
-            (if (> pt (+ len 1)) 0
-              (let* ((bol (nl_gb_bol r d pt lo)) (i (nl_gb_c2b r d (- bol 1))) (e (nl_gb_c2b r d (- pt 1)))
-                     (gb (sar (ptr-read-u64 r 144) 2))
-                     (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807)
-                              (sar (ptr-read-u64 r 152) 2)))
-                     (col 0) (ok 1))
+    ;; Columns on text with properties.  KEYS is (invisible display category SPEC CWT): the
+    ;; three property names, the buffer's `buffer-invisibility-spec' and its
+    ;; `char-width-table' or nil.
+    ;; The interval of the property tree ROOT that holds offset Q: OUT gets its start, its
+    ;; end (very large for the last one) and its plist.  0 for a tree of another shape.
+    (defun nl_gb_iv (root q out)
+      (let* ((n root) (base 0) (go 1) (ok 0) (steps 0))
+        (seq
+         (while (= go 1)
+           (if (if (/= (nl_tp_vec_len n) 6) 1 (> steps 200)) (setq go 0)
+             (let* ((l (nl_tp_slot n 0)) (lt (nl_tp_left_total l)) (lenw (nl_tp_slot n 2)))
+               (if (if (< lt 0) 1 (/= (logand lenw 3) 1)) (setq go 0)
+                 (let* ((st (+ base lt)) (end (+ st (sar lenw 2))))
+                   (seq
+                    (setq steps (+ steps 1))
+                    (if (< q st) (setq n l)
+                      (if (if (< q end) 1 (= (nl_tp_slot n 1) 3))
+                          (seq (ptr-write-u64 out 0 st)
+                               (ptr-write-u64 out 8 (if (< q end) end 1152921504606846975))
+                               (ptr-write-u64 out 16 (nl_tp_slot n 3))
+                               (setq ok 1) (setq go 0))
+                        (seq (setq base end) (setq n (nl_tp_slot n 1)))))))))))
+         ok)))
+    ;; The `invisible' value VAL under SPEC (GNU invisible_prop): 1 when the text is
+    ;; skipped, 0 when it counts (shown, or shown as an ellipsis), -1 to decline.
+    (defun nl_gb_invisible (val spec)
+      (if (= val 3) 0
+        (if (= spec 7) 1
+          (if (if (= spec 3) 1 (= (nl_val_tag val) 7)) -1
+            (let* ((tail spec) (res -2) (steps 0))
+              (seq
+               (while (if (= res -2) (= (nl_val_tag tail) 7) 0)
+                 (let* ((e (nl_cons_car_word tail)))
+                   (seq
+                    (if (= (wf_bytecode_w_eqw e val) 1) (setq res 1)
+                      (if (= (nl_val_tag e) 7)
+                          (if (= (wf_bytecode_w_eqw (nl_cons_car_word e) val) 1)
+                              (setq res (if (= (nl_cons_cdr_word e) 3) 1 0))
+                            0)
+                        0))
+                    (setq steps (+ steps 1))
+                    (if (> steps 4000) (setq res -1) 0)
+                    (setq tail (nl_cons_cdr_word tail)))))
+               (if (= res -2) 0 res)))))))
+    ;; What the plist PL does to columns under KEYS: 0 nothing, 1 the text is skipped, -1 a
+    ;; `display' or `category' value or an unusual plist, which the Lisp scan handles.
+    (defun nl_gb_plist_kind (pl keys)
+      (let* ((r1 (nl_cons_cdr_word keys)) (r2 (nl_cons_cdr_word r1))
+             (inv (nl_cons_car_word keys)) (disp (nl_cons_car_word r1)) (cat (nl_cons_car_word r2))
+             (spec (nl_cons_car_word (nl_cons_cdr_word r2)))
+             (comp (nl_cons_car_word
+                    (nl_cons_cdr_word (nl_cons_cdr_word (nl_cons_cdr_word r2)))))
+             (tail pl) (val 3) (seen 0) (res 0) (steps 0))
+        (seq
+         (while (if (= res 0) (= (nl_val_tag tail) 7) 0)
+           (let* ((k (nl_cons_car_word tail)) (dc (nl_cons_cdr_word tail)))
+             (if (/= (nl_val_tag dc) 7) (setq res -1)
+               (let* ((v (nl_cons_car_word dc)))
+                 (seq
+                  (if (if (= (wf_bytecode_w_eqw k disp) 1) 1
+                        (if (= (wf_bytecode_w_eqw k cat) 1) 1
+                          (= (wf_bytecode_w_eqw k comp) 1)))
+                      (if (= v 3) 0 (setq res -1))
+                    (if (if (= (wf_bytecode_w_eqw k inv) 1) (= seen 0) 0)
+                        (seq (setq seen 1) (setq val v))
+                      0))
+                  (setq steps (+ steps 1))
+                  (if (> steps 4000) (setq res -1) 0)
+                  (setq tail (nl_cons_cdr_word dc)))))))
+         (if (= res 0) (nl_gb_invisible val spec) res))))
+    ;; 1 when no interval of the subtree N, which starts at offset BASE, that overlaps
+    ;; [LO, HI) has a property KEYS act on: one walk for a line that only has faces.
+    (defun nl_gb_props_free (n base lo hi keys depth)
+      (if (= n 3) 1
+        (if (if (/= (nl_tp_vec_len n) 6) 1 (> depth 100)) 0
+          (let* ((l (nl_tp_slot n 0)) (lt (nl_tp_left_total l)) (lenw (nl_tp_slot n 2)))
+            (if (if (< lt 0) 1 (/= (logand lenw 3) 1)) 0
+              (let* ((st (+ base lt)) (end (+ st (sar lenw 2))) (ok 1))
                 (seq
-                 (while (< i e)
-                   (let* ((x (ptr-read-u8 d (if (< i gb) i (+ i gapb)))))
-                     (if (< x 127)
-                         (seq (if (>= x 32) (setq col (+ col 1))
-                                (if (= x 9) (setq col (* width (+ 1 (/ col width)))) (setq ok 0)))
-                              (setq i (if (= ok 1) (+ i 1) e)))
-                       (if (= (nl_gb_wide3 d i gb gapb x e) 1)
-                           (seq (setq col (+ col 2)) (setq i (+ i 3)))
-                         (seq (setq ok 0) (setq i e))))))
-                 (if (= ok 1) (+ (shl col 2) 1) 0))))))))
+                 (if (< lo st) (setq ok (nl_gb_props_free l base lo hi keys (+ depth 1))) 0)
+                 (if (if (= ok 1) (if (< lo end) (< st hi) 0) 0)
+                     (if (/= (nl_gb_plist_kind (nl_tp_slot n 3) keys) 0) (setq ok 0) 0)
+                   0)
+                 (if (if (= ok 1) (> hi end) 0)
+                     (setq ok (nl_gb_props_free (nl_tp_slot n 1) end lo hi keys (+ depth 1)))
+                   0)
+                 ok)))))))
+;; (nelisp--gb-column B WIDTH KEYS): point's column, tabs to multiples of WIDTH, or 0 to
+    ;; decline.  `nl_gb_move_column_scan' counts it, as a move from the line start to point;
+    ;; WIDTH + 8192 asks it to decline control characters, whose width depends on `ctl-arrow'.
+    ;; KEYS non-nil also reads the text properties and declines overlays and unibyte text.
+    (defun nl_gb_column_args (args env)
+      (if (/= (m5_list_len args 0) 3) 0
+        (let* ((b (nl_gb_record (wf_arg_word args 0))))
+          (if (= b 0) 0
+            (let* ((r (- b 6)) (h (nl_gb_ok r)) (ww (wf_arg_word args 1)) (keys (wf_arg_word args 2)))
+              (if (or (= h 0) (/= (logand ww 3) 1)) 0
+                (if (if (= keys 3) 0 (if (/= (ptr-read-u64 r 56) 3) 1 (/= (ptr-read-u64 r 32) 3))) 0
+                  (let* ((width (sar ww 2))
+                         (d (ptr-read-u64 h 24))
+                         (len (sar (ptr-read-u64 r 120) 2))
+                         (pend (ptr-read-u64 r 104)) (ns (ptr-read-u64 r 64))
+                         (blen (sar (ptr-read-u64 r 112) 2))
+                         (pt (if (= pend 3) (+ blen 1) (if (= (logand pend 3) 1) (sar pend 2) -9)))
+                         (lo (if (= ns 3) 1 (if (= (logand ns 3) 1) (sar ns 2) -9))))
+                    (if (if (> width 0) (if (<= width 1000) (if (> pt 0) (if (> lo 0) (<= pt (+ len 1)) 0) 0) 0) 0)
+                        (nl_gb_move_column_scan
+                         r d 1152921504606846975 (+ width 8192) (- (nl_gb_bol r d pt lo) 1)
+                         (- pt 1) (- pt 1) 3 keys env)
+                      0)))))))))
     ;; The width GNU scan_for_column gives the non-ASCII character C of a multibyte buffer:
     ;; its entry in `char-width-table' CWT, or without one (nil) 2 for the kana and ideograph
     ;; bytes of `nl_gb_wide3' (here WIDE).  -1 when this cannot say.
@@ -2607,14 +2688,16 @@
         (let* ((entry (nk_chars_table_ref cwt c env)))
           (if (= entry 0) -1
             (if (= (nl_val_tag entry) 2) (nl_word_payload entry) -1)))))
-    ;; (nelisp--gb-move-column B GOAL WIDTH DISPLAY CWT): GNU indent.c scan_for_column.  Move
+    ;; (nelisp--gb-move-column B GOAL WIDTH DISPLAY CWT KEYS): GNU indent.c scan_for_column.  Move
     ;; the point of B from the start of its line until the column reaches GOAL or the line or
     ;; the narrowing ends, and answer the column.  A tab advances to a multiple of |WIDTH|; a
     ;; control character takes 2 columns, or 4 when WIDTH is negative (`ctl-arrow' nil); a
     ;; unibyte byte from 128 takes 4.  DISPLAY is the active display table or nil: a character
     ;; it has an entry for declines, as does any state not read here: 0, nothing moved.
+    ;; KEYS non-nil reads the text properties, skipping invisible text, and declines a
+    ;; buffer with overlays; nil ignores them.
     (defun nl_gb_move_column (args env)
-      (if (/= (m5_list_len args 0) 5) 0
+      (if (/= (m5_list_len args 0) 6) 0
         (let* ((b (nl_gb_record (wf_arg_word args 0))))
           (if (= b 0) 0
             (let* ((r (- b 6)) (h (nl_gb_ok r))
@@ -2626,7 +2709,8 @@
                   (if (or (< goal 0) (= wv 0)
                           (if (= ns 3) 0 (/= (logand ns 3) 1))
                           (if (= ne 3) 0 (/= (logand ne 3) 1))
-                          (if (= pend 3) 0 (/= (logand pend 3) 1)))
+                          (if (= pend 3) 0 (/= (logand pend 3) 1))
+                          (if (= (wf_arg_word args 5) 3) 0 (/= (ptr-read-u64 r 56) 3)))
                       0
                     (let* ((len (sar (ptr-read-u64 r 120) 2))
                            (gap (sar (ptr-read-u64 r 112) 2))
@@ -2637,10 +2721,24 @@
                         (nl_gb_move_column_scan
                          r (ptr-read-u64 h 24) goal wv
                          (- (nl_gb_bol r (ptr-read-u64 h 24) (+ pt 1) lo) 1)
-                         zv pt (wf_arg_word args 3) (wf_arg_word args 4) env)))))))))))
-    (defun nl_gb_move_column_scan (r d goal wv bol zv pt table cwt env)
-      (let* ((width (if (< wv 0) (- 0 wv) wv))
-             (ctl (if (< wv 0) 4 2))
+                         zv pt (wf_arg_word args 3)
+                         (if (= (wf_arg_word args 5) 3) (wf_arg_word args 4) (wf_arg_word args 5))
+                         env)))))))))))
+    (defun nl_gb_move_column_scan (r d goal wv bol zv pt table ck env)
+      (let* ((strict (if (> wv 4096) 1 0))
+             (width (if (< wv 0) (- 0 wv) (if (= strict 1) (- wv 8192) wv)))
+             (keys (if (= (nl_ec_consp ck) 1) ck 3))
+             (cwt (if (= keys 3) ck
+                    (nl_cons_car_word
+                     (nl_cons_cdr_word (nl_cons_cdr_word (nl_cons_cdr_word (nl_cons_cdr_word keys)))))))
+             ;; One walk tells that a line point ends has faces only.
+             (root (if (= keys 3) 3
+                     (let* ((n (ptr-read-u64 r 80)))
+                       (if (= n 3) 3
+                         (if (if (= zv pt) (= (nl_gb_props_free n 0 bol zv keys 0) 1) 0) 3 n)))))
+             (out (if (= root 3) 0 (alloc-bytes 24 8)))
+             (ivend (if (= root 3) 1152921504606846975 -1)) (hide 0)
+             (ctl (if (< wv 0) 4 (if (= strict 1) -1 2)))
              (i (nl_gb_c2b r d bol)) (e (nl_gb_c2b r d zv))
              (gb (sar (ptr-read-u64 r 144) 2))
              (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807)
@@ -2648,10 +2746,21 @@
              (uni (if (= (ptr-read-u64 r 32) 3) 0 1))
              (col 0) (n 0) (go 1))
         (seq
-         (while (if (= go 1) (if (< i e) (< col goal) 0) 0)
+         ;; As GNU, hidden text is skipped before the goal is compared.
+         (while (if (= go 1) (< i e) 0)
            (let* ((p (if (< i gb) i (+ i gapb)))
                   (x (ptr-read-u8 d p))
                   (c x) (size 1) (w 1))
+             (seq
+              (if (>= (+ bol n) ivend)
+                  (if (= (nl_gb_iv root (+ bol n) out) 1)
+                      (seq (setq ivend (ptr-read-u64 out 8))
+                           (setq hide (nl_gb_plist_kind (ptr-read-u64 out 16) keys)))
+                    (setq hide -1))
+                0)
+              (if (< hide 0) (setq go -1)
+              (if (= hide 1) (seq (setq n (+ n 1)) (setq i (+ i (nl_u8_clen_at x))))
+              (if (>= col goal) (setq go 0)
              (if (if (= table 3) (if (> x 31) (< x 127) 0) 0)
                  (seq (setq col (+ col 1)) (setq n (+ n 1)) (setq i (+ i 1)))
              (if (= x 10) (setq go 0)
@@ -2667,14 +2776,16 @@
                   0)
                 (if (= x 9) (setq w (- (* width (+ 1 (/ col width))) col))
                   (if (< x 128)
-                      (if (or (< x 32) (= x 127)) (setq w ctl) 0)
+                      (if (or (< x 32) (= x 127))
+                          (seq (setq w ctl) (if (< w 0) (setq go -1) 0))
+                        0)
                     (if (= uni 1) (setq w 4)
                       (seq
                        (setq w (nl_gb_char_width cwt c (if (= size 3) (nl_gb_wide3 d i gb gapb x e) 0) env))
                        (if (< w 0) (setq go -1) 0)))))
                 (if (= go 1)
                     (seq (setq col (+ col w)) (setq n (+ n 1)) (setq i (+ i size)))
-                  0))))))
+                  0))))))))))
          (if (< go 0) 0
            (let* ((new (+ bol n)))
              (seq
@@ -2923,16 +3034,7 @@
                             0)
                         0)
                     0)
-                (if (= id 80)
-                    ;; (gb-column B WIDTH): point's column, tabs to multiples of WIDTH
-                    (if (= argc 2)
-                        (if (= fx 1)
-                            (if (> (sar x 2) 0)
-                                (nl_gb_column r d len (sar x 2))
-                              0)
-                          0)
-                      0)
-                  (if (= id 81) (if (= argc 5) (nl_gb_insert_file args r) 0) 0))))))))
+                (if (= id 81) (if (= argc 5) (nl_gb_insert_file args r) 0) 0)))))))
     ;; forward-word natively (explicit user instruction; GNU implements it in C: syntax.c
     ;; Fforward_word / scan_words).  The scan is pure until the final point write and covers the
     ;; GNU-exact ASCII case only; every other case answers -3 (nothing written) and the builtin
@@ -3273,7 +3375,9 @@
                                 (if (= w 0) (nl_gb_slow_w id args env) w)))))))))))))))
     ;; The store operations as builtins (ids 70-80).
     (defun nl_gb_wprim_w (id args env)
-      (let* ((v (if (= id 82) (nl_gb_move_column args env) (nl_gb_wprim id args env))))
+      (let* ((v (if (= id 82) (nl_gb_move_column args env)
+                  (if (= id 80) (nl_gb_column_args args env)
+                    (nl_gb_wprim id args env)))))
         (if (= v 0) (nl_gb_slow_w id args env) v)))
     ;; (nelisp--var-probe OP SYMBOL MARK): read one fact about a variable
     ;; without the operation-name dispatch of `nelisp--env-globals-op'.

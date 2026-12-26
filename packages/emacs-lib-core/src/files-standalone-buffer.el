@@ -2954,7 +2954,7 @@ which broke `fill-region-as-paragraph' under narrowing."
            (nelisp-buffer-text-properties nelisp--current-buffer)
            default-text-properties)
        (let ((found nil))
-         (dolist (prop '(invisible display) found)
+         (dolist (prop '(invisible display composition) found)
            (let ((pos from))
              (while (and (not found) (< pos to))
                (if (get-char-property pos prop) (setq found t)
@@ -3002,6 +3002,16 @@ This is indent.c check_display_width."
           ((or (not enable-multibyte-characters) (>= char #x3fff80)) 4)
           (t (char-width char)))))
 
+(defun files--column-composition-width (pos)
+  "Return (WIDTH . END) of the static composition starting at POS, or nil."
+  (let ((value (get-char-property pos 'composition)))
+    (when (consp (car-safe value))
+      (let ((stop (next-single-property-change pos 'composition nil (point-max))))
+        (when (eql (car (car value)) (- stop pos))
+          (cons (nelisp--composition-width
+                 (cdr (car value)) (buffer-substring-no-properties pos stop))
+                stop))))))
+
 (defun files--column-scan (goal end)
   "Scan the line of point to column GOAL or position END, whichever is first.
 Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
@@ -3019,7 +3029,8 @@ Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
        ((>= col goal) (setq stop t))
        (t
         (setq previous col
-              shown (files--column-display-width pos col))
+              shown (or (files--column-display-width pos col)
+                        (files--column-composition-width pos)))
         (when shown (setq col (+ col (car shown))))
         (if (and shown (> (cdr shown) pos))
             ;; As in GNU, a boundary jumped over is not looked at again.
@@ -3047,8 +3058,71 @@ Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
             (unless stop (setq pos (1+ pos))))))))
     (list col pos previous)))
 
+;; The KEYS argument of `nelisp--gb-column' and `nelisp--gb-move-column': the
+;; properties that change columns, the invisibility spec and the width table.
+(defvar files--column-keys
+  (list 'invisible 'display 'category t nil 'composition))
+
+(defun files--column-keys ()
+  "Return KEYS for the native column scans, or nil when they cannot judge."
+  (and (not (and (boundp 'default-text-properties) default-text-properties))
+       (not (and (boundp 'char-property-alias-alist) char-property-alias-alist))
+       (let ((cell (nthcdr 3 files--column-keys)))
+         (setcar cell (if (boundp 'buffer-invisibility-spec)
+                          buffer-invisibility-spec
+                        t))
+         (setcar (cdr cell) (and (boundp 'cjk-char-width-table-list)
+                                 cjk-char-width-table-list
+                                 char-width-table))
+         files--column-keys)))
+
+(defun files--column-table ()
+  "Return the active display table, or nil when it substitutes nothing."
+  (let ((table (nelisp--active-display-table)))
+    (and table (not (nelisp--display-table-empty-p table)) table)))
+
+;; KEYS for the first, cheapest scan: with a nil spec the native code declines
+;; at any `invisible' text, so this list never needs updating.
+(defvar files--column-plain-keys
+  (list 'invisible 'display 'category nil nil 'composition))
+
+;; The display table last found to substitute nothing, and the char-table
+;; mutation count at that time.
+(defvar files--column-empty-table nil)
+(defvar files--column-empty-epoch nil)
+
 (defun files--current-column ()
   "Return point's column as GNU's `current-column' computes it."
+  ;; This runs on every `current-column', so the first test only reads
+  ;; variables: a call costs more than the native scan.  The scan answers nil
+  ;; for what only the slower code handles.
+  (or (and (not buffer-display-table)
+           (not default-text-properties)
+           (not char-property-alias-alist)
+           (or (not standard-display-table)
+               (and (eq standard-display-table files--column-empty-table)
+                    (eql files--column-empty-epoch
+                         (+ nelisp--chartab-lisp-epoch
+                            (nelisp--char-table-epoch)))))
+           (nelisp--gb-column nelisp--current-buffer tab-width
+                              files--column-plain-keys))
+      (files--current-column-general)))
+
+(defun files--current-column-general ()
+  "`files--current-column' when the direct native scan does not apply."
+  (let ((table (files--column-table)))
+    (unless table
+      (setq files--column-empty-table standard-display-table
+            files--column-empty-epoch (+ nelisp--chartab-lisp-epoch
+                                         (nelisp--char-table-epoch))))
+    (or (and (not table)
+             (let ((keys (files--column-keys)))
+               (and keys
+                    (nelisp--gb-column nelisp--current-buffer tab-width keys))))
+        (files--current-column-lisp))))
+
+(defun files--current-column-lisp ()
+  "`files--current-column' in Lisp."
   (if (files--column-scan-needed-p (pos-bol) (point))
       (car (files--column-scan most-positive-fixnum (point)))
     (files--plain-current-column)))
@@ -3077,6 +3151,8 @@ Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
            (fboundp 'files--native-buffer-p))
   (fset 'current-column #'files--current-column)
   ;; The byte-code current-column opcode calls the captured provider.
+  (when (fboundp 'nelisp--bytecode-current-column)
+    (fset 'nelisp--bytecode-current-column #'files--current-column))
   (let ((cell (and (boundp 'nelisp--bytecode-lisp-providers)
                    (assq 'current-column nelisp--bytecode-lisp-providers))))
     (when cell
@@ -3118,23 +3194,24 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
       (signal 'wrong-type-argument (list 'wholenump column)))
     (if (files--native-buffer-p)
         (let* ((tw (files--tab-width)) (p (pos-bol)) (col 0) (prev nil) ch
-              ;; Properties can hide text or show something else.
-              (scanned
-               (and (files--column-scan-needed-p p (pos-eol))
-                    (files--column-scan column (point-max))))
+              (keys (and (fboundp 'nelisp--gb-move-column) (files--column-keys)))
               ;; The native scan moves point itself, or answers nil when a
-              ;; character or setting is one only the loop below handles.
+              ;; character, property or setting is one only the code below
+              ;; handles.
               (native
-               (and (not scanned) (fboundp 'nelisp--gb-move-column)
+               (and keys
                     (not (and (boundp 'selective-display) selective-display))
                     (nelisp--gb-move-column
                      nelisp--current-buffer column
                      (if (and (boundp 'ctl-arrow) (not ctl-arrow)) (- tw) tw)
-                     (or (and (boundp 'buffer-display-table) buffer-display-table)
-                         (and (boundp 'standard-display-table)
-                              standard-display-table))
-                     (and (boundp 'cjk-char-width-table-list)
-                          char-width-table))))
+                     (files--column-table)
+                     (nth 4 keys)
+                     keys)))
+              ;; Properties can hide text or show something else.
+              (scanned
+               (and (not native)
+                    (files--column-scan-needed-p p (pos-eol))
+                    (files--column-scan column (point-max))))
               ;; Without display-table glyphs for ASCII, every printable character
               ;; is one column wide, so runs of them can be skipped with
               ;; the native `skip-chars-forward' instead of per-character

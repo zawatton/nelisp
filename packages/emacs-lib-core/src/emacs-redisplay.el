@@ -816,7 +816,12 @@ The backend SGR layer dispatches on the descriptor shape."
                      (and (listp chosen) chosen)))
                (error nil)))))
       (cond ((and attrs defaults)
-             (emacs-redisplay--face-merge-plists attrs defaults))
+             ;; A recalculated face already has what its display clause
+             ;; gives; an attribute it leaves open stays open.
+             (if (and (gethash sym emacs-redisplay--face-recalculated-specs)
+                      (not (plist-member defaults :inherit)))
+                 attrs
+               (emacs-redisplay--face-merge-plists attrs defaults)))
             (attrs attrs)
             (t defaults)))))
 
@@ -2523,7 +2528,9 @@ ARGS is an optional plist:
 (defun emacs-redisplay--ensure-matrix (handle window)
   "Return WINDOW's glyph-matrix, allocating + caching it if missing.
 Reallocates when window dimensions changed under the cached entry."
-  (let* ((width  (emacs-window-window-width  window))
+  (let* ((margins (emacs-redisplay--window-margin-columns window))
+         (width  (+ (emacs-window-window-width window)
+                    (if margins (+ (car margins) (cdr margins)) 0)))
          (height (emacs-window-window-height window))
          (cur (emacs-redisplay--get-matrix handle window)))
     (cond
@@ -6816,12 +6823,15 @@ GNU Emacs a window that is scrolled horizontally never wraps lines."
       (when (and (not (and pixel-row-p emacs-redisplay--pixel-truncation-glyph
                            (eq indicator ?$)))
                  indicator)
-        (while (< col width)
-          (aset vec col (emacs-redisplay--mint-glyph
-                         :char indicator :width 1 :face 'escape-glyph
-                         :synthetic t
-                         :realized-face (emacs-redisplay-realize-face 'escape-glyph)))
-          (setq col (1+ col))))
+        ;; A terminal shows its continuation and truncation glyphs in the
+        ;; default face.
+        (let ((face (if emacs-redisplay--xcb-window-p 'escape-glyph 'default)))
+          (while (< col width)
+            (aset vec col (emacs-redisplay--mint-glyph
+                           :char indicator :width 1 :face face
+                           :synthetic t
+                           :realized-face (emacs-redisplay-realize-face face)))
+            (setq col (1+ col)))))
     ;; Keep `used' as occupied cells; nil wide-glyph tails remain in the vector.
     (if (or marker-added (= col width)) vec
       (let ((out (make-vector col nil)))
@@ -9913,6 +9923,7 @@ tokenized again rather than spliced."
                  (not (emacs-redisplay--ml-local 'line-prefix buffer nil))
                  (not (emacs-redisplay--ml-local 'wrap-prefix buffer nil))
                  (not (emacs-redisplay--right-divider-p window))
+                 (not (emacs-redisplay--window-margin-columns window))
                  (or (not (fboundp 'window-hscroll))
                      (zerop (emacs-redisplay--window-hscroll window)))
                  (not (eq (emacs-redisplay--explicit-buffer-paragraph-direction buffer)
@@ -11676,7 +11687,10 @@ face registry) must invoke
           (or emacs-redisplay--pixel-cell-width
               (and emacs-redisplay--xcb-window-p
                    (bound-and-true-p nelisp-gui-pango-cell-width))))
-         (width  (emacs-window-window-width  window))
+         (margins (emacs-redisplay--window-margin-columns window))
+         ;; The matrix covers the margins as well as the text area.
+         (width  (+ (emacs-window-window-width window)
+                    (if margins (+ (car margins) (cdr margins)) 0)))
          (height (emacs-window-window-height window))
          (minibuffer-p (emacs-window-window-parameter window 'minibuffer))
          ;; Whether lines wrap depends on the scroll.
@@ -12930,6 +12944,133 @@ jumps use the sparse line index so folded regions do not need a full scan."
             'line-number-minor-tick)
            (t 'line-number))))
     (cons label face)))
+
+(defun emacs-redisplay--window-margin-columns (window)
+  "Return (LEFT . RIGHT), the margin columns of WINDOW, or nil without any."
+  (let* ((margins (and (fboundp 'emacs-window--margins)
+                       (emacs-window--margins window)))
+         (left (or (car-safe margins) 0))
+         (right (or (cdr-safe margins) 0)))
+    (and (> (+ left right) 0) (cons left right))))
+
+(defun emacs-redisplay--margin-strings (buffer start end)
+  "Return (LEFT . RIGHT) margin strings shown on the row from START to END."
+  (with-current-buffer buffer
+    (let ((pos start) left right)
+      (cl-flet ((take (spec)
+                  (when (eq (car-safe (car-safe spec)) 'margin)
+                    (let ((side (car-safe (cdr (car spec))))
+                          (value (car-safe (cdr spec))))
+                      (when (stringp value)
+                        (cond ((eq side 'left-margin)
+                               (setq left (concat left value)))
+                              ((eq side 'right-margin)
+                               (setq right (concat right value)))))))))
+        (while (< pos (min end (point-max)))
+          (let ((spec (get-text-property pos 'display)))
+            (when (and spec (or (= pos (point-min))
+                                (not (eq spec (get-text-property
+                                               (1- pos) 'display)))))
+              (take spec)))
+          (setq pos (next-single-property-change pos 'display nil end)))
+        (dolist (overlay (overlays-in start (max end (1+ start))))
+          (when (and (>= (overlay-start overlay) start)
+                     (< (overlay-start overlay) (max end (1+ start))))
+            (dolist (property '(before-string after-string))
+              (let ((string (overlay-get overlay property)))
+                (when (and (stringp string) (> (length string) 0))
+                  (take (get-text-property 0 'display string))))))))
+      (cons left right))))
+
+(defun emacs-redisplay--margin-glyphs (string position buffer columns)
+  "Return COLUMNS columns of margin glyphs showing STRING."
+  (let ((used 0) out)
+    (when string
+      (dolist (glyph (nreverse (car (emacs-redisplay--string-tokens
+                                     string position nil nil buffer nil 0))))
+        (when (<= (+ used (emacs-redisplay-glyph-width glyph)) columns)
+          (setf (emacs-redisplay-glyph-buf-pos glyph) nil
+                (emacs-redisplay-glyph-synthetic glyph) t)
+          (setq used (+ used (emacs-redisplay-glyph-width glyph)))
+          (push glyph out))))
+    (while (< used columns)
+      (push (emacs-redisplay--mint-glyph :char ?\s :width 1 :synthetic t) out)
+      (setq used (1+ used)))
+    (nreverse out)))
+
+(defun emacs-redisplay--margin-rows (entries buffer width margins)
+  "Put each of ENTRIES between its margin columns, WIDTH columns in all."
+  (let ((left (car margins)) (right (cdr margins)) out)
+    (dolist (entry entries)
+      (let* ((start (nth 1 entry))
+             (end (nth 2 entry))
+             (strings (and (integerp start) (integerp end)
+                           (emacs-redisplay--margin-strings buffer start end)))
+             (body (delq nil (append (car entry) nil)))
+             (glyphs (append (emacs-redisplay--margin-glyphs
+                              (car strings) start buffer left)
+                             body)))
+        (when (cdr strings)
+          (let ((used 0))
+            (dolist (glyph glyphs)
+              (setq used (+ used (emacs-redisplay-glyph-width glyph))))
+            (setq glyphs
+                  (append glyphs
+                          (emacs-redisplay--margin-glyphs
+                           nil start buffer (max 0 (- width right used)))
+                          (emacs-redisplay--margin-glyphs
+                           (cdr strings) start buffer right)))))
+        (let ((vec (make-vector (max width (length glyphs)) nil))
+              (i 0))
+          (dolist (glyph glyphs)
+            (aset vec i glyph)
+            (setq i (1+ i)))
+          (push (cons vec (cdr entry)) out))))
+    (nreverse out)))
+
+(defun emacs-redisplay--extend-face (buffer position)
+  "Return the face that fills the rest of the row ending at POSITION, or nil."
+  (and
+   (bufferp buffer)
+   (with-current-buffer buffer
+     (when (and (integerp position) (< position (point-max))
+                (eq (char-after position) ?\n))
+       (let ((face (if (and (bound-and-true-p mark-active)
+                            (bound-and-true-p transient-mark-mode) (mark t)
+                            (<= (min (point) (mark t)) position)
+                            (< position (max (point) (mark t))))
+                       'region
+                     (get-char-property position 'face))))
+         (and face
+              (cl-some (lambda (one)
+                         (and (symbolp one) (facep one)
+                              (eq (face-attribute one :extend nil t) t)))
+                       (if (listp face) face (list face)))
+              face))))))
+
+(defun emacs-redisplay--extend-rows (entries buffer width)
+  "Fill each row of ENTRIES whose newline has an extending face to WIDTH."
+  (mapcar
+   (lambda (entry)
+     (let ((face (and (integerp (nth 2 entry))
+                      ;; The row ends where the next one starts.
+                      (emacs-redisplay--extend-face
+                       buffer (max 1 (1- (nth 2 entry)))))))
+       (if (not face)
+           entry
+         (let ((glyphs (delq nil (append (car entry) nil)))
+               (realized (emacs-redisplay-realize-face face))
+               (used 0) pad)
+           (dolist (glyph glyphs)
+             (setq used (+ used (emacs-redisplay-glyph-width glyph))))
+           (while (< used width)
+             (push (emacs-redisplay--mint-glyph
+                    :char ?\s :width 1 :face face :realized-face realized
+                    :synthetic t)
+                   pad)
+             (setq used (1+ used)))
+           (cons (vconcat glyphs pad) (cdr entry))))))
+   entries))
 
 (defun emacs-redisplay--numbered-rows (entries buffer width margin point)
   "Prefix ENTRIES with padded absolute, relative, or visual line numbers."
@@ -15193,6 +15334,8 @@ one lazy position shift. The viewport end remains a simple source shift."
       ;; A tab line occupies row 0 and is kept as is: its spans are part of
       ;; the compared fingerprint, and the full build recorded its height.
       (unless (and old-matrix (eq matrix old-matrix) old-fp
+                   ;; Margin columns are put in by the full build only.
+                   (not (emacs-redisplay--window-margin-columns window))
                    (or (not (aref new-fp 48))
                        (let ((tab-height (emacs-window-window-parameter
                                           window 'emacs-redisplay-tab-line-height)))
@@ -15530,6 +15673,8 @@ one lazy position shift. The viewport end remains a simple source shift."
             (setq new-entries
                   (emacs-redisplay--numbered-rows
                    new-entries buffer width margin point)))
+          (setq new-entries
+                (emacs-redisplay--extend-rows new-entries buffer width))
           ;; A changed number of visual rows moves the viewport end by more
           ;; than the edit's source delta.  Let the full path recenter it.
           (unless (= (length old-row-indices) (length new-entries))
@@ -15627,7 +15772,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                   (setq vec (emacs-redisplay--right-align-glyphs vec body-width)))
                 (emacs-redisplay--fill-row
                  row vec width (nth 1 entry) (nth 2 entry))
-                (when numbers
+                (when (and numbers entry)
                   (emacs-redisplay--record-line-number-row-state
                    row (nth 9 entry) (nth 10 entry) (nth 11 entry) (nth 12 entry)))
                 (setf (emacs-redisplay-glyph-row-pos-delta row)
@@ -15933,7 +16078,9 @@ replacement ranges render once, and overlay strings contribute to row width."
             (if (and (integerp value) (> value 0)) value 0)))
          (footer-width (max 1 (- (+ width (emacs-window-decoration-cols window))
                                  (if divider 1 0))))
-         (body-width (max 1 (- width (if divider 1 0) native-body-reservation)))
+         (margins (emacs-redisplay--window-margin-columns window))
+         (body-width (max 1 (- width (if divider 1 0) native-body-reservation
+                               (if margins (+ (car margins) (cdr margins)) 0))))
          (minibuffer-p (emacs-window-window-parameter window 'minibuffer))
          (mode-p (and (not minibuffer-p) emacs-redisplay-paint-mode-line-p (> height 1)
                       (emacs-redisplay--mode-line-format buffer window)))
@@ -15943,6 +16090,7 @@ replacement ranges render once, and overlay strings contribute to row width."
                         (emacs-redisplay--header-line-enabled-p buffer window)))
          (header-rows (+ header-index (if header-p 1 0)))
          (content-height (- height header-rows (if mode-p 1 0)))
+         (eob-prefix nil)
          (row-height (emacs-frame-frame-char-height))
          (tab-key (and tab (list :tab (cdr tab) emacs-redisplay--line-face-generation)))
          (tab-glyphs (and tab-key
@@ -16135,12 +16283,25 @@ replacement ranges render once, and overlay strings contribute to row width."
     (when numbers
       (setq entries (emacs-redisplay--numbered-rows
                      (cl-subseq entries 0 (min (length entries) content-height)) buffer body-width margin point)))
+    (setq entries (emacs-redisplay--extend-rows entries buffer body-width))
+    (when margins
+      (setq entries (emacs-redisplay--margin-rows
+                     (cl-subseq entries 0 (min (length entries) content-height))
+                     buffer (- width (if divider 1 0)) margins)))
+    ;; GNU gives the rows past the end of the text their `line-prefix' too.
+    (setq eob-prefix
+          (and (emacs-redisplay--ml-local 'line-prefix buffer nil)
+               (vconcat (emacs-redisplay--prefix-glyphs
+                         (with-current-buffer buffer (point-max))
+                         buffer nil body-width))))
     (dotimes (r content-height)
       (let ((entry (pop entries)) (index (+ header-rows r)))
         ;; A row can still hold text when its cache entry is gone.
         (unless (and (not fresh-matrix-p) (null entry) (null (aref cache index))
+                     (null eob-prefix)
+                     (eql (emacs-redisplay-glyph-row-used (aref rows index)) 0)
                      (null (emacs-redisplay-glyph-row-start-pos (aref rows index))))
-	  (let* ((vec (or (car entry) []))
+	  (let* ((vec (or (car entry) eob-prefix []))
 	         (resolved-levels nil)
 		 (row (aref rows (+ header-rows r)))
 		 (old-hash (emacs-redisplay-glyph-row-hash row))
@@ -16236,10 +16397,13 @@ replacement ranges render once, and overlay strings contribute to row width."
               ;; populated, now empty row needs a separate clear pass.  Rows
               ;; that count as fresh can still hold text when the window's
               ;; whole matrix is built again.
-              (unless (or entry (and fresh-matrix-p (null (emacs-redisplay-glyph-row-start-pos row))))
+              (unless (or entry eob-prefix
+                          (and fresh-matrix-p
+                               (null (emacs-redisplay-glyph-row-start-pos row))
+                               (eql (emacs-redisplay-glyph-row-used row) 0)))
 		(emacs-redisplay--clear-row row)
                 (when numbers (emacs-redisplay--clear-line-number-row-state row)))
-              (when entry
+              (when (or entry eob-prefix)
 		(let ((ordered (if bidi-enabled
 				   (emacs-redisplay--bidi-reorder-glyphs-with-levels
 				    vec (if (eq dir 'right-to-left) 1 0))

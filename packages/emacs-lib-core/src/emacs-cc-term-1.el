@@ -24,7 +24,13 @@
   (defun tty-display-color-cells (&optional terminal)
     "Return the number of colors supported by the tty device TERMINAL."
     (emacs-cc-term-1--terminal terminal)
-    0))
+    (let ((term (and (not noninteractive) (getenv "TERM"))))
+      (cond ((or (null term) (member term (quote ("" "dumb" "vt100")))) 0)
+            ((or (member (getenv "COLORTERM") (quote ("truecolor" "24bit")))
+                 (string-suffix-p "-direct" term))
+             16777216)
+            ((string-match-p "256color" term) 256)
+            (t 8)))))
 (unless (fboundp 'tty-display-pixel-height)
   (defun tty-display-pixel-height (&optional display)
     "Return the height of DISPLAY's screen in pixels."
