@@ -34,7 +34,7 @@ Callgrind instruction counts are local evidence, with the empty loop subtracted.
 | write-region | 3-byte buffer, no visit/hooks | 395,216 | 1,118,797 | 2.83x | 992,026 | 2.51x | `m5_fx_run_body`, `wf_vmproto_run`, `wf_bytecode_execute_frame` | `m5_fx_run_body`, `wf_vmproto_run`, `wf_bytecode_execute_frame` |
 | revert-buffer | 1-byte file in temp buffer | 1,982,128 | 3,064,053 | 1.55x | — | — | runtime top: `m5_fx_run_body`, `wf_vmproto_run`, `m5_fx_call_subr_resolved` | runtime faster path candidate; no profile-driven fix justified yet |
 | save-buffer with backup | small buffer | pending | pending | pending | pending | pending | pending | pending | pending |
-| find-file | 1 MB source file | pending | pending | pending | pending | pending | pending | pending |
+| find-file | 1 MB ASCII source via find-file-noselect | 115,958,053 | 77,215,800 | 0.67x | — | — | runtime top: `m5_fx_run_body`, `m5_string_search_chars`, `nl_rxc_inclass` | runtime faster |
 | vc-git state and mode line | 10,000-line source buffer | pending | pending | pending | pending | pending | pending | pending |
 | recentf | 500 recent files | pending | pending | pending | pending | pending | pending | pending |
 | save-place | 10,000-line source buffer | pending | pending | pending | pending | pending | pending | pending |
