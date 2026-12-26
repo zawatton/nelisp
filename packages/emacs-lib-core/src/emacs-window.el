@@ -655,6 +655,20 @@ configured minimum."
               (list :total total :new new-sz :old old-sz)))
     (cons new-sz old-sz)))
 
+(defun emacs-window--batch-below-menu-bar ()
+  "Move the batch window tree below the menu-bar line, as GNU does.
+GNU's initial batch frame shows its windows from row 0 until the first
+change of the tree places them under the menu bar."
+  (when (and noninteractive
+             (boundp 'nelisp--current-buffer)
+             (bound-and-true-p menu-bar-mode)
+             (emacs-window-p emacs-window--root)
+             (eql (emacs-window-top-line emacs-window--root) 0))
+    (emacs-window-layout-frame
+     (emacs-window-total-cols emacs-window--root)
+     (1+ (emacs-window-total-lines emacs-window--root))
+     1)))
+
 (defun emacs-window-split-window (&optional window size side new-parent reference)
   "Split WINDOW into two and return the new window.
 
@@ -666,6 +680,7 @@ WINDOW defaults to the selected window.  SIZE, if non-nil, specifies the
 size of the *new* window.  NEW-PARENT forces a new split node.
 REFERENCE supplies the new window's buffer, point and start and allows
 splitting an internal window."
+  (emacs-window--batch-below-menu-bar)
   (emacs-window--layout-changed)
   (let* ((win  (or window (emacs-window-selected-window)))
          (side (or side 'below))
