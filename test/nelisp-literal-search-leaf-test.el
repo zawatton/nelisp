@@ -20,7 +20,8 @@
     (eval (read (current-buffer)) t)))
 
 (defconst nls--functions
-  '(nl_gb_ascii_p nl_ls_foreign_p nl_ls_repeats_p nl_ls_leaf nl_ls_plain_p nl_ls_find nl_ls_letters_p nl_ls_scan
+  '(nl_gb_ascii_p nl_ls_foreign_p nl_ls_repeats_p nl_ls_leaf nl_ls_plain_p nl_ls_find nl_ls_letters_p nl_ls_caseless_p nl_ls_scan
+    nl_gb_ffindb nl_gb_rfindb
     nl_rxbuf_edge nl_rxbuf_point))
 
 (defvar nls--string nil)
@@ -65,6 +66,16 @@
               ((symbol-function 'nl_la_vector_p) (lambda (_) 1))
               ((symbol-function 'nl_la_bound) (lambda (_ _) 1))
               ((symbol-function 'nl_la_fold_ok) (lambda (_ _) 1))
+              ;; The word-at-a-time scans need 64-bit wraparound, which the host
+              ;; does not have: byte loops with the same contract.
+              ((symbol-function 'nl_gb_fscan)
+               (lambda (d lo hi c)
+                 (while (and (<= lo hi) (/= (ptr-read-u8 d lo) c)) (cl-incf lo))
+                 (if (<= lo hi) lo -1)))
+              ((symbol-function 'nl_gb_rscan)
+               (lambda (d lo hi c)
+                 (while (and (<= lo hi) (/= (ptr-read-u8 d hi) c)) (cl-decf hi))
+                 (if (<= lo hi) hi -1)))
               ((symbol-function 'nl_imm_int) #'nmc--fix)
               ((symbol-function 'wf_dirty_escape) #'ignore)
               ((symbol-function 'm5_unibyte_tag_p)

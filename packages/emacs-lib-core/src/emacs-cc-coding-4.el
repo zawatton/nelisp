@@ -467,19 +467,29 @@ text too, as for a region (see `emacs-cc-coding-4--identity-p')."
       (string coding-system &optional nocopy buffer)
     "Decode STRING which is encoded in CODING-SYSTEM, and return the result.
 See `decode-coding-string'; NOCOPY and BUFFER are its optional arguments."
-    (setq buffer (emacs-cc-coding-4--destination string coding-system buffer))
-    (let ((text
-           (cond ((not (stringp string)) nil)
-                 (coding-system
-                  (emacs-cc-coding-4--decode-text
-                   string coding-system nocopy buffer))
-                 (t (setq last-coding-system-used 'no-conversion)
-                    (if nocopy string (copy-sequence string))))))
-      (cond ((null text)
-             (emacs-cc-coding-4--decode-next string coding-system nocopy))
-            ((not buffer) text)
-            (t (with-current-buffer buffer (save-excursion (insert text)))
-               (length text)))))
+    (if (and (null nocopy) (null buffer) (stringp string)
+             (not (multibyte-string-p string))
+             (or (eq coding-system 'utf-8-unix)
+                 (and (eq coding-system 'utf-8)
+                      (not (string-search "\n" string))
+                      (not (string-search "\r" string)))))
+        ;; The common case: no line end to detect or to convert.
+        (let ((text (emacs-cc-coding-4--decode-next string 'utf-8-unix nil)))
+          (setq last-coding-system-used coding-system)
+          (if (eq text string) (copy-sequence text) text))
+      (setq buffer (emacs-cc-coding-4--destination string coding-system buffer))
+      (let ((text
+             (cond ((not (stringp string)) nil)
+                   (coding-system
+                    (emacs-cc-coding-4--decode-text
+                     string coding-system nocopy buffer))
+                   (t (setq last-coding-system-used 'no-conversion)
+                      (if nocopy string (copy-sequence string))))))
+        (cond ((null text)
+               (emacs-cc-coding-4--decode-next string coding-system nocopy))
+              ((not buffer) text)
+              (t (with-current-buffer buffer (save-excursion (insert text)))
+                 (length text))))))
   (defun emacs-cc-coding-4--encode-text (string coding nocopy whole)
     "Encode STRING by CODING; return nil for a system not handled here.
 NOCOPY and WHOLE are as for `emacs-cc-coding-4--decode-text'."

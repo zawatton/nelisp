@@ -181,3 +181,29 @@ emacs-process--unique-name	runs once per process start, file lock or overridden 
 emacs-subr-extras--process-id-syscall	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 nelisp--lock-file-name	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 nelisp--lock-host	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+eshell-user-name	alias of user-login-name
+user-login-name	answers once per call from the environment or the user table; no loop
+user-original-login-name	alias of user-login-name
+emacs-cc-coding-4--decode-detected	new; runs once per conversion of a text, not per character; the converting loop has its own native code
+emacs-cc-coding-4--decode-plain	new; runs once per conversion of a text, not per character; the converting loop has its own native code
+emacs-cc-coding-4--detected-eol	new; runs once per conversion of a text, not per character; the converting loop has its own native code
+emacs-cc-coding-4--eol-encode	new; runs once per conversion of a text, not per character; the converting loop has its own native code
+emacs-cc-coding-4--identity	new; runs once per conversion of a text, not per character; the converting loop has its own native code
+emacs-cc-coding-4--used	new; runs once per conversion of a text, not per character; the converting loop has its own native code
+emacs-display--utf-8-locale-p	new; runs once, when the display of a terminal starts
+files-detect-eol	new; runs once per file that is read, on its first line
+hash-table-contains-p	new public function; one call of the native gethash, no loop
+nelisp--float-mod	new; only for mod of floats, a few float operations without a loop
+nelisp--format-float-as-integer	new; only for an integer directive of format with a float argument
+nelisp--prn-digits-end	new; only when a symbol looks like a number or print-circle numbers its labels
+nelisp--prn-label-count	new; only when a symbol looks like a number or print-circle numbers its labels
+nelisp--prn-number-syntax-p	new; only when a symbol looks like a number or print-circle numbers its labels
+nelisp--prn-number-table	new; only when a symbol looks like a number or print-circle numbers its labels
+nelisp--prn-remember-labels	new; only when a symbol looks like a number or print-circle numbers its labels
+nelisp--vercmp	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
+nelisp--vercmp-alpha-p	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
+nelisp--vercmp-digit-p	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
+nelisp--vercmp-order	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
+nelisp--vercmp-prefix-length	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
+nelisp--vercmp-run	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
+nelisp-process-result-value	new; runs once per finished process

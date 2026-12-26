@@ -659,3 +659,4 @@ nelisp-buffer--convert-intervals
 emacs-process--native-write
 emacs-process-posix--spawn-attributes
 emacs-process-posix--spawn-pty-child
+emacs-edit--forward-word-perbuf
