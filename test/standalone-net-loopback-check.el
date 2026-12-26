@@ -188,4 +188,21 @@
                (mapc #'delete-process clients)
                (delete-process server)))))
 
+(snl-row "datagram"
+         (lambda ()
+           (let* ((server (make-network-process
+                           :name "server" :type 'datagram :server t :service t
+                           :host 'local :family 'ipv4 :coding 'binary
+                           :filter #'snl-echo))
+                  (client (snl-client server :type 'datagram)))
+             (process-send-string client "packet")
+             (prog1 (list (process-status server)
+                          (snl-wait (lambda () (equal snl-output "<packet>")))
+                          (length (process-datagram-address server))
+                          (condition-case err
+                              (process-send-string client (make-string 90000 ?x))
+                            (error (list (car err) (nth 1 err) (nth 2 err)))))
+               (delete-process client)
+               (delete-process server)))))
+
 (princ "done\n")
