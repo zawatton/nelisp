@@ -1,4 +1,9 @@
 ;; -*- lexical-binding: t -*-
+;; Pin the environment GNU reads so the golden does not depend on the caller.
+(setenv "LC_ALL" "C.UTF-8")
+(setenv "TZ" "UTC0")
+(setq system-time-locale "C")
+(set-default-file-modes #o755)
 (require 'dired)
 (require 'dired-x)
 (require 'dired-aux)

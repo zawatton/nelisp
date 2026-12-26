@@ -1,4 +1,9 @@
 ;; -*- lexical-binding: t -*-
+;; Pin the environment GNU reads so the golden does not depend on the caller.
+(setenv "LC_ALL" "C.UTF-8")
+(setenv "TZ" "UTC0")
+(setq system-time-locale "C")
+(set-default-file-modes #o755)
 (defvar f2-root nil)
 (setq f2-root (file-name-as-directory (expand-file-name "w" (make-temp-file "f2" t))))
 (make-directory f2-root t)
