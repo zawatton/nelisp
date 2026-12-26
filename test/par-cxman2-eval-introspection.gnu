@@ -1,7 +1,7 @@
 (indirect-normal t)
 (indirect-edge nil)
 (indirect-wrong #<subr car>)
-(special-normal t)
+(special-normal t nil)
 (special-edge nil)
 (defun-wrong (ERR wrong-number-of-arguments (#[(x) (x) (t)] 0)))
 (special-wrong (ERR wrong-number-of-arguments ((1 . 1) 0)))

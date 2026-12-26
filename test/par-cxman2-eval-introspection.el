@@ -7,7 +7,7 @@
 (prin1 (list 'indirect-normal (eq (indirect-function 'cxman2-alias) (symbol-function 'car)))) (terpri)
 (prin1 (list 'indirect-edge (cxman2-capture (lambda () (indirect-function 'cxman2-unbound))))) (terpri)
 (prin1 (list 'indirect-wrong (cxman2-capture (lambda () (indirect-function 'car 'extra))))) (terpri)
-(prin1 (list 'special-normal (special-form-p 'if))) (terpri)
+(prin1 (list 'special-normal (special-form-p 'if) (subrp (symbol-function 'special-form-p)))) (terpri)
 (prin1 (list 'special-edge (special-form-p 'not))) (terpri)
 (prin1 (list 'defun-wrong (cxman2-capture (lambda () (cxman2-one))))) (terpri)
 (prin1 (list 'special-wrong (cxman2-capture (lambda () (special-form-p)))) ) (terpri)
