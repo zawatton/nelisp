@@ -30320,6 +30320,10 @@ final multibyte promotion."
                         (t (setq ok nil))))
                  ((and (= c 100) (not prec) (integerp arg))   ; %d
                   (setq piece (number-to-string arg)))
+                 ;; A large fixnum needs `nelisp--format-full'.
+                 ((and (= c 102) (fixnump arg)
+                       (or (> arg 9007199254740992) (< arg -9007199254740992)))
+                  (setq ok nil))
                  ((and (memq c '(102 101 103)) (numberp arg))   ; %f %e %g
                   (setq piece (nelisp--fmt-float (if (integerp arg) (+ arg 0.0) arg)
                                                  c (or prec 6))))
