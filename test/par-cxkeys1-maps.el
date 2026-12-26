@@ -32,10 +32,14 @@
 (defun par-cxkeys1--stable-plist (plist)
   (let (pairs)
     (while (consp plist)
-      (push (cons (car plist) (cadr plist)) pairs)
+      (let ((key (car plist)) (value (cadr plist)))
+        (push (cons key
+                    (if (eq key :filter)
+                        (par-cxkeys1--stable-filter value)
+                      (par-cxkeys1--stable value)))
+              pairs))
       (setq plist (cddr plist)))
-    (mapcar (lambda (pair)
-              (cons (car pair) (par-cxkeys1--stable (cdr pair))))
+    (mapcar (lambda (pair) (cons (car pair) (cdr pair)))
             (sort pairs (lambda (a b)
                           (string< (symbol-name (car a))
                                    (symbol-name (car b))))))))
@@ -92,6 +96,9 @@
     (cons 'vector (mapcar #'par-cxkeys1--stable (append value nil))))
    (t (format "<%s>" (type-of value)))))
 
+(defun par-cxkeys1--stable-filter (value)
+  "Canonicalize a menu filter implementation while preserving its presence."
+  (if (functionp value) '<function> (par-cxkeys1--stable value)))
 (defun par-cxkeys1--key-description (keys)
   (mapconcat (lambda (event)
                (if (and (consp event) (integerp (car event))
