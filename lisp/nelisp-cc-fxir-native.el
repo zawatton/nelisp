@@ -54,6 +54,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'nelisp-value-layout)
 (require 'nelisp-cc-fxir-rows)
 (require 'nelisp-cc-fxir-effects)
 (eval-when-compile (require 'nelisp-value-width))
