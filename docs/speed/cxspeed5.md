@@ -216,4 +216,24 @@ After caching the query byte length once in `wf_cmpl_find_w`, the fresh dynamic 
 | list / 20,000 / long exact | 7,398,463 | 10,230,472 | 9,070,532 | 1.23 | `wf_cmpl_find_w`, `nl_bi_strlen`, `nl_bi_strptr` |
 | list / 20,000 / multibyte exact | 6,839 | 4,763,713 | 4,453 | 0.65 | `wf_cmpl_find_w`, `wf_cmpl_w`, `nl_alloc_symbol` |
 
+
+The freshly built runtime also supplied these long and multibyte rows for list and alist collections (20,000 entries). Profiles use two iterations with empty-loop subtraction; multibyte uses a matching key at entry 2, while long uses the last exact key. These complement the short-prefix rows above.
+
+| Operation | Collection / shape | GNU | Runtime after | Ratio | Top three runtime functions |
+|---|---|---:|---:|---:|---|
+| `all-completions` | list / long | 8,021,655 | 2,971,528 | 0.37 | `wf_cmpl_run_w`, `wf_cmpl_w`, `nl_alloc_symbol` |
+| `all-completions` | alist / long | 8,077,796 | 3,011,596 | 0.37 | `wf_cmpl_run_w`, `wf_cmpl_w`, `nl_alloc_symbol` |
+| `all-completions` | list / multibyte | 5,709,642 | 4,364,302 | 0.76 | `wf_cmpl_run_w`, `nl_alloc_symbol`, `wf_cmpl_w` |
+| `all-completions` | alist / multibyte | 5,762,850 | 4,904,300 | 0.85 | `wf_cmpl_run_w`, `nl_alloc_symbol`, `wf_cmpl_w` |
+| `try-completion` | list / long | 7,845,776 | 2,971,685 | 0.38 | `wf_cmpl_run_w`, `wf_cmpl_w`, `nl_alloc_symbol` |
+| `try-completion` | alist / long | 7,903,970 | 3,011,710 | 0.38 | `wf_cmpl_run_w`, `wf_cmpl_w`, `nl_alloc_symbol` |
+| `try-completion` | list / multibyte | 5,532,876 | 4,364,472 | 0.79 | `wf_cmpl_run_w`, `nl_alloc_symbol`, `wf_cmpl_w` |
+| `try-completion` | alist / multibyte | 5,589,211 | 4,904,470 | 0.88 | `wf_cmpl_run_w`, `nl_alloc_symbol`, `wf_cmpl_w` |
+| `test-completion` | list / long | 7,398,064 | 9,070,532 | 1.23 | `wf_cmpl_find_w`, `nl_bi_strlen`, `nl_bi_strptr` |
+| `test-completion` | alist / long | 7,457,384 | 9,610,528 | 1.29 | `wf_cmpl_find_w`, `nl_bi_strlen`, `nl_bi_strptr` |
+| `test-completion` | list / multibyte | 6,977 | 4,453 | 0.64 | `wf_cmpl_find_w`, `wf_cmpl_w`, `nl_alloc_symbol` |
+| `test-completion` | alist / multibyte | 3,752 | 4,503 | 1.20 | `wf_cmpl_find_w`, `wf_cmpl_w`, `nl_alloc_symbol` |
+
+A current-runtime short-prefix reprofile gives `try-completion` list / 100 = 82,700 vs GNU 93,447 (0.89x) and list / 20,000 = 771,921 vs 820,424 (0.94x). Hash is still a large gap: 10,562,927 vs 94,040 at 100 (112.3x), and 104,085,590 vs 822,215 at 20,000 (126.6x). A trial sending cleaned hash keys to the captured entry reduced the 100-entry count but regressed 20,000 entries to 288,132,901; it was reverted. The next hash design must avoid the per-key interpreted path without increasing the long-table scan cost.
+
 Before/after for the directly optimized `all-completions` list shapes: short 8,405,313 → 6,855,960 (0.82x before); long 2,971,301 → 2,971,088 (effectively unchanged); multibyte 8,021,618 → 8,115,755 (1.01x before). The short shape improved 18.4%. The multibyte shape remains slower than GNU. For `try-completion`, caching the query length moved short 904,653 → 849,712; skipping the known ASCII query prefix in best/candidate comparisons moved it again to 771,845 (0.91x versus the prior stage, 0.94x GNU). The multibyte try shape moved 835,601 → 788,739 (0.94x versus prior stage) and is now 1.02x GNU. Its earlier pre-prefix-cache short value was 2,459,819.
