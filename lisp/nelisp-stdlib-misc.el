@@ -461,40 +461,45 @@ streams fall back to stdout."
 
 (defun directory-files (dir &optional full match nosort count)
   "Return a list of names of files in directory DIR.
-FULL non-nil → return absolute paths (= prepends DIR/).
-MATCH non-nil → keep only names matching this regexp (via
-  `string-match-p').
-NOSORT non-nil → preserve readdir order (= filesystem order); the
-  default sorts lexicographically by `string-lessp'.
-COUNT non-nil → clip to at most COUNT entries (post-filter, post-sort)."
-  (let ((rd (nelisp--syscall-readdir dir)))
-    (if (null rd)
-        nil
-      (let ((abs-dir (car rd))
-            (entries (cdr rd)))
-        (when match
-          (setq entries
-                (let ((acc nil) (cur entries))
-                  (while cur
-                    (when (string-match-p match (car cur))
-                      (setq acc (cons (car cur) acc)))
-                    (setq cur (cdr cur)))
-                  (nreverse acc))))
-        (unless nosort
-          (setq entries (sort entries (function string-lessp))))
-        (when (and count (< count (length entries)))
-          (setq entries
-                (let ((acc nil) (cur entries) (i 0))
-                  (while (and cur (< i count))
-                    (setq acc (cons (car cur) acc))
-                    (setq cur (cdr cur))
-                    (setq i (1+ i)))
-                  (nreverse acc))))
-        (when full
-          (setq entries
-                (mapcar (function (lambda (n) (concat abs-dir "/" n)))
-                        entries)))
-        entries))))
+FULL non-nil returns absolute names.  MATCH filters the names with a regexp.
+NOSORT preserves the file-system order.  COUNT limits the final list."
+  (unless (stringp dir)
+    (signal 'wrong-type-argument (list 'stringp dir)))
+  (when (and count (not (natnump count)))
+    (signal 'wrong-type-argument (list 'wholenump count)))
+  (let* ((fast (and (fboundp 'nelisp--syscall-readdir-names)
+                    (fboundp 'nelisp--readdir-scan-raw)))
+         (rd (unless fast (nelisp--syscall-readdir dir)))
+         (entries (if fast
+                      (nelisp--readdir-scan-raw
+                       (nelisp--syscall-readdir-names dir) nil)
+                    (and rd (cdr rd))))
+         (abs-dir (if full
+                      (if fast (expand-file-name dir) (and rd (car rd)))
+                    nil)))
+    (when (and abs-dir (not (string-suffix-p "/" abs-dir)))
+      (setq abs-dir (concat abs-dir "/")))
+    (when match
+      (setq entries
+            (let ((acc nil) (cur entries))
+              (while cur
+                (when (string-match-p match (car cur))
+                  (setq acc (cons (car cur) acc)))
+                (setq cur (cdr cur)))
+              (nreverse acc))))
+    (unless nosort
+      (setq entries (sort entries (function string-lessp))))
+    (when (and count (< count (length entries)))
+      (setq entries
+            (let ((acc nil) (cur entries) (i 0))
+              (while (and cur (< i count))
+                (setq acc (cons (car cur) acc))
+                (setq cur (cdr cur))
+                (setq i (1+ i)))
+              (nreverse acc))))
+    (when full
+      (setq entries (mapcar (function (lambda (n) (concat abs-dir n))) entries)))
+    entries))
 
 ;; Rust-min batch 7e (2026-05-07, Doc 50 stage 2): `locate-library'
 ;; migrated from Rust to elisp.  Walks `default-directory' +

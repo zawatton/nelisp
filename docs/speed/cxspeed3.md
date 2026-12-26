@@ -236,3 +236,14 @@ The long basename uses a suffix regexp to avoid one interpreted `aref` call per 
 | setenv | short name/value | 6,120.1 | 63,028.1 | 10.30 | 51,311.2 | 8.38 | m5_fx_callout_resolve, nc_call, nc_run |
 | setenv | long name/value | 51,164.5 | 214,580.9 | 4.19 | 57,501.4 | 1.12 | m5_fx_callout_resolve, nc_call, nc_run |
 | setenv | multibyte name/value | 3,639,532.5 | 86,282.3 | 0.02 | 67,814.2 | 0.02 | m5_fx_callout_resolve, nc_call, nc_run |
+
+
+## After directory-files
+
+`directory-files` now uses the runtime's raw readdir byte stream and native name scanner when those entries are available; it falls back to the existing readdir path otherwise. Dot entries, sorting, regexp filtering, count, full paths, and argument errors remain covered. `par-directory-files-speed` matches GNU 3 / 3 output rows.
+
+| Function | Shape | GNU Ir/call | Runtime before | Ratio before | Runtime after | Ratio after | Top profile functions |
+|---|---|---:|---:|---:|---:|---:|---|
+| directory-files | short directory /tmp | 7,629,349.1 | 13,259,032.5 | 1.74 | 6,316,073.8 | 0.83 | m5_fx_callout_resolve, nc_call, nc_run |
+| directory-files | long directory | 2,595,515.9 | 4,381,133.2 | 1.69 | 1,184,833.6 | 0.46 | m5_fx_callout_resolve, nc_call, nc_run |
+| directory-files | multibyte directory | 28,114.5 | 677,868.8 | 24.11 | 433,769.8 | 15.43 | m5_fx_callout_resolve, nc_call, nc_run |
