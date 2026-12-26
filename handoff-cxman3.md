@@ -4,12 +4,12 @@
 
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
-- Current custom rows reference 137 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
-- Executable focused groups compared: 157; equal: 136; different: 37; fixed: 37; known differences left in runnable comparisons: 0.
+- Current custom rows reference 206 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
+- Executable focused groups compared: 158; equal: 137; different: 37; fixed: 37; known differences left in runnable comparisons: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
-- Custom inventory: 106 `par-cxman3-*` rows; all 106 pass.
+- Custom inventory: 107 `par-cxman3-*` rows; all 107 pass.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
-- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 106 fixtures reproduced byte-for-byte.
+- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: previous 106 fixtures passed; rechecking the current inventory next.
 - Gates passed: `unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-gate`, `ns-inventory`, and `tier-precheck`. `preflight.sh` and the complete required ERT set remain to run.
 
 ## Finished
@@ -109,5 +109,5 @@
 
 - Decide and implement a portable comparison contract for default entries in `buffer-local-variables`, then continue per-name cases and manual examples across the remaining definitions.
 
-- Latest item: `backward-page` now reports GNU's `(0 . 1)` arity range; forward/backward page boundaries and invalid count behavior match.
+- Latest item: `text-property-any` and `text-property-not-all` match property hits, misses, marker bounds, and wrong-argument behavior.
 - Next: continue buffer and text behavior coverage; per-name three-call coverage remains incomplete.
