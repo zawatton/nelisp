@@ -137,6 +137,11 @@
                              (let ((keep (list (copy-sequence "k") 2)))
                                (dotimes (i 20000) (make-list 1000 i))
                                keep))))
+ ;; A thread that never yields is collected while it runs.
+ (thread-join (make-thread (lambda ()
+                             (let ((before gcs-done))
+                               (dotimes (i 40000) (make-list 1000 i))
+                               (> gcs-done before)))))
  (let ((n 0))
    (dotimes (i 40) (thread-join (make-thread (lambda () (setq n (+ n i))))))
    n)

@@ -13750,6 +13750,7 @@ REPL-facing module it feeds."
                                       (+ 1 (heap-read-u64 (data-addr nl_gc_regs_calls) 0)))
                        (nl_gc_scan_regs top))
                 0)
+              (nl_gc_conserv_scan_worker)
               (nl_gc_conserv_drain)
               (if (= (nl_gc_conserv_failed_p) 1)
                   (seq (nl_gc_conserv_finish) 0)
@@ -15081,7 +15082,7 @@ REPL-facing module it feeds."
             (ptr-write-u64 (data-addr nl_gc_loop_ctx) 24 0))))))
     ;; Mid-form collections use recorded frames and the conservative scan.
     (defun nl_gc_midform_collect_now ()
-      (if (nl_gc_on_worker_stack_p) 0
+      (if (nl_gc_on_worker_stack_p) (nl_gc_worker_request)
        (let ((before (ptr-read-u64 (data-addr nl_gc_stats) 24)))
         (seq
          (nl_gc_collect_from_recorded_roots 0)
@@ -15217,6 +15218,74 @@ REPL-facing module it feeds."
         (if (= top 0) 0
           (if (> sp top) 1
             (if (> (- top sp) 1073741824) 1 0)))))
+    ;; A worker hands its collection to the main thread, which waits in
+    ;; `nl_thread_join_wait' while the worker runs.  The block, one page that
+    ;; the parent maps before the first `thread-spawn', is at registry+8:
+    ;; +0 request (0 none, 1 asked, 2 being collected), +8/+16 the asking
+    ;; worker's stack (sp, top), +24 the number of tops at +32.
+    (defun nl_gc_worker_block () (heap-read-u64 (data-addr nl_thread_registry) 8))
+    (defun nl_gc_worker_block_init ()
+      (if (= (nl_gc_worker_block) 0)
+          (let ((page (syscall-direct 9 0 4096 3 34 -1 0)))
+            (if (< page 4096) 0
+              (ptr-write-u64 (data-addr nl_thread_registry) 8 page)))
+        0))
+    (defun nl_gc_worker_stack_register (top)
+      (let ((block (nl_gc_worker_block)))
+        (if (= block 0) 0
+          (let ((i (atomic-fetch-add (+ block 24) 1)))
+            (if (< i 500) (ptr-write-u64 (+ block 32) (* i 8) top) 0)))))
+    ;; The top of the registered 64 MiB worker stack that holds SP, or 0.
+    (defun nl_gc_worker_stack_top (block sp)
+      (let ((i 0) (n (heap-read-u64 block 24)) (found 0))
+        (seq (while (if (< i n) (< i 500) 0)
+               (seq (let ((top (heap-read-u64 (+ block 32) (* i 8))))
+                      (if (if (>= top sp) (< (- top sp) 67108864) 0)
+                          (setq found top) 0))
+                    (setq i (+ i 1))))
+             found)))
+    ;; Ask the main thread and wait.  A main thread that does not answer (it is
+    ;; not waiting for this worker) is given up after a bounded spin; the debt
+    ;; stays.  Call this only where a collection would be allowed.
+    (defun nl_gc_worker_request ()
+      (let ((block (nl_gc_worker_block)))
+        (if (= block 0) 0
+          (if (= (heap-read-u64 (data-addr nl_thread_parallel_ctx) 16) 1) 0
+            (let* ((sp (aot-current-sp))
+                   (top (nl_gc_worker_stack_top block sp)))
+              (if (= top 0) 0
+                (seq (ptr-write-u64 block 8 sp)
+                     (ptr-write-u64 block 16 top)
+                     (if (= (atomic-compare-exchange block 0 1) 1)
+                         (nl_gc_worker_wait block)
+                       0))))))))
+    (defun nl_gc_worker_wait (block)
+      (let ((spins 0))
+        (seq (while (if (/= (atomic-fetch-add block 0) 0) 1 0)
+               (seq (setq spins (+ spins 1))
+                    ;; Withdraw only a request that nobody has taken.
+                    (if (> spins 400000000)
+                        (seq (atomic-compare-exchange block 1 0) (setq spins 0))
+                      0)))
+             0)))
+    ;; Main side, from the join wait.
+    (defun nl_gc_worker_serve ()
+      (let ((block (nl_gc_worker_block)))
+        (if (= block 0) 0
+          (if (= (atomic-fetch-add block 0) 1)
+              (if (nl_gc_on_worker_stack_p) 0
+                (if (= (atomic-compare-exchange block 1 2) 1)
+                    (seq (nl_gc_midform_collect_now)
+                         (atomic-compare-exchange block 2 0))
+                  0))
+            0))))
+    ;; The asking worker's stack is a root of the collection it asked for.
+    (defun nl_gc_conserv_scan_worker ()
+      (let ((block (nl_gc_worker_block)))
+        (if (= block 0) 0
+          (if (= (atomic-fetch-add block 0) 2)
+              (nl_gc_conserv_scan_range (heap-read-u64 block 8) (heap-read-u64 block 16))
+            0))))
     (defun nl_gc_collect (ctx result out pool src cursor bsym)
       ;; Doc 199 Tier 3b: while the bounded section is active, request a park,
       ;; wait (bounded) for every registered worker, run ordinary mark/sweep,
@@ -49872,7 +49941,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; ACK (clear the handshake slot) so the parent may spawn the next thread;
       ;; box is already captured by value, so this is safe.
       (let* ((env (sar (ptr-read-u64 box 8) 2)))
-        (seq (ptr-write-u64 268435688 0 0)
+        (seq (nl_gc_worker_stack_register (aot-current-sp))
+             (ptr-write-u64 268435688 0 0)
              (nelisp_eval_call_w (ptr-read-u64 box 0) env 0)
              (nl_frame_stack_retire_env env 0)
              (ptr-write-u64 box 0 3)
@@ -49902,10 +49972,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (seq (nl_spin_zero 268435688) (nl_imm_int 1))))))))
     (defun nl_thread_spawn_start (child-env)
       (if (< child-env 4096) 0
+       (seq (nl_gc_worker_block_init)
         (let* ((stack (syscall-direct 9 0 67108864 3 34 -1 0)))
           (if (< stack 4096)
               (nl_thread_spawn_rollback child-env stack)
-            (nl_thread_spawn_dispatch child-env stack)))))
+            (nl_thread_spawn_dispatch child-env stack))))))
     ;; Existing word ABI: integer1 in the parent,0 with a stashed failure.
     (defun bf_thread_spawn_w (args env _pad)
       (let* ((mark (nl_root_mark env)) (roots (nl_root_frame env 3)) (answer 0))
@@ -68325,6 +68396,7 @@ gets no native definitions and is gated by
                  (setq status 1)
                (seq
                 (nl_thread_park_safepoint env)
+                (nl_gc_worker_serve)
                 (if (< (- 0 status) 4096)
                     (setq status (- status 1))
                   (syscall-direct 7 0 0 1 0 0 0)))))
