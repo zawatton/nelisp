@@ -69,7 +69,7 @@
         ;; Edits by one notification can move the position sent to the next.
         (unwind-protect
             (progn
-              (when first-change (run-hooks 'first-change-hook))
+              (when first-change (emacs-buffer-builtins-run-first-change))
               (when before-change-functions
                 (let ((position (if marker (marker-position marker) start)) finished)
                   (unwind-protect

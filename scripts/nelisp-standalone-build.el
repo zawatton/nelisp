@@ -53937,6 +53937,19 @@ POSIX-style child-fd setup step (see
 	           (if (< wait_rc 0)
 	               1
 	             (nl_bi_process_decode_status status))))))
+	    ;; Synchronous call-process: a signalled child answers minus the
+	    ;; signal number, so Lisp can tell it from an exit status of 128+N.
+	    (defun nl_bi_process_wait_sync_code (pid)
+	      (let* ((statusp (alloc-bytes 8 8)))
+	        (seq
+	         (ptr-write-u64 statusp 0 0)
+	         (let* ((wait_rc (nl_os_process_wait4 pid statusp 0))
+	                (status (heap-read-u64 statusp 0)))
+	           (if (< wait_rc 0)
+	               1
+	             (if (= (logand status 127) 0)
+	                 (logand (/ status 256) 255)
+	               (- 0 (logand status 127))))))))
 	    (defun nl_bi_process_decode_status (status)
 	      (let* ((sig (logand status 127)))
 	        (if (= sig 0)
@@ -54496,7 +54509,7 @@ those async names unsupported."
                  (nl_abi_rc_nil (nl_os_process_exit127) 0))
               (if (< pid 0)
                   (wf_write_int_w 0 1)
-                (wf_write_int_w 0 (nl_bi_process_wait_exit_code pid))))))
+                (wf_write_int_w 0 (nl_bi_process_wait_sync_code pid))))))
         ))
     (defun nl_bi_process_call_process (args out)
       (nl_abi_word_to_rc (nl_bi_process_call_process_w args 0) out))))))

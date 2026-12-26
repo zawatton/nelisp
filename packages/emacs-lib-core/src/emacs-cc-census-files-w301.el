@@ -184,6 +184,25 @@ Integer flags must be -1 or 0.  Other arguments are Lisp timestamps."
         (copy-sequence emacs-cc-census-files-w301--visited-time)
       emacs-cc-census-files-w301--visited-time)))
 
+(unless (fboundp 'verify-visited-file-modtime)
+  (defun verify-visited-file-modtime (&optional buffer)
+    "Return t if the visited file of BUFFER is as it was when last read."
+    (unless (or (null buffer) (bufferp buffer))
+      (signal 'wrong-type-argument (list 'bufferp buffer)))
+    (with-current-buffer (or buffer (current-buffer))
+      (let ((file buffer-file-name)
+            (time emacs-cc-census-files-w301--visited-time))
+        (cond
+         ((or (not (stringp file)) (eql time 0)) t)
+         ((find-file-name-handler file 'verify-visited-file-modtime)
+          (funcall (find-file-name-handler file 'verify-visited-file-modtime)
+                   'verify-visited-file-modtime (current-buffer)))
+         (t (let ((now (emacs-cc-census-files-w301--file-time file)))
+              ;; A missing file matches the "nonexistent" flag -1.
+              (if (eql now 0)
+                  (eql time -1)
+                (and (consp time) (time-equal-p now time))))))))))
+
 ;; open-dribble-file needs an input-reader recording hook.  The shared
 ;; command-loop reader has none, so its implementation is outside this unit.
 

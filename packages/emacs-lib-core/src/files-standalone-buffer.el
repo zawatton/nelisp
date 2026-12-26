@@ -872,15 +872,26 @@ every plain insertion sets up."
                (+ 1 (nelisp-buffer-tick current)
                   (if ext (aref ext 9) 0)))))))))
 
+(defun files--lock-for-modified (flag)
+  "Lock or unlock the visited file when the modified flag becomes FLAG.
+This is GNU buffer.c's `restore_buffer_modified_p'."
+  (when (and (bound-and-true-p buffer-file-truename)
+             (not (eq (and flag t) (and (buffer-modified-p) t))))
+    (if flag
+        (lock-file buffer-file-truename)
+      (unlock-file buffer-file-truename))))
+
 (when (files--install-fallback-function-p 'set-buffer-modified-p)
   (defun set-buffer-modified-p (flag)
     "Set the fallback modified flag to FLAG."
+    (files--lock-for-modified flag)
     (files--set-buffer-modified-value flag)
     nil))
 
 (when (files--install-fallback-function-p 'restore-buffer-modified-p)
   (defun restore-buffer-modified-p (flag)
     "Restore the fallback modified flag to FLAG without modification hooks."
+    (files--lock-for-modified flag)
     (files--set-buffer-modified-value flag)
     flag)
   (put 'restore-buffer-modified-p 'emacs-stub-bulk nil))
@@ -1270,6 +1281,9 @@ which kinds of line end occur: a bare LF together with CR or CRLF gives
      (lf 'dos)
      (t 'mac))))
 
+;; For the coding functions, which see the same line ends.
+(defalias 'files-detect-eol #'files--detect-eol)
+
 (defun files--replace-literal (from to text)
   "Replace every FROM in TEXT with TO.
 `string-replace' is the fast path.  A string holding raw-byte characters
@@ -1396,7 +1410,10 @@ whole search reads the text about twice."
          (detected nil)
          (used nil))
     (unless text
-      (when visit (files--visit-file-direct filename))
+      (when visit
+        (files--visit-file-direct filename)
+        ;; fileio.c leaves a visit of a missing file unmodified.
+        (set-buffer-modified-p nil))
       (signal 'file-missing
               (list "Opening input file" "No such file or directory" filename)))
     (when (or beg end)
@@ -1550,9 +1567,17 @@ REPLACE replaces the accessible contents; VISIT records the visited file."
                         (find-file-name-handler
                          (setq filename (files--expand-file-name filename))
                          'insert-file-contents))))
-      (if handler
-          (funcall handler 'insert-file-contents filename visit beg end replace)
-        (files--insert-file-contents-1 filename visit beg end replace)))))
+      (if (not handler)
+          (files--insert-file-contents-1 filename visit beg end replace)
+        ;; fileio.c still marks the buffer unmodified when a handler
+        ;; visited the file.
+        (let ((no-undo (null buffer-undo-list))
+              (value (funcall handler 'insert-file-contents
+                              filename visit beg end replace)))
+          (when visit
+            (when no-undo (setq buffer-undo-list nil))
+            (set-buffer-modified-p nil))
+          value)))))
 
 
 (defun files--region-text (start end)
@@ -1641,6 +1666,22 @@ path is resolved component by component the way open(2) does."
                           '(undecided prefer-utf-8 raw-text no-conversion)))
                coding))))))
 
+(defun files--splice-at-offset (filename offset text)
+  "Return the bytes of FILENAME with TEXT written over them at OFFSET."
+  (when (< offset 0)
+    (signal 'wrong-type-argument (list 'file-offset offset)))
+  (let ((old (if (file-exists-p filename)
+                 (with-temp-buffer
+                   (set-buffer-multibyte nil)
+                   (insert-file-contents-literally filename)
+                   (buffer-string))
+               ""))
+        (new (if (multibyte-string-p text) (string-as-unibyte text) text)))
+    (concat (substring old 0 (min offset (length old)))
+            (make-string (max 0 (- offset (length old))) 0)
+            new
+            (substring old (min (length old) (+ offset (length new)))))))
+
 (defun files--write-file-text (filename text append visit lockname mustbenew)
   "Write TEXT to FILENAME through the best available backend."
   ;; GNU fileio.c `barf_or_query_if_file_exists': MUSTBENEW `excl' refuses an
@@ -1651,6 +1692,11 @@ path is resolved component by component the way open(2) does."
                        (format "File %s already exists; overwrite anyway? "
                                filename)))))
     (signal 'file-already-exists (list "File already exists" filename)))
+  ;; A numeric APPEND is a byte offset to seek to (fileio.c): overwrite from
+  ;; there, keeping the rest and filling any gap with NULs.
+  (when (integerp append)
+    (setq text (files--splice-at-offset filename append text)
+          append nil))
   (cond
    ((fboundp 'nl-syscall-write-file)
     (nl-syscall-write-file filename text (if append 1 0)))
@@ -1756,14 +1802,53 @@ One system call does both, so two processes cannot create the same file."
      ((or (file-exists-p filename) (file-symlink-p filename))
       (signal 'file-already-exists exists)))))
 
+(defun files--annotate-region (start end)
+  "Return the text of START..END as `write-region' writes it (fileio.c).
+Each of `write-region-annotate-functions' may return (POSITION . STRING)
+pairs to splice in; one that switches buffers replaces the whole text with
+that buffer's."
+  (let ((annotations nil))
+    (unless start
+      (save-restriction
+        (widen)
+        (setq start (point-min) end (point-max))))
+    (dolist (function write-region-annotate-functions)
+      (let* ((buffer (current-buffer))
+             (result (funcall function start end)))
+        (unless (eq buffer (current-buffer))
+          (setq start (point-min) end (point-max) annotations nil))
+        (setq annotations (append annotations result))))
+    (when (markerp start) (setq start (marker-position start)))
+    (when (markerp end) (setq end (marker-position end)))
+    (when (> start end) (setq start (prog1 end (setq end start))))
+    (setq annotations
+          (sort (copy-sequence annotations)
+                (lambda (a b) (< (car a) (car b)))))
+    (let ((pos start) (pieces nil))
+      (save-restriction
+        (widen)
+        (dolist (note annotations)
+          (when (and (>= (car note) start) (<= (car note) end))
+            (push (buffer-substring pos (car note)) pieces)
+            (push (cdr note) pieces)
+            (setq pos (car note))))
+        (push (buffer-substring pos end) pieces))
+      (apply #'concat (nreverse pieces)))))
+
 (defun files--write-region-1
     (start end filename append visit lockname mustbenew)
   "Write text between START and END to FILENAME when no handler applies."
-  (let ((text (cond
-               ((stringp start) start)
-               ;; GNU: a nil START means the entire buffer, narrowed or not.
-               ((null start) (save-restriction (widen) (buffer-string)))
-               (t (buffer-substring start end)))))
+  (let* ((original (current-buffer))
+         (used original)
+         (text (cond
+                ((stringp start) start)
+                ((bound-and-true-p write-region-annotate-functions)
+                 (save-current-buffer
+                   (prog1 (files--annotate-region start end)
+                     (setq used (current-buffer)))))
+                ;; GNU: a nil START means the entire buffer, narrowed or not.
+                ((null start) (save-restriction (widen) (buffer-string)))
+                (t (buffer-substring start end)))))
     (unless (stringp filename)
       (signal 'wrong-type-argument (list 'stringp filename)))
     (when (and lockname (not (stringp lockname)))
@@ -1792,6 +1877,9 @@ One system call does both, so two processes cannot create the same file."
         (when (fboundp 'set-visited-file-modtime)
           (set-visited-file-modtime))
         (set-buffer-modified-p nil))
+      (when (bound-and-true-p write-region-post-annotation-function)
+        (with-current-buffer (if (buffer-live-p used) used original)
+          (funcall write-region-post-annotation-function)))
       ;; GNU `write-region' returns nil.
       nil)))
 
@@ -2132,11 +2220,12 @@ As GNU fileio.c does, a FILENAME that does not exist is writable when
 its directory exists and is writable, so a new file can be created."
     (or (files--access-ok-p filename files--ok-write)
         (and (not (files--access-ok-p filename files--ok-exist))
+             ;; Keep DIR's slash: access(2) then fails on a non-directory
+             ;; parent (ENOTDIR), where GNU answers nil.
              (let ((dir (file-name-directory
                          (files--expand-file-name filename))))
                (and dir
-                    (files--access-ok-p (directory-file-name dir)
-                                        files--ok-write)))))))
+                    (files--access-ok-p dir files--ok-write)))))))
 (when (files--install-fallback-function-p 'file-executable-p)
   (defun file-executable-p (filename)
     "Return non-nil if FILENAME is executable/searchable, via access(2) X_OK."
@@ -2523,9 +2612,11 @@ Omits the setuid/setgid/sticky special display."
     "Return the permission bits of FILENAME (st_mode masked to #o7777), or nil.
 With FLAG `nofollow', use lstat(2) -- the symbolic link's own mode -- instead
 of following the link."
-    (let ((m (if (eq flag 'nofollow)
-                 (files--lstat-field filename files--stat-off-mode)
-               (files--stat-field filename files--stat-off-mode))))
+    ;; GNU fileio.c expand_and_dir_to_file drops a trailing slash.
+    (let* ((filename (files--expanded-directory-file-name filename))
+           (m (if (eq flag 'nofollow)
+                  (files--lstat-field filename files--stat-off-mode)
+                (files--stat-field filename files--stat-off-mode))))
       (and m (logand m #o7777)))))
 
 (unless (or (and (fboundp 'nelisp--file-attributes-reference)
@@ -3033,17 +3124,31 @@ ignored.  Signals `file-error' on kernel failure (rc < 0)."
     nil))
 
 (when (files--install-fallback-function-p 'rename-file)
-  (defun rename-file (file newname &optional _ok-if-already-exists)
+  (defun rename-file (file newname &optional ok-if-already-exists)
     "Rename FILE to NEWNAME via the reader's `nelisp--syscall-path2' rename(2).
-Signals `file-error' on kernel failure (rc < 0).  OK-IF-ALREADY-EXISTS is
-ignored -- rename(2) overwrites an existing NEWNAME (unless it is a
-non-empty directory)."
+A NEWNAME that is a directory name names a directory to move into.
+Without OK-IF-ALREADY-EXISTS an existing NEWNAME signals
+`file-already-exists'; an integer asks first, as GNU does."
     (if (fboundp 'nelisp--syscall-path2)
         (let* ((source (files--expand-file-name file))
-               (target (files--expand-file-name newname))
-               (rc (nelisp--syscall-path2 files--syscall-rename source target)))
-          (when (< rc 0)
-            (files--signal-file-error "Renaming" rc (list source target))))
+               (target (files--expand-file-name
+                        (if (directory-name-p newname)
+                            (concat newname
+                                    (file-name-nondirectory
+                                     (directory-file-name file)))
+                          newname))))
+          (when (and (or (not ok-if-already-exists)
+                         (integerp ok-if-already-exists))
+                     (files--access-ok-p target files--ok-exist)
+                     (not (and ok-if-already-exists
+                               (yes-or-no-p
+                                (format "File %s already exists; rename to it anyway? "
+                                        target)))))
+            (signal 'file-already-exists
+                    (list "File already exists" target)))
+          (let ((rc (nelisp--syscall-path2 files--syscall-rename source target)))
+            (when (< rc 0)
+              (files--signal-file-error "Renaming" rc (list source target)))))
       (signal 'file-error
               (list "rename-file unavailable (no nelisp--syscall-path2)" file)))
     nil))
@@ -3126,14 +3231,16 @@ failure (rc < 0).  OK-IF-ALREADY-EXISTS permits replacing an existing link."
   (defun set-file-modes (filename mode &optional _flag)
     "Set the permission bits of FILENAME to MODE via the reader's
 `nelisp--syscall-path-int' chmod(2).  MODE is the integer permission bits
-\(e.g. #o644).  Signals `file-error' on kernel failure (rc < 0).  FLAG is
-ignored."
+\(e.g. #o644).  Signals a file error on kernel failure.  FLAG is ignored."
+    (unless (stringp filename)
+      (signal 'wrong-type-argument (list 'stringp filename)))
+    (unless (fixnump mode)
+      (signal 'wrong-type-argument (list 'fixnump mode)))
     (if (fboundp 'nelisp--syscall-path-int)
-        (let ((rc (nelisp--syscall-path-int files--syscall-chmod
-                                            (files--expand-file-name filename)
-                                            mode)))
+        (let* ((path (files--expand-file-name filename))
+               (rc (nelisp--syscall-path-int files--syscall-chmod path mode)))
           (when (< rc 0)
-            (signal 'file-error (list "Setting file modes" filename rc))))
+            (files--signal-file-error "Doing chmod" rc (list path))))
       (signal 'file-error
               (list "set-file-modes unavailable (no nelisp--syscall-path-int)"
                     filename)))

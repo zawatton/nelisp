@@ -798,7 +798,9 @@ pinned-kernel-call lisp/nelisp-cc-nlstr-direct-ops.el 72
 pinned-kernel-call lisp/nelisp-cc-reader-parser.el 99
 pinned-kernel-call lisp/nelisp-comp-async-worker.el 1
 pinned-kernel-call scripts/nelisp-standalone-profiler.el 109
-pinned-kernel-call scripts/nelisp-stdlib-prelude.el 19
+# 20: lock-file probes the owning process with kill(2) signal 0 (filelock.c
+# current_lock_owner), which has no other Lisp form.
+pinned-kernel-call scripts/nelisp-stdlib-prelude.el 20
 pinned-kernel-call scripts/nemacs-runtime-process-preload.el 27
 
 # 2026-12-24, merge of the r181 line into main: catch-up, conceded, not reviewed

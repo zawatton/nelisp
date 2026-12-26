@@ -449,9 +449,18 @@ the standalone VM runs such a function several times slower."
 The aggregate itself is stored in that buffer's event side table.")
 
 (defmacro emacs-buffer-builtins--first-change-p ()
-  "Non-nil when an uninhibited change needs to run `first-change-hook'."
-  '(and first-change-hook
+  "Non-nil when an uninhibited change needs to run `first-change-hook'.
+It also does when the buffer visits a file to lock."
+  '(and (or first-change-hook
+            (and (bound-and-true-p buffer-file-truename)
+                 (bound-and-true-p create-lockfiles)))
         (not (files--current-native-buffer-modified-p))))
+
+(defun emacs-buffer-builtins-run-first-change ()
+  "Lock the visited file, then run `first-change-hook' (insdel.c)."
+  (when (bound-and-true-p buffer-file-truename)
+    (lock-file buffer-file-truename))
+  (run-hooks 'first-change-hook))
 
 (defmacro emacs-buffer-builtins--public-quiet-p ()
   "Non-nil when an edit now has nothing to notify and nothing to verify.
@@ -969,7 +978,7 @@ NOTIFIED means the short edit path has already run `first-change-hook' and
           (when (or (and before-change-functions (not notified)) overlays first-change)
             (let ((inhibit-modification-hooks t))
               (when first-change
-                (run-hooks 'first-change-hook))
+                (emacs-buffer-builtins-run-first-change))
               (when (and before-change-functions (not notified))
                 (emacs-buffer-builtins--run-before-change beg end))
               (when overlays
@@ -2655,7 +2664,7 @@ Same effects as `--commit-native-property-change' with undo disabled."
           (let* ((quiet (or silent
                             (and (null before-change-functions)
                                  (null after-change-functions)
-                                 (null first-change-hook)
+                                 (not (emacs-buffer-builtins--first-change-p))
                                  (null combine-after-change-calls)
                                  (null emacs-buffer-builtins--after-change-buffer)
                                  (null (nelisp-buffer-overlays buffer))
@@ -4458,7 +4467,7 @@ off here.  The registers are read again after the before hooks."
        (null combine-after-change-calls)
        (null emacs-buffer-builtins--after-change-buffer)
        (null emacs-buffer-builtins--indirect-made)
-       (or (null first-change-hook) (buffer-modified-p))
+       (not (emacs-buffer-builtins--first-change-p))
        (let ((replacement
               (if (and fixedcase literal)
                   newtext
