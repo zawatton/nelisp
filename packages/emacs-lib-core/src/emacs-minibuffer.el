@@ -1823,17 +1823,21 @@ This is a thin wrapper — completion is offered via `nelisp-ec--buffers'
 when `require-match' is non-nil (Phase 1 best-effort)."
   (if (emacs-minibuffer--gnu-completion-p)
       (emacs-minibuffer--gnu-read-buffer prompt default _require-match _predicate)
-  (let* ((default-str
-          (cond
-           ((null default) nil)
-           ((stringp default) default)
-           ((nelisp-ec-buffer-p default) (nelisp-ec-buffer-name default))
-           (t (signal 'emacs-minibuffer-bad-default (list default)))))
-         (table (mapcar #'car nelisp-ec--buffers))
-         (minibuffer-completion-table table))
-    (let ((s (emacs-minibuffer-read-from-minibuffer
-              prompt nil nil nil nil default-str)))
-      s))))
+    (let* ((default-str
+            (cond
+             ((null default) nil)
+             ((stringp default) default)
+             ((nelisp-ec-buffer-p default) (nelisp-ec-buffer-name default))
+             (t (signal 'emacs-minibuffer-bad-default (list default)))))
+           (table (mapcar #'car nelisp-ec--buffers))
+           (minibuffer-completion-table table))
+      (when (and default-str (stringp prompt) (fboundp 'format-prompt))
+        (setq prompt
+              (format-prompt
+               (replace-regexp-in-string "\\(: \\|[: ]\\)\\'" "" prompt)
+               (if (consp default-str) (car default-str) default-str))))
+      (emacs-minibuffer-read-from-minibuffer
+       prompt nil nil nil nil default-str))))
 
 
 
