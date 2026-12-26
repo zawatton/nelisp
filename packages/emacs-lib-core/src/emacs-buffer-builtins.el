@@ -74,6 +74,11 @@
     ;; Decline the native motion leaf; the Lisp caller keeps its fallback.
     nil))
 
+
+(unless (fboundp 'nelisp--self-insert-usual)
+  (defun nelisp--self-insert-usual (_n _char _buffer _gate)
+    ;; Decline the native leaf; the Lisp command keeps its fallback.
+    nil))
 (defun emacs-buffer-builtins--standalone-p ()
   "Non-nil on a standalone NeLisp reader (nemacs).
 nemacs binds the variable `emacs-version' for vendor compatibility, so a
