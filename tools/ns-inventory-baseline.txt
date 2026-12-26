@@ -1146,7 +1146,10 @@ ns-prefix-violation 2449
 # name with `emacs-process--unique-name', as subprocesses do.
 # 2026-12-26 (net3 merge of r188-next): 4728 -> 4751, measured on the merged tree; the
 # additions are r188-next's regenerated native rows.
-ns-private-escape 4751
+# 2026-12-26 (net3): 4751 -> 4786: the bake byte-compile list in
+# nemacs-runtime-dump-reinit.el names the private buffer and process wrappers on
+# the path of one network request.
+ns-private-escape 4786
 # 2026-12-26 r188: 4692 -> 4706 (+14).  The regenerated native rows (5b6a32e21) name the private helpers
 # which their functions call; no new reference in hand-written code.
 ns-private-escape 4706
