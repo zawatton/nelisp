@@ -316,3 +316,10 @@ Forwarder to `next-line' with negated count.  Bound to C-p / <up>."
       (signal 'wrong-number-of-arguments
               (list '(0 . 1) (length arguments))))
     (apply emacs-line-builtins--raw-forward-page arguments)))
+
+(defun emacs-line-builtins--checked-page-arity (native &rest arguments)
+  (unless (<= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list '(0 . 1) (length arguments))))
+  (apply native arguments))
+
