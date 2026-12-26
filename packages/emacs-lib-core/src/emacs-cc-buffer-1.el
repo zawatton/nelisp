@@ -28,17 +28,101 @@ If the text under POSITION (which defaults to point) has the
     "Return the last name of BUFFER, or its current name."
     (buffer-name (emacs-cc-buffer-1--buffer (or buffer (current-buffer))))))
 
+;; Owned by files-standalone-buffer.el, emacs-mark-state.el, the buffer
+;; bridge and the prelude.
+(defvar files--buffer-save-ticks)
+(defvar emacs-buffer--state)
+(defvar emacs-buffer-builtins--indirect-families)
+(defvar nelisp--buffer-multibyte-table)
+(declare-function files--buffer-initial-tick-value "files-standalone-buffer" ())
+(declare-function nelisp--bset-enable-multibyte-characters "nelisp-stdlib-prelude" (flag))
+(declare-function nelisp-itree--iter-start "nelisp-stdlib-prelude" (tree begin end order))
+(declare-function nelisp-itree--iter-next "nelisp-stdlib-prelude" (it))
+
+(defun emacs-cc-buffer-1--swap-entries (table a b)
+  "Exchange the values TABLE has for the keys A and B."
+  (let* ((none (list nil)) (va (gethash a table none)) (vb (gethash b table none)))
+    (if (eq vb none) (remhash a table) (puthash a vb table))
+    (if (eq va none) (remhash b table) (puthash b va table))))
+
+(defun emacs-cc-buffer-1--adopt-text (buffer)
+  "Make the markers and overlays in BUFFER's record belong to BUFFER."
+  (when (nelisp-buffer-markers buffer)
+    (maphash (lambda (marker _) (setf (nelisp-marker-buffer marker) buffer))
+             (nelisp-buffer-markers buffer)))
+  (when (nelisp-buffer-overlays buffer)
+    (let ((it (nelisp-itree--iter-start (nelisp-buffer-overlays buffer)
+                                        -1 most-positive-fixnum 1))
+          node)
+      (while (setq node (nelisp-itree--iter-next it))
+        (setf (nelisp-ov--buffer (nelisp-itn-ov node)) buffer)))))
+
 (unless (fboundp 'buffer-swap-text)
   (defun buffer-swap-text (buffer)
-    "Swap the text between current buffer and BUFFER."
-    (let ((other (emacs-cc-buffer-1--buffer buffer))
-          (here (current-buffer)))
-      (unless (eq other here)
-        (let ((a (with-current-buffer here (buffer-substring (point-min) (point-max))))
-              (b (with-current-buffer other (buffer-substring (point-min) (point-max)))))
-          (with-current-buffer here (let ((inhibit-read-only t)) (erase-buffer) (insert b)))
-          (with-current-buffer other (let ((inhibit-read-only t)) (erase-buffer) (insert a)))))
-      t)))
+    "Swap the text between current buffer and BUFFER.
+Using this function from `save-excursion' might produce surprising
+results, see Info node `(elisp)Swapping Text'."
+    (unless (bufferp buffer) (signal 'wrong-type-argument (list 'bufferp buffer)))
+    (unless (buffer-live-p buffer) (error "Cannot swap a dead buffer's text"))
+    (let ((here (current-buffer)) (other buffer) (i 2) tick)
+      (when (or (buffer-base-buffer here) (buffer-base-buffer other))
+        (error "Cannot swap indirect buffers's text"))
+      (dolist (b (buffer-list))
+        (when (memq (buffer-base-buffer b) (list here other))
+          (error "One of the buffers to swap has indirect buffers")))
+      (setq tick (1+ (max (nelisp-buffer-tick here) (nelisp-buffer-tick other))))
+      ;; Every slot but the name belongs to the text: the store with its gap,
+      ;; point, the restriction, markers, overlays and properties.
+      (while (< i 21)
+        (let ((value (aref here i)))
+          (aset here i (aref other i))
+          (aset other i value))
+        (setq i (1+ i)))
+      (emacs-cc-buffer-1--adopt-text here)
+      (emacs-cc-buffer-1--adopt-text other)
+      ;; What was saved stays with the text; both ticks advance.
+      (let* ((initial (files--buffer-initial-tick-value))
+             (a (assq here files--buffer-save-ticks))
+             (b (assq other files--buffer-save-ticks))
+             (va (if a (cdr a) initial)) (vb (if b (cdr b) initial))
+             (xa (gethash here emacs-buffer--state))
+             (xb (gethash other emacs-buffer--state))
+             (da (if xa (aref xa 9) 0)) (db (if xb (aref xb 9) 0)))
+        (if a (setcdr a vb) (push (cons here vb) files--buffer-save-ticks))
+        (if b (setcdr b va) (push (cons other va) files--buffer-save-ticks))
+        (when xa (aset xa 9 db) (setq da 0))
+        (when xb (aset xb 9 da) (setq db 0))
+        (setf (nelisp-buffer-tick here) (+ tick da db)
+              (nelisp-buffer-tick other) (+ tick da db)))
+      ;; `mark-marker' comes from one of two files.
+      (dolist (symbol '(emacs-stub--mark-markers emacs-cc-mark--markers))
+        (when (boundp symbol)
+          (emacs-cc-buffer-1--swap-entries (symbol-value symbol) here other)))
+      (emacs-cc-buffer-1--swap-entries nelisp--buffer-multibyte-table here other)
+      (dolist (symbol '(buffer-undo-list mark-active bidi-display-reordering
+                        bidi-paragraph-direction bidi-paragraph-separate-re
+                        bidi-paragraph-start-re))
+        (let ((a (buffer-local-value symbol here)) (b (buffer-local-value symbol other)))
+          (unless (eq a b)
+            (set (make-local-variable symbol) b)
+            (with-current-buffer other (set (make-local-variable symbol) a)))))
+      (setq-local point-before-scroll nil)
+      (with-current-buffer other (setq-local point-before-scroll nil))
+      (let ((a enable-multibyte-characters)
+            (b (buffer-local-value 'enable-multibyte-characters other)))
+        (unless (eq a b)
+          (nelisp--bset-enable-multibyte-characters b)
+          (with-current-buffer other (nelisp--bset-enable-multibyte-characters a))))
+      ;; The windows' own point follows their buffer, not the text.
+      (when (fboundp 'walk-windows)
+        (walk-windows
+         (lambda (window)
+           (let ((shown (window-buffer window)))
+             (when (and (memq shown (list here other))
+                        (not (and (eq window (selected-window)) (eq shown here))))
+               (set-window-point window (with-current-buffer shown (point-min))))))
+         t t))
+      nil)))
 
 (unless (fboundp 'bury-buffer-internal)
   (defun bury-buffer-internal (buffer)
