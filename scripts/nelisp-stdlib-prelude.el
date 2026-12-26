@@ -28528,10 +28528,11 @@ through an undecoded unibyte buffer, so every byte value survives.
 ;;
 (defun nelisp--default-temporary-file-directory ()
   "Choose the default temporary directory for the current operating system."
-  (or (getenv "TMPDIR")
-      (if (eq system-type 'windows-nt)
-          (or (getenv "TMP") (getenv "TEMP") "c:/temp")
-        "/tmp")))
+  (file-name-as-directory
+   (or (getenv "TMPDIR")
+       (if (eq system-type 'windows-nt)
+           (or (getenv "TMP") (getenv "TEMP") "c:/temp")
+         "/tmp"))))
 
 (unless (boundp 'temporary-file-directory)
   (defvar temporary-file-directory (nelisp--default-temporary-file-directory)))
