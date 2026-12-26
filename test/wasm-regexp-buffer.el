@@ -1,10 +1,6 @@
 ;;; wasm-regexp-buffer.el --- regexps, match data, buffers, properties, undo -*- lexical-binding: t; -*-
 (defmacro wasm-row (&rest body)
   `(progn (prin1 (condition-case e (progn ,@body) (error (list 'ERR (car e) (cdr e))))) (terpri)))
-;; The runtime keeps the undo commands in packages/emacs-lib-core.
-(require 'files-standalone-buffer nil t)
-(require 'emacs-buffer-builtins nil t)
-(require 'emacs-undo-builtins nil t)
 (wasm-row (list (string-match "b+" "aabbbc") (match-beginning 0) (match-end 0)))
 (wasm-row (progn (string-match "\\(a+\\)\\(x\\)?\\(b\\)" "xxaab") (list (match-data t) (match-string 1 "xxaab") (match-string 2 "xxaab"))))
 (wasm-row (let ((case-fold-search t)) (string-match "ABC" "xxabc")))
