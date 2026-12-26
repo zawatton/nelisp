@@ -62,6 +62,17 @@ Narrowing does not matter; a byte inside a character belongs to it."
                (< (aref a i) (aref b i)))
              (- (1+ i)))
             (t (1+ i))))))
+(defun emacs-cc-editfns-1--checked-arity (native &rest args)
+  "Call NATIVE and report GNU's symbol-based arity error."
+  (condition-case nil
+      (apply native args)
+    (wrong-number-of-arguments
+     (signal 'wrong-number-of-arguments
+             (list 'compare-buffer-substrings (length args))))))
+(fset 'compare-buffer-substrings
+      (apply-partially #'emacs-cc-editfns-1--checked-arity
+                       (symbol-function 'compare-buffer-substrings)))
+
 
 (defun emacs-cc-editfns-1--field-bounds (pos)
   "Return (BEG . END) of the field at POS, as GNU `find_field' does.
