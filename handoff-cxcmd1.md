@@ -267,3 +267,11 @@ gamma delta
 - Counts remain 2,372 compared, 1,792 equal, 252 fixed, 580 left (456 output differences, 124 process failures); 749 skipped.
 - Next: inspect with-isearch-suspended/isearch-message state transitions and stream ordering, or move to another repeatable runtime error group if the cause is not local. This is still open, not counted fixed.
 - anvil: nested-defun-read confirmed isearch-message uses message on a formatted prefix. The message owner fix is isolated and passes its row; no additional source edit from this probe.
+
+## Character event fixture (2026-06-10)
+
+- Resolved the earlier Buffer-menu-unmark-all-buffers timeout. GNU's interactive spec is c, which is read by C call-interactively and bypasses the Lisp read-char stub. The sweep now seeds unread-command-events from COMMAND_SWEEP_INPUT (or a) when the command's interactive spec asks for a character.
+- Added par-cxcmd1-Buffer-menu-unmark-all-buffers.el/.gnu. The formerly hanging GNU command and runtime now match 1/1 under a 60-second process limit.
+- Counts: 2,372 compared, 1,793 equal, 253 fixed, 579 left (455 output differences, 124 process failures); 749 skipped.
+- Next: inspect the next shared process failure and rerun stale TSV groups against this prepared-input harness.
+- anvil: nested-defun-read verified the GNU c interactive spec; file-batch, nested-parens-check, file-create, anvil-golden, and row runner helped. No patch.

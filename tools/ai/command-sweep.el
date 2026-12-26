@@ -229,6 +229,18 @@
                          (lambda (&rest args) (command-sweep--prompt-answer args ?a t)))
                         ((symbol-function 'read-event)
                          (lambda (&rest args) (command-sweep--prompt-answer args ?a t))))
+                (let* ((spec (cadr (interactive-form sym)))
+                       (input command-sweep-input))
+                  (when (and (stringp spec)
+                             (string-match-p "\\`[*@^]*c" spec))
+                    (setq unread-command-events
+                          (list (cond
+                                 ((and (stringp input) (> (length input) 0))
+                                  (aref input 0))
+                                 ((and (vectorp input) (> (length input) 0))
+                                  (aref input 0))
+                                 ((consp input) (car input))
+                                 (t ?a))))))
                 (set-match-data initial-match-data)
                 (call-interactively sym)
                 (when (null messages)
