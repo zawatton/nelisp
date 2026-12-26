@@ -512,6 +512,7 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                      "emacs-lisp/progmodes/cc-mode.el"
                      "emacs-lisp/so-long.el"
                      "emacs-lisp/calc/calc.el"
+                     "emacs-lisp/vc/vc-hooks.el"
                      "emacs-lisp/tab-bar.el"))
     (let ((source (concat repo-root "/vendor/" library)))
       (when (file-readable-p source)
