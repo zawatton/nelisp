@@ -1973,11 +1973,16 @@ are zero, or those of :remote in CONTACT, until a datagram arrives."
 ;;; Process objects
 
 (defun nelisp-net--unique-name (name)
-  (let ((candidate name) (i 0))
-    (while (and (fboundp 'get-process) (get-process candidate))
-      (setq i (1+ i))
-      (setq candidate (format "%s<%d>" name i)))
-    candidate))
+  "Return NAME, or NAME<N> when a live process already has it (GNU)."
+  (if (not (and (fboundp 'process-list)))
+      name
+    ;; List the names once: `get-process' for every candidate rebuilds the
+    ;; process list each time, which is cubic over many connections.
+    (let ((taken (mapcar #'process-name (process-list)))
+          (candidate name) (i 0))
+      (while (member candidate taken)
+        (setq i (1+ i) candidate (format "%s<%d>" name i)))
+      candidate)))
 
 (defun nelisp-net--register (proc)
   (setq nelisp-net--processes (cons proc nelisp-net--processes))
