@@ -2409,7 +2409,7 @@ at bounded intervals; the callback contract does not change.")
                (emacs-command-loop-feed-events event)
                t)))))
 
-(defvar emacs-command-loop--special-events nil
+(defvar emacs-command-loop-special-events nil
   "Special events the system delivered, oldest first, not yet handled.
 keyboard.c keeps them in the input queue; here they are apart, so that a
 query for input does not report them.")
@@ -2418,12 +2418,12 @@ query for input does not report them.")
   "Hand each queued special event to its `special-event-map' binding.
 Return non-nil when one was handled."
   (let ((handled nil))
-    (while emacs-command-loop--special-events
-      (let* ((event (car emacs-command-loop--special-events))
+    (while emacs-command-loop-special-events
+      (let* ((event (car emacs-command-loop-special-events))
              (binding (and (keymapp special-event-map)
                            (lookup-key special-event-map (vector (car event))))))
-        (setq emacs-command-loop--special-events
-              (cdr emacs-command-loop--special-events))
+        (setq emacs-command-loop-special-events
+              (cdr emacs-command-loop-special-events))
         (when (commandp binding)
           (setq handled t)
           (let ((last-input-event event)
@@ -2467,8 +2467,8 @@ Ready fds wake immediately."
                  emacs-process--adaptive-skip-pending
                  (fboundp 'emacs-process-adaptive-arm-general-wait))
         (emacs-process-adaptive-arm-general-wait))
-      (when (fboundp 'emacs-cc-inotify-1--drain)
-        (emacs-cc-inotify-1--drain))
+      (when (fboundp 'emacs-cc-inotify-1-drain)
+        (emacs-cc-inotify-1-drain))
       (when (eq input-mode 'read)
         (emacs-command-loop-run-special-events))
       (when (memq input-mode '(read peek))
@@ -2526,8 +2526,8 @@ Ready fds wake immediately."
                      (emacs-process-adaptive-wait-delay)))
                (ceiling (cond (callback-only-input 0.01)
                               ;; A host without the fd wait polls the watches.
-                              ((and (boundp 'emacs-cc-inotify-1--watches)
-                                    emacs-cc-inotify-1--watches
+                              ((and (boundp 'emacs-cc-inotify-1-watches)
+                                    emacs-cc-inotify-1-watches
                                     (not (string-prefix-p
                                           "x86_64" system-configuration)))
                                0.05)
@@ -2609,9 +2609,9 @@ non-menu mirror)."
           ;; Without an input source, a timed read still waits, running
           ;; timers, processes and the special events that arrive.
           ((or seconds
-               emacs-command-loop--special-events
-               (and (boundp 'emacs-cc-inotify-1--watches)
-                    emacs-cc-inotify-1--watches))
+               emacs-command-loop-special-events
+               (and (boundp 'emacs-cc-inotify-1-watches)
+                    emacs-cc-inotify-1-watches))
            (emacs-command-loop-wait (or seconds 0) 'read))))
   (let ((ev (if (emacs-command-loop-pending-p)
                 (emacs-command-loop--pop-event)
@@ -2886,7 +2886,7 @@ idle seconds pass."
              emacs-command-loop-input-poll-function
              (not (emacs-command-loop-pending-p))
              (fboundp 'do-auto-save)
-             (boundp 'emacs-cc-fileio-1--last-auto-save))
+             (boundp 'emacs-cc-fileio-1-last-auto-save))
     ;; startup.el names the session's list file; recover-session reads it.
     (unless (bound-and-true-p auto-save-list-file-name)
       (when (bound-and-true-p auto-save-list-file-prefix)
@@ -2895,10 +2895,10 @@ idle seconds pass."
                (format "%s%d-%s~" auto-save-list-file-prefix
                        (emacs-pid) (system-name))))))
     (when (and (> auto-save-interval 0)
-               (> (- num-nonmacro-input-events emacs-cc-fileio-1--last-auto-save)
+               (> (- num-nonmacro-input-events emacs-cc-fileio-1-last-auto-save)
                   (max auto-save-interval 20)))
       (do-auto-save auto-save-no-message))
-    (when (and (> num-nonmacro-input-events emacs-cc-fileio-1--last-auto-save)
+    (when (and (> num-nonmacro-input-events emacs-cc-fileio-1-last-auto-save)
                (integerp auto-save-timeout)
                (> auto-save-timeout 0))
       (unless (car (emacs-command-loop-wait

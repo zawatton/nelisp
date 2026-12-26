@@ -4,17 +4,17 @@
 
 ;; GNU Emacs 31.1 src/inotify.c in Lisp on the kernel calls.  One inotify
 ;; descriptor serves every watch; the shared wait (`emacs-command-loop-wait')
-;; polls it and `emacs-cc-inotify-1--drain' turns what it reads into
+;; polls it and `emacs-cc-inotify-1-drain' turns what it reads into
 ;; (file-notify (DESCRIPTOR ASPECTS NAME COOKIE) CALLBACK) special events,
 ;; which `read-event' and the command loop hand to `special-event-map'.
 ;; Only GNU/Linux has this; the Windows build has its own watch code.
 
 ;;; Code:
 
-(defvar emacs-cc-inotify-1--fd -1
+(defvar emacs-cc-inotify-1-fd -1
   "The inotify file descriptor, or -1 while nothing is watched.")
 
-(defvar emacs-cc-inotify-1--watches nil
+(defvar emacs-cc-inotify-1-watches nil
   "The watch list, as inotify.c keeps it.
 Each element is (WD (ID FILENAME CALLBACK MASK) ...), sorted by ID.")
 
@@ -88,28 +88,28 @@ NAME is omitted, or one object; a list is spliced into the data."
 
 (defun emacs-cc-inotify-1--new-watch (wd filename mask callback)
   "Record a watch on descriptor WD and return its (WD . ID)."
-  (let ((tail (assoc wd emacs-cc-inotify-1--watches))
+  (let ((tail (assoc wd emacs-cc-inotify-1-watches))
         (id 0))
     (if tail
         (while (and (cdr tail) (eq (car (car (cdr tail))) id))
           (setq tail (cdr tail) id (1+ id)))
       (setq tail (list wd))
-      (push tail emacs-cc-inotify-1--watches))
+      (push tail emacs-cc-inotify-1-watches))
     (setcdr tail (cons (list id filename callback mask) (cdr tail)))
     (cons wd id)))
 
 (defun emacs-cc-inotify-1--close ()
   (syscall-direct (nth 4 (emacs-cc-inotify-1--syscall-numbers))
-                  emacs-cc-inotify-1--fd 0 0 0 0 0)
-  (setq emacs-cc-inotify-1--fd -1))
+                  emacs-cc-inotify-1-fd 0 0 0 0 0)
+  (setq emacs-cc-inotify-1-fd -1))
 
 (defun emacs-cc-inotify-1--remove-descriptor (entry invalid)
   "Drop ENTRY from the watch list; unless INVALID, tell the kernel."
   (let ((result (if invalid 0
                   (syscall-direct (nth 2 (emacs-cc-inotify-1--syscall-numbers))
-                                  emacs-cc-inotify-1--fd (car entry) 0 0 0 0))))
-    (setq emacs-cc-inotify-1--watches (delq entry emacs-cc-inotify-1--watches))
-    (unless emacs-cc-inotify-1--watches (emacs-cc-inotify-1--close))
+                                  emacs-cc-inotify-1-fd (car entry) 0 0 0 0))))
+    (setq emacs-cc-inotify-1-watches (delq entry emacs-cc-inotify-1-watches))
+    (unless emacs-cc-inotify-1-watches (emacs-cc-inotify-1--close))
     (when (< result 0)
       (emacs-cc-inotify-1--fail "Could not rm watch" (- result) entry))))
 
@@ -118,23 +118,23 @@ NAME is omitted, or one object; a list is spliced into the data."
     (unless (stringp filename)
       (signal 'wrong-type-argument (list 'stringp filename)))
     (let ((numbers (emacs-cc-inotify-1--syscall-numbers)))
-      (when (< emacs-cc-inotify-1--fd 0)
+      (when (< emacs-cc-inotify-1-fd 0)
         ;; IN_NONBLOCK | IN_CLOEXEC
         (let ((fd (syscall-direct (nth 0 numbers) #x80800 0 0 0 0 0)))
           (when (< fd 0)
             (emacs-cc-inotify-1--fail "File watching is not available" (- fd)))
-          (setq emacs-cc-inotify-1--fd fd
-                emacs-cc-inotify-1--watches nil)))
+          (setq emacs-cc-inotify-1-fd fd
+                emacs-cc-inotify-1-watches nil)))
       (let* ((owner (nl-ffi-memory-cstring
                      (encode-coding-string filename 'utf-8-unix t)))
              (wd (unwind-protect
                      ;; IN_MASK_ADD | IN_EXCL_UNLINK
-                     (syscall-direct (nth 1 numbers) emacs-cc-inotify-1--fd
+                     (syscall-direct (nth 1 numbers) emacs-cc-inotify-1-fd
                                      (nl-ffi-memory-address owner)
                                      (logior mask #x24000000) 0 0 0)
                    (nl-ffi-memory-release owner))))
         (when (< wd 0)
-          (unless emacs-cc-inotify-1--watches (emacs-cc-inotify-1--close))
+          (unless emacs-cc-inotify-1-watches (emacs-cc-inotify-1--close))
           (emacs-cc-inotify-1--fail "Could not add watch for file" (- wd)
                                     filename))
         (emacs-cc-inotify-1--new-watch wd filename mask callback)))))
@@ -142,7 +142,7 @@ NAME is omitted, or one object; a list is spliced into the data."
 (defun emacs-cc-inotify-1--rm-watch (descriptor)
   (unless (emacs-cc-inotify-1--descriptor-p descriptor)
     (emacs-cc-inotify-1--fail "Invalid descriptor " 22 descriptor))
-  (let ((entry (assoc (car descriptor) emacs-cc-inotify-1--watches)))
+  (let ((entry (assoc (car descriptor) emacs-cc-inotify-1-watches)))
     (when entry
       (let ((prev entry) (id (cdr descriptor)))
         (while (cdr prev)
@@ -157,7 +157,7 @@ NAME is omitted, or one object; a list is spliced into the data."
 (defun emacs-cc-inotify-1--valid-p (descriptor)
   (and (emacs-cc-inotify-1--descriptor-p descriptor)
        (assq (cdr descriptor)
-             (cdr (assoc (car descriptor) emacs-cc-inotify-1--watches)))
+             (cdr (assoc (car descriptor) emacs-cc-inotify-1-watches)))
        t))
 
 (defun emacs-cc-inotify-1--event (wd watch bits cookie name)
@@ -193,7 +193,7 @@ NAME is omitted, or one object; a list is spliced into the data."
               (setq n (1+ n)))
             (setq name (decode-coding-string
                         (ptr-read-bytes (+ buffer offset 16) n) 'utf-8-unix t))))
-        (let ((entry (assoc wd emacs-cc-inotify-1--watches)))
+        (let ((entry (assoc wd emacs-cc-inotify-1-watches)))
           (when entry
             (dolist (watch (cdr entry))
               (let ((event (emacs-cc-inotify-1--event
@@ -205,25 +205,25 @@ NAME is omitted, or one object; a list is spliced into the data."
         (setq offset (+ offset 16 length))))
     (nreverse events)))
 
-(defun emacs-cc-inotify-1--drain ()
+(defun emacs-cc-inotify-1-drain ()
   "Queue the events the kernel holds for the watches.
 Return non-nil when something was queued."
   (let ((queued nil))
-    (when (>= emacs-cc-inotify-1--fd 0)
+    (when (>= emacs-cc-inotify-1-fd 0)
       (let ((owner (nl-ffi-memory-allocate 65536))
             (more t))
         (unwind-protect
-            (while (and more (>= emacs-cc-inotify-1--fd 0))
+            (while (and more (>= emacs-cc-inotify-1-fd 0))
               (let* ((buffer (nl-ffi-memory-address owner))
                      (size (syscall-direct
                             (nth 3 (emacs-cc-inotify-1--syscall-numbers))
-                            emacs-cc-inotify-1--fd buffer 65536 0 0 0)))
+                            emacs-cc-inotify-1-fd buffer 65536 0 0 0)))
                 (if (<= size 0)
                     (setq more nil)
                   (dolist (event (emacs-cc-inotify-1--parse buffer size))
                     (setq queued t)
-                    (setq emacs-command-loop--special-events
-                          (nconc emacs-command-loop--special-events
+                    (setq emacs-command-loop-special-events
+                          (nconc emacs-command-loop-special-events
                                  (list event)))))))
           (nl-ffi-memory-release owner))))
     queued))
@@ -243,10 +243,10 @@ called with (DESCRIPTOR ASPECTS NAME COOKIE) events."
         (emacs-cc-inotify-1--valid-p watch-descriptor))
       (defun inotify-watch-list ()
         "Return a copy of the internal watch_list."
-        (copy-sequence emacs-cc-inotify-1--watches))
+        (copy-sequence emacs-cc-inotify-1-watches))
       (defun inotify-allocated-p ()
         "Return non-nil, if an inotify instance is allocated."
-        (and (>= emacs-cc-inotify-1--fd 0) t))
+        (and (>= emacs-cc-inotify-1-fd 0) t))
       (when (and (boundp 'special-event-map) (keymapp special-event-map))
         (define-key special-event-map [file-notify] 'file-notify-handle-event))
       (provide 'inotify)))

@@ -16,13 +16,13 @@
       ;; reader builtins (64a75c8e8, e43cfc4a4); ids are reassigned.
       ;; The native editing merge retired three hook runners and added the four
       ;; Lisp references of the hook builtins and three editing helpers.
-      (should (= (length rows) 1373))
-      (should (= (length (delete-dups (mapcar #'cadr rows))) 1373))
+      (should (= (length rows) 1386))
+      (should (= (length (delete-dups (mapcar #'cadr rows))) 1386))
       (should (eq (nth 6 (car (last rows))) :mutant))
       (should (= (cadr (car (last rows)))
                  (1+ (apply #'max (mapcar #'cadr (butlast rows))))))
       (should (equal (secure-hash 'sha256 (prin1-to-string rows))
-                     "2ab74a00f393e04b2c22a144336ad7e4741d719803e256894eb0b45deaf0548c")))
+                     "6277136f42418206d5e8125db8cab52e3bf896b4660fe3f5f2a22e2a317a7d77")))
     (should-not (fboundp 'nelisp-cc-fxir-native-source))))
 
 (ert-deftest nelisp-cc-fxir-rows-win64-retains-word-vm-path ()

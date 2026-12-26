@@ -25180,44 +25180,36 @@ eval applyfn.")
                                  (ptr-write-u64 mem 8 (ptr-read-u64 roots 40)) 0)
                              (while (<= k depth)
                                (seq (ptr-write-u64 mem (* k 8) 3) (setq k (+ k 1))))
-                             (wf_cb_lean_run pre target code constants depth slots code-len first-op
-                                             argc maxargs rest roots env (nl_root_mark env)))))))))))))))
-    ;; The part of a lean activation which runs a set-up PRE frame: the fast loop, the
-    ;; completion of a return of the outermost frame, else the resume entry.  MARK is the
-    ;; root mark taken before the loop runs.  Shared by `wf_cb_lean_call' and
-    ;; `nl_prepcall_step'.
-    (defun wf_cb_lean_run (pre target code constants depth slots code-len first-op argc maxargs rest roots env mark)
-      (let* ((mem (+ pre 64))
-             (foot (+ mem (* (+ depth 1) 8)))
-             (code-data (ptr-read-u64 (- code 4) 24)))
-      (let* (             ;; The starter set of `wf_bytecode_execute_frame' (keep in step).
-             (state (if (= (if (< first-op 64)
-                               (if (/= (logand -1943304068122279937 (shl 1 first-op)) 0) 1 0)
-                             (if (< first-op 128)
-                                 (if (/= (logand 2146960515 (shl 1 (- first-op 64))) 0) 1 0)
-                               (if (< first-op 192)
-                                   (if (/= (logand 55169526056108926 (shl 1 (- first-op 128))) 0) 1 0)
-                                 1))) 1)
-                        (let* ((curfp pre) (pre target) (pc 0) (sp slots)
-                               (cdata (+ (nl_word_payload constants) 8))
-                               (nconst (vector-len constants)))
-                          (wf_vl_gate_inline))
-                      slots))
-             (pc (if (< state 0) code-len (sar state 17)))
-             (sp (logand state 131071)))
-        (if (and (>= state 0)
-                 (= (sar (ptr-read-u64 pre 8) 2) mem)
-                 (< (sar (ptr-read-u64 pre 0) 2) 255)
-                 (< pc code-len) (>= sp 1)
-                 (= (ptr-read-u8 code-data pc) 135)
-                 (= (ptr-read-u64 foot 40) 3))
-            (seq (ptr-write-u64 roots 24 (heap-read-u64 mem (* (- sp 1) 8)))
-                 (ptr-write-u64 pre 16 3)
-                 (nl_root_release env mark)
-                 0)
-          (wf_bytecode_execute_frame code constants depth env 0 mark argc
-                                     maxargs rest (- -2 state) (+ roots 32)
-                                     (+ roots 24) 0 pre)))))
+                             ;; In place: a call with fourteen arguments cost 95 instructions per callback.
+                             (let* ((mark (nl_root_mark env))
+                                    ;; The starter set of `wf_bytecode_execute_frame' (keep in step).
+                                    (state (if (= (if (< first-op 64)
+                                                      (if (/= (logand -1943304068122279937 (shl 1 first-op)) 0) 1 0)
+                                                    (if (< first-op 128)
+                                                        (if (/= (logand 2146960515 (shl 1 (- first-op 64))) 0) 1 0)
+                                                      (if (< first-op 192)
+                                                          (if (/= (logand 55169526056108926 (shl 1 (- first-op 128))) 0) 1 0)
+                                                        1))) 1)
+                                               (let* ((curfp pre) (pre target) (pc 0) (sp slots)
+                                                      (cdata (+ (nl_word_payload constants) 8))
+                                                      (nconst (vector-len constants)))
+                                                 (wf_vl_gate_inline))
+                                             slots))
+                                    (pc (if (< state 0) code-len (sar state 17)))
+                                    (sp (logand state 131071)))
+                               (if (and (>= state 0)
+                                        (= (sar (ptr-read-u64 pre 8) 2) mem)
+                                        (< (sar (ptr-read-u64 pre 0) 2) 255)
+                                        (< pc code-len) (>= sp 1)
+                                        (= (ptr-read-u8 code-data pc) 135)
+                                        (= (ptr-read-u64 foot 40) 3))
+                                   (seq (ptr-write-u64 roots 24 (heap-read-u64 mem (* (- sp 1) 8)))
+                                        (ptr-write-u64 pre 16 3)
+                                        (nl_root_release env mark)
+                                        0)
+                                 (wf_bytecode_execute_frame code constants depth env 0 mark argc
+                                                            maxargs rest (- -2 state) (+ roots 32)
+                                                            (+ roots 24) 0 pre))))))))))))))))
     ;; Prepared call: one byte-code TARGET called many times from a native walk, as
     ;; GNU's sort calls its predicate through `funcall' into `exec_byte_code'.  ROOTS
     ;; is the walk's nine-word callback frame (`wf_cb_call_words') with the PRE frames of
@@ -25336,7 +25328,7 @@ eval applyfn.")
                 (seq (ptr-write-u64 mem (* k 8) 3) (setq k (+ k 1))))
               ;; `nl_prepcall_begin' has checked that the first opcode is one the fast
               ;; loop starts with.  A return of the outermost frame completes here, as
-              ;; in `wf_cb_lean_run'; anything else goes on in the resume entry.
+              ;; in `wf_cb_lean_call'; anything else goes on in the resume entry.
               (let* ((state (let* ((curfp pre0) (pre target) (pc 0) (sp slots)
                                    (cdata (+ (nl_word_payload constants) 8))
                                    (nconst (vector-len constants)))

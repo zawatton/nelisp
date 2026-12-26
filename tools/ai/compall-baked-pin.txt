@@ -600,7 +600,7 @@ emacs-cc-buffer-1--text-state
 emacs-cc-inotify-1--add-watch
 emacs-cc-inotify-1--close
 emacs-cc-inotify-1--descriptor-p
-emacs-cc-inotify-1--drain
+emacs-cc-inotify-1-drain
 emacs-cc-inotify-1--errstr
 emacs-cc-inotify-1--event
 emacs-cc-inotify-1--mask

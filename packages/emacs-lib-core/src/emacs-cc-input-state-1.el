@@ -68,8 +68,8 @@
       (signal 'wrong-type-argument (list 'consp event)))
     (cond
      ((eq (car event) 'file-notify)
-      (setq emacs-command-loop--special-events
-            (nconc emacs-command-loop--special-events (list event))))
+      (setq emacs-command-loop-special-events
+            (nconc emacs-command-loop-special-events (list event))))
      ((memq (car event) '(delete-frame iconify-frame make-frame-visible
                           focus-in focus-out))
       (emacs-command-loop-feed-events event))
