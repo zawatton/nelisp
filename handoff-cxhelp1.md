@@ -13,7 +13,7 @@
 
 - `35687b2ab` initial help parity ledger.
 - `9f6a68d1e` fix GNU global menu initialization (pushed).
-- `500e3dc4c` source attribution and GNU source-history restoration (pushed). Latest extension normalization is currently uncommitted.
+- `500e3dc4c` source attribution and GNU source-history restoration; `9ad6276ad` source path normalization; `df847023c` key help row; `16a25bf4e` fundamental-mode source mapping and mode-help row (all pushed).
 
 ## Current fixes
 
@@ -22,7 +22,8 @@ GNU help remains the source for help text. `emacs-help.el` normalizes virtual bo
 ## Blockers / next work
 
 - A dedicated source-map row now passes after the source-map helper resolves the GNU `.el` source file next to its loaded `.elc`; census moved to 162 equal with no regressions.
-- `ert-run-distilled` under GNU Emacs fails loading `nelisp-emacs`, a runtime-only library; run the helper ERTs under a runtime-aware harness.
+- Customization: `customize-save-variable` was attempted twice under GNU `emacs -Q --batch`; both runs left the scratch custom file empty and emitted the temporary-only warning. Minimal case is `customize-save-variable 'cxhelp1-custom-value 9` with a dynamic `custom-file` pointing at an existing `/tmp` file. Inspect GNU `custom-file` resolution before designing a supported scratch flow.
+- `ert-run-distilled` under GNU Emacs fails loading `nelisp-emacs`, a runtime-only library; runtime `target/nelisp -Q --batch -l test/cxhelp1-menu-helper-test.el -f ert-run-tests-batch-and-exit` passes 2/2.
 - Dynamic runtime build succeeded, but its binary cannot consume the pre-existing dump format. A runtime-dump regeneration attempt failed because `build/nemacs-bootstrap.el` was missing.
 - Next, isolate the remaining `describe-mode` output causes, then add `describe-bindings` and `describe-keymap` rows. Script remaining Info, customization, theme, menu-command and navigation families; expand key help with unbound and prefix cases. Do not overlap cloud/gui2 built-in/consp/docstring fixes.
 - Before final push, run required ERTs, gates, preflight and tier-precheck; record any inability to run with exact cause.

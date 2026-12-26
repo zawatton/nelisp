@@ -14,7 +14,7 @@ Base: `origin/lane/cloud-base-r188d`; GNU reference: Emacs 31.1 (`C.UTF-8`, UTC)
 | info | 0 | 0 | 0 | 0 | GNU Texinfo / makeinfo manual run not yet performed. |
 | help-go-back, view-lossage, C-h C-h | 0 | 0 | 0 | 0 | Not yet scripted. |
 | menu bar, tmm-menubar, easy-menu, widget-insert | 1 row; 107 menu entries | 1 | 1 | 0 | Fixed startup ordering in `nemacs-init`: GNU loaddefs and Ediff hooks load after startup, and VC entry is attached to the existing tools map. Menu row passes. |
-| customize-variable, customize-group, customize-face, customize-save-variable | 0 | 0 | 0 | 0 | Not yet scripted. |
+| customize-variable, customize-group, customize-face, customize-save-variable | 1 variable buffer; save attempted twice | 0 | 0 | 1 | `customize-variable` opens and captures the GNU Customize buffer. `customize-save-variable` under `emacs -Q --batch` reports temporary-only and leaves the scratch file empty even when `custom-file` is dynamically bound; investigate `custom-file` resolution. Group and face cases not yet scripted. |
 | custom-theme-load, load-theme | 0 | 0 | 0 | 0 | Shipped themes not yet enumerated or exercised. |
 
 ## Fixed causes
