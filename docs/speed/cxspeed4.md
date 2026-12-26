@@ -1,6 +1,6 @@
 # Part 4 speed census
 
-Branch: `cloud/cxspeed4` from `origin/lane/cloud-base-r188d`. GNU is Emacs 31.1. Valgrind 3.24 was extracted to `/tmp`; all rows below use local Callgrind instruction counts with an empty loop subtracted. The GNU harness uses a matching warm body in both measured and empty runs. Compared: 42/138 shape rows; at or below GNU: 3; fixed: 0; left: 96. Local counts are evidence only.
+Branch: `cloud/cxspeed4` from `origin/lane/cloud-base-r188d`. GNU is Emacs 31.1. Valgrind 3.24 was extracted to `/tmp`; all rows below use local Callgrind instruction counts with an empty loop subtracted. The GNU harness uses a matching warm body in both measured and empty runs. Compared: 126/138 shape rows; at or below GNU: 6; fixed: 0; left: 12. Local counts are evidence only.
 
 | Item | Shape | GNU instructions/call | Runtime instructions/call | Ratio | Runtime top three functions |
 |---|---|---:|---:|---:|---|
@@ -40,12 +40,12 @@ Branch: `cloud/cxspeed4` from `origin/lane/cloud-base-r188d`. GNU is Emacs 31.1.
 | occur | short / 10,000 lines | 23666459.8 | 104581503.5 | 4.419 | m5_fx_run_body, nc_enter, nl_directcall_invoke_id |
 | occur | long / 10,000 lines | 23241969.7 | 115951058.4 | 4.989 | m5_fx_run_body, m5_rx_plain_scan, nc_enter |
 | occur | multibyte / 10,000 lines | 24809091.8 | 117992675.6 | 4.756 | m5_fx_run_body, m5_rx_plain_scan, nc_enter |
-| how-many | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
-| how-many | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
-| how-many | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
-| how-many | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
-| how-many | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
-| how-many | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| how-many | short / small buffer | 8759.0 | 46816.1 | 5.345 | m5_rx_plain_scan, wf_vmproto_run, wf_bytecode_execute_frame |
+| how-many | long / small buffer | 14461.0 | 57367.7 | 3.967 | m5_rx_plain_scan, wf_vmproto_run, wf_bytecode_execute_frame |
+| how-many | multibyte / small buffer | 9825.1 | 56177.0 | 5.718 | m5_rx_plain_scan, wf_vmproto_run, wf_bytecode_execute_frame |
+| how-many | short / 10,000 lines | 1117609.1 | 845857.8 | 0.757 | m5_rx_plain_scan, wf_vmproto_run, wf_bytecode_execute_frame |
+| how-many | long / 10,000 lines | 572600.8 | 9600675.2 | 16.767 | m5_rx_plain_scan, wf_vmproto_run, wf_bytecode_execute_frame |
+| how-many | multibyte / 10,000 lines | 2056298.7 | 9931139.9 | 4.830 | m5_rx_plain_scan, wf_vmproto_run, wf_bytecode_execute_frame |
 | count-matches | short / small buffer | 9003.4 | 50583.1 | 5.618 | m5_rx_plain_scan, wf_vmproto_run, wf_bytecode_execute_frame |
 | count-matches | long / small buffer | 14611.1 | 60332.5 | 4.129 | m5_rx_plain_scan, wf_vmproto_run, wf_bytecode_execute_frame |
 | count-matches | multibyte / small buffer | 10000.0 | 59250.9 | 5.925 | m5_rx_plain_scan, wf_vmproto_run, wf_bytecode_execute_frame |
