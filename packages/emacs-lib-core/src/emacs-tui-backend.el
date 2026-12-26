@@ -215,6 +215,10 @@ ROW and COL are 0-based on the public API; the wire protocol is
           (number-to-string (1+ col))
           "H"))
 
+(defvar emacs-tui-backend-palette-colors nil
+  "Non-nil on a terminal with a color palette and no direct color.
+RGB colors are then sent as the nearest palette entry, as GNU does.")
+
 (defconst emacs-tui-backend--ansi-fg-base 30
   "ANSI SGR foreground base offset (= `30 + color').")
 
@@ -281,9 +285,15 @@ degrade)."
       (let* ((rgb (cdr color))
              (r (clamp (nth 0 rgb)))
              (g (clamp (nth 1 rgb)))
-             (b (clamp (nth 2 rgb))))
-        (list (if is-bg-p "48;2;" "38;2;")
-              (format "%d;%d;%d" r g b))))
+             (b (clamp (nth 2 rgb)))
+             (desc (and emacs-tui-backend-palette-colors
+                        (fboundp 'tty-color-desc)
+                        (tty-color-desc (format "#%02x%02x%02x" r g b)))))
+        (if (and desc (integerp (nth 1 desc)))
+            (list (if is-bg-p "48;5;" "38;5;")
+                  (number-to-string (nth 1 desc)))
+          (list (if is-bg-p "48;2;" "38;2;")
+                (format "%d;%d;%d" r g b)))))
      ;; Symbol — 16-color path via existing helper.
      ((symbolp color)
       (let ((cell (emacs-tui-backend--color-code color)))

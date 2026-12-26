@@ -816,7 +816,12 @@ The backend SGR layer dispatches on the descriptor shape."
                      (and (listp chosen) chosen)))
                (error nil)))))
       (cond ((and attrs defaults)
-             (emacs-redisplay--face-merge-plists attrs defaults))
+             ;; A recalculated face already has what its display clause
+             ;; gives; an attribute it leaves open stays open.
+             (if (and (gethash sym emacs-redisplay--face-recalculated-specs)
+                      (not (plist-member defaults :inherit)))
+                 attrs
+               (emacs-redisplay--face-merge-plists attrs defaults)))
             (attrs attrs)
             (t defaults)))))
 
@@ -12972,6 +12977,47 @@ jumps use the sparse line index so folded regions do not need a full scan."
           (push (cons vec (cdr entry)) out))))
     (nreverse out)))
 
+(defun emacs-redisplay--extend-face (buffer position)
+  "Return the face that fills the rest of the row ending at POSITION, or nil."
+  (with-current-buffer buffer
+    (when (and (integerp position) (< position (point-max))
+               (eq (char-after position) ?\n))
+      (let ((face (if (and mark-active transient-mark-mode (mark t)
+                           (<= (min (point) (mark t)) position)
+                           (< position (max (point) (mark t))))
+                      'region
+                    (get-char-property position 'face))))
+        (and face
+             (cl-some (lambda (one)
+                        (and (symbolp one) (facep one)
+                             (eq (face-attribute one :extend nil t) t)))
+                      (if (listp face) face (list face)))
+             face)))))
+
+(defun emacs-redisplay--extend-rows (entries buffer width)
+  "Fill each row of ENTRIES whose newline has an extending face to WIDTH."
+  (mapcar
+   (lambda (entry)
+     (let ((face (and (integerp (nth 2 entry))
+                      ;; The row ends where the next one starts.
+                      (emacs-redisplay--extend-face
+                       buffer (max 1 (1- (nth 2 entry)))))))
+       (if (not face)
+           entry
+         (let ((glyphs (delq nil (append (car entry) nil)))
+               (realized (emacs-redisplay-realize-face face))
+               (used 0) pad)
+           (dolist (glyph glyphs)
+             (setq used (+ used (emacs-redisplay-glyph-width glyph))))
+           (while (< used width)
+             (push (emacs-redisplay--mint-glyph
+                    :char ?\s :width 1 :face face :realized-face realized
+                    :synthetic t)
+                   pad)
+             (setq used (1+ used)))
+           (cons (vconcat glyphs pad) (cdr entry))))))
+   entries))
+
 (defun emacs-redisplay--numbered-rows (entries buffer width margin point)
   "Prefix ENTRIES with padded absolute, relative, or visual line numbers."
   (let* ((mode (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
@@ -15573,6 +15619,8 @@ one lazy position shift. The viewport end remains a simple source shift."
             (setq new-entries
                   (emacs-redisplay--numbered-rows
                    new-entries buffer width margin point)))
+          (setq new-entries
+                (emacs-redisplay--extend-rows new-entries buffer width))
           ;; A changed number of visual rows moves the viewport end by more
           ;; than the edit's source delta.  Let the full path recenter it.
           (unless (= (length old-row-indices) (length new-entries))
@@ -16179,6 +16227,7 @@ replacement ranges render once, and overlay strings contribute to row width."
     (when numbers
       (setq entries (emacs-redisplay--numbered-rows
                      (cl-subseq entries 0 (min (length entries) content-height)) buffer body-width margin point)))
+    (setq entries (emacs-redisplay--extend-rows entries buffer body-width))
     (when margins
       (setq entries (emacs-redisplay--margin-rows
                      (cl-subseq entries 0 (min (length entries) content-height))

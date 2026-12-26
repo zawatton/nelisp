@@ -2648,6 +2648,65 @@ FACES limits the pass when the first visible viewport is being prepared."
   (require 'emacs-tui-event)
   (emacs-tui-event-publish-nelisp-terminal-bridges))
 
+(defun nemacs-main--setup-tty-colors ()
+  "Give the terminal frame the environment's TERM and its color class."
+  ;; The image holds the bake's TERM; GNU reads the terminal's own.
+  (let ((term (and (fboundp 'emacs-callproc--lookup-core-environment)
+                   (emacs-callproc--lookup-core-environment "TERM"))))
+    (when term (setenv "TERM" term)))
+  (when (and (fboundp 'emacs-frame-selected-frame)
+             (fboundp 'tty-display-color-cells))
+    (let ((cells (tty-display-color-cells))
+          (shared (emacs-frame-selected-frame)))
+      (when (and shared (> cells 0))
+        (setq emacs-tui-backend-palette-colors (<= cells 256))
+        ;; The terminal's colors, as term/xterm.el registers them.
+        (when (and (> cells 8) (boundp 'nelisp-emacs-vendor-root))
+          (load (expand-file-name "emacs-lisp/term/xterm"
+                                  nelisp-emacs-vendor-root)
+                t t)
+          (when (fboundp 'xterm-register-default-colors)
+            (xterm-register-default-colors xterm-standard-colors)))
+        (emacs-frame-modify-frame-parameters
+         shared (list (cons 'display-type 'color)
+                      (cons 'display-depth
+                            (cond ((> cells 256) 24) ((> cells 16) 8) (t 3)))))
+        ;; Face specs are matched against the frame object in hand.
+        (nemacs-main--recalc-xcb-frame-face-specs (selected-frame) shared)
+        (modify-frame-parameters (selected-frame) '((display-type . color)))
+        (dolist (face (face-list))
+          (when (get face 'face-defface-spec)
+            (face-spec-recalc face (selected-frame))
+            ;; Redisplay reads the shared frame record's faces.
+            (ignore-errors (face-spec-reset-face face shared))
+            (dolist (attribute '(:foreground :background :weight :slant
+                                 :underline :inverse-video :extend))
+              (ignore-errors
+                (let ((value (face-attribute face attribute (selected-frame))))
+                  ;; An attribute left unspecified must not keep the value
+                  ;; the monochrome clause gave it.
+                  (when (eq value 'unspecified)
+                    (setq value (cdr (assq attribute
+                                           '((:weight . normal)
+                                             (:slant . normal)
+                                             (:underline . nil)
+                                             (:inverse-video . nil)
+                                             (:foreground . unspecified)
+                                             (:background . unspecified)
+                                             (:extend . unspecified))))))
+                  ;; A face that inherits keeps what it gets from its parent.
+                  (unless (and (memq value '(normal nil))
+                               (not (eq (face-attribute
+                                         face :inherit (selected-frame))
+                                        'unspecified)))
+                    (set-face-attribute face shared attribute value)))))
+            ;; The resolver prefers these over what was realized as mono.
+            (when (hash-table-p emacs-redisplay--face-recalculated-specs)
+              (puthash face (copy-tree (get face 'face-defface-spec))
+                       emacs-redisplay--face-recalculated-specs))))
+        (when (fboundp 'emacs-redisplay-face-cache-clear)
+          (emacs-redisplay-face-cache-clear))))))
+
 (defun nemacs-main--startup (&optional batch-p)
   "Prepare the runtime and enter GNU startup once."
   (unless nemacs-initialized
@@ -2655,6 +2714,8 @@ FACES limits the pass when the first visible viewport is being prepared."
     (when (and (not batch-p)
                (eq (nemacs-main-option :frontend) 'tty))
       (nemacs-main--publish-nelisp-tui-providers))
+    (when (and (not batch-p) (eq (nemacs-main-option :frontend) 'tty))
+      (nemacs-main--setup-tty-colors))
     ;; GNU loadup clears this bootstrap-only inhibition after Unicode
     ;; character properties are ready.  The cold NeLisp image keeps the C
     ;; default, so perform the same one-time transition before user startup.
