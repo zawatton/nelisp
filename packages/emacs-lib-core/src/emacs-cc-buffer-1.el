@@ -38,7 +38,7 @@ If the text under POSITION (which defaults to point) has the
                          (gethash buffer emacs-fileio--buffer-last-names))))
     (or last-name (buffer-name buffer))))
 
-(unless (fboundp 'buffer-swap-text)
+(when (or (not (fboundp 'buffer-swap-text)) (fboundp 'nelisp--repr))
   (defun buffer-swap-text (buffer)
     "Swap the text between current buffer and BUFFER."
     (let ((other (emacs-cc-buffer-1--buffer buffer))
@@ -48,7 +48,7 @@ If the text under POSITION (which defaults to point) has the
               (b (with-current-buffer other (buffer-substring (point-min) (point-max)))))
           (with-current-buffer here (let ((inhibit-read-only t)) (erase-buffer) (insert b)))
           (with-current-buffer other (let ((inhibit-read-only t)) (erase-buffer) (insert a)))))
-      t)))
+      nil)))
 
 (unless (fboundp 'bury-buffer-internal)
   (defun bury-buffer-internal (buffer)
