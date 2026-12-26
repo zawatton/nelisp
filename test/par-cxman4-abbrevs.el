@@ -87,3 +87,20 @@
              (condition-case err (copy-abbrev-table)
                (error (list (car err) (cdr err))))))
 (terpri)
+(prin1 (let ((result (define-abbrev-table
+                       'par-cxman4-named
+                       '(("foo" "bar")) "doc" :case-fixed t)))
+         (list result (abbrev-expansion "foo" par-cxman4-named)
+               (abbrev-expansion "FOO" par-cxman4-named)
+               (abbrev-table-get par-cxman4-named :case-fixed)
+               (not (null (memq 'par-cxman4-named abbrev-table-name-list))))))
+(terpri)
+(prin1 (let ((result (define-abbrev-table
+                       'par-cxman4-named
+                       '(("λ" "multi")))))
+         (list result (abbrev-expansion "λ" par-cxman4-named)
+               (abbrev-table-p par-cxman4-named))))
+(terpri)
+(prin1 (condition-case err (define-abbrev-table)
+         (error (list (car err) (cdr err)))) )
+(terpri)

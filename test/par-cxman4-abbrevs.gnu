@@ -11,3 +11,6 @@
 (nil nil 2 nil)
 ("alpha" t nil t)
 ((wrong-number-of-arguments ((1 . 1) 0)) (wrong-number-of-arguments ((1 . 1) 0)))
+(nil "bar" nil t t)
+(nil "multi" t)
+(wrong-number-of-arguments ((2 . 3) 0))
