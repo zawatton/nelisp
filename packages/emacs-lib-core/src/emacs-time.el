@@ -97,7 +97,6 @@ there; exclude standalone explicitly via
 (when (emacs-time--install-float-time-p)
   (emacs-time--install-float-time))
 
-(defalias 'time-to-seconds #'float-time)
 
 (defun emacs-time--to-number (tv)
   "Convert an Emacs time value TV to a comparable number of seconds.
