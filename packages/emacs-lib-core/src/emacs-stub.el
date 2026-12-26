@@ -2098,8 +2098,21 @@ Standalone: returns FILENAME unchanged (no home-dir abbreviation)."
 
 (unless (fboundp 'executable-find)
   (defun executable-find (command &optional remote)
-    "Stub: standalone cannot search PATH, so always returns nil."
-    (ignore command remote) nil))
+    "Search for COMMAND in `exec-path' and return the absolute file name.
+Return nil if COMMAND is not found anywhere in `exec-path'.
+If REMOTE is non-nil, search on a remote host if `default-directory' is
+remote, otherwise search locally."
+    (if (and remote (file-remote-p default-directory))
+	(let ((result
+               (locate-file
+		command
+		(mapcar (lambda (directory)
+                          (concat (file-remote-p default-directory) directory))
+			(exec-path))
+		(exec-suffixes) 'file-executable-p)))
+          (when (stringp result) (file-local-name result)))
+      (let ((default-directory (file-name-quote default-directory 'top)))
+	(locate-file command exec-path (default-value 'exec-suffixes) 1)))))
 
 ;;;; --- search / interaction helpers (vendor-coverage 2026-06-06 batch) -----
 
