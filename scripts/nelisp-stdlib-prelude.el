@@ -19818,10 +19818,12 @@ If SYNTAX is nil, return nil."
 
 ;; A Lisp function, as in GNU subr.el; its body is native.
 (unless (fboundp 'syntax-after)
-  (defun syntax-after (pos)
-    "Return the raw syntax descriptor for the char after POS.
+  (defun syntax-after (&rest args)
+  "Return the raw syntax descriptor for the char after POS.
 If POS is outside the buffer's accessible portion, return nil."
-    (nelisp--syntax-after pos)))
+  (unless (= (length args) 1)
+    (signal 'wrong-number-of-arguments (list '(1 . 1) (length args))))
+  (nelisp--syntax-after-reference (car args))))
 
 (defun nelisp--syntax-entry-at (table text pos)
   "Raw syntax entry at POS in TEXT, using TABLE and syntax properties.
