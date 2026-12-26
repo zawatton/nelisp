@@ -801,8 +801,8 @@ REQUIRED means the package policy selected this source over bytecode."
             (setq found (nelisp--fx-same-list-p env (aref row 8)))))))
     found))
 
-;; GNU built without a window system binds none of these, and term/*-win.el
-;; test `fboundp' on some of them to refuse to load.  A batch or terminal
+;; GNU built without a window system defines none of these functions, and
+;; term/*-win.el test `fboundp' on some of them to refuse to load.  A batch or terminal
 ;; session starts without them; the GUI puts them back before it uses them.
 (defconst nemacs-window-system-functions
   '(pgtk-backend-display-class pgtk-disown-selection-internal
@@ -814,8 +814,8 @@ REQUIRED means the package policy selected this source over bytecode."
     pgtk-selection-exists-p pgtk-selection-owner-p
     pgtk-set-monitor-scale-factor pgtk-set-mouse-absolute-pixel-position
     pgtk-set-resource pgtk-update-drop-status pgtk-use-im-context
-    x-close-connection x-complement-fontset-spec x-compose-font-name
-    x-create-frame x-decompose-font-name x-display-backing-store
+    x-close-connection 
+    x-create-frame x-display-backing-store
     x-display-color-cells x-display-grayscale-p x-display-list
     x-display-mm-height x-display-mm-width x-display-pixel-height
     x-display-pixel-width x-display-planes x-display-save-under
@@ -824,47 +824,15 @@ REQUIRED means the package policy selected this source over bytecode."
     x-gtk-launch-uri x-handle-args x-handle-display x-handle-geometry
     x-handle-iconic x-handle-initial-switch x-handle-name-switch
     x-handle-numeric-switch x-handle-switch x-handle-xrm-switch x-hide-tip
-    x-list-fonts x-menu-bar-open-internal x-must-resolve-font-name
+    x-list-fonts x-menu-bar-open-internal 
     x-open-connection x-parse-geometry x-select-font x-server-max-request-size
     x-setup-function-keys x-show-tip xw-color-defined-p xw-color-values
     xw-defined-colors xw-display-color-p))
 
+;; Only common-win.el's Lisp variables.  The C variables of window builds
+;; stay: Customize lists them (par-cus-start, from an X11 GNU).
 (defconst nemacs-window-system-variables
-  '(haiku-use-system-tooltips pgtk-lost-selection-functions
-    pgtk-selection-alias-alist pgtk-selection-timeout
-    pgtk-sent-selection-functions pgtk-sent-selection-hooks
-    pgtk-use-im-context-on-new-connection pgtk-wait-for-event-timeout
-    x-allow-focus-stealing x-alt-keysym x-alternatives-map
-    x-auto-preserve-selections x-bitmap-file-path x-color-cache-bucket-size
-    x-colors x-command-line-resources x-ctrl-keysym x-cursor-fore-pixel
-    x-detect-server-trust x-display-name x-dnd-disable-motif-drag
-    x-dnd-disable-motif-protocol x-dnd-fix-motif-leave x-dnd-movement-function
-    x-dnd-native-test-function x-dnd-preserve-selection-data
-    x-dnd-targets-list x-dnd-unsupported-drop-function
-    x-dnd-use-unsupported-drop x-dnd-wheel-function x-fast-protocol-requests
-    x-fast-selection-list x-font-name-charset-alist
-    x-frame-normalize-before-maximize x-gtk-file-dialog-help-text
-    x-gtk-resize-child-frames x-gtk-show-hidden-files x-gtk-use-native-input
-    x-gtk-use-old-file-dialog x-gtk-use-system-tooltips x-gtk-use-window-move
-    x-hourglass-pointer-shape x-hyper-keysym x-input-coding-function
-    x-input-coding-system x-input-grab-touch-events x-lax-frame-positioning
-    x-lost-selection-functions x-max-tooltip-size x-meta-keysym
-    x-mode-pointer-shape x-mouse-click-focus-ignore-position
-    x-mouse-click-focus-ignore-time x-no-window-manager
-    x-nontext-pointer-shape x-pixel-size-width-font-regexp x-pointer-shape
-    x-quit-keysym x-resource-class x-resource-name x-scroll-event-delta-factor
-    x-select-enable-clipboard-manager x-selection-alias-alist
-    x-selection-timeout x-sensitive-text-pointer-shape
-    x-sent-selection-functions x-session-id x-session-previous-id
-    x-set-frame-visibility-more-laxly x-stretch-cursor x-super-keysym
-    x-toolkit-scroll-bars x-treat-local-requests-remotely
-    x-underline-at-descent-line x-use-fast-mouse-position
-    x-use-underline-position-properties x-wait-for-event-timeout
-    x-window-bottom-edge-cursor x-window-bottom-left-corner-cursor
-    x-window-bottom-right-corner-cursor x-window-horizontal-drag-cursor
-    x-window-left-edge-cursor x-window-right-edge-cursor
-    x-window-top-edge-cursor x-window-top-left-corner-cursor
-    x-window-top-right-corner-cursor x-window-vertical-drag-cursor))
+  '(x-alternatives-map x-colors x-command-line-resources x-display-name))
 
 (defvar nemacs-window-system--saved nil
   "The bindings `nemacs-window-system-names-hide' removed.")
