@@ -412,7 +412,6 @@ mairix-update-database	10	MATCH nil	MATCH (1 2)
 mairix-use-saved-search	9	MATCH nil	MATCH (1 2)
 mairix-widget-search-based-on-article	9	MATCH nil	MATCH (1 2)
 make-indirect-buffer	12	"ERROR \No such buffer: \u2018a\u2019\"""""	"ERROR \Buffer name \u2018*command-sweep*\u2019 is in use\"""""
-make-symbolic-link	12	ERROR nil	"ERROR \Command-loop error: unsupported-interactive-code, 71\"""""
 makefile-automake-mode	9	MATCH nil	MATCH (139 144)
 makefile-bsdmake-mode	9	MATCH nil	MATCH (139 144)
 makefile-gmake-mode	9	MATCH nil	MATCH (139 144)
