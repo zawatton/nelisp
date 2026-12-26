@@ -3,6 +3,21 @@
 (defun cxman4-capture-call (function &rest arguments)
   (condition-case err (apply function arguments)
     (error (list (car err) (cdr err)))))
+(let ((test-file (or load-file-name buffer-file-name)))
+  (when (and test-file (fboundp 'nelisp-process-buffer-p))
+    (dolist (entry '(("../lisp/nelisp-process-buffer.el"
+                      nelisp-process-buffer-get nelisp-process-buffer-put)
+                     ("../packages/nelisp-process-adapter/src/nelisp-process-adapter.el"
+                      process-filter process-sentinel
+                      set-process-filter set-process-sentinel)))
+      (with-temp-buffer
+        (insert-file-contents (expand-file-name (car entry)
+                                                (file-name-directory test-file)))
+        (dolist (name (cdr entry))
+          (goto-char (point-min))
+          (search-forward (format "(defun %s " name))
+          (backward-char (length (format "(defun %s " name)))
+          (eval (read (current-buffer))))))))
 (prin1
  (let ((process (start-process "cxman4-hook" nil "/bin/cat")))
    (unwind-protect
