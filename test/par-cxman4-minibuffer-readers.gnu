@@ -1,0 +1,1 @@
+(((+ 1 2) (end-of-file nil) (wrong-number-of-arguments ((1 . 2) 3))) (5 (end-of-file nil) (wrong-number-of-arguments ((1 . 2) 3))) ("word" "" (wrong-number-of-arguments ((1 . 3) 4))) ("a+" "fallback" (wrong-number-of-arguments ((1 . 3) 4))))
