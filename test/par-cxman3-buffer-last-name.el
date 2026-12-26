@@ -1,0 +1,12 @@
+(defun cxman3-buffer-last-name-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (rename-buffer "cxman3-current<2>")
+  (prin1 (list (buffer-last-name)
+               (buffer-last-name (current-buffer))
+               (buffer-last-name (get-buffer "cxman3-current<2>"))
+               (cxman3-buffer-last-name-capture (lambda () (buffer-last-name 9)))
+               (cxman3-buffer-last-name-capture (lambda () (buffer-last-name nil t)))
+               (cxman3-buffer-last-name-capture (lambda () (buffer-last-name nil nil)))))
+  (terpri))

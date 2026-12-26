@@ -74,6 +74,9 @@ GNU file commands bind this option while entering and reverting Dired.")
   (and (fboundp 'rename-buffer) (symbol-function 'rename-buffer))
   "Underlying `rename-buffer' implementation captured before this module wraps it.")
 
+(defvar emacs-fileio--buffer-last-names (make-hash-table :test 'eq :weakness 'key)
+  "Last buffer names, keyed weakly by live buffer objects.")
+
 (defun emacs-fileio--buffer-live-p (buffer)
   "Return non-nil when BUFFER is live in either host or standalone mode."
   (cond
@@ -180,6 +183,7 @@ GNU file commands bind this option while entering and reverting Dired.")
         (when (and (not unique)
                    (emacs-fileio--registry-buffer-name-in-use-p name buffer))
           (signal 'error (list (format "Buffer name ‘%s’ is in use" name))))
+        (puthash buffer old-name emacs-fileio--buffer-last-names)
         (if (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p buffer))
             (progn
               (remhash old-name nelisp-buffer--registry)

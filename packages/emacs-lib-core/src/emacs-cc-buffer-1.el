@@ -23,10 +23,15 @@ If the text under POSITION (which defaults to point) has the
         (signal 'buffer-read-only (list (current-buffer))))
       nil)))
 
-(unless (fboundp 'buffer-last-name)
-  (defun buffer-last-name (&optional buffer)
-    "Return the last name of BUFFER, or its current name."
-    (buffer-name (emacs-cc-buffer-1--buffer (or buffer (current-buffer))))))
+(defun buffer-last-name (&rest arguments)
+  "Return the last name of BUFFER, or its current name."
+  (when (> (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'buffer-last-name (length arguments))))
+  (let* ((buffer (emacs-cc-buffer-1--buffer (or (car arguments) (current-buffer))))
+         (last-name (and (boundp 'emacs-fileio--buffer-last-names)
+                         (gethash buffer emacs-fileio--buffer-last-names))))
+    (or last-name (buffer-name buffer))))
 
 (unless (fboundp 'buffer-swap-text)
   (defun buffer-swap-text (buffer)
