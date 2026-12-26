@@ -3307,7 +3307,10 @@ args-out-of-range\" before)."
   (let ((n 0))
     (while (emacs-command-loop-pending-p)
       (condition-case _err
-          (progn (emacs-command-loop-step)
+          (progn (when (and (bound-and-true-p executing-kbd-macro)
+                            (fboundp 'clear-this-command-keys))
+                   (clear-this-command-keys t))
+                 (emacs-command-loop-step)
                  (setq n (1+ n)))
         (quit
          (setq emacs-command-loop--quit-flag nil

@@ -192,7 +192,10 @@ ordinary reader, which may load them while resolving the binding."
               real-last-command real-this-command)
         (unless (consp last-command-event)
           (setq last-repeatable-command real-this-command))
-        (emacs-cc-macros-1--finish-command buffer previous-point)))))
+        (emacs-cc-macros-1--finish-command buffer previous-point)))
+    ;; keyboard.c: reading past the end of a macro starts a new, empty key
+    ;; sequence.
+    (when (fboundp 'clear-this-command-keys) (clear-this-command-keys t))))
 
 (unless (fboundp 'execute-kbd-macro)
   (defun execute-kbd-macro (macro &optional count loopfunc)
