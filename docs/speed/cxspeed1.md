@@ -1,6 +1,6 @@
 # Primitive speed census, part 1
 
-This is local wall time per call in microseconds. `perf stat` and callgrind were unavailable. The byte-compiled driver was run three times in GNU Emacs 31.1 and the runtime, with an empty-loop baseline subtracted. Reusable strings and read-only collections were created before timing; rows marked `*` still include fresh argument construction because those operations mutate their inputs. Ratios are runtime / GNU. “After” includes only the measured `string<` change; other functions are unchanged. ELP profiles used 100 calls per shape and report up to three visible instrumented functions with call counts; direct/native work may not appear as a separate entry.
+This is local wall time per call in microseconds. `perf stat` and callgrind were unavailable. The byte-compiled driver was run three times in GNU Emacs 31.1 and the runtime, with an empty-loop baseline subtracted. Reusable strings and read-only collections were created before timing; rows marked `*` still include fresh argument construction because those operations mutate their inputs. Ratios are runtime / GNU. “After” includes the original census changes; measured dynamic-build follow-ups for `string-to-number` and `string-search` are listed below because their link mode does not match the census binaries. ELP profiles used 100 calls per shape and report up to three visible instrumented functions with call counts; direct/native work may not appear as a separate entry.
 
 | Function | Shape | GNU μs | Runtime before μs | Runtime after μs | After ratio | ELP top entries |
 |---|---|---:|---:|---:|---:|---|
@@ -134,7 +134,7 @@ This is local wall time per call in microseconds. `perf stat` and callgrind were
 | `cl-loop` | long form | 14.316 | 15.831 | 15.831 | 1.1× | no dynamic call (macro/native or ELP unavailable) |
 | `cl-loop` | list form | 1.575 | 5.424 | 5.424 | 3.4× | no dynamic call (macro/native or ELP unavailable) |
 
-The strongest repeatable improvement was `string<`: short −41%, long −5%, multibyte −49%. It remains slower than GNU in all three shapes. The table is local evidence, not instruction counts. See [handoff-cxspeed1.md](../../handoff-cxspeed1.md) for comparison rows, profile limits, and native-entry designs still needed.
+Retained follow-ups improve `string<`, `string-to-number`, and `string-search` in same-link measurements. Each still has a shape slower than GNU, and the census binary rows remain the GNU comparison reference. The table is local evidence, not instruction counts. See [handoff-cxspeed1.md](../../handoff-cxspeed1.md) for comparison rows, profile limits, and native-entry designs still needed.
 
 ## Callgrind instruction profiles
 
@@ -147,6 +147,10 @@ Profiles use 300 measured iterations after 20 warmups; counts are local evidence
 | `string<` long common prefix | 7,914.9 | `nl_bi_strptr` 3,078; `nl_string_read64` 2,394; `bf_str_lt_bytes` 2,121 |
 | `string-to-number` short multibyte | 31,601.6 | `wf_bytecode_w_fast_run` 5,155; `nelisp--string-to-number-walk` 3,616; `wf_bytecode_execute_frame` 2,920 |
 | `string-to-number` long | 13,498.8 | `nl_bi_strptr` 5,125; `nl_string_read64` 2,625; `nl_read_int_or_bignum_w` 1,406 |
+| `seq-filter` 64-item list | 353,766.4 | `m5_fx_run_body` 40,256; `wf_bytecode_execute_frame` 31,785.6; `nelisp--check-seq-list` 20,858 |
+| `seq-reduce` 64-item list | 87,114.3 | `nelisp--check-seq-list` 10,429; `m5_fx_call_subr_resolved` 9,984; `m5_fx_funcall_site_slow` 9,024 |
+| `delete-dups` 64-item copied list | 1,015,123.0 | `wf_vmproto_run` 245,305; `delete` 208,626; `wf_eqd` 197,568 |
+| `string-prefix-p` short | 6,096.6 | `wf_vmproto_run` 702; `nl_string_read64` 671.1; `wf_arg_word` 642 |
 
 ## Rebuilt string-to-number candidate measurement
 
