@@ -1186,11 +1186,12 @@ inherits the OS environment."
          (discard (eq destination 0))
          (command
           (if (and (eq system-type 'gnu/linux)
-                   (not (emacs-process--startup-environment-p))
+                   (or (not (emacs-process--startup-environment-p))
+                       (and cwd (not (equal cwd (getenv "PWD")))))
                    (fboundp 'emacs-process-posix--resolved-environment))
               (append (list "/usr/bin/env" "-i")
                       (emacs-process-posix--resolved-environment
-                       process-environment nil)
+                       process-environment cwd)
                       (cons program args))
             (cons program args))))
     (if (or cwd infile redirect-error discard)
