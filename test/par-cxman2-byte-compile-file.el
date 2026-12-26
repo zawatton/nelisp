@@ -1,0 +1,13 @@
+;;; par-cxman2-byte-compile-file.el --- byte-compile-file calls -*- lexical-binding: t; -*-
+(require 'bytecomp)
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'ERR (car err) (cdr err)))))
+(defun cxman2-compile-probe (name)
+  (let* ((file (expand-file-name name (file-name-directory load-file-name)))
+         (dest (byte-compile-dest-file file)))
+    (unwind-protect (and (byte-compile-file file) t)
+      (when (file-exists-p dest) (delete-file dest)))))
+(prin1 (list 'byte-file-normal (cxman2-compile-probe "cxman2-compile-probe.el"))) (terpri)
+(prin1 (list 'byte-file-edge (cxman2-compile-probe "cxman2-compile-empty.el"))) (terpri)
+(prin1 (list 'byte-file-wrong (cxman2-capture (lambda () (byte-compile-file 17))))) (terpri)
