@@ -1,6 +1,8 @@
 ;;; par-cxkeys1-modes.el --- Major mode setup compatibility snapshot -*- lexical-binding: t; -*-
 
-(dolist (feature '(cc-mode python org))
+(dolist (feature '(cc-mode python org calc add-log compile bytecomp diff-mode dired
+                  ielm emacs-lisp-mode eshell shell term so-long tab-line
+                  json-mode rect vc vc-dir vc-git vc-hg log-view log-edit))
   (condition-case err (require feature) (error (princ (format "require %s error=%S\n" feature err)))))
 
 (defun par-cxkeys1-mode-snapshot (mode)
@@ -14,8 +16,8 @@
         (condition-case err
             (progn
               (funcall mode)
-              (princ (format "mode %s fn-type=%s major=%s hook-ran=%s locals=%S\n"
-                             mode (type-of (symbol-function mode)) major-mode (if ran t nil)
+              (princ (format "mode %s major=%s hook-ran=%s locals=%S\n"
+                             mode major-mode (if ran t nil)
                              (mapcar (lambda (var) (cons var (symbol-value var)))
                                      '(indent-tabs-mode tab-width fill-column
                                        comment-start comment-end comment-use-syntax
@@ -28,16 +30,23 @@
               (when (keymapp (current-local-map))
                 (princ (format "  local-map-count=%d\n"
                                (let ((n 0)) (map-keymap (lambda (_k _v) (setq n (1+ n))) (current-local-map)) n))))
-              (erase-buffer)
-              (insert "alpha(beta, gamma)\n   delta\n")
-              (condition-case indent-err
-                  (progn (indent-region (point-min) (point-max))
-                         (princ (format "  indent=%S\n" (buffer-string))))
-                (error (princ (format "  indent-error=%S\n" indent-err)))))
+              (let ((inhibit-read-only t))
+                (erase-buffer)
+                (insert "alpha(beta, gamma)\n   delta\n")
+                (condition-case indent-err
+                    (progn (indent-region (point-min) (point-max))
+                           (princ (format "  indent=%S\n" (buffer-string))))
+                  (error (princ (format "  indent-error=%S\n" indent-err))))))
           (error (princ (format "mode %s error=%S\n" mode err))))))))
 
 (dolist (mode '(fundamental-mode text-mode prog-mode emacs-lisp-mode
-                lisp-interaction-mode c-mode python-mode org-mode))
+                lisp-interaction-mode c-mode python-mode org-mode
+                calc-mode change-log-mode compilation-mode diff-mode dired-mode
+                help-mode ielm emacs-lisp-compilation-mode eshell-mode
+                shell-mode term-mode so-long-mode json-mode tab-line-mode
+                compilation-minor-mode diff-minor-mode rectangle-mark-mode
+                log-edit-mode log-view-mode vc-dir-mode vc-git-log-view-mode
+                vc-hg-log-view-mode))
   (par-cxkeys1-mode-snapshot mode))
 
 (define-derived-mode par-cxkeys1-derived-mode nil "CXProbe")
