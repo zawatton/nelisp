@@ -463,6 +463,8 @@ the Lisp watcher registry."
                   (number-to-string (float-time))))
   (when (fboundp 'emacs-parity-misc--watcher-flag)
     (emacs-parity-misc--watcher-flag))
+  ;; Source files loaded from now on expand as in GNU's `load'.
+  (setq emacs-load-eager-expansion t)
   (nemacs-runtime-dump-reinit--relocate-load-path)
   (nemacs-runtime-dump-reinit--relocate-tree)
   ;; The image holds the bake's terminal coding.  GNU takes it from the

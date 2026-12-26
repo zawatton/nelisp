@@ -955,6 +955,11 @@ scripts/build-nelisp-bootstrap.el writes `;;; >>> FILE' before and
       (mapc #'nelisp--load-note-local-specials (cdr form)))))
 
   (defvar emacs-load--eager-loops nil)
+
+  (defvar emacs-load-eager-expansion nil
+    "Non-nil means macroexpand every form of a source file as it loads.
+GNU does, so a macro in a function body sees the file's `load-file-name'.
+A session turns this on; the image bake expands loops only.")
   (defvar macroexp--pending-eager-loads)
 
   (defun nelisp--load-eval-one-form (form &optional eager)
@@ -973,7 +978,8 @@ In a lexical file, FORM sees the file's earlier initializer-free
     ;; Function bodies need this too: the native function compiler otherwise
     ;; retains nested aliases such as `cl-flet*' as ordinary calls.
     (setq eager (or eager (and emacs-load--eager-loops
-                               (nelisp--load-loop-form-p form))))
+                               (or emacs-load-eager-expansion
+                                   (nelisp--load-loop-form-p form)))))
     (when eager
       (setq form (internal-macroexpand-for-load form nil)))
     (if (and eager (eq (car-safe form) 'progn))
@@ -1439,6 +1445,8 @@ per-form evaluator; names containing `load' are not dependency tokens."
     ;; Lisp-level `prin1-to-string' (~20ms per form), which made loading e.g.
     ;; regexp-opt.el take 1.5s instead of 0.09s.
     (if (or (not (fboundp 'nelisp--eval-source-string))
+            ;; The whole-source native path expands loop forms only.
+            (and emacs-load-eager-expansion emacs-load--eager-loops)
             (nelisp--load-source-large-p source)
             ;; Dependencies may install symbolic macro aliases after this
             ;; decision.  Native whole-source eval does not recognize those
@@ -4565,7 +4573,7 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                 (and (fboundp 'nelisp--load-loop-form-p)
                      (fboundp 'internal-macroexpand-for-load)
                      ;; Shorthands can change the parsed head's spelling.
-                     (if read-symbol-shorthands t
+                     (if (or emacs-load-eager-expansion read-symbol-shorthands) t
                        (nelisp--load-loop-form-p source t))))
                (loader (if read-symbol-shorthands
                           #'emacs-load--eval-source-with-shorthands
