@@ -1,4 +1,5 @@
 ;;; par-read-only-text.el --- `read-only' text property checks -*- lexical-binding: t; -*-
+(when (boundp 'nelisp--current-buffer) (require 'emacs-buffer-builtins))
 
 ;; textprop.c verify_interval_modification: insertion next to read-only text
 ;; follows front-sticky / rear-nonsticky; a change inside it needs
