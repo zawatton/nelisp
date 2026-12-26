@@ -1,7 +1,7 @@
 ;;; par-fill2-all.el --- Filling: every entry over many texts and settings -*- lexical-binding: t; -*-
 
 ;; One row per combination: buffer text as a checksum with its size, point,
-;; the markers and overlay around the text, the undo list's length class, the
+;; the markers and overlay (in every other row) around the text, the undo list's length class, the
 ;; text property runs and the value.  A signal prints its data.
 
 (require 'newcomment)
@@ -16,6 +16,8 @@
         (setq p q)))
     (nreverse runs)))
 
+(defvar par-fill2-count 0 "Rows made so far.")
+
 (defun par-fill2-row (label setup call &optional full)
   "Print what CALL does to the buffer SETUP makes."
   (with-temp-buffer
@@ -25,15 +27,17 @@
     (set-buffer-modified-p nil)
     (let* ((m1 (copy-marker (+ (point-min) (/ (- (point-max) (point-min)) 3))))
            (m2 (copy-marker (+ (point-min) (/ (* 2 (- (point-max) (point-min))) 3)) t))
-           (ov (make-overlay m1 m2))
+           ;; An overlay sends every primitive down its general path.
+           (ov (and (= 0 (% (setq par-fill2-count (1+ par-fill2-count)) 2))
+                    (make-overlay m1 m2)))
            (value (condition-case err (list 'ok (funcall call))
                     (error (list 'error err))))
            (text (buffer-substring-no-properties (point-min) (point-max))))
-      (overlay-put ov 'par-fill2 t)
+      (when ov (overlay-put ov 'par-fill2 t))
       (prin1 (list label (point) (buffer-size)
                    (if full text (md5 (encode-coding-string text 'utf-8)))
                    (marker-position m1) (marker-position m2)
-                   (overlay-start ov) (overlay-end ov)
+                   (and ov (overlay-start ov)) (and ov (overlay-end ov))
                    (buffer-modified-p) (point-min) (point-max)
                    (md5 (prin1-to-string (par-fill2-runs)))
                    value))
@@ -360,3 +364,71 @@ x--------------------------------------------------------------------y z
         (prin1 (list form multibyte value (buffer-string) (point) (marker-position m)
                      (marker-position n) (buffer-modified-p)))
         (terpri)))))
+
+;; The same primitives by the state of the buffer: what they change, record
+;; for undo and count as modification.
+(dolist (form '((insert " ") (insert "é") (insert "ab" "c") (insert ?x) (insert ?é) (insert "")
+                (insert (propertize "pq" 'face 'italic)) (insert-and-inherit "  ") (insert-and-inherit "é")
+                (insert-before-markers "xy") (insert-before-markers-and-inherit "xy")
+                (insert-char ?z 3) (insert-char ?z 0) (insert-char ?é 2 t) (insert-char ?\s 2 t)
+                (insert-char 'a) (insert-char ?a 'b)
+                (delete-region 2 5) (delete-region 5 2) (delete-region (point) (1+ (point)))
+                (delete-region 1 2) (delete-region m n) (delete-region 6 m) (delete-region 3 99)
+                (subst-char-in-region 1 9 ?a ?b) (subst-char-in-region 1 9 ?b ?a)
+                (subst-char-in-region 2 (point) ?a ?c t) (subst-char-in-region 1 9 ?é ?ü)
+                (subst-char-in-region 1 9 ?q ?r) (subst-char-in-region (point-min) m ?\n ?\s)
+                (indent-to 3) (indent-to 9) (indent-to 20 2) (indent-to 4 5) (indent-to 1.0)
+                (indent-to 4 nil) (indent-to 4 'x) (indent-to 1 -3)
+                (current-column) (move-to-column 2) (move-to-column 9) (move-to-column 9 t)
+                (move-to-column 5 t) (move-to-column 5 'x) (move-to-column 'x) (move-to-column 1.5)
+                (beginning-of-line) (beginning-of-line 2) (end-of-line) (end-of-line 0)
+                (end-of-line 'x) (line-beginning-position) (line-end-position 2)
+                (line-beginning-position 1.0)
+                (set-text-properties 1 5 nil) (set-text-properties 3 3 '(a b))
+                (set-text-properties 1 5 '(a b)) (set-text-properties 0 0 nil)
+                (set-text-properties 1 50 nil) (set-text-properties m n '(a b))
+                (put-text-property 3 3 'a 1) (put-text-property 3 5 'a 1)
+                (put-text-property 5 3 'face 'bold) (put-text-property 0 3 'a 1)
+                (remove-text-properties 1 5 '(face nil)) (remove-text-properties 1 50 '(face nil))
+                (remove-text-properties 2 2 '(a b))
+                (remove-list-of-text-properties 1 5 '(face)) (remove-list-of-text-properties 0 3 '(a))
+                (text-property-not-all 1 5 'face nil) (text-property-not-all 5 2 'face 'x)
+                (text-property-not-all 2 2 'face 'x) (text-property-not-all 1 50 'face nil)
+                (text-properties-at 4) (text-properties-at (point-max)) (text-properties-at 0)
+                (get-text-property 4 'face) (get-text-property 4 'x) (get-text-property 5 'category)
+                (get-text-property (point-max) 'face) (get-text-property 99 'face)
+                (get-text-property m 'face (current-buffer)) (get-text-property 1 'face "abc")
+                (charset-after) (charset-after 1) (charset-after 5) (charset-after 99)
+                (charset-after 'x) (backward-prefix-chars) (minibufferp) (minibufferp nil t)
+                (minibufferp 3) (minibufferp (current-buffer))
+                (category-set-mnemonics (char-category-set ?a))
+                (category-set-mnemonics (char-category-set ?漢)) (char-category-set -1)))
+  (dolist (state '(plain undo tail props special narrow overlay hooks tabs read-only))
+    (dolist (at '(2 5 6))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (setq indent-tabs-mode (eq state 'tabs))
+        (insert "ab\t'a\n (é\taa\n")
+        (goto-char at)
+        (let ((m (copy-marker 6)) (n (copy-marker 6 t)) (last (copy-marker 8)) log value tick)
+          (pcase state
+            ('undo (setq buffer-undo-list nil))
+            ('tail (setq buffer-undo-list nil) (insert "q") (undo-boundary) (goto-char at))
+            ('props (put-text-property 3 7 'face 'bold))
+            ('special (put-text-property 2 4 'invisible t) (put-text-property 5 6 'display "wide")
+                      (setq buffer-invisibility-spec t))
+            ('narrow (narrow-to-region 2 9))
+            ('overlay (overlay-put (make-overlay 2 4) 'invisible t))
+            ('hooks (add-hook 'before-change-functions
+                              (lambda (b e) (push (list 'b b e) log)) nil t)
+                    (add-hook 'after-change-functions
+                              (lambda (b e l) (push (list 'a b e l) log)) nil t))
+            ('read-only (setq buffer-read-only t)))
+          (setq tick (buffer-modified-tick)
+                value (condition-case err (list 'ok (eval form `((m . ,m) (n . ,n))))
+                        (error (list 'error err))))
+          (prin1 (list form state at value (buffer-string) (point) (marker-position m)
+                       (marker-position n) (marker-position last) (nreverse log)
+                       (- (buffer-modified-tick) tick)
+                       (and (consp buffer-undo-list) buffer-undo-list)))
+          (terpri))))))

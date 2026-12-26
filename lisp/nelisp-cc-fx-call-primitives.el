@@ -1388,7 +1388,12 @@
              0)))
     (defun nl_gm_line (r d o x pt lo hi)
       (if (if (= x 3) 0 (/= (logand x 3) 1)) 3
-        (let* ((n (if (= x 3) 1 (sar x 2))) (cur pt) (k (- n 1)))
+        (seq
+         (nl_gm_goto r (nl_gm_line_position r d o (if (= x 3) 1 (sar x 2)) pt lo hi))
+         7)))
+    ;; The start (O 3) or end (O 4) of the Nth line from the 1-based PT within [LO, HI].
+    (defun nl_gm_line_position (r d o n pt lo hi)
+        (let* ((cur pt) (k (- n 1)))
           (seq
            (while (if (> k 0) (< cur hi) 0)
              (let* ((nl (nl_gb_eol r d cur hi)))
@@ -1403,8 +1408,7 @@
                     (if (= o 4) (if (> cur lo) (setq cur (- cur 1)) 0) 0))
              (if (= o 4) (setq cur (nl_gb_eol r d cur hi))
                (if (= n 1) (setq cur (nl_gb_bol r d cur lo)) 0)))
-           (nl_gm_goto r cur)
-           7))))
+           cur)))
     (defun nl_gm_indent (r d x pt lo hi)
       (if (if (/= (logand x 3) 1) 1 (< (sar x 2) 1)) 3
         (let* ((tw (sar x 2)) (p (nl_gb_bol r d pt lo)) (col 0) (go 1) (next 0))
@@ -2619,6 +2623,8 @@
            (let* ((p (if (< i gb) i (+ i gapb)))
                   (x (ptr-read-u8 d p))
                   (c x) (size 1) (w 1))
+             (if (if (= table 3) (if (> x 31) (< x 127) 0) 0)
+                 (seq (setq col (+ col 1)) (setq n (+ n 1)) (setq i (+ i 1)))
              (if (= x 10) (setq go 0)
                (seq
                 (if (if (>= x 128) (= uni 0) 0)
@@ -2639,7 +2645,7 @@
                        (if (< w 0) (setq go -1) 0)))))
                 (if (= go 1)
                     (seq (setq col (+ col w)) (setq n (+ n 1)) (setq i (+ i size)))
-                  0)))))
+                  0))))))
          (if (< go 0) 0
            (let* ((new (+ bol n)))
              (seq
@@ -9096,6 +9102,481 @@
       (if (= l 3) 0
         (if (/= (nl_tp_vec_len l) 6) -1
           (let* ((tw (nl_tp_slot l 4))) (if (= (logand tw 3) 1) (sar tw 2) -1)))))
+    ;; textentry: the public text primitives of fill.el and its kin (GNU indent.c, cmds.c,
+    ;; editfns.c, insdel.c, textprop.c, category.c, charset.c, syntax.c) as entries of their
+    ;; own (native-surface clause 1: tagged-object access, the buffer record, its store and its
+    ;; interval tree; clause 3: raw bytes of the store).  Each answers the ordinary case and
+    ;; otherwise applies the Lisp definition it replaced, which stays the reference: slot 24 +
+    ;; ID of the vector `nelisp--fl-state' (emacs-cc-z-textentry-1.el), whose other slots are
+    ;; the gate of `nelisp--gb-edit' 0, the function epoch of the last undo check 1, that check
+    ;; 2, the special property names 3, `plain' 4 and variable symbols 5-24 (21 is `ascii').  OUT: 0 the value
+    ;; of a variable read, 8 point, 16 BEGV, 24 ZV, 32 length (all 0-based), 48 the end of the
+    ;; interval found last.  2 declines, with nothing changed that the Lisp would not redo.
+    ;; The symbol is kept in `nl_ed_words' +48, which every collection clears.
+    (defun nl_fl_state (env)
+      (let* ((sym (heap-read-u64 (data-addr nl_ed_words) 48)))
+        (seq
+         (if (/= sym 0) 0
+           (let* ((name (alloc-bytes 24 8)))
+             (seq (ptr-write-u64 name 0 3255381746650998126)
+                  (ptr-write-u64 name 8 7310575247905614950)
+                  (setq sym (nl_smd_word name 16))
+                  (if (= (logand sym 7) 6) (ptr-write-u64 (data-addr nl_ed_words) 48 sym) 0))))
+         (if (/= (logand sym 7) 6) 0
+           (let* ((v (nl_rxentry_value env sym)))
+             (if (/= (nl_val_tag v) 8) 0
+               (if (< (nl_vector_length v) 49) 0 v)))))))
+    (defun nl_fl_w (args env id)
+      (let* ((st (nl_fl_state env)))
+        (if (= st 0)
+            (let* ((name (alloc-bytes 24 8)))
+              (seq (ptr-write-u64 name 0 3255381746650998126)
+                   (ptr-write-u64 name 8 7310575247905614950)
+                   (nl_buf_delegate args env name 16)))
+          (let* ((cur (nl_buf_current env))
+                 (b (if (= cur 0) 0 (nl_gb_record cur)))
+                 (answer (if (= b 0) 2
+                           (if (= (nl_gb_ok (- b 6)) 0) 2
+                             (let* ((out (alloc-bytes 64 8)))
+                               (if (= (nl_ss_bounds (- b 6) (+ out 8)) 0) 2
+                                 (if (or (< (ptr-read-u64 out 8) (ptr-read-u64 out 16))
+                                         (> (ptr-read-u64 out 8) (ptr-read-u64 out 24)))
+                                     2
+                                   (nl_fl_run id st env b (- b 6) out args (m5_list_len args 0)))))))))
+            (if (/= answer 2) answer
+              (nl_apply_function_w (nl_vector_slot_word st (+ 24 id)) args env 0))))))
+    (defun nl_fl_arg (args argc i) (if (< i argc) (wf_arg_word args i) 3))
+    (defun nl_fl_run (id st env b r out args argc)
+      (cond
+       ((= id 1) (if (= argc 0) (nl_fl_column st env r out) 2))
+       ((= id 2) (nl_fl_move_column st env r out args argc))
+       ((< id 7) (if (< argc 2) (nl_fl_line id st env r out (nl_fl_arg args argc 0)) 2))
+       ((< id 10) (if (= argc 1) (nl_fl_insert id st env b r out (wf_arg_word args 0)) 2))
+       ((= id 10) (nl_fl_insert_char st env b r out args argc))
+       ((= id 11) (if (= argc 2) (nl_fl_delete st env b r out (wf_arg_word args 0) (wf_arg_word args 1)) 2))
+       ((= id 12) (nl_fl_subst st env b r out args argc))
+       ((= id 13) (nl_fl_indent_to st env b r out args argc))
+       ((< id 19) (nl_fl_prop_range id b r out args argc))
+       ((= id 19) (if (or (< argc 1) (> argc 2)) 2
+                    (nl_fl_props_at b r out (wf_arg_word args 0) (nl_fl_arg args argc 1))))
+       ((= id 20) (nl_fl_get_prop st env b r out args argc))
+       ((= id 21) (if (= argc 1) (nl_fl_category st env out (wf_arg_word args 0)) 2))
+       ((= id 22) (if (< argc 2) (nl_fl_charset st r out (nl_fl_arg args argc 0)) 2))
+       ((= id 23) (if (= argc 0) (nl_fl_prefix_chars st env r out) 2))
+       ((= id 24) (nl_fl_minibufferp st env r out args argc))
+       (t 2)))
+    ;; A buffer position argument, 1-based, or -1 when it is no fixnum or marker with one.
+    (defun nl_fl_pos (w)
+      (let* ((p (nl_rxbuf_bound_word w)))
+        (if (/= (logand p 3) 1) -1 (if (< p 1) -1 (sar p 2)))))
+    ;; The interval of offset K of the tree ROOT, its end in OUT+48; 0 when it is not found.
+    (defun nl_fl_node (root k out)
+      (let* ((n root) (base 0) (res 0) (go 1))
+        (seq
+         (while (if (= go 1) (/= n 3) 0)
+           (if (/= (nl_tp_vec_len n) 6) (setq go 0)
+             (let* ((l (nl_tp_slot n 0)) (lt (nl_tp_left_total l)) (len (sar (nl_tp_slot n 2) 2)))
+               (if (or (< lt 0) (< len 0)) (setq go 0)
+                 (if (< k (+ base lt)) (setq n l)
+                   (if (< k (+ (+ base lt) len))
+                       (seq (ptr-write-u64 out 48 (+ (+ base lt) len))
+                            (setq res n) (setq go 0))
+                     (seq (setq base (+ (+ base lt) len)) (setq n (nl_tp_slot n 1)))))))))
+         res)))
+    ;; 1 when KEY is one of the names in the vector KEYS.
+    (defun nl_fl_special (keys key)
+      (let* ((n (nl_vector_length keys)) (k (nl_word_canon key)) (i 0) (hit 0))
+        (seq
+         (while (if (= hit 0) (< i n) 0)
+           (seq (if (= (nl_word_canon (nl_vector_slot_word keys i)) k) (setq hit 1) 0)
+                (setq i (+ i 1))))
+         hit)))
+    ;; 1 when `default-text-properties' is nil and `char-property-alias-alist' names no key of KEYS.
+    (defun nl_fl_plain_vars (st env out)
+      (if (= (nl_ec_nil env st 5 out) 0) 0
+        (let* ((l (nl_ec_val env st 6 out)) (ok 1))
+          (seq
+           (if (= l 0) (setq ok 0) 0)
+           (while (if (= ok 1) (= (nl_ec_consp l) 1) 0)
+             (let* ((e (nl_cons_car_word l)))
+               (seq (if (= (nl_ec_consp e) 1)
+                        (if (= (nl_fl_special (nl_vector_slot_word st 3) (nl_cons_car_word e)) 1)
+                            (setq ok 0) 0)
+                      0)
+                    (setq l (nl_cons_cdr_word l)))))
+           ok))))
+    ;; 1 when no text property from FROM to TO (0-based) has a name of slot 3, directly, by
+    ;; alias or by default.  Overlays are the caller's.
+    (defun nl_fl_tame (st env r out from to)
+      (let* ((root (ptr-read-u64 r 80)))
+        (if (= (nl_fl_plain_vars st env out) 0) 0
+          (if (= root 3) 1
+            (let* ((keys (nl_vector_slot_word st 3)) (at from) (ok 1))
+              (seq
+               (while (if (= ok 1) (< at to) 0)
+                 (let* ((node (nl_fl_node root at out))
+                        (p (if (= node 0) 3 (nl_tp_slot node 3))))
+                   (seq
+                    (if (= node 0) (setq ok 0) (setq at (ptr-read-u64 out 48)))
+                    (while (if (= ok 1) (= (nl_ec_consp p) 1) 0)
+                      (seq (if (= (nl_fl_special keys (nl_cons_car_word p)) 1) (setq ok 0) 0)
+                           (setq p (nl_cons_cdr_word p))
+                           (setq p (if (= (nl_ec_consp p) 1) (nl_cons_cdr_word p) 3)))))))
+               ok))))))
+    ;; Set point of the record R to the 0-based position POS.
+    (defun nl_fl_goto (r pos)
+      (seq (wf_dirty_escape)
+           (ptr-write-u64 r 104 (if (= pos (sar (ptr-read-u64 r 112) 2)) 3 (+ (shl (+ pos 1) 2) 1)))
+           0))
+    ;; `tab-width' as SANE_TAB_WIDTH has it, or 0 when it cannot be read.
+    (defun nl_fl_tab_width (st env out)
+      (let* ((w (nl_ec_val env st 9 out)))
+        (if (= w 0) 0
+          (if (/= (logand w 3) 1) 8
+            (if (or (< w 5) (> w 4001)) 8 (sar w 2))))))
+    ;; indent.c scan_for_column from the start of the line of point to the 0-based END or to the
+    ;; column GOAL: the column word, point where the scan stopped; 0 when declined.
+    (defun nl_fl_scan (st env r out goal end)
+      (if (/= (ptr-read-u64 r 56) 3) 0
+        (if (= (nl_ec_nil env st 11 out) 0) 0
+          (let* ((d (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 24))
+                 (pt (ptr-read-u64 out 8))
+                 (bol (- (nl_gb_bol r d (+ pt 1) (+ (ptr-read-u64 out 16) 1)) 1))
+                 (last (if (= (ptr-read-u64 r 80) 3) bol
+                         (if (= end pt) end (- (nl_gb_eol r d (+ pt 1) (+ end 1)) 1)))))
+            (if (= (nl_fl_tame st env r out bol last) 0) 0
+              (let* ((tw (nl_fl_tab_width st env out))
+                     (ctl (nl_ec_val env st 10 out))
+                     (own (nl_ec_val env st 12 out))
+                     (table (if (= own 3) (nl_ec_val env st 13 out) own))
+                     (cwt (if (= (nl_ec_val env st 15 out) 0) 3 (nl_ec_val env st 14 out))))
+                (if (or (= tw 0) (= ctl 0) (= table 0) (= cwt 0)) 0
+                  (nl_gb_move_column_scan r d goal (if (= ctl 3) (- 0 tw) tw) bol end pt table cwt env))))))))
+    (defun nl_fl_column (st env r out)
+      (let* ((c (nl_fl_scan st env r out 1152921504606846975 (ptr-read-u64 out 8))))
+        (if (= c 0) 2 c)))
+    (defun nl_fl_move_column (st env r out args argc)
+      (let* ((goal (nl_fl_arg args argc 0)))
+        (if (or (< argc 1) (> argc 2) (/= (logand goal 3) 1) (< goal 0)) 2
+          (let* ((c (nl_fl_scan st env r out (sar goal 2) (ptr-read-u64 out 24))))
+            ;; FORCE splits a tab or extends the line: the Lisp scans again.
+            (if (= c 0) 2 (if (= c goal) c (if (= (nl_fl_arg args argc 1) 3) c 2)))))))
+    ;; 1 when no field can stop a motion: the lazy flag of the buffer says so, or the buffer has
+    ;; neither properties nor overlays.
+    (defun nl_fl_fieldless (st env r out)
+      (if (= (nl_fl_plain_vars st env out) 0) 0
+        (if (= (nl_word_canon (ptr-read-u64 r 88)) (nl_word_canon (nl_vector_slot_word st 4))) 1
+          (if (/= (ptr-read-u64 r 56) 3) 0 (= (ptr-read-u64 r 80) 3)))))
+    ;; 1 when the newline cache note of search.c line motion needs no change.
+    (defun nl_fl_cache_noted (st env out)
+      (if (= (nl_ec_nil env (nl_vector_slot_word st 0) 4 out) 0) 0
+        (let* ((want (nl_ec_val env st 7 out)) (have (nl_ec_val env st 8 out)))
+          (if (or (= want 0) (= have 0)) 0
+            (= (if (= want 3) 1 0) (if (= have 3) 1 0))))))
+    ;; `beginning-of-line' 3, `end-of-line' 4, `line-beginning-position' 5, `line-end-position' 6.
+    (defun nl_fl_line (id st env r out n)
+      (if (if (= n 3) 0 (/= (logand n 3) 1)) 2
+        (if (= (nl_fl_fieldless st env r out) 0) 2
+          (if (= (nl_fl_cache_noted st env out) 0) 2
+            (let* ((d (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 24))
+                   (at (nl_gm_line_position r d (if (< id 5) id (- id 2)) (if (= n 3) 1 (sar n 2))
+                                            (+ (ptr-read-u64 out 8) 1) (+ (ptr-read-u64 out 16) 1)
+                                            (+ (ptr-read-u64 out 24) 1))))
+              (if (> id 4) (+ (shl at 2) 1)
+                (seq (nl_gm_goto r at) 3)))))))
+    ;; insdel.c run_undoable_change: 1 when undo is off or simple.el's two functions are the
+    ;; ones whose effect `nl_ec_run' knows.  The Lisp check runs once per function epoch.
+    (defun nl_fl_undo_ok (st env out)
+      (let* ((list (nl_ec_val env (nl_vector_slot_word st 0) 12 out)))
+        (if (= list 0) 0
+          (if (= list 7) 1
+            (let* ((epoch (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0))))
+              (if (= (nl_vector_slot_word st 1) epoch) 1
+                (if (/= (nl_apply_function_w (nl_vector_slot_word st 2) 3 env 0) 7) 0
+                  (let* ((live (nl_fl_state env)))
+                    (if (= live 0) 0 (seq (nl_tp_vset live 1 epoch) 1))))))))))
+    ;; One edit of the current buffer B behind the gates of `nelisp--gb-edit': 7, or 3 declined.
+    (defun nl_fl_edit (st env b out from to str)
+      (let* ((gate (nl_vector_slot_word st 0)))
+        (if (= (nl_fl_undo_ok st env out) 0) 3
+          (if (= (nl_ec_quiet env gate 0 out b) 0) 3
+            (nl_ec_run env gate out b (+ (shl from 2) 1) (+ (shl to 2) 1) str)))))
+    ;; 1 when the string W has text properties of its own, or that cannot be told.
+    (defun nl_fl_string_props (st env out w)
+      (let* ((table (nl_ec_val env st 17 out)))
+        (if (= table 3) 0
+          (let* ((h (if (= table 0) 0 (nl_ht_fast_hdr table))))
+            (if (= h 0) 1
+              (let* ((mode (- -101 (sar (ptr-read-u64 h 48) 2))))
+                (if (< (nl_ht_find_index table w (nl_ht_hash w mode) mode) 0) 0 1)))))))
+    ;; A string of N copies of the ASCII character C, or 0.
+    (defun nl_fl_repeat (c n)
+      (let* ((w (nl_string_new 0 n 1)))
+        (if (= w 0) 0
+          (let* ((d (ptr-read-u64 (- w 4) 24)) (i 0))
+            (seq (while (< i n) (seq (ptr-write-u8 d i c) (setq i (+ i 1)))) w)))))
+    ;; `insert' 7, `insert-and-inherit' 8, `insert-before-markers-and-inherit' 9 of one string or
+    ;; character.  Without intervals nothing is inherited, and `nl_ec_run' declines with them.
+    (defun nl_fl_insert (id st env b r out w)
+      (let* ((c (sar w 2)))
+        (if (or (/= (ptr-read-u64 r 80) 3) (/= (ptr-read-u64 r 56) 3)) 2
+          (if (or (= (nl_ec_nil env st 18 out) 0) (= (nl_fl_undo_ok st env out) 0)) 2
+            (let* ((str (if (= (logand w 3) 1)
+                            (if (or (< c 0) (> c 1114111) (= (sar c 11) 27)
+                                    (if (< c 128) 0 (/= (ptr-read-u64 r 32) 3)))
+                                0 (nl_si_string c))
+                          (if (/= (logand w 7) 4) 0
+                            (if (= (nl_fl_string_props st env out w) 1) 0 w)))))
+              (if (= str 0) 2
+                (let* ((n (logand (ptr-read-u64 (- str 4) 0) 9223372036854775807))
+                       (at (+ (ptr-read-u64 out 8) 1)))
+                  (if (= n 0) 3
+                    (if (/= (nl_fl_edit st env b out at at str) 7) 2
+                      (seq (if (= id 9) (nl_fl_advance_markers r at n) 0) 3))))))))))
+    ;; insdel.c adjust_markers_for_insert with BEFORE_MARKERS: the markers still at AT move on.
+    (defun nl_fl_advance_markers (r at n)
+      (let* ((table (ptr-read-u64 r 48))
+             (pairs (if (= table 3) 1 (nl_gb_marker_pairs table))))
+        (if (<= pairs 1) 0
+          (let* ((off 8) (end (+ 8 (shl (sar (ptr-read-u64 pairs 0) 8) 3))) (old (+ (shl at 2) 1)))
+            (while (< off end)
+              (let* ((key (ptr-read-u64 pairs off)))
+                (seq
+                 (if (= key 3) 0
+                   (let* ((m (nl_gb_marker_address key)))
+                     (if (= (ptr-read-u64 m 24) old) (ptr-write-u64 m 24 (+ old (shl n 2))) 0)))
+                 (setq off (+ off 16)))))))))
+    (defun nl_fl_insert_char (st env b r out args argc)
+      (let* ((w (nl_fl_arg args argc 0)) (nw (nl_fl_arg args argc 1))
+             (n (if (= nw 3) 1 (sar nw 2))))
+        (if (or (< argc 1) (> argc 3) (/= (logand w 3) 1) (< w 0) (> w 511)
+                (if (= nw 3) 0 (/= (logand nw 3) 1)) (< n 1) (> n 4000)
+                (/= (ptr-read-u64 r 80) 3) (/= (ptr-read-u64 r 56) 3)
+                (= (nl_fl_undo_ok st env out) 0))
+            2
+          (let* ((str (nl_fl_repeat (sar w 2) n)) (at (+ (ptr-read-u64 out 8) 1)))
+            (if (= str 0) 2
+              (if (= (nl_fl_edit st env b out at at str) 7) 3 2))))))
+    (defun nl_fl_delete (st env b r out x y)
+      (let* ((s (nl_fl_pos x)) (e (nl_fl_pos y)) (lo (if (< s e) s e)) (hi (if (< s e) e s)))
+        (if (or (< s 1) (< e 1) (<= lo (ptr-read-u64 out 16)) (> hi (+ (ptr-read-u64 out 24) 1))) 2
+          (if (= s e) 3
+            (if (or (/= (ptr-read-u64 r 80) 3) (/= (ptr-read-u64 r 56) 3)) 2
+              (if (= (nl_fl_edit st env b out lo hi 3) 7) 3 2))))))
+    ;; indent.c Findent_to: tabs, then spaces, each an insertion of its own.  When the second one
+    ;; declines the Lisp goes on from the column reached.
+    (defun nl_fl_indent_to (st env b r out args argc)
+      (let* ((cw (nl_fl_arg args argc 0)) (mw (nl_fl_arg args argc 1)))
+        (if (or (< argc 1) (> argc 2) (/= (logand cw 3) 1)
+                ;; With a minimum the Lisp could not go on after a first insertion.
+                (if (= mw 3) 0 (/= mw 1))) 2
+          (let* ((from (nl_fl_scan st env r out 1152921504606846975 (ptr-read-u64 out 8)))
+                 (cur (sar from 2))
+                 (to (if (< cur (sar cw 2)) (sar cw 2) cur)))
+            (if (or (= from 0) (> to (+ cur 4000))) 2
+              (if (= to cur) from
+                (let* ((tw (nl_fl_tab_width st env out))
+                       (tabs (nl_ec_val env st 16 out))
+                       (n (if (= tabs 3) 0 (- (/ to tw) (/ cur tw))))
+                       (spaces (if (= n 0) (- to cur) (- to (* tw (/ to tw)))))
+                       (at (+ (ptr-read-u64 out 8) 1)))
+                  (if (or (= tabs 0) (/= (ptr-read-u64 r 80) 3) (= (nl_fl_undo_ok st env out) 0)) 2
+                    (if (if (= n 0) 0 (/= (nl_fl_indent_part st env b out at 9 n) 7)) 2
+                      (if (if (= spaces 0) 0 (/= (nl_fl_indent_part st env b out (+ at n) 32 spaces) 7)) 2
+                        (+ (shl to 2) 1)))))))))))
+    (defun nl_fl_indent_part (st env b out at c n)
+      (let* ((str (nl_fl_repeat c n)))
+        (if (= str 0) 3 (nl_fl_edit st env b out at at str))))
+    ;; The bytes of the internal form of the character C, 0 for a raw byte or none.
+    (defun nl_fl_char_bytes (c)
+      (if (< c 0) 0 (if (< c 128) 1 (if (< c 2048) 2 (if (< c 65536) 3 (if (< c 2097152) 4 0))))))
+    ;; Byte I of the N byte form of C.
+    (defun nl_fl_char_byte (c n i)
+      (if (= n 1) c
+        (if (= i 0) (logior (if (= n 2) 192 (if (= n 3) 224 240)) (shr c (* 6 (- n 1))))
+          (logior 128 (logand (shr c (* 6 (- (- n 1) i))) 63)))))
+    ;; editfns.c Fsubst_char_in_region.  The characters keep their place, so intervals and
+    ;; markers stay; one tick for the whole change, one undo pair per character.
+    (defun nl_fl_subst (st env b r out args argc)
+      (let* ((s (nl_fl_pos (nl_fl_arg args argc 0))) (e (nl_fl_pos (nl_fl_arg args argc 1)))
+             (fw (nl_fl_arg args argc 2)) (tw (nl_fl_arg args argc 3))
+             (lo (- (if (< s e) s e) 1)) (hi (- (if (< s e) e s) 1))
+             (uni (if (= (ptr-read-u64 r 32) 3) 0 1))
+             (n (if (/= (logand fw 3) 1) 0
+                  (if (= uni 1) (if (< (sar fw 2) 256) 1 0) (nl_fl_char_bytes (sar fw 2))))))
+        (if (or (< argc 4) (> argc 5) (< s 1) (< e 1) (< lo (ptr-read-u64 out 16))
+                (> hi (ptr-read-u64 out 24)) (= n 0) (< fw 0) (/= (logand tw 3) 1) (< tw 0)
+                (if (= uni 1) (> tw 1021) (/= n (nl_fl_char_bytes (sar tw 2))))
+                (= fw tw) (/= (nl_fl_arg args argc 4) 3) (/= (ptr-read-u64 r 56) 3))
+            2
+          (let* ((d (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 24)) (state (alloc-bytes 16 8)))
+            (seq
+             (ptr-write-u64 state 0 lo)
+             (ptr-write-u64 state 8 (nl_gb_c2b r d lo))
+             (if (= (nl_fl_subst_find r (sar fw 2) n uni hi state) 0) 3
+               (nl_fl_subst_change st env b r out (sar fw 2) (sar tw 2) n uni hi state)))))))
+    ;; Advance STATE (character 0, byte 8) to the next FROM of N bytes below HI: 1, or 0.
+    (defun nl_fl_subst_find (r from n uni hi state)
+      (let* ((d (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 24))
+             (gb (sar (ptr-read-u64 r 144) 2))
+             (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807)
+                      (sar (ptr-read-u64 r 152) 2)))
+             (one (if (= uni 1) 1 (if (= (ptr-read-u64 r 152) (ptr-read-u64 r 120)) 1 0)))
+             (first (nl_fl_char_byte from n 0))
+             (p (ptr-read-u64 state 0)) (q (ptr-read-u64 state 8)) (hit 0))
+        (seq
+         (while (if (= hit 0) (< p hi) 0)
+           (let* ((a (+ d (if (< q gb) q (+ q gapb)))) (x (ptr-read-u8 a 0)))
+             (if (if (= x first) (if (= n 1) 1 (nl_fl_subst_same a from n)) 0) (setq hit 1)
+               (seq
+                (setq p (+ p 1))
+                (setq q (+ q (if (= one 1) 1
+                               (if (< x 128) 1 (if (< x 224) 2 (if (< x 240) 3 (if (< x 248) 4 5)))))))))))
+         (ptr-write-u64 state 0 p)
+         (ptr-write-u64 state 8 q)
+         hit)))
+    (defun nl_fl_subst_same (a from n)
+      (let* ((i 1) (same 1))
+        (seq
+         (while (if (= same 1) (< i n) 0)
+           (seq (if (= (ptr-read-u8 a i) (nl_fl_char_byte from n i)) 0 (setq same 0))
+                (setq i (+ i 1))))
+         same)))
+    ;; STATE is at the first occurrence.
+    (defun nl_fl_subst_change (st env b r out from to n uni hi state)
+      (let* ((gate (nl_vector_slot_word st 0)) (first (ptr-read-u64 state 0))
+             (tick (ptr-read-u64 r 96)))
+        (if (or (/= (logand tick 3) 1) (= (nl_fl_undo_ok st env out) 0)) 2
+          (if (= (nl_ec_quiet env gate 0 out b) 0) 2
+            (if (= (nl_fl_tame st env r out first hi) 0) 2
+              (let* ((undo (if (= (nl_ec_val env gate 12 out) 7) 0 1)))
+                (if (if (= undo 0) 0 (= (nl_fl_undo_live env gate out b r) 0)) 2
+                  (seq
+                   (while (= (nl_fl_subst_find r from n uni hi state) 1)
+                     (seq
+                      (if (= undo 0) 0
+                        (nl_fl_subst_record env gate out b (ptr-read-u64 state 0)))
+                      (nl_fl_subst_put r to n (ptr-read-u64 state 8))
+                      (ptr-write-u64 state 0 (+ (ptr-read-u64 state 0) 1))
+                      (ptr-write-u64 state 8 (+ (ptr-read-u64 state 8) n))))
+                   (wf_dirty_escape)
+                   (if (or (= n 1) (= uni 1)) 0 (ptr-write-u64 r 136 7))
+                   (ptr-write-u64 r 40 7)
+                   (ptr-write-u64 r 96 (+ tick (nl_gb_modiff (- hi first))))
+                   (ptr-write-u64 r 128 3)
+                   3))))))))
+    (defun nl_fl_subst_put (r to n q)
+      (let* ((h (- (ptr-read-u64 r 24) 4))
+             (a (+ (ptr-read-u64 h 24)
+                   (if (< q (sar (ptr-read-u64 r 144) 2)) q
+                     (+ q (- (logand (ptr-read-u64 h 0) 9223372036854775807) (sar (ptr-read-u64 r 152) 2))))))
+             (i 0))
+        (while (< i n)
+          (seq (ptr-write-u8 a i (nl_fl_char_byte to n i)) (setq i (+ i 1))))))
+    ;; The conditions under which `nl_ec_run' records undo for B, a modified buffer.
+    (defun nl_fl_undo_live (env gate out b r)
+      (if (= (nl_ec_cell env (nl_vector_slot_word gate 12)) 0) 0
+        (if (= (nl_ec_modified env gate out b r) 0) 0
+          (if (or (= (nl_ec_nil env gate 17 out) 1) (= (nl_ec_val env gate 17 out) 0)) 0
+            (nl_ec_memq (nl_ec_val env gate 16 out) b)))))
+    ;; undo.c record_change of the character at the 0-based P: the deletion, then the insertion.
+    (defun nl_fl_subst_record (env gate out b p)
+      (let* ((beg (+ (shl (+ p 1) 2) 1))
+             (list (nl_ec_val env gate 12 out))
+             (point (nl_ec_point env gate out b list beg))
+             (tail (if (= point 0) list (nl_ec_cons point list)))
+             (old (nl_gb_substring b p (+ p 1)))
+             (sign (if (= (ptr-read-u64 out 8) (+ p 1)) (+ (shl (- 0 (+ p 1)) 2) 1) beg)))
+        (seq
+         (setq tail (nl_ec_cons (nl_ec_cons old sign) tail))
+         (setq tail (nl_ec_cons (nl_ec_cons beg (+ beg 4)) tail))
+         (extern-call wf_bytecode_w_local_set env (nl_vector_slot_word gate 12) tail))))
+    ;; textprop.c over a range of the current buffer: `set-text-properties' 14,
+    ;; `put-text-property' 15, `remove-text-properties' 16, `remove-list-of-text-properties' 17,
+    ;; `text-property-not-all' 18.  An empty range is no range (validate_interval_range), and a
+    ;; buffer without intervals has nothing to remove or to find.
+    (defun nl_fl_prop_range (id b r out args argc)
+      (let* ((five (if (= id 15) 1 (if (= id 18) 1 0)))
+             (s (nl_fl_pos (nl_fl_arg args argc 0))) (e (nl_fl_pos (nl_fl_arg args argc 1)))
+             (props (nl_fl_arg args argc 2)) (value (nl_fl_arg args argc 3))
+             (object (nl_fl_arg args argc (+ 3 five))))
+        (if (or (< argc (+ 3 five)) (> argc (+ 4 five)) (< s 1) (< e 1)
+                (if (= object 3) 0 (/= object b))
+                (if (= id 14) (/= props 3) 0))
+            2
+          (if (= s e) (if (= (nl_fl_arg args argc 0) (nl_fl_arg args argc 1)) 3 2)
+            (if (/= (ptr-read-u64 r 80) 3) 2
+              (if (or (<= (if (< s e) s e) (ptr-read-u64 out 16))
+                      (> (if (< s e) e s) (+ (ptr-read-u64 out 24) 1)))
+                  2
+                (if (= id 15) 2
+                  (if (= id 18) (if (= value 3) 3 (+ (shl (if (< s e) s e) 2) 1)) 3))))))))
+    (defun nl_fl_props_at (b r out pos object)
+      (let* ((p (nl_fl_pos pos)))
+        (if (or (if (= object 3) 0 (/= object b)) (/= (ptr-read-u64 r 80) 3)
+                (<= p (ptr-read-u64 out 16)) (> p (+ (ptr-read-u64 out 24) 1)))
+            2 3)))
+    ;; A name found in the plist itself; `category', aliases and defaults are left to Lisp.
+    (defun nl_fl_get_prop (st env b r out args argc)
+      (let* ((p (nl_fl_pos (nl_fl_arg args argc 0))) (key (nl_word_canon (nl_fl_arg args argc 1)))
+             (object (nl_fl_arg args argc 2)) (root (ptr-read-u64 r 80)))
+        (if (or (< argc 2) (> argc 3) (if (= object 3) 0 (/= object b))
+                (<= p (ptr-read-u64 out 16)) (> p (+ (ptr-read-u64 out 24) 1))
+                (= (nl_ec_nil env st 5 out) 0))
+            2
+          (if (or (= root 3) (> p (ptr-read-u64 out 32))) 3
+            (if (= (nl_ec_nil env st 6 out) 0) 2
+              (let* ((node (nl_fl_node root (- p 1) out))
+                     (l (if (= node 0) 3 (nl_tp_slot node 3))) (answer (if (= node 0) 2 3)))
+                (seq
+                 (while (= (nl_ec_consp l) 1)
+                   (let* ((rest (nl_cons_cdr_word l)) (k (nl_word_canon (nl_cons_car_word l))))
+                     (if (= (nl_ec_consp rest) 0) (seq (setq l 3) (setq answer 2))
+                       (if (= k key) (seq (setq answer (nl_cons_car_word rest)) (setq l 3))
+                         (seq (if (= k (nl_word_canon (nl_vector_slot_word (nl_vector_slot_word st 3) 0)))
+                                  (setq answer 2) 0)
+                              (setq l (nl_cons_cdr_word rest)))))))
+                 answer)))))))
+    ;; category.c Fchar_category_set.
+    (defun nl_fl_category (st env out w)
+      (if (or (/= (logand w 3) 1) (< w 0) (> w 16777213)) 2
+        (let* ((own (nl_ec_val env st 19 out))
+               (table (if (= own 3) (nl_ec_val env st 20 out) own)))
+          (if (or (= table 0) (= table 3)) 2
+            (let* ((set (nk_chars_table_ref table (sar w 2) env)))
+              (if (or (= set 0) (= set 3)) 2 set))))))
+    ;; charset.c Fcharset_after of an ASCII character: `ascii'; nil outside the text.
+    (defun nl_fl_charset (st r out w)
+      (let* ((p (if (= w 3) (+ (ptr-read-u64 out 8) 1) (nl_fl_pos w))))
+        (if (< p 1) 2
+          (if (or (<= p (ptr-read-u64 out 16)) (> p (ptr-read-u64 out 24))) 3
+            (if (< (nl_gb_at r (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 24) (- p 1)) 128)
+                (nl_vector_slot_word st 21)
+              2)))))
+    ;; syntax.c Fbackward_prefix_chars when the character before point is no prefix.
+    (defun nl_fl_prefix_chars (st env r out)
+      (if (= (nl_ec_nil env st 22 out) 0) 2
+        (if (= (ptr-read-u64 out 8) (ptr-read-u64 out 16)) 3
+          (let* ((ready (nl_la_symbols 0))
+                 (table (if (= ready 0) 0 (nl_rx_syntax_table env)))
+                 (c (nl_gb_at r (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 24) (- (ptr-read-u64 out 8) 1))))
+            (if (or (= table 0) (< c 0) (if (< c 128) 0 (/= (ptr-read-u64 r 32) 3))) 2
+              (let* ((entry (nk_chars_table_ref table c env)))
+                (if (= entry 3) 3
+                  (if (/= (nl_ec_consp entry) 1) 2
+                    (let* ((code (nl_cons_car_word entry)))
+                      (if (/= (logand code 3) 1) 2
+                        (if (or (= (logand (sar code 2) 255) 6) (/= (logand (sar code 22) 1) 0)) 2
+                          3)))))))))))
+    ;; `minibufferp' of the current buffer: its name does not start with a space.
+    (defun nl_fl_minibufferp (st env r out args argc)
+      (if (or (> argc 2) (/= (nl_fl_arg args argc 0) 3)
+              (= (nl_ec_nil env st 23 out) 0) (= (nl_ec_nil env st 24 out) 0))
+          2
+        (let* ((name (ptr-read-u64 r 16)))
+          (if (/= (logand name 7) 4) 2
+            (if (= (logand (ptr-read-u64 (- name 4) 0) 9223372036854775807) 0) 3
+              (if (= (ptr-read-u8 (ptr-read-u64 (- name 4) 24) 0) 32) 2 3))))))
     (defun nl_tp_attach_run (stk sp resw)
       (let* ((root (heap-read-u64 stk (* (- sp 3) 8)))
              (kw (heap-read-u64 stk (* (- sp 2) 8)))

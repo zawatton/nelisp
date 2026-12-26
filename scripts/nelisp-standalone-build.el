@@ -14201,7 +14201,8 @@ REPL-facing module it feeds."
            (ptr-write-u64 (data-addr nl_ed_words) 16 0)
            (ptr-write-u64 (data-addr nl_ed_words) 24 0)
            (ptr-write-u64 (data-addr nl_ed_words) 32 0)
-           (ptr-write-u64 (data-addr nl_ed_words) 40 0)))
+           (ptr-write-u64 (data-addr nl_ed_words) 40 0)
+           (ptr-write-u64 (data-addr nl_ed_words) 48 0)))
     (defun nl_fvcache_forget_all ()
       (let* ((_ed (nl_ed_words_forget))
              (base (heap-read-u64 (data-addr nl_fvcache_table_base) 0)))
@@ -16658,7 +16659,32 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "run-hook-with-args-until-success") :word . (nl_hk_success_w args env))
     ((:lit "run-hook-with-args-until-failure") :word . (nl_hk_failure_w args env))
     ((:lit "nelisp--self-insert-usual") :word . (nl_si_prim_w args env))
-    ((:lit "nelisp--keymap-modes-off-p") :word . (nl_km_off_prim_w args env)))
+    ((:lit "nelisp--keymap-modes-off-p") :word . (nl_km_off_prim_w args env))
+    ;; The public text primitives (`nl_fl_w'), installed by emacs-cc-z-textentry-1.el.
+    ((:lit "nelisp--fl-current-column") :word . (nl_fl_w args env 1))
+    ((:lit "nelisp--fl-move-to-column") :word . (nl_fl_w args env 2))
+    ((:lit "nelisp--fl-beginning-of-line") :word . (nl_fl_w args env 3))
+    ((:lit "nelisp--fl-end-of-line") :word . (nl_fl_w args env 4))
+    ((:lit "nelisp--fl-line-beginning-position") :word . (nl_fl_w args env 5))
+    ((:lit "nelisp--fl-line-end-position") :word . (nl_fl_w args env 6))
+    ((:lit "nelisp--fl-insert") :word . (nl_fl_w args env 7))
+    ((:lit "nelisp--fl-insert-and-inherit") :word . (nl_fl_w args env 8))
+    ((:lit "nelisp--fl-insert-before-markers-and-inherit") :word . (nl_fl_w args env 9))
+    ((:lit "nelisp--fl-insert-char") :word . (nl_fl_w args env 10))
+    ((:lit "nelisp--fl-delete-region") :word . (nl_fl_w args env 11))
+    ((:lit "nelisp--fl-subst-char-in-region") :word . (nl_fl_w args env 12))
+    ((:lit "nelisp--fl-indent-to") :word . (nl_fl_w args env 13))
+    ((:lit "nelisp--fl-set-text-properties") :word . (nl_fl_w args env 14))
+    ((:lit "nelisp--fl-put-text-property") :word . (nl_fl_w args env 15))
+    ((:lit "nelisp--fl-remove-text-properties") :word . (nl_fl_w args env 16))
+    ((:lit "nelisp--fl-remove-list-of-text-properties") :word . (nl_fl_w args env 17))
+    ((:lit "nelisp--fl-text-property-not-all") :word . (nl_fl_w args env 18))
+    ((:lit "nelisp--fl-text-properties-at") :word . (nl_fl_w args env 19))
+    ((:lit "nelisp--fl-get-text-property") :word . (nl_fl_w args env 20))
+    ((:lit "nelisp--fl-char-category-set") :word . (nl_fl_w args env 21))
+    ((:lit "nelisp--fl-charset-after") :word . (nl_fl_w args env 22))
+    ((:lit "nelisp--fl-backward-prefix-chars") :word . (nl_fl_w args env 23))
+    ((:lit "nelisp--fl-minibufferp") :word . (nl_fl_w args env 24)))
   "Unified (MATCH . IMPL) builtin dispatch table for `nelisp_apply_function'.
 MATCH = (:u8 NAME) for <=8-byte u64-packed names, (:lit NAME) for full-length
 `sexp-name-eq' compare (any length).")
@@ -52001,6 +52027,17 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((1 . 1) nelisp--syntax-plain-subject)
     ((1 . 1) nelisp--match-beginning-words nelisp--match-end-words match-beginning match-end)
     ((1 . 1) nelisp--gb-excursion nelisp--keymap-modes-off-p)
+    ((0 . 0) nelisp--fl-current-column nelisp--fl-backward-prefix-chars)
+    ((1 . 2) nelisp--fl-move-to-column nelisp--fl-indent-to nelisp--fl-text-properties-at)
+    ((0 . 1) nelisp--fl-beginning-of-line nelisp--fl-end-of-line nelisp--fl-line-beginning-position nelisp--fl-line-end-position nelisp--fl-charset-after)
+    ((0 . many) nelisp--fl-insert nelisp--fl-insert-and-inherit nelisp--fl-insert-before-markers-and-inherit)
+    ((1 . 3) nelisp--fl-insert-char)
+    ((2 . 2) nelisp--fl-delete-region)
+    ((4 . 5) nelisp--fl-subst-char-in-region nelisp--fl-put-text-property nelisp--fl-text-property-not-all)
+    ((3 . 4) nelisp--fl-set-text-properties nelisp--fl-remove-text-properties nelisp--fl-remove-list-of-text-properties)
+    ((2 . 3) nelisp--fl-get-text-property)
+    ((1 . 1) nelisp--fl-char-category-set)
+    ((0 . 2) nelisp--fl-minibufferp)
     ((1 . many) nelisp--run-hook-with-args nelisp--run-hook-until-success
                 nelisp--run-hook-until-failure run-hook-with-args
                 run-hook-with-args-until-success run-hook-with-args-until-failure)
@@ -59664,6 +59701,30 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--unicode-property-ref" "nelisp--gb-replace-plain" "nelisp--gb-edit"
     "nelisp--gb-motion"
     "nelisp--gb-excursion"
+    "nelisp--fl-current-column"
+    "nelisp--fl-move-to-column"
+    "nelisp--fl-beginning-of-line"
+    "nelisp--fl-end-of-line"
+    "nelisp--fl-line-beginning-position"
+    "nelisp--fl-line-end-position"
+    "nelisp--fl-insert"
+    "nelisp--fl-insert-and-inherit"
+    "nelisp--fl-insert-before-markers-and-inherit"
+    "nelisp--fl-insert-char"
+    "nelisp--fl-delete-region"
+    "nelisp--fl-subst-char-in-region"
+    "nelisp--fl-indent-to"
+    "nelisp--fl-set-text-properties"
+    "nelisp--fl-put-text-property"
+    "nelisp--fl-remove-text-properties"
+    "nelisp--fl-remove-list-of-text-properties"
+    "nelisp--fl-text-property-not-all"
+    "nelisp--fl-text-properties-at"
+    "nelisp--fl-get-text-property"
+    "nelisp--fl-char-category-set"
+    "nelisp--fl-charset-after"
+    "nelisp--fl-backward-prefix-chars"
+    "nelisp--fl-minibufferp"
     "nelisp--run-hooks"
     "nelisp--run-hook-with-args"
     "nelisp--run-hook-until-success"
