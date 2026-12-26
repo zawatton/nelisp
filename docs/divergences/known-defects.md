@@ -79,10 +79,6 @@ The native `insert` accepts an integer past the last character: `(insert 4194304
 
 `(insert (propertize "ab" 'read-only t) "cd")` returns normally. GNU Emacs checks before each argument and signals `text-read-only` for `"cd"`; NeLisp checks once before the first.
 
-### current-column-invisible-text
-
-`(progn (insert "abcdef") (put-text-property 2 4 'invisible t) (goto-char 6) (current-column))` answers 5. GNU Emacs does not count invisible characters and answers 3.
-
 ### labeled-restriction-widen
 
 In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, NeLisp's `widen` removes the labeled restriction and answers `(1 7)` for a buffer of six characters; GNU Emacs answers `(2 4)`.
@@ -117,3 +113,31 @@ After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t 
 ### no-threads
 
 `(featurep 'threads)` is nil and `make-thread` is void: the runtime has no Lisp threads. GNU's `thread-tests.el` skips 36 tests that GNU runs.
+
+### process-pty
+
+A subprocess is always connected by pipes. `(process-tty-name (make-process :name "p" :command '("sleep" "1") :connection-type 'pty))` is a terminal name in GNU Emacs and nil in NeLisp (`make-process/connection-type/*` and `make-process/noquery-stderr` in `process-tests.el`). A pty needs the spawn code to open `/dev/ptmx`, make the child a session leader and give it the slave as its controlling terminal.
+
+### libxml-parse
+
+`(with-temp-buffer (insert "<a>x</a>") (libxml-parse-xml-region (point-min) (point-max)))` is `(a nil "x")` in GNU Emacs and nil in NeLisp: there is no XML or HTML parser.
+
+### sqlite-object-type
+
+`(type-of (sqlite-open))` is `sqlite` in GNU Emacs and `vector` in NeLisp. The database and statement objects need their own object types.
+
+### default-value-under-dynamic-binding
+
+With `(defvar v 1)`, `(let ((v 2)) (setq-default v 3) (default-toplevel-value 'v))` is 1 in GNU Emacs and 3 in NeLisp after `setq-default` inside nested bindings (`binding-test-toplevel-values`).
+
+### defvar-bool
+
+GNU converts a value stored in a boolean C variable to t or nil: `(let ((display-hourglass 5)) display-hourglass)` is t there and 5 in NeLisp. The variables have no forwarding.
+
+### error-object-identity
+
+An error caught and signaled again with `(signal (car err) (cdr err))`, or passed through `condition-case` in two places, is the same object in GNU Emacs; NeLisp builds a new list, so `eq` answers nil (`eval-tests--error-id`).
+
+### uncaught-error-backtrace
+
+In batch mode GNU Emacs prints `Error: error ("Boo")` and one ` foo()` line per frame for an uncaught error. NeLisp prints `nelisp: uncaught error: ...` with its own frame format (`eval-tests/backtrace-in-batch-mode`).
