@@ -336,3 +336,11 @@ gamma delta
 - Counts: 2,372 compared, 1,798 equal, 258 fixed, 574 left (450 output differences, 124 process failures); 749 skipped.
 - `remove-hook` was tried twice. The runtime definition was not interactive (`commandp` false). Loading the current full `nelisp-stdlib-misc.el` source to exercise an interactive owner makes scratch setup fail in `lisp-data-mode` with `wrong-type-argument: (obarrayp #<object>)`, so the attempted interactive spec was reverted. Minimal case: buffer-local fixture `before-save-hook=(ignore)`, answers `before-save-hook`, `ignore`. Next take `about-emacs` and inspect its source-backed result.
 - anvil: `nested-defun-read`, `nested-defun-replace`, `file-replace-string`, `file-create`, `file-read`, and `nested-parens-check` helped. No patch.
+
+
+## About screen uses current copyright owner (2026-06-10)
+
+- Added `par-cxcmd1-about-emacs.el/.gnu`. GNU about-screen output includes build and platform details, so the row compares the stable first line after invoking the real command. The prebuilt runtime failed with void `emacs-copyright`; loading the current `emacs-c-vars-gnu.el` owner in the runtime resolves it. The focused row passes 1/1.
+- Counts: 2,372 compared, 1,799 equal, 259 fixed, 573 left (449 output differences, 124 process failures); 749 skipped.
+- Next: refresh the largest remaining repeated group after this harness update; the old TSV includes stale prompt and face rows.
+- anvil: `defs-search`, `nested-defun-read`, and `file-create` helped. No patch.

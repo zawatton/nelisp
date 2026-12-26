@@ -1,0 +1,1 @@
+This is GNU Emacs, one component of the GNU/Linux operating system.
