@@ -1,0 +1,7 @@
+short ascii                    (98 98 101 100)
+long ascii                     (97 97 nil 97)
+multibyte                      (233 128578 233 122)
+marker positions               (99 98)
+out of range                   (nil nil nil nil)
+string errors                  ((wrong-type-argument (integer-or-marker-p "2")) (wrong-type-argument (integer-or-marker-p "2")))
+float errors                   ((wrong-type-argument (integer-or-marker-p 1.5)) (wrong-type-argument (integer-or-marker-p 1.5)))

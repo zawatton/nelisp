@@ -1,57 +1,48 @@
 # Primitive speed census, part 2
 
-Preliminary local data only; the branch-matched runtime was built with `make standalone-reader-dynamic`. `perf` and Callgrind are unavailable, and `perf_event_open` is denied, so these are byte-compiled long-loop timings with an empty-loop subtraction. Times below are for a pair of forward/backward calls per loop (2,000,000 calls), median of five runs.
+All rows below use the branch-built runtime dump. Timings are byte-compiled CPU-bound loops with an empty-loop subtraction, repeated five times; pair rows contain two calls per iteration. These are local timing estimates, not instruction counts. `perf` and Callgrind are unavailable, direct `perf_event_open` is denied, and the runtime CPU profiler entry point is absent.
 
-| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+## Census before the native leaf change
+
+| Function | Shape | Calls/row | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---:|---|
+| `forward-char` | short ASCII | 2M | 0.0258 | 0.1253 | 4.9x | Polyfill point/bounds reads and goto helper. |
+| `forward-char` | long ASCII | 2M | 0.0258 | 0.1224 | 4.7x | Same path. |
+| `forward-char` | multibyte | 2M | 0.0332 | 0.1233 | 3.7x | Same path. |
+| `forward-line` | short ASCII | 200K | 0.0091 | 0.0251 | 2.8x | Lisp point/EOL/goto helper calls. |
+| `forward-line` | long ASCII | 200K | 0.6271 | 0.5036 | 0.8x | Newline scan. |
+| `forward-line` | multibyte | 200K | 1.0513 | 0.9987 | 0.9x | Newline scan. |
+| `beginning-of-line` | short ASCII | 100K | 0.0277 | 0.0641 | 2.3x | `line-beginning-position` and goto helper. |
+| `beginning-of-line` | long ASCII | 100K | 0.0272 | 0.0808 | 3.0x | Same path. |
+| `beginning-of-line` | multibyte | 100K | 0.0293 | 0.0949 | 3.2x | Same path. |
+| `line-number-at-pos` | short ASCII | 200K | 0.0107 | 0.2668 | 24.9x | No Lisp definition in repo index; profile unavailable. |
+| `line-number-at-pos` | long ASCII | 200K | 2.0323 | 1.0544 | 0.5x | Runtime faster on repeated long-position query. |
+| `line-number-at-pos` | multibyte | 200K | 2.6737 | 0.9700 | 0.4x | Runtime faster on repeated long-position query. |
+| `count-lines` | short ASCII | 20K | 0.0295 | 0.1058 | 3.6x | Runtime scans buffer text. |
+| `count-lines` | long ASCII | 100K | 0.2418 | 0.2192 | 0.9x | Runtime scans buffer text. |
+| `count-lines` | multibyte | 100K | 0.2427 | 0.2057 | 0.8x | Runtime scans buffer text. |
+| `char-after` | short ASCII | 1M | 0.0069 | 0.0392 | 5.7x | Existing `nl_gb_fast` leaf plus text reader. |
+| `char-after` | long ASCII | 1M | 0.0088 | 0.0402 | 4.6x | Same path. |
+| `char-after` | multibyte | 1M | 0.0132 | 0.0512 | 3.9x | Same path; multibyte character/byte mapping. |
+
+## Change and after measurements
+
+The `nl_gb_fast` leaf handled `char-after` and `char-before` with an explicit integer position by decoding and validating current point as well. The new branch checks the supplied position against accessible bounds and reads the character without that unrelated point work. Marker, nil, invalid type, and other leaf IDs keep the old path.
+
+| Function | Shape | GNU before/after seconds | Runtime before/after seconds | Ratio after | Where time goes |
 |---|---|---:|---:|---:|---|
-| `forward-char` | short ASCII | 0.0230 | 0.0690 | 3.0x | Profile unavailable; Lisp path reads point/min/max and calls `nelisp-ec-goto-char`. |
-| `forward-char` | long ASCII | 0.0210 | 0.0862 | 4.1x | Profile unavailable; same Lisp path. |
-| `forward-char` | multibyte | 0.0267 | 0.0704 | 2.6x | Profile unavailable; same Lisp path. |
+| `char-after` | short ASCII | 0.0069 / 0.0054 | 0.0392 / 0.0303 | 5.6x | Leaf bounds check and `nl_gb_at`. |
+| `char-after` | long ASCII | 0.0088 / 0.0033 | 0.0402 / 0.0300 | 9.1x | Same path; GNU timing varied between runs. |
+| `char-after` | multibyte | 0.0132 / 0.0067 | 0.0512 / 0.0474 | 7.1x | `nl_gb_at` maps char position to byte position. |
+| `char-before` | short ASCII | not sampled / 0.0069 | not sampled / 0.0330 | 4.8x | Same leaf path. |
+| `char-before` | long ASCII | not sampled / 0.0075 | not sampled / 0.0298 | 4.0x | Same leaf path. |
+| `char-before` | multibyte | not sampled / 0.0107 | not sampled / 0.0492 | 4.6x | Same leaf path. |
 
-`goto-char` was measured separately with 10,000,000 calls and a paired old/new wrapper check. Its times were too noisy to rank, and removing the `fboundp` check did not improve the paired runtime measurements, so that source edit was reverted. The semantic comparison row remains in `test/par-goto-char-speed2.el`.
+`par-char-after-before-speed2` matched GNU on all 7 output rows, including ASCII/multibyte, markers, out-of-range positions, and type errors. Five related selfgate rows also matched after the change. A runtime instruction profile is still unavailable.
 
-## Forward-char design decision
+## Designs left
 
-There is no `forward-char` native call entry in the current FXIR table. The polyfill makes separate point, point-min, point-max, and goto-char calls. A direct leaf could accept nil or a fixnum, compute `PT + N`, and update PT when the result is within BEGV..ZV. It would decline invalid types and boundary crossings to the existing Lisp path, preserving its type errors and clamped `beginning-of-buffer` / `end-of-buffer` behavior. Expected fast-path cost: decode the optional argument, read PT and bounds, add and compare, write PT, return nil. This needs a native-entry design and instruction evidence before implementation.
-
-The census and before/after table are incomplete. See `handoff-cxspeed2.md` for counts and the next item.
-
-`forward-line` was measured with 200,000 calls per row (100,000 forward/backward pairs), median of five runs:
-
-| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
-|---|---|---:|---:|---:|---|
-| `forward-line` | short ASCII | 0.0086 | 0.0217 | 2.5x | Profile unavailable; Lisp path calls point/bounds/EOL/goto helpers. |
-| `forward-line` | long ASCII | 0.8170 | 0.4788 | 0.6x | Runtime polyfill scans line endings through its direct substrate loop. |
-| `forward-line` | multibyte | 0.9899 | 0.9676 | 1.0x | Runtime polyfill scans line endings through its direct substrate loop. |
-
-The GNU and runtime result/point pairs matched for short, long, and multibyte inputs (3/3). No change was made. The existing direct native call leaf for `forward-line` would need a design that accepts an integer count, scans newline bytes while tracking character and byte positions, updates point, and returns the remaining line count. It should decline unsupported buffer representations or edge cases to the Lisp polyfill. Expected cost is one argument decode plus one scan over the requested text distance, with no per-line Lisp helper dispatch.
-
-`beginning-of-line` was measured by pairing `end-of-line` reset calls with a call to `beginning-of-line`, subtracting the reset loop (100,000 target calls per row), median of five runs:
-
-| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
-|---|---|---:|---:|---:|---|
-| `beginning-of-line` | short ASCII | 0.0312 | 0.0463 | 1.5x | Profile unavailable; polyfill calls `line-beginning-position` then `nelisp-ec-goto-char`. |
-| `beginning-of-line` | long ASCII | 0.0184 | 0.0518 | 2.8x | Profile unavailable; same two-call Lisp path. |
-| `beginning-of-line` | multibyte | 0.0180 | 0.0782 | 4.3x | Profile unavailable; same two-call Lisp path. |
-
-The GNU and runtime return values and points matched on all three shapes. No change was made. A direct leaf would need to handle nil/fixnum N by scanning to the requested line start and writing point; it should decline unsupported argument types or buffer states. For N=1, expected cost is one point/bounds read, a backward newline scan, one point write, and nil return. A new native leaf needs instruction evidence and a field-motion compatibility design before implementation.
-
-`line-number-at-pos` was measured at a fixed position (200,000 calls per row), median of five runs:
-
-| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
-|---|---|---:|---:|---:|---|
-| `line-number-at-pos` | short ASCII | 0.0083 | 0.2770 | 33.4x | Profile unavailable; no Lisp definition in the repo index. |
-| `line-number-at-pos` | long ASCII | 2.7147 | 0.6633 | 0.2x | Runtime is faster for this repeated long-position case. |
-| `line-number-at-pos` | multibyte | 2.6358 | 0.6693 | 0.3x | Runtime is faster for this repeated long-position case. |
-
-GNU/runtime results matched on all three positions (3/3). A direct `line-number-at-pos` leaf for nil/fixnum positions could validate and clamp the character position, convert to byte position, scan newlines from the accessible start, and return one plus the count. Expected cost is one argument decode and a scan proportional to the distance; marker and absolute/narrowing cases should decline unless the entry handles their byte-position rules.
-
-`count-lines` was measured over `1..point-max` (20,000 calls per row), median of five runs:
-
-| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
-|---|---|---:|---:|---:|---|
-| `count-lines` | short ASCII | 0.0252 | 0.0077 | 0.3x | Runtime scans the buffer string once per call. |
-| `count-lines` | long ASCII | 0.2668 | 0.2098 | 0.8x | Runtime scans the buffer string once per call. |
-| `count-lines` | multibyte | 0.2833 | 0.1939 | 0.7x | Runtime scans the buffer string once per call. |
-
-GNU/runtime counts matched for full, half, and reversed ranges on all shapes (3/3). No fix is indicated by these measurements.
+- `forward-char`: add a leaf for nil/fixnum N; read PT and bounds, add/compare, write PT and return nil. Decline invalid types and boundary crossings to preserve the polyfill’s clamping and errors.
+- `forward-line`: a leaf would scan newline bytes while tracking character and byte positions, update point, and return remaining lines; decline unsupported buffer states.
+- `beginning-of-line`: a leaf would scan to the requested line start and set PT; field-motion compatibility needs design work.
+- `line-number-at-pos`: a direct nil/fixnum path could clamp/validate, map to byte position and scan from accessible start; marker/absolute/narrowing cases need explicit rules.

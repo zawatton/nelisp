@@ -2326,49 +2326,67 @@
     (defun nl_gb_fast (id stk sp argc resw r)
       (let* ((h (nl_gb_ok r)))
         (if (= h 0) -3
-          (let* ((blen (sar (ptr-read-u64 r 112) 2)) (len (sar (ptr-read-u64 r 120) 2))
-                 (pend (ptr-read-u64 r 104)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
-                 (pt (if (= pend 3) (+ blen 1) (if (= (logand pend 3) 1) (sar pend 2) -9)))
-                 (lo (if (= ns 3) 1 (if (= (logand ns 3) 1) (sar ns 2) -9)))
-                 (hi (if (= ne 3) (+ len 1) (if (= (logand ne 3) 1) (sar ne 2) -9)))
-                 (a (if (= argc 1) (heap-read-u64 (+ stk (* (- sp 1) 8)) 0) 3)))
-            (if (< pt 1) -3
-              (if (< lo 1) -3
-                (if (> hi (+ len 1)) -3
-                  (if (< hi lo) -3
-                    (if (> pt hi) -3
-                      (if (< pt lo) -3
-                        (if (if (> argc 1) 1
-                              (if (<= id 51) (if (= a 3) 0 (if (= (logand a 3) 1) 0 1))
-                                (if (if (= id 54) 1 (if (= id 55) 1 (if (= id 59) 1 (if (= id 60) 1 0))))
-                                    (if (= a 3) 0 (if (= a 5) 0 1))
-                                  argc)))
-                            -3
-                          (let* ((d (ptr-read-u64 h 24)))
-                            (if (<= id 51)
-                                (let* ((pos (if (= a 3) pt (sar a 2))))
-                                  (seq
-                                   (ptr-write-u64
-                                    resw 0
-                                    (if (= id 50)
-                                        (if (>= pos lo) (if (< pos hi) (+ (shl (nl_gb_at r d (- pos 1)) 2) 1) 3) 3)
-                                      (if (> pos lo) (if (<= pos hi) (+ (shl (nl_gb_at r d (- pos 2)) 2) 1) 3) 3)))
-                                   0))
-                              (if (<= id 53)
-                                  (seq
-                                   (ptr-write-u64
-                                    resw 0
-                                    (if (= id 52)
-                                        (if (>= pt lo) (if (< pt hi) (+ (shl (nl_gb_at r d (- pt 1)) 2) 1) 1) 1)
-                                      (if (> pt lo) (if (<= pt hi) (+ (shl (nl_gb_at r d (- pt 2)) 2) 1) 1) 1)))
-                                   0)
-                                (if (= id 56)
-                                    (seq (ptr-write-u64 resw 0 (if (<= pt lo) 7 (if (= (nl_gb_at r d (- pt 2)) 10) 7 3))) 0)
-                                  (if (= id 57)
-                                      (seq (ptr-write-u64 resw 0 (if (>= pt hi) 7 (if (= (nl_gb_at r d (- pt 1)) 10) 7 3))) 0)
-                                    (if (if (= id 54) 1 (= id 59))
-                                        (seq (ptr-write-u64 resw 0 (+ (shl (nl_gb_bol r d pt lo) 2) 1)) 0)
-                                      (seq (ptr-write-u64 resw 0 (+ (shl (nl_gb_eol r d pt hi) 2) 1)) 0))))))))))))))))))
+          (let* ((a (if (= argc 1) (heap-read-u64 (+ stk (* (- sp 1) 8)) 0) 3)))
+            (if (if (<= id 51) (if (= argc 1) (if (= (logand a 3) 1) 1 0) 0) 0)
+                (let* ((len (sar (ptr-read-u64 r 120) 2))
+                       (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+                       (lo (if (= ns 3) 1 (if (= (logand ns 3) 1) (sar ns 2) -9)))
+                       (hi (if (= ne 3) (+ len 1) (if (= (logand ne 3) 1) (sar ne 2) -9)))
+                       (d (ptr-read-u64 h 24)) (pos (sar a 2)))
+                  (if (< lo 1) -3
+                    (if (> hi (+ len 1)) -3
+                      (if (< hi lo) -3
+                        (seq
+                         (ptr-write-u64
+                          resw 0
+                          (if (= id 50)
+                              (if (>= pos lo)
+                                  (if (< pos hi) (+ (shl (nl_gb_at r d (- pos 1)) 2) 1) 3)
+                                3)
+                            (if (> pos lo)
+                                (if (<= pos hi) (+ (shl (nl_gb_at r d (- pos 2)) 2) 1) 3)
+                              3)))
+                         0))))))
+              (let* ((blen (sar (ptr-read-u64 r 112) 2)) (len (sar (ptr-read-u64 r 120) 2))
+                     (pend (ptr-read-u64 r 104)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+                     (pt (if (= pend 3) (+ blen 1) (if (= (logand pend 3) 1) (sar pend 2) -9)))
+                     (lo (if (= ns 3) 1 (if (= (logand ns 3) 1) (sar ns 2) -9)))
+                     (hi (if (= ne 3) (+ len 1) (if (= (logand ne 3) 1) (sar ne 2) -9))))
+                (if (< pt 1) -3
+                  (if (< lo 1) -3
+                    (if (> hi (+ len 1)) -3
+                      (if (< hi lo) -3
+                        (if (> pt hi) -3
+                          (if (< pt lo) -3
+                            (if (if (> argc 1) 1
+                                  (if (<= id 51) (if (= a 3) 0 (if (= (logand a 3) 1) 0 1))
+                                    (if (if (= id 54) 1 (if (= id 55) 1 (if (= id 59) 1 (if (= id 60) 1 0))))
+                                        (if (= a 3) 0 (if (= a 5) 0 1))
+                                      argc)))
+                                -3
+                              (let* ((d (ptr-read-u64 h 24)))
+                                (if (<= id 51)
+                                    (let* ((pos (if (= a 3) pt (sar a 2))))
+                                      (seq
+                                       (ptr-write-u64 resw 0
+                                                      (if (= id 50)
+                                                          (if (>= pos lo) (if (< pos hi) (+ (shl (nl_gb_at r d (- pos 1)) 2) 1) 3) 3)
+                                                        (if (> pos lo) (if (<= pos hi) (+ (shl (nl_gb_at r d (- pos 2)) 2) 1) 3) 3)))
+                                       0))
+                                  (if (<= id 53)
+                                      (seq
+                                       (ptr-write-u64 resw 0
+                                                      (if (= id 52)
+                                                          (if (>= pt lo) (if (< pt hi) (+ (shl (nl_gb_at r d (- pt 1)) 2) 1) 1) 1)
+                                                        (if (> pt lo) (if (<= pt hi) (+ (shl (nl_gb_at r d (- pt 2)) 2) 1) 1) 1)))
+                                       0)
+                                    (if (= id 56)
+                                        (seq (ptr-write-u64 resw 0 (if (<= pt lo) 7 (if (= (nl_gb_at r d (- pt 2)) 10) 7 3))) 0)
+                                      (if (= id 57)
+                                          (seq (ptr-write-u64 resw 0 (if (>= pt hi) 7 (if (= (nl_gb_at r d (- pt 1)) 10) 7 3))) 0)
+                                        (if (if (= id 54) 1 (= id 59))
+                                            (seq (ptr-write-u64 resw 0 (+ (shl (nl_gb_bol r d pt lo) 2) 1)) 0)
+                                          (seq (ptr-write-u64 resw 0 (+ (shl (nl_gb_eol r d pt hi) 2) 1)) 0)))))))))))))))))))
     (defun nl_gb_leaf_run (id stk sp argc resw b)
       (if (= id 64) (nl_gb_forward_line stk sp argc resw (- b 6))
       (if (if (<= id 57) 1 (if (= id 59) 1 (= id 60))) (nl_gb_fast id stk sp argc resw (- b 6))
