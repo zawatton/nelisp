@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""HTTPS (and one HTTP) server for the par-net3 tests, on 127.0.0.1.
+
+usage: par-net3-https-server.py DIRECTORY [ARCHIVE-ROOT]
+
+Makes a private CA and a certificate for localhost in DIRECTORY, listens, and
+writes DIRECTORY/ports ("NAME PORT" lines): `https', `http', and `other', an
+HTTPS port whose certificate is for another host.  Files below ARCHIVE-ROOT
+are served under /elpa/.  Ends after 200 seconds, or when DIRECTORY/stop
+exists.  DIRECTORY/requests has one line for each request: the number of the
+connection, the method, the path.
+"""
+import gzip
+import http.server
+import json
+import os
+from pathlib import Path
+import socketserver
+import ssl
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+
+work = Path(sys.argv[1])
+archive = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+lock = threading.Lock()
+connections = 0
+events = threading.Event()
+
+
+def openssl(*args):
+    subprocess.run(["openssl", *args], cwd=work, check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def make_certificates():
+    key = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"]
+    openssl("req", "-x509", *key, "-subj", "/CN=par-net3 CA", "-days", "2",
+            "-addext", "basicConstraints=critical,CA:true",
+            "-keyout", "root.key", "-out", "root.pem")
+    for name, san in (("good", "DNS:localhost,IP:127.0.0.1"),
+                      ("other", "DNS:other.example")):
+        (work / f"{name}.ext").write_text(
+            f"basicConstraints=critical,CA:false\nsubjectAltName={san}\n")
+        openssl("req", "-new", *key, "-subj", f"/CN={name}",
+                "-keyout", f"{name}.key", "-out", f"{name}.csr")
+        openssl("x509", "-req", "-in", f"{name}.csr", "-CA", "root.pem",
+                "-CAkey", "root.key", "-CAcreateserial", "-days", "1",
+                "-extfile", f"{name}.ext", "-out", f"{name}.pem")
+
+
+def pattern(size):
+    return bytes(32 + i % 91 for i in range(size))
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "par-net3"
+    sys_version = ""
+
+    def setup(self):
+        global connections
+        with lock:
+            connections += 1
+            self.number = connections
+        super().setup()
+
+    def date_time_string(self, timestamp=None):
+        return "Thu, 01 Jan 2026 00:00:00 GMT"
+
+    def log_message(self, *_args):
+        pass
+
+    def reply(self, body, status=200, kind="text/plain", **headers):
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        for name, value in headers.items():
+            self.send_header(name.replace("_", "-"), value)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def chunk(self, data):
+        self.wfile.write(b"%x\r\n%s\r\n" % (len(data), data))
+        self.wfile.flush()
+
+    def start_chunks(self, kind="text/plain"):
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+
+    def serve(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        data = self.rfile.read(length)
+        parts = urllib.parse.urlsplit(self.path)
+        path, query = parts.path, urllib.parse.parse_qs(parts.query)
+        size = int(query.get("n", ["0"])[0])
+        with lock, open(work / "requests", "a", encoding="utf-8") as log:
+            log.write(f"{self.number} {self.command} {self.path}\n")
+        if path == "/hello":
+            self.reply(b"hello\n")
+        elif path == "/utf8":
+            self.reply("h\u00e9 \u65e5\u672c\n".encode(),
+                       kind="text/plain; charset=utf-8")
+        elif path == "/connection":
+            self.reply(f"connection {self.number}\n".encode())
+        elif path == "/close":
+            self.close_connection = True
+            self.reply(b"closing\n", Connection="close")
+        elif path == "/until-end":
+            self.close_connection = True
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(b"until the end\n")
+        elif path == "/moved":
+            self.reply(b"", 302, Location="/hello")
+        elif path == "/moved-chain":
+            self.reply(b"", 302, Location=f"/moved-chain?n={size - 1}"
+                       if size else "/hello")
+        elif path == "/moved-loop":
+            self.reply(b"", 302, Location="/moved-loop")
+        elif path == "/moved-host":
+            self.reply(b"", 301, Location=query["to"][0])
+        elif path == "/post-moved":
+            self.reply(b"", 303, Location="/hello")
+        elif path == "/chunked":
+            self.start_chunks()
+            for start in range(0, size, 777):
+                self.chunk(pattern(size)[start:start + 777])
+            self.chunk(b"")
+        elif path == "/chunked-slow":
+            self.start_chunks()
+            for piece in (b"1st ", b"2nd ", b"3rd"):
+                self.chunk(piece)
+                time.sleep(0.1)
+            self.chunk(b"")
+        elif path == "/gzip":
+            wants = "gzip" in (self.headers.get("Accept-Encoding") or "")
+            body = pattern(size)
+            if wants:
+                self.reply(gzip.compress(body, mtime=0), Content_Encoding="gzip")
+            else:
+                self.reply(body)
+        elif path == "/large":
+            self.reply(pattern(size), kind="application/octet-stream")
+        elif path == "/slow":
+            time.sleep(size / 1000)
+            self.reply(f"slow {size}\n".encode())
+        elif path == "/never":
+            time.sleep(60)
+        elif path == "/cut":
+            self.close_connection = True
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", "100")
+            self.end_headers()
+            self.wfile.write(b"only this")
+        elif path == "/echo":
+            self.reply(json.dumps(
+                {"method": self.command, "type": self.headers.get("Content-Type"),
+                 "length": len(data), "text": data.decode()}).encode(),
+                kind="application/json")
+        elif path == "/size":
+            self.reply(f"{len(data)}\n".encode())
+        elif path == "/private":
+            if self.headers.get("Authorization") == "Basic dXNlcjpwYXNz":
+                self.reply(b"in\n")
+            else:
+                self.reply(b"out\n", 401, WWW_Authenticate='Basic realm="r"')
+        elif path == "/events":
+            # Server-sent events: n of them, as fast as they are read.
+            self.start_chunks("text/event-stream")
+            for i in range(size):
+                self.chunk(b"id: %d\ndata: %s\n\n" % (i, b"x" * 1000))
+            self.chunk(b"")
+        elif archive and path.startswith("/elpa/"):
+            file = archive / urllib.parse.unquote(path[6:])
+            if file.is_file():
+                self.reply(file.read_bytes(), kind="application/octet-stream")
+            else:
+                self.reply(b"none\n", 404)
+        else:
+            self.reply(b"none\n", 404)
+
+    do_GET = do_POST = do_PUT = do_DELETE = serve
+
+
+class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    context = None
+
+    def finish_request(self, request, client_address):
+        # In the thread, so that a slow handshake stops nobody else.
+        if self.context:
+            request.settimeout(60)
+            try:
+                request = self.context.wrap_socket(request, server_side=True)
+            except (OSError, ssl.SSLError):
+                return
+        try:
+            super().finish_request(request, client_address)
+        except (OSError, ssl.SSLError):
+            pass
+        finally:
+            if self.context:
+                try:
+                    request.unwrap()
+                except (OSError, ValueError):
+                    pass
+                request.close()
+
+    def handle_error(self, *_args):
+        pass
+
+
+def main():
+    os.umask(0o077)
+    make_certificates()
+    lines = []
+    for name in ("https", "http", "other"):
+        server = Server(("127.0.0.1", 0), Handler)
+        if name != "http":
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            pair = "good" if name == "https" else "other"
+            context.load_cert_chain(work / f"{pair}.pem", work / f"{pair}.key")
+            server.context = context
+        lines.append(f"{name} {server.server_address[1]}\n")
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    (work / "ports.new").write_text("".join(lines))
+    (work / "ports.new").rename(work / "ports")
+    end = time.monotonic() + 200
+    while time.monotonic() < end and work.exists() and not (work / "stop").exists():
+        time.sleep(0.1)
+
+
+main()
