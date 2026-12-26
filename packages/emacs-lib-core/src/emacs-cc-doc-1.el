@@ -103,7 +103,10 @@ reads it to report a variable defined in C source code."
     (let ((name (and (fboundp 'subr-name) (subrp function)
                      (subr-name function))))
       (or (and name (gethash name (emacs-cc-doc-1--subr-docs)))
-          t))))
+          ;; A subr DOC does not list (GNU writes that function in
+          ;; Lisp) has no docstring; t means "not a primitive", which
+          ;; `documentation' reports as `invalid-function'.
+          (if (subrp function) nil t)))))
 
 (unless (fboundp 'Snarf-documentation)
   (defun Snarf-documentation (filename)

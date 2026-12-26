@@ -1173,7 +1173,9 @@ ns-prefix-violation 2452
 # nelisp--network-process-p, nelisp--syscall-read-file), one gone.
 # 2026-12-26 r189: +2, the gnutest4 merge: the terminal name of a PTY process reads the process metadata of
 # emacs-process.el (emacs-process--native-metadata, --native-process-p).
-ns-private-escape 4833
+# 2026-12-26 r189: +1, the gnutest2 merge: eval-region records definitions with the load-history helpers of the
+# prelude (nelisp--lh-record).
+ns-private-escape 4834
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
@@ -2664,7 +2666,7 @@ pinned-collision ns-collision-divergent	set-process-sentinel	packages/emacs-lib-
 pinned-collision ns-collision-divergent	set-visited-file-name	packages/emacs-lib-core/src/emacs-fileio-builtins.el packages/emacs-lib-core/src/emacs-files-gnu.el	5fbfaba5785b
 pinned-collision ns-collision-divergent	set-window-buffer	packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/emacs-window-builtins.el	aafc3ecd7d56
 # 2026-12-26 files2: set-window-configuration re-digested, definition changed to follow GNU (cloud/files2).
-pinned-collision ns-collision-divergent	set-window-configuration	packages/emacs-lib-core/src/emacs-window-builtins.el scripts/nelisp-stdlib-prelude.el	75932aefc042
+pinned-collision ns-collision-divergent	set-window-configuration	packages/emacs-lib-core/src/emacs-window-builtins.el scripts/nelisp-stdlib-prelude.el	512207a35cf7
 pinned-collision ns-collision-divergent	setenv	lisp/nelisp-build-host.el packages/emacs-lib-core/src/emacs-callproc.el scripts/nelisp-stdlib-prelude.el	73b867d840d7
 pinned-collision ns-collision-divergent	setf	lisp/nelisp-cl-macros.el lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-parity-setf-places.el	fc27520eb4da
 pinned-collision ns-collision-divergent	shell-file-name	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	a43f4d8488a3

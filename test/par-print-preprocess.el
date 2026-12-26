@@ -1,0 +1,12 @@
+;;; -*- lexical-binding: t -*-
+(require 'cl-print)
+(defun run (obj)
+  (let ((print-circle t) (print-number-table (make-hash-table :test 'eq)) res)
+    (print--preprocess obj)
+    (maphash (lambda (_k v) (push v res)) print-number-table)
+    (princ (format "%S %s\n" (sort res (lambda (a b) (string< (format "%S" a) (format "%S" b))))
+                   (cl-prin1-to-string obj)))))
+(let ((a (list 'a 'b))) (nconc a a) (run a))
+(let ((a (list 1 2))) (run (list a a)))
+(let ((v (vector 1 nil))) (aset v 1 v) (run v))
+(let ((s (propertize "x" 'p (list 1)))) (run (list s s)))

@@ -70724,7 +70724,12 @@ correctly."
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_dash_f "-f")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_dash_Q "-Q")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_dash_q "-q")
-    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_batch "--batch")
+    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_long_batch "--batch")
+    ;; GNU emacs.c also takes the single-dash spelling, and `--quick'.
+    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_short_batch "-batch")
+    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_quick "--quick")
+    (defun nl_cstr_eq_batch (ptr)
+      (if (= (nl_cstr_eq_long_batch ptr) 1) 1 (nl_cstr_eq_short_batch ptr)))
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_no_runtime_dump "--no-runtime-dump")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_no_site_file "--no-site-file")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_no_init_file "--no-init-file")
@@ -70992,7 +70997,7 @@ correctly."
       ;; exact spelling a consumer that spawns Emacs also uses to spawn
       ;; this runtime) reaches the first real action instead of falling
       ;; through to the unrecognized-flag usage error.
-      (if (= (nl_cstr_eq_dash_Q ptr) 1) 1
+      (if (= (if (= (nl_cstr_eq_dash_Q ptr) 1) 1 (nl_cstr_eq_quick ptr)) 1) 1
         (if (= (nl_cstr_eq_dash_q ptr) 1) 1
           (if (= (nl_cstr_eq_batch ptr) 1) 1
             (if (= (nl_cstr_eq_no_site_file ptr) 1) 1
@@ -71754,7 +71759,7 @@ correctly."
     ;; flag/argument are left untouched, verbatim, in argv order.
     (defun nl_cli_cla_omit_p (ptr)
       (if (= (nl_cstr_eq_no_runtime_dump ptr) 1) 1
-      (if (= (nl_cstr_eq_dash_Q ptr) 1) 1
+      (if (= (if (= (nl_cstr_eq_dash_Q ptr) 1) 1 (nl_cstr_eq_quick ptr)) 1) 1
         (if (= (nl_cstr_eq_dash_q ptr) 1) 1
           (if (= (nl_cstr_eq_batch ptr) 1) 1
             (if (= (nl_cstr_eq_no_site_file ptr) 1) 1
@@ -72513,7 +72518,8 @@ correctly."
                         (nemacs-runtime-dump-reinit)
                         ;; The editor shim records warnings in a buffer. Batch
                         ;; checkers need GNU's file/line/column stderr stream.
-                        (when (member "--batch" nelisp-standalone-argv)
+                        (when (or (member "--batch" nelisp-standalone-argv)
+                                  (member "-batch" nelisp-standalone-argv))
                           (load "warnings" nil t)))))
               (nl_eval_source_all src cursor result pool out ctx builtin_sym 0 0 0)))
            ;; Doc 235 BOOT_REINIT_COMPLETE (cold image path).
@@ -78947,14 +78953,33 @@ tails run against a private box), and the (rc, OUT) adapter F."
         (if (= fw 0)
             (nl_cons_root_finish env root_mark (seq (wf_bytecode_root_exhausted) 0))
           (nl_eic_callable_slot_w head_ptr tail_ptr env root_mark fw))))
+    ;; A function object in head position is called as it is (eval.c
+    ;; eval_sub); here a subr or closure is a list, not an opaque object.
+    (defun nl_eic_function_object_w (head)
+      (if (= (nl_val_tag head) 7)
+          (let* ((fw (nl_cons_car_word head)))
+            (if (= (logand fw 1) 1) 0
+              (if (= (sexp-name-eq fw "builtin") 1) 1
+                (sexp-name-eq fw "closure"))))
+        0))
+    ;; A function object takes the route `funcall' does, which reaches
+    ;; every subr by name.
+    (defun nl_eic_object_call_w (head_ptr tail_ptr env fw)
+      (let* ((args (seq (ptr-write-u64 fw 0 head_ptr)
+                        (nl_eval_arg_list_w tail_ptr env 0))))
+        (if (= args 0) 0
+          (seq (ptr-write-u64 (+ fw 8) 0 args)
+               (nl_apply_function_w head_ptr args env 0)))))
     ;; A non-symbol head is evaluated into the rooted FW.
     (defun nl_eic_callable_slot_w (head_ptr tail_ptr env root_mark fw)
       (nl_cons_root_finish
        env root_mark
-       (let* ((w (nelisp_eval_call_w head_ptr env 0)))
-         (if (= w 0) 0
-           (seq (ptr-write-u64 fw 0 w)
-                (nl_eic_eval_args_w tail_ptr env fw 0))))))
+       (if (= (nl_eic_function_object_w head_ptr) 1)
+           (nl_eic_object_call_w head_ptr tail_ptr env fw)
+         (let* ((w (nelisp_eval_call_w head_ptr env 0)))
+           (if (= w 0) 0
+             (seq (ptr-write-u64 fw 0 w)
+                  (nl_eic_eval_args_w tail_ptr env fw 0)))))))
     ;; Expand, cache the expansion against FORM_PTR, evaluate it.
     (defun nl_cons_macro_apply_eval_w (_form_ptr func_ptr tail_ptr env _pad)
       ;; A macro reached by eval is lazy: even the same cons can have a

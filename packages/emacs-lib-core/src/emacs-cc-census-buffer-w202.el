@@ -18,10 +18,13 @@
       (signal 'args-out-of-range (list position)))
     value))
 
+(defvar nelisp--lh-file)
+
 (defun emacs-cc-census-buffer-w202--buffer (buffer)
   "Resolve BUFFER, signaling the error used by buffer evaluation and copying."
   (or (get-buffer buffer) (signal 'error '("No such buffer"))))
 
+(defvar load-read-function)
 (unless (fboundp 'eval-buffer)
   (defun eval-buffer (&optional buffer printflag filename unibyte do-allow-print)
     "Evaluate accessible Lisp in BUFFER, preserving point and returning nil.
@@ -50,12 +53,19 @@ UNIBYTE is obsolete.  DO-ALLOW-PRINT permits output without PRINTFLAG."
       (when (and filename (not (stringp filename)))
         (signal 'wrong-type-argument (list 'stringp filename)))
       (save-excursion
-        (let ((load-file-name filename)
-              (current-load-list (if filename (list filename) current-load-list))
-              (nelisp--lh-file (or filename (bound-and-true-p nelisp--lh-file)))
-              (nelisp--lh-parked (and (not filename) (bound-and-true-p nelisp--lh-parked)))
-              (nelisp--lh-seg (and (not filename) (bound-and-true-p nelisp--lh-seg)))
-              (lexical-binding lexical)
+        ;; GNU lread.c: definitions made while evaluating a buffer that
+        ;; names a file are filed under that file in `load-history'
+        ;; (loadhist_initialize, build_load_history).
+        (let* ((file (or filename (buffer-local-value 'buffer-file-name source)))
+               (entire (with-current-buffer source (not (buffer-narrowed-p))))
+               (current-load-list (if file (list file) current-load-list))
+               ;; GNU leaves this alone; code run here still needs it
+               ;; (edebug-tests fails with wrong-type-argument without it).
+               (load-file-name file)
+               (nelisp--lh-file (or file (bound-and-true-p nelisp--lh-file)))
+               (nelisp--lh-parked (and (not file) (bound-and-true-p nelisp--lh-parked)))
+               (nelisp--lh-seg (and (not file) (bound-and-true-p nelisp--lh-seg)))
+               (lexical-binding lexical)
               (standard-input source)
               (standard-output (or printflag
                                    (and do-allow-print standard-output)
@@ -65,15 +75,23 @@ UNIBYTE is obsolete.  DO-ALLOW-PRINT permits output without PRINTFLAG."
           ;; must both see the caller's buffer-local shorthand setting.
           (while (with-current-buffer source
                    (emacs-eval-region--skip-space (point-max)))
-            ;; GNU reads through `load-read-function' (edebug advises it).
-            (let ((value (eval (if (and (boundp 'load-read-function)
-                                        load-read-function)
-                                   (funcall load-read-function source)
-                                 (read source))
+            ;; lread.c readevalloop: `load-read-function' reads the form,
+            ;; with the source buffer current (Edebug instruments this way).
+            (let ((value (eval (if (memq load-read-function '(read nil))
+                                   (read source)
+                                 (with-current-buffer source
+                                   (funcall load-read-function source)))
                                lexical)))
               (when printflag (print value printflag))))
-          (when (and filename (fboundp 'nelisp--lh-record))
-            (nelisp--lh-record filename (cdr (nreverse current-load-list)))))))
+          (when (and file (fboundp 'nelisp--lh-record))
+            (let ((entries (cdr (nreverse current-load-list))))
+              (nelisp--lh-record
+               file (if entire
+                        entries
+                      (let ((old (cdr (assoc file load-history))))
+                        (dolist (entry entries old)
+                          (unless (member entry old)
+                            (setq old (cons entry old))))))))))))
     nil))
 
 (defun emacs-cc-census-buffer-w202--field (position escape limit endp)

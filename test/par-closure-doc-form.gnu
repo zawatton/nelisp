@@ -1,0 +1,5 @@
+("defun" a)
+("cl-defun" b)
+("l doc" (1 "doc"))
+("only" nil)
+("lit" 2 t)

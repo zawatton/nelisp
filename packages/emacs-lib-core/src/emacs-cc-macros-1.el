@@ -98,9 +98,11 @@ ordinary reader, which may load them while resolving the binding."
                 (when (consp binding) (throw 'complex-binding nil)))))))
       t)))
 
+(defvar executing-kbd-macro-index)
+
 (defun emacs-cc-macros-1--execute-events (macro)
   "Dispatch MACRO through the shared key reader and command primitives."
-  (let* ((unread-command-events (append macro nil))
+  (let* ((executing-kbd-macro-index 0)
          (prefix-arg nil)
          (bindings (make-vector 95 nil))
          saved-context read-keys read-event read-binding reader-function before-only
@@ -108,7 +110,11 @@ ordinary reader, which may load them while resolving the binding."
           (when (fboundp 'nelisp--function-epoch)
             (lambda (continue)
               (setq read-event nil read-binding nil)
-              (let ((event (car unread-command-events)))
+              (let ((event (cond
+                            (unread-command-events (car unread-command-events))
+                            ((emacs-command-loop--macro-pending-p)
+                             (aref executing-kbd-macro
+                                   executing-kbd-macro-index)))))
                 (when (and (integerp event) (<= 32 event 126)
                            (not unread-post-input-method-events)
                            (not emacs-command-loop--unread-events))
@@ -134,12 +140,14 @@ ordinary reader, which may load them while resolving the binding."
     (setq deactivate-mark nil)
     (when (boundp 'last-prefix-arg) (setq last-prefix-arg nil))
     (when (fboundp 'clear-this-command-keys) (clear-this-command-keys t))
-    (run-hooks 'post-command-hook)
+    (when (bound-and-true-p post-command-hook)
+      (with-demoted-errors "Error in post-command-hook: %S"
+        (run-hooks 'post-command-hook)))
     (setq last-command this-command
           real-last-command real-this-command)
     (unless (consp last-command-event)
       (setq last-repeatable-command real-this-command))
-    (while unread-command-events
+    (while (or unread-command-events (emacs-command-loop--macro-pending-p))
       (let ((buffer (window-buffer (selected-window))))
         (unless (eq buffer (current-buffer)) (set-buffer buffer)))
       ;; Clear recorded keys before the reader's advice and command hooks.
@@ -153,10 +161,7 @@ ordinary reader, which may load them while resolving the binding."
                       before-only (emacs-cc-macros-1--before-only-reader-p function))))
              (keys (let ((emacs-command-loop-builtins--macro-key-reader reader))
                      (read-key-sequence-vector nil)))
-             (event (progn
-                      (setq executing-kbd-macro-index
-                            (- (length macro) (length unread-command-events)))
-                      (aref keys (1- (length keys)))))
+             (event (aref keys (1- (length keys))))
              ;; Advice can change the result or the lookup context after
              ;; the reader returns.  Keep the final lookup in those cases.
              (cacheable
@@ -200,7 +205,8 @@ ordinary reader, which may load them while resolving the binding."
         (unless (consp last-command-event)
           (setq last-repeatable-command real-this-command))
         (emacs-cc-macros-1--finish-command buffer previous-point)))
-    ;; The read that finds the macro at its end.
+    ;; keyboard.c: reading past the end of a macro starts a new, empty key
+    ;; sequence.
     (setq this-command nil real-this-command nil)
     (when (fboundp 'clear-this-command-keys) (clear-this-command-keys t))))
 

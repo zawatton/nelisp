@@ -2341,9 +2341,15 @@ First arg consumed first by `emacs-command-loop-read-event'."
   events)
 
 (defun emacs-command-loop-pending-p ()
-  "Return non-nil when there is at least one queued event.
-Includes processed input-method events, the substrate queue and a bound
-`unread-command-events' defvar (= the standalone-Emacs convention)."
+  "Return non-nil when there is at least one event to read.
+Includes processed input-method events, the substrate queue, a bound
+`unread-command-events' and the running keyboard macro."
+  (or (emacs-command-loop--requeued-p)
+      (emacs-command-loop--macro-pending-p)))
+
+(defun emacs-command-loop--requeued-p ()
+  "Return non-nil when queued input is waiting, ignoring keyboard macros.
+This is what `input-pending-p' sees, as in GNU."
   (or (and (boundp 'unread-post-input-method-events)
            unread-post-input-method-events)
       emacs-command-loop--unread-events
@@ -2351,6 +2357,25 @@ Includes processed input-method events, the substrate queue and a bound
            (symbol-value 'unread-command-events))))
 
 ;;;; --- readers --------------------------------------------------------
+
+(defvar executing-kbd-macro)
+(defvar executing-kbd-macro-index)
+
+(defun emacs-command-loop--macro-pending-p ()
+  "Return non-nil when the running keyboard macro has events left."
+  (and (boundp 'executing-kbd-macro)
+       (or (stringp executing-kbd-macro) (vectorp executing-kbd-macro))
+       (< executing-kbd-macro-index (length executing-kbd-macro))))
+
+(defun emacs-command-loop--macro-event ()
+  "Consume and return the next event of the running keyboard macro.
+As keyboard.c `read_char' does, take it at `executing-kbd-macro-index';
+a character of a string macro with its 8th bit set is a meta character."
+  (let ((event (aref executing-kbd-macro executing-kbd-macro-index)))
+    (setq executing-kbd-macro-index (1+ executing-kbd-macro-index))
+    (if (and (stringp executing-kbd-macro) (<= 128 event 255))
+        (logior (logand event 127) (ash 1 27))
+      event)))
 
 (defun emacs-command-loop--pop-event ()
   "Pop one event from the active queue.  Processed input-method events
@@ -2374,6 +2399,8 @@ come first, then substrate and bound `unread-command-events'.  Return the event,
            (ev (car q)))
       (set 'unread-command-events (cdr q))
       ev))
+   ((emacs-command-loop--macro-pending-p)
+    (emacs-command-loop--macro-event))
    (t (signal 'emacs-command-loop-no-input nil))))
 
 (defvar emacs-command-loop-input-poll-function nil
@@ -2409,7 +2436,7 @@ their deadline with `float-time', which a caller may have redefined."
 
 (defun emacs-command-loop--observe-input (read)
   "Return pending-input state; READ allows polling into the shared queue."
-  (or (emacs-command-loop-pending-p)
+  (or (emacs-command-loop--requeued-p)
       (and (boundp 'unread-input-method-events) unread-input-method-events)
       (and (not read) emacs-command-loop-input-pending-function
            (funcall emacs-command-loop-input-pending-function))
@@ -2469,7 +2496,7 @@ Ready fds wake immediately."
         (when (and (not pending) (fboundp 'emacs-timer-run-idle))
           (emacs-timer-run-idle (emacs-timer-idle-seconds))))
       ;; Timer/filter callbacks may have queued input.
-      (when (and (memq input-mode '(read peek)) (emacs-command-loop-pending-p))
+      (when (and (memq input-mode '(read peek)) (emacs-command-loop--requeued-p))
         (setq pending t))
       ;; A source query may reap a child that exited after the dispatch above.
       ;; Drain its final output and queued status before ending the wait.
@@ -3186,7 +3213,7 @@ consume input) when `special-event-map' is nil / not a keymap."
   (when (and (boundp 'special-event-map)
              (fboundp 'keymapp) (keymapp special-event-map)
              (fboundp 'emacs-keymap-lookup-key)
-             (emacs-command-loop-pending-p))
+             (emacs-command-loop--requeued-p))
     (let* ((ev (emacs-command-loop--pop-event))
            (binding (ignore-errors
                       (emacs-keymap-lookup-key special-event-map (vector ev)))))
@@ -3301,7 +3328,10 @@ args-out-of-range\" before)."
   (let ((n 0))
     (while (emacs-command-loop-pending-p)
       (condition-case _err
-          (progn (emacs-command-loop-step)
+          (progn (when (and (bound-and-true-p executing-kbd-macro)
+                            (fboundp 'clear-this-command-keys))
+                   (clear-this-command-keys t))
+                 (emacs-command-loop-step)
                  (setq n (1+ n)))
         (quit
          (setq emacs-command-loop--quit-flag nil
@@ -3316,7 +3346,18 @@ args-out-of-range\" before)."
         (beginning-of-buffer
          (when (fboundp 'message)
            (message "Beginning of buffer"))
-         (setq n (1+ n)))))
+         (setq n (1+ n)))
+        (error
+         ;; keyboard.c cmd_error: an error inside a recursive edit ends the
+         ;; running keyboard macro and is reported, and the loop starts over.
+         (if (not (and (> emacs-command-loop--recursion-depth 0)
+                       (bound-and-true-p executing-kbd-macro)))
+             (signal (car _err) (cdr _err))
+           (setq executing-kbd-macro nil)
+           (when (and (boundp 'command-error-function) command-error-function)
+             (funcall command-error-function _err "" nil))
+           (emacs-command-loop-safe-run-hooks 'post-command-hook)
+           (setq n (1+ n))))))
     n))
 
 ;;;; --- recursive-edit / quit (Phase B.6) -----------------------------
@@ -3345,6 +3386,10 @@ abort sentinel (= 'aborted) on abort."
   (let ((emacs-command-loop--recursion-depth
          (1+ emacs-command-loop--recursion-depth)))
     (catch 'emacs-command-loop-exit
+      ;; keyboard.c command_loop_1 runs the hook once on entry.
+      (when (bound-and-true-p post-command-hook)
+        (with-demoted-errors "Error in post-command-hook: %S"
+          (run-hooks 'post-command-hook)))
       (emacs-command-loop-1)
       nil)))
 

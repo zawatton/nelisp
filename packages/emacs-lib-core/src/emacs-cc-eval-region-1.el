@@ -11,6 +11,7 @@
     (skip-chars-forward "^\n" limit))
   (< (point) limit))
 
+(defvar nelisp--lh-file)
 (unless (fboundp 'eval-region)
   (defalias 'emacs-eval-region--original-read (symbol-function 'read))
 
@@ -69,7 +70,12 @@
       (when (and (null read-function) (boundp 'load-read-function)
                  load-read-function (not (eq load-read-function 'read)))
         (setq read-function load-read-function))
-      (let ((emacs-eval-region--source (current-buffer))
+      (let* ((file (buffer-local-value 'buffer-file-name (current-buffer)))
+            ;; lread.c readevalloop: definitions are recorded for the
+            ;; buffer's file, which ends `current-load-list'.
+            (current-load-list (if file (list file) current-load-list))
+            (nelisp--lh-file (or file (bound-and-true-p nelisp--lh-file)))
+            (emacs-eval-region--source (current-buffer))
             (emacs-eval-region--end (copy-marker end))
             (cursor (copy-marker (max (point-min) (min start (point-max)))))
             (reader (or read-function #'emacs-eval-region--read))
@@ -89,6 +95,12 @@
                     (setq finished t)
                   (let ((value (eval (cdr item) lexical)))
                     (when printflag (print value printflag))))))
+          (when (and file (fboundp 'nelisp--lh-record))
+            (let ((old (cdr (assoc file load-history))))
+              (dolist (entry (cdr (reverse current-load-list)))
+                (unless (member entry old)
+                  (setq old (cons entry old))))
+              (nelisp--lh-record file old)))
           (set-marker cursor nil)
           (set-marker emacs-eval-region--end nil)))
       nil)))
