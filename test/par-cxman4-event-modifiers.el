@@ -1,0 +1,10 @@
+;;; par-cxman4-event-modifiers.el --- Event modifier parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(prin1 (list (event-modifiers 'f5)
+             (event-modifiers 'M-S-f5)
+             (event-modifiers ?\C-a)
+             (event-modifiers "")
+             (cxman4-capture-call #'event-modifiers 'M-f5 "extra")))
+(terpri)
