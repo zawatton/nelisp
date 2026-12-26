@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,382 compared, 1,748 equal, 401 fixed, 634 left (507 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,383 compared, 1,748 equal, 401 fixed, 635 left (508 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -488,3 +488,10 @@ gamma delta
 - Added `par-cxcmd1-sort-columns`. Counts: 2,382 compared, 1,748 equal, 401 fixed, 634 left (507 output differences, 127 process failures); 749 skipped.
 - Next: continue the current-owner process and text command group; preserve checkdoc and globalized-mode repros.
 - anvil: `nested-defun-read`, `defs-search`, `file-create`, `file-read`, and `file-replace-string` helped. Existing process-region match/sort rows showed the correct current owner path; no anvil patches.
+
+## Whitespace option input repro (2026-12-26)
+
+- Added `par-cxcmd1-whitespace-toggle-options` with an unread `t` event so `whitespace-interactive-char` receives a prepared answer. GNU preserves the text fixture and ends in `text-mode`; runtime empties the buffer and ends in `lisp-interaction-mode`. GNU source is `lisp/whitespace.el` at `whitespace-toggle-options`; no runtime owner for this command is indexed.
+- This is an open output difference, not a resolved fix. Next: trace the whitespace mode's buffer selection and compare another safe command after the current row.
+- Counts: 2,383 compared, 1,748 equal, 401 fixed, 635 left (508 output differences, 127 process failures); 749 skipped.
+- anvil: `nested-defun-read`, `defs-search`, `file-create`, `file-read`, and `file-replace-string` helped. No anvil patches.
