@@ -38,5 +38,6 @@ emacs-cc-inotify-1--drain - Deleted: the definition was replaced by a merged lan
 mod mod r190: a builtin since eaaf9f142; mod -7 3, 7.5 2 and 2^70 7 checked on the image
 buffer-string buffer-string r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
 mod mod r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
-test-completion test-completion r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
-try-completion try-completion r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
+emacs-command-loop-builtins--sit-for byte The dump byte-compiles it: its recompile has no FXIR record
+emacs-cc-marker-1--remember-buffer-markers - Deleted: a detached marker keeps its position in its record
+delq delq A builtin in the image

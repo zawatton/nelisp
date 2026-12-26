@@ -124,11 +124,25 @@ bytes) plus about 100 per call node (the call-out's relocations).  Fitted on a
 ;; running image must agree: FUNCTION holds the very object BUILTIN holds, and
 ;; that object is a real builtin rather than a closure marked as a primitive.
 ;; "-" for BUILTIN declares a deleted function: it must be void in the image.
+;; "byte" declares a function which the dump byte-compiles
+;; (tools/ai/dump-bytecode-functions.txt): it must be byte code in the image.
 (defconst compall-gen-retired-rows-file "tools/ai/compall-retired-rows.txt")
 
+(defun compall-gen--retired-ok-p (name kind)
+  "Non-nil when the image agrees with the retired-row entry NAME KIND."
+  (cond ((eq kind '-) (not (fboundp name)))
+        ((eq kind 'byte) (and (fboundp name)
+                              (byte-code-function-p (symbol-function name))))
+        (t (and (fboundp name) (fboundp kind)
+                (eq (symbol-function name) (symbol-function kind))
+                (subrp (symbol-function name))
+                (not (and (fboundp 'nelisp--closure-p)
+                          (nelisp--closure-p (symbol-function name))))))))
+
 (defun compall-gen--retired-names (file)
-  "Functions of the retired-row list FILE, each verified against the image."
-  (let ((out nil))
+  "Functions of the retired-row list FILE, each verified against the image.
+The error names every entry which the image contradicts, not only the first."
+  (let ((out nil) (bad nil))
     (when (file-readable-p file)
       (with-temp-buffer
         (insert-file-contents file)
@@ -138,16 +152,17 @@ bytes) plus about 100 per call node (the call-out's relocations).  Fitted on a
               (unless (nth 2 words)
                 (error "Invalid retired native row line: %s" line))
               (let ((name (intern (car words)))
-                    (builtin (intern (nth 1 words))))
-                (unless (if (eq builtin '-)
-                            (not (fboundp name))
-                          (and (fboundp name) (fboundp builtin)
-                               (eq (symbol-function name) (symbol-function builtin))
-                               (subrp (symbol-function name))
-                               (not (and (fboundp 'nelisp--closure-p)
-                                         (nelisp--closure-p (symbol-function name))))))
-                  (error "Retired native row %s is not the builtin %s" name builtin))
-                (push name out)))))))
+                    (kind (intern (nth 1 words))))
+                (if (compall-gen--retired-ok-p name kind)
+                    (push name out)
+                  (push (format "%s is not %s" name
+                                (cond ((eq kind '-) "void")
+                                      ((eq kind 'byte) "byte code")
+                                      (t (format "the builtin %s" kind))))
+                        bad))))))))
+    (when bad
+      (error "Retired native rows contradict the image: %s"
+             (mapconcat #'identity (nreverse bad) "; ")))
     out))
 
 (defun compall-gen--require-previous-rows (file rows &optional retired)
@@ -484,6 +499,8 @@ This bypasses bytecode or already-prepared FX lambdas in the seed image.")
        (exclude (make-hash-table :test 'eq))
        (exclude-file (or (getenv "COMPALL_EXCLUDE") "tools/ai/compall2-exclude.txt"))
        (baked (getenv "COMPALL_BASE_ROWS"))
+       ;; Checked before the harvest, so that a wrong entry costs no harvest.
+       (retired (and baked (compall-gen--retired-names compall-gen-retired-rows-file)))
        (names nil) (rows nil) (skipped 0) (src (compall-gen--sources)) (bcsrc (compall-gen--sources t)) (vsrc (compall-gen--vendor-sources))
        ;; The byte-code JIT's dispatcher, which every byte-code call goes through.
        (jit (let ((tbl (make-hash-table :test 'eq)))
@@ -690,8 +707,7 @@ This bypasses bytecode or already-prepared FX lambdas in the seed image.")
   ;; Candidate pins include non-row providers. Protect the actual previous
   ;; cohort at final publication, before overwriting its evidence.
   (when (and baked (file-readable-p out))
-    (compall-gen--require-previous-rows
-     out rows (compall-gen--retired-names compall-gen-retired-rows-file)))
+    (compall-gen--require-previous-rows out rows retired))
   (let ((id compall-gen-id-base))
     (dolist (r rows)
       (setcar (cdr r) id)
