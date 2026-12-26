@@ -5296,6 +5296,20 @@ access modes."
                                                          (if (equal file resolved) 'load t)))))
               (if handler
                   (funcall handler 'load resolved noerror nomessage t)
+                ;; lread.c announces the load; a source file is named in
+                ;; full (`load-source-file-function' gets the path).  C's
+                ;; own messages are not logged in a batch session.
+                (when (or (not nomessage) (bound-and-true-p force-load-messages))
+                  (if (not (or (string-suffix-p ".elc" resolved)
+                               (string-suffix-p ".elc.gz" resolved)))
+                      (message "Loading %s (source)..." resolved)
+                    (let ((message-log-max (and (not noninteractive) message-log-max)))
+                      (message (if (and (string-suffix-p ".elc" resolved)
+                                        (file-newer-than-file-p
+                                         (substring resolved 0 -1) resolved))
+                                   "Loading %s (compiled; note, source file is newer)..."
+                                 "Loading %s...")
+                               file))))
                 (or (and nelisp-load-eln-swap (not magic)
                          (emacs-load--try-eln file resolved nosuffix))
                     (nelisp--load-resolved-file resolved noerror file)))))
