@@ -32,7 +32,7 @@ GNU help remains the source for help text. `emacs-help.el` normalizes virtual bo
 - `ert-run-distilled` under GNU Emacs fails loading `nelisp-emacs`, a runtime-only library; runtime `target/nelisp -Q --batch -l test/cxhelp1-menu-helper-test.el -f ert-run-tests-batch-and-exit` passes 2/2.
 - Theme sweep: 24/24 GNU Emacs 31.1 shipped themes load in GNU and runtime when the staged GNU `etc/themes` directory is explicitly added. Output records theme names/statuses only, no path.
 - Info: `makeinfo` is not installed (`command -v makeinfo` returns no path), so the conditional Info manual generation is unavailable here.
-- Help navigation row: `help-go-back` matches when called in `*Help*` after two matching `fill-column` descriptions. The earlier error came from calling it in `*scratch*`. `view-lossage` remains untested.
+- Help navigation/lossage rows both match: `help-go-back` called in `*Help*` after matching `fill-column` descriptions; `view-lossage` on clean batch key history.
 - Dynamic runtime build succeeded, but its binary cannot consume the pre-existing dump format. A runtime-dump regeneration attempt failed because `build/nemacs-bootstrap.el` was missing.
 - Next, isolate the remaining `describe-mode` output causes, then add `describe-bindings` and `describe-keymap` rows. Script remaining Info, customization, theme, menu-command and navigation families; expand key help with unbound and prefix cases. Do not overlap cloud/gui2 built-in/consp/docstring fixes.
 - Before final push, run required ERTs, gates, preflight and tier-precheck; record any inability to run with exact cause.
