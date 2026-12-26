@@ -374,3 +374,10 @@ gamma delta
 - Added focused rows for `auto-encryption-mode`, `delete-selection-mode`, `line-number-mode`, `global-whitespace-mode`, `global-auto-revert-mode`, `electric-pair-mode`, `auto-image-file-mode`, and `global-so-long-mode`. They all match current GNU behavior (8/8), and their `.gnu` files are byte-identical when GNU runs with `LC_ALL=C.UTF-8 TZ=UTC` from `/tmp`. These commands were already included in the prior 112-command group recheck, so counts stay 2,372 compared, 1,722 equal, 379 fixed, 650 left (523 output differences, 127 process failures); 749 skipped.
 - Next open mismatch: `global-font-lock-mode` reports one GNU message `Global Font-Lock mode enabled`, while the runtime reports repeated `Font-Lock mode disabled in current buffer`. Runtime's `global-font-lock-mode` is an `ignore` alias in `emacs-font-lock-builtins.el`; GNU defines it with `define-globalized-minor-mode` in `font-core.el`. This needs an owner implementation rather than a harness workaround.
 - anvil: `nested-defun-read`, `file-read`, `defs-search`, `file-create`, and `anvil-golden` helped. No failure or patch.
+
+## Global Font Lock toggle (2026-06-10)
+- The smallest source-backed mismatch was `global-font-lock-mode`: GNU's `font-core.el` defines it with `define-globalized-minor-mode`, which toggles `global-minor-modes` and reports one global status message. Runtime `emacs-font-lock-builtins.el` had an `ignore` alias, while the older prebuilt runtime emitted repeated per-buffer disabled messages.
+- Replaced the stub with an interactive toggle in the runtime owner, maintaining its global mode list, running on/off hooks, and emitting GNU's global message. Added `par-cxcmd1-global-font-lock-mode`; the full row matches (13/13 lines).
+- Counts: 2,372 compared, 1,723 equal, 380 fixed, 649 left (522 output differences, 127 process failures); 749 skipped.
+- Next: take the next largest current owner-backed group, especially remaining menu/fringe and region commands.
+- anvil: `nested-defun-read`, `file-read`, `defs-search`, `nested-defun-replace`, `file-create`, and `anvil-rowdiff` helped. No patch.

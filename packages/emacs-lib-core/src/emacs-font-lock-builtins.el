@@ -332,7 +332,28 @@ when it is loaded without the full font-lock implementation."
     "Headless no-op global font-lock toggle state."))
 
 (when (emacs-font-lock-builtins--install-function-p 'global-font-lock-mode)
-  (defalias 'global-font-lock-mode #'ignore))
+  (defun global-font-lock-mode (&optional arg)
+  "Toggle global Font Lock mode.
+ARG is a prefix argument; non-nil enables the mode."
+  (interactive (list (if current-prefix-arg
+                       (prefix-numeric-value current-prefix-arg)
+                     'toggle)))
+  (setq global-font-lock-mode
+        (if (eq arg 'toggle)
+            (not global-font-lock-mode)
+          (not (and (numberp arg) (< arg 1)))))
+  (if global-font-lock-mode
+      (add-to-list 'global-minor-modes 'global-font-lock-mode)
+    (setq global-minor-modes (delq 'global-font-lock-mode global-minor-modes)))
+  (run-hooks 'global-font-lock-mode-hook
+             (if global-font-lock-mode
+                 'global-font-lock-mode-on-hook
+               'global-font-lock-mode-off-hook))
+  (when (called-interactively-p 'any)
+    (message "Global Font-Lock mode %sabled"
+             (if global-font-lock-mode "en" "dis")))
+  (force-mode-line-update)
+  global-font-lock-mode))
 
 (provide 'emacs-font-lock-builtins)
 
