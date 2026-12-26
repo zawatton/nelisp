@@ -225,7 +225,9 @@ Used in the closure source check and to reconstruct the providers in
 PACKAGE-BYTECODE includes every API package source for reconstructing adopted
 bytecode. Closure validation retains its existing source-owner boundary."
   (let ((tbl (make-hash-table :test 'eq)))
-    (dolist (file (delete-dups (append (directory-files "lisp" t "\\.el\\'")
+    ;; Expand first: the explicit names below repeat files of the package
+    ;; directory, and a file read twice counts as two sources.
+    (dolist (file (delete-dups (mapcar #'expand-file-name (append (directory-files "lisp" t "\\.el\\'")
                          (directory-files "scripts" t "\\.el\\'")
                          (when package-bytecode
                            (directory-files "packages/emacs-lib-core/src" t "\\.el\\'"))
@@ -236,8 +238,7 @@ bytecode. Closure validation retains its existing source-owner boundary."
                            "packages/emacs-lib-core/src/emacs-minibuffer-builtins.el"
                            "packages/emacs-lib-core/src/emacs-completion-quote.el"
                            "packages/emacs-lib-core/src/emacs-stub.el"
-                           "packages/emacs-lib-core/src/files-standalone-buffer.el"))))
-      (setq file (expand-file-name file))
+                           "packages/emacs-lib-core/src/files-standalone-buffer.el")))))
       (when (and (not (string-match-p "native-data\\|native-corpus" file))
                  (with-temp-buffer (insert-file-contents file) (search-forward "(defun " nil t)))
         (dolist (form (condition-case nil (compall-gen--read-forms file) (error nil)))

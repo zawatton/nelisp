@@ -227,7 +227,6 @@ coding-system-base
 coding-system-eol-type
 window-discard-buffer-from-window
 run-hook-wrapped
-insert
 window-valid-p
 locate-file-internal
 coding-system-p
@@ -240,7 +239,6 @@ check-coding-system
 get-file-buffer
 load
 delete-file-internal
-insert-char
 charsetp
 current-message
 window-frame
@@ -249,7 +247,6 @@ minibuffer-window
 window-parameter
 barf-if-buffer-read-only
 current-indentation
-move-to-column
 directory-name-p
 make-directory-internal
 self-insert-command
@@ -261,7 +258,6 @@ frame-root-window
 window-parent
 window-minibuffer-p
 window-prev-buffers
-delete-region
 set-window-parameter
 tty-display-color-cells
 set-window-next-buffers
@@ -608,7 +604,6 @@ emacs-shell-command--start-async
 files--handler
 files--read-file-range
 files--read-range-linux
-files--read-range-windows
 files--without-cut-character
 detect-coding-region
 emacs-cc-coding-5--char-attrs
@@ -620,7 +615,6 @@ emacs-cc-coding-5--info
 emacs-cc-coding-5--jis-to-sjis
 emacs-cc-coding-5--lookup
 emacs-cc-coding-5--set-attr
-emacs-cc-coding-5--source
 emacs-cc-coding-5--state
 emacs-cc-coding-5--translation
 emacs-cc-coding-6--ask
@@ -637,7 +631,6 @@ emacs-cc-coding-6--encodable-p
 emacs-cc-coding-6--encoder
 emacs-cc-coding-6--first-possible
 emacs-cc-coding-6--inhibit
-emacs-cc-coding-6--iso-2022
 emacs-cc-coding-6--mule-widths
 emacs-cc-coding-6--priorities
 emacs-cc-coding-6--region
@@ -645,7 +638,6 @@ emacs-cc-coding-6--scan
 emacs-cc-coding-6--sjis
 emacs-cc-coding-6--utf-16
 emacs-cc-coding-6--utf-8
-emacs-process--decode-call-output
 emacs-process--native-decode
 emacs-process--native-deliver
 emacs-process--native-flush-output
@@ -670,7 +662,6 @@ emacs-cc-coding-4--eol-name
 emacs-cc-gnutls-1--certificate-details
 emacs-cc-gnutls-1--check-process
 emacs-cc-gnutls-1--file
-emacs-cc-gnutls-1--hex
 emacs-cc-gnutls-1--int-p
 emacs-cc-gnutls-1--key-algorithm
 emacs-cc-gnutls-1--key-flag-bits
@@ -678,7 +669,6 @@ emacs-cc-gnutls-1--load-files
 emacs-cc-gnutls-1--peer-warnings
 emacs-cc-gnutls-1--pem
 emacs-cc-gnutls-1--start
-emacs-cc-gnutls-2--aead
 emacs-cc-gnutls-2--block
 emacs-cc-gnutls-2--buffer-coding
 emacs-cc-gnutls-2--coding
@@ -691,7 +681,6 @@ emacs-cc-gnutls-2--range
 emacs-cc-gnutls-2--spec
 emacs-cc-gnutls-2--symmetric
 emacs-cc-gnutls-2--wipe
-emacs-tls-ffi--ask-nsm
 emacs-tls-ffi--check-memory
 emacs-tls-ffi--contact
 emacs-tls-ffi--handle-error
@@ -719,8 +708,6 @@ emacs-tls-ffi-free
 emacs-tls-ffi-free-certificates
 emacs-tls-ffi-get
 emacs-tls-ffi-int
-emacs-tls-ffi-int-wide
-emacs-tls-ffi-library
 emacs-tls-ffi-lisp-string
 emacs-tls-ffi-log
 emacs-tls-ffi-make-error
@@ -758,7 +745,6 @@ nelisp-net--designated
 nelisp-net--detect-eol
 nelisp-net--fail
 nelisp-net--find
-nelisp-net--find-function
 nelisp-net--finish-connect
 nelisp-net--flush
 nelisp-net--gai
@@ -827,8 +813,6 @@ nelisp-net--wrap
 nelisp-net--write-octets
 nelisp-net-descriptor
 nelisp-net-dispatch
-nelisp-net-install-accessors
-nelisp-net-live-processes
 nelisp-net-lookup-p
 nelisp-net-nowait-p
 nelisp-net-pending-p
@@ -836,10 +820,7 @@ nelisp-net-reading-p
 nelisp-net-set-transport
 nelisp-net-source-p
 nelisp-net-wait-events
-nelisp-process-adapter--targets
-delete-process
 emacs-tls-ffi-handshake
-process-send-eof
 emacs-command-loop--macro-event
 emacs-command-loop--macro-pending-p
 emacs-command-loop--requeued-p
@@ -872,13 +853,11 @@ emacs-cc-inotify-1--symbol-mask
 emacs-cc-inotify-1--syscall-numbers
 emacs-cc-inotify-1--valid-p
 emacs-command-loop-run-special-events
-files--note-auto-saved
 emacs-cc-fileio-1--auto-save-mode-bits
 emacs-cc-fileio-1--write-auto-save
 emacs-cc-fileio-1--write-list-file
 emacs-command-loop--auto-save-delay
 emacs-command-loop--maybe-auto-save
-files--modified-answer
 files--note-saved-size
 emacs-cc-buffer-1--put-text
 emacs-cc-buffer-1--take-text
@@ -913,7 +892,6 @@ emacs-cc-coding-5--info
 emacs-cc-coding-5--jis-to-sjis
 emacs-cc-coding-5--lookup
 emacs-cc-coding-5--set-attr
-emacs-cc-coding-5--source
 emacs-cc-coding-5--state
 emacs-cc-coding-5--translation
 emacs-cc-coding-6--ask
@@ -930,7 +908,6 @@ emacs-cc-coding-6--encodable-p
 emacs-cc-coding-6--encoder
 emacs-cc-coding-6--first-possible
 emacs-cc-coding-6--inhibit
-emacs-cc-coding-6--iso-2022
 emacs-cc-coding-6--mule-widths
 emacs-cc-coding-6--priorities
 emacs-cc-coding-6--region
@@ -938,7 +915,6 @@ emacs-cc-coding-6--scan
 emacs-cc-coding-6--sjis
 emacs-cc-coding-6--utf-16
 emacs-cc-coding-6--utf-8
-emacs-process--decode-call-output
 emacs-process--native-decode
 emacs-process--native-deliver
 emacs-process--native-flush-output
