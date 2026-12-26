@@ -450,6 +450,9 @@ buffer and name live on the core plist, never in this layer's metadata."
              :stderr-fd stderr-fd
              :win-stderr win-stderr
              :stderr-buffer (emacs-process--fallback-buffer stderr)
+             :stderr-pipe (and (fboundp 'nelisp-process-buffer-p)
+                               (nelisp-process-buffer-p stderr)
+                               stderr)
              :adaptive-read-mode adaptive-mode
              :pidfd (and (integerp pidfd) (>= pidfd 0) pidfd)
              :sentinel-fired nil
@@ -569,6 +572,8 @@ The descriptor is independent of stdout readiness.  Close it at EOF or
 explicit deletion, retaining NUL bytes and the requested buffer boundary."
   (let ((fd (emacs-process--native-metadata process :stderr-fd))
         (buffer (emacs-process--native-metadata process :stderr-buffer))
+        ;; A pipe process given as :stderr receives the output itself.
+        (pipe (emacs-process--native-metadata process :stderr-pipe))
         (observed (and (emacs-process--native-metadata process :win-stderr)
                        (emacs-process-windows-drain-stderr process))))
     (when (integerp fd)
@@ -584,10 +589,12 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
                   (when (fboundp 'emacs-process-coding-get)
                     (setq chunk (emacs-process-coding-convert
                                  chunk (car (emacs-process-coding-get process)) nil)))
-                  (when (and buffer (buffer-live-p buffer))
+                  (cond
+                   (pipe (nelisp-process-buffer-deliver pipe chunk))
+                   ((and buffer (buffer-live-p buffer))
                     (with-current-buffer buffer
                       (let ((inhibit-read-only t))
-                        (goto-char (point-max)) (insert chunk))))))
+                        (goto-char (point-max)) (insert chunk)))))))
                ((= count -4) (setq count 1)) ; EINTR
                ((= count -11))              ; EAGAIN: try at the next pump
                (t
@@ -720,6 +727,13 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
                       delete-exited-processes)
               (emacs-process--native-set-metadata process :registry-retired t))))
         (emacs-process--native-invoke-sentinel process event state)
+        ;; A pipe process given as :stderr ends with its child, after the
+        ;; child's own sentinel.
+        (let ((pipe (and (memq state '(exit signal))
+                         (emacs-process--native-metadata process :stderr-pipe))))
+          (when pipe
+            (emacs-process--native-set-metadata process :stderr-pipe nil)
+            (nelisp-process-buffer-finish pipe)))
         ;; A core buffer pipe given as :stderr is closed (and notified) with
         ;; the terminal event, whichever layer observes it first.
         (when (and (memq state '(exit signal))
@@ -1285,9 +1299,18 @@ existing wait and drain order.  Windows has its own backend."
                         program args spawn-directory discard-stderr
                         (not same-directory))))
          (proc (or fast-proc
-                   (apply #'nelisp-process-start
-                          (emacs-process--call-process-command
-                           program infile destination args fallback-cwd)))))
+                   (let ((command (emacs-process--call-process-command
+                                   program infile destination args
+                                   fallback-cwd)))
+                     ;; The spawn path builds the child's environment from
+                     ;; `process-environment'; `nelisp-process-start' hands
+                     ;; on the one this process started with.
+                     (or (and (fboundp 'emacs-process-posix-spawn-capture)
+                              (funcall 'emacs-process-posix-spawn-capture
+                                       (car command) (cdr command)
+                                       spawn-directory nil
+                                       (not same-directory)))
+                         (apply #'nelisp-process-start command))))))
       (unwind-protect
           (progn
             (when (fboundp 'nelisp-process-close-stdin)
@@ -1648,7 +1671,13 @@ matches the `files.el' convention of dispatching `start-file-process' on
               (plist-get plist :filter)
               (plist-get plist :sentinel)
               (let ((type (plist-get plist :connection-type)))
-                (if (eq type 'pipe) nil
+                ;; (STDIN . STDOUT) with a pipe on either side: there
+                ;; is one channel for both here, and a pty would turn
+                ;; `process-send-eof' on the piped side into a mere
+                ;; flush, leaving the child waiting for input.
+                (if (or (eq type 'pipe)
+                        (and (consp type) (memq 'pipe (list (car type) (cdr type)))))
+                    nil
                   (or (eq type 'pty)
                       (and (boundp 'process-connection-type) process-connection-type))))
               (plist-get plist :stderr))))

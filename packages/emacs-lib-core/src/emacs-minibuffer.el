@@ -563,9 +563,16 @@ sentinels for control-flow tests."
                (bound-and-true-p emacs-command-loop-input-poll-function)))
       (emacs-minibuffer--read-line-events prompt initial default hist read
                                           keymap)
-    (when (null emacs-minibuffer--input-queue)
-      (signal 'emacs-minibuffer-no-input (list prompt)))
-    (let ((next (pop emacs-minibuffer--input-queue)))
+    (let ((next
+           (cond
+            (emacs-minibuffer--input-queue
+             (pop emacs-minibuffer--input-queue))
+            ;; Batch: the answer is a line of standard input, and its end
+            ;; signals `end-of-file', as in minibuf.c.
+            ((and noninteractive (fboundp 'nelisp--stdin-read-line))
+             (princ prompt)
+             (nelisp--stdin-read-line))
+            (t (signal 'emacs-minibuffer-no-input (list prompt))))))
     (cond
      ((eq next :abort) (signal 'quit nil))
      ((eq next :exit)  "")

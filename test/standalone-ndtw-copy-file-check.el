@@ -107,25 +107,26 @@
             (list (copy-file s (hc-path "kt") nil t)
                   (equal (nth 5 (file-attributes s))
                          (nth 5 (file-attributes (hc-path "kt")))))))
+  (hc-run "uid-gid"
+          (lambda ()
+            (list (copy-file s (hc-path "ug") nil nil t)
+                  (equal (nthcdr 2 (seq-take (file-attributes s) 4))
+                         (nthcdr 2 (seq-take (file-attributes (hc-path "ug")) 4))))))
+  (hc-run "integer-ok-new" (lambda () (list (copy-file s (hc-path "int") 5) (hc-read (hc-path "int")))))
   ;; --- argument errors
   (hc-run "badtype" (lambda () (copy-file 1 x)))
   (hc-run "badtype2" (lambda () (copy-file s nil)))
-  ;; --- options this runtime refuses on purpose (PRESERVE-UID-GID,
-  ;; PRESERVE-PERMISSIONS, integer OK-IF-ALREADY-EXISTS).  GNU would honour or
-  ;; prompt for them, so they run only when the standalone driver sets
+  ;; --- options this runtime refuses on purpose (PRESERVE-PERMISSIONS).  GNU would honour
+  ;; them, so they run only when the standalone driver sets
   ;; HC_STANDALONE_FLAGS; the check script asserts them separately.
   (when (getenv "HC_STANDALONE_FLAGS")
     (hc-write (hc-path "ro3") "old")
     (setq hc-m0 (file-modes s))
-    (hc-run-refusal "flag-uid-gid" (lambda () (copy-file s (hc-path "ug") nil nil t)))
-    (hc-run "flag-uid-gid-nothing-written" (lambda () (file-exists-p (hc-path "ug"))))
     (hc-run-refusal "flag-perm" (lambda () (copy-file s (hc-path "pp") nil nil nil t)))
     (hc-run "flag-perm-nothing-written" (lambda () (file-exists-p (hc-path "pp"))))
     (hc-run-refusal "flag-perm-overwrite" (lambda () (copy-file s (hc-path "ro3") t nil nil t)))
     (hc-run "flag-perm-overwrite-untouched" (lambda () (hc-read (hc-path "ro3"))))
-    (hc-run "flag-perm-source-modes-unchanged" (lambda () (equal (file-modes s) hc-m0)))
-    (hc-run-refusal "flag-integer-ok" (lambda () (copy-file s x 5)))
-    (hc-run "flag-integer-ok-untouched" (lambda () (hc-read x))))
+    (hc-run "flag-perm-source-modes-unchanged" (lambda () (equal (file-modes s) hc-m0))))
   ;; --- cleanup
   (delete-directory hc-root t)
   (princ (format "cleanup => %S\n" (file-exists-p hc-root))))
