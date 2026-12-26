@@ -674,6 +674,7 @@ overhead, so the fallback is skipped while the native subr is in place.")
 
 (defvar files--undo-auto-change-definition nil)
 (defvar files--undo-auto-timer-definition nil)
+(defvar files--undo-auto-amalgamate-definition nil)
 
 (with-eval-after-load 'simple
   ;; Capture the original functions.  Reloads, aliases and advice must
@@ -682,7 +683,9 @@ overhead, so the fallback is skipped while the native subr is in place.")
     (setq files--undo-auto-change-definition
           (symbol-function 'undo-auto--undoable-change)
           files--undo-auto-timer-definition
-          (symbol-function 'undo-auto--boundary-ensure-timer))))
+          (symbol-function 'undo-auto--boundary-ensure-timer)
+          files--undo-auto-amalgamate-definition
+          (symbol-function 'undo-auto-amalgamate))))
 
 (defun files--note-undoable-change ()
   "insdel.c run_undoable_change: tell simple.el this buffer changed.
@@ -839,6 +842,11 @@ every plain insertion sets up."
       (cond
        ;; insdel.c insert_from_string: nothing to insert, nothing happens.
        ((and (null (cdr strings)) (equal first "")) nil)
+       ((and (null (cdr strings)) (stringp first)
+             (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
+             (null (gethash first nelisp--tp-string-properties))
+             (emacs-buffer-builtins--edit (point) (point) first))
+        nil)
        ((and (null (cdr strings)) (stringp first)
                (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
                (emacs-buffer-builtins--plain-edit-p)
@@ -2872,11 +2880,13 @@ which broke `fill-region-as-paragraph' under narrowing."
     ;; `pos-bol'; the general path below copies the whole buffer twice
     ;; (the text, then again to find the line start: about 80 us).
     (if (files--native-buffer-p)
+        (or (and (boundp 'nelisp--current-buffer)
+                 (nelisp--gb-motion nelisp--current-buffer 5 (files--tab-width) nil))
         (let ((tw (files--tab-width)) (p (pos-bol)) (col 0) ch)
           (while (and (setq ch (char-after p)) (or (eq ch ?\s) (eq ch ?\t)))
             (setq col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (1+ col))
                   p (1+ p)))
-          col)
+          col))
     (let* ((content (files--buffer-string-value))
            (len (files--string-length content))
            (tw (files--tab-width))

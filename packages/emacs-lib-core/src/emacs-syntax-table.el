@@ -1285,6 +1285,15 @@ comments.  Whitespace is skipped only while looking for the next comment."
   (vconcat emacs-syntax-table--code-spec)
   "Vector of the designators indexed by raw syntax class.")
 
+(defun emacs-syntax-table--char-syntax-slow (char)
+  "`char-syntax' for what `nelisp--char-syntax' declines."
+  ;; syntax.c Fchar_syntax: the bytes of a unibyte buffer are raw bytes.
+  (emacs-syntax-table-char-syntax
+   (if (and (integerp char) (< 127 char 256)
+            (not enable-multibyte-characters))
+       (+ char #x3fff00)
+     char)))
+
 (when (emacs-syntax-table--install-function-p 'char-syntax)
   (defun char-syntax (char)
     "Return the syntax class designator character for CHAR (current table)."
@@ -1300,7 +1309,17 @@ comments.  Whitespace is skipped only while looking for the next comment."
                (code (if (consp entry) (car entry)
                        (if (integerp entry) entry 0))))
           (aref emacs-syntax-table--code-designators (logand code 255)))
-      (emacs-syntax-table-char-syntax char)))
+      (emacs-syntax-table--char-syntax-slow char)))
+  (when (fboundp 'nelisp--char-syntax)
+    (defalias 'char-syntax (symbol-function 'nelisp--char-syntax)))
+  ;; The byte-code `char-syntax' opcode calls a provider frozen before this
+  ;; file, which knows none of these tables.  GNU's Bchar_syntax calls
+  ;; Fchar_syntax itself, so give the opcode the function installed here.
+  (let ((cell (and (boundp 'nelisp--bytecode-lisp-providers)
+                   (assq 'char-syntax nelisp--bytecode-lisp-providers))))
+    (when cell
+      (setcdr cell (symbol-function 'char-syntax))
+      (defalias 'nelisp--bytecode-char-syntax (cdr cell))))
   ;; gnu562: recognized by the prelude's `capitalize' / `upcase-initials'
   ;; fast path, which then fetches the current table once per string.
   (defvar emacs-syntax-table--char-syntax-def (symbol-function 'char-syntax)

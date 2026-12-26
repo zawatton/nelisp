@@ -96,7 +96,8 @@ independent of the production decoder (GNU character.h STRING_CHAR)."
     nl_gb_forward_line nl_gb_fast nl_gb_leaf_run nl_gb_tp_del_ok nl_gb_delete_core nl_gb_delete_text nl_gb_delete_run
     nl_gb_delete_char nl_gb_insert_char nl_gb_column nl_gb_record nl_gb_wprim nl_gb_wprim_more
     nl_gb_bufsub_w nl_gb_slow_w nl_gb_prim_w nl_gb_wprim_w
-    nl_gb_cont nl_gb_utf8_chars nl_gb_insert_file_done nl_gb_insert_file_read nl_gb_insert_file))
+    nl_gb_cont nl_gb_utf8_chars nl_gb_insert_file_done nl_gb_insert_file_read nl_gb_insert_file
+    nl_ec_no_markers))
 
 (defun nbg--host-form (f)
   "The host Lisp form of the DSL defun F: raw memory operations are the model's."
