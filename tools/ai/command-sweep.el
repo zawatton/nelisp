@@ -57,6 +57,12 @@
   ;; a valid completion on both runtimes so this exercises the command itself.
   (get-buffer-create "a"))
 
+(defun command-sweep--command-text (name default-text)
+  "Return prepared text for NAME, preserving DEFAULT-TEXT otherwise."
+  (if (string-prefix-p "ebnf-" name)
+      "start = \"a\".\n"
+    default-text))
+
 (defun command-sweep--child (name)
   (let* ((sym (intern name))
          (messages nil)
@@ -73,6 +79,22 @@
           (command-sweep--read-env "COMMAND_SWEEP_INPUT" command-sweep-input)
           command-sweep-minibuffer-answers
           (command-sweep--read-env "COMMAND_SWEEP_ANSWERS" command-sweep-minibuffer-answers))
+    (when (string-prefix-p "ebnf-" name)
+      (setq command-sweep-text
+            (command-sweep--command-text name command-sweep-text))
+      (with-temp-file "/tmp/cxcmd-file"
+        (insert command-sweep-text))
+      (cond
+       ((member name '("ebnf-apply-style" "ebnf-delete-style" "ebnf-find-style"
+                       "ebnf-push-style" "ebnf-reset-style"))
+        (setq command-sweep-input (append (string-to-list "default\n") nil)
+              command-sweep-minibuffer-answers '("default")))
+       ((equal name "ebnf-insert-style")
+        (setq command-sweep-input (append (string-to-list "cx-style\ndefault\nnil\n") nil)
+              command-sweep-minibuffer-answers '("cx-style" "default" "nil")))
+       ((equal name "ebnf-merge-style")
+        (setq command-sweep-input (append (string-to-list "default\nnil\n") nil)
+              command-sweep-minibuffer-answers '("default" "nil")))))
     (with-current-buffer target (erase-buffer))
     (command-sweep--prepare-scratch)
     (with-current-buffer buf
