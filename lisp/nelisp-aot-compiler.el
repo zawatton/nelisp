@@ -25857,28 +25857,49 @@ only, so an `extern-call' with a ninth GP argument raised
 `:extern-call-too-many-args-aarch64' -- which is what stopped the macOS
 reader building once Doc 180 Phase 1 grew `nl_eval_source_all' to ten.
 
-f64 arguments remain explicitly unsupported on this arm64 path."
+Apple's variant of AAPCS64 passes every argument after the fixed ones on
+the stack, one 8-byte slot each, although registers are free.  So for
+`darwin' the register budget of a variadic call is its number of fixed
+arguments; on Linux and Windows variable arguments go on in registers.
+
+f64 arguments remain explicitly unsupported on this arm64 path; pass
+\(f64-bits EXPR) as a variable argument on `darwin'."
   (let* ((name (nelisp-aot-compiler--ir-get node :name))
+         ;; `extern-call-ptr': the callee's address, evaluated first and kept
+         ;; below the arguments.  It is called through x16.
+         (fn-value (nelisp-aot-compiler--ir-get node :fn-value))
          (args (nelisp-aot-compiler--ir-get node :args))
-         (gp-regs nelisp-aot-compiler--aarch64-arg-regs)
-         (reg-budget (length gp-regs))
          (n (length args))
+         (gp-regs nelisp-aot-compiler--aarch64-arg-regs)
+         (reg-budget
+          (if (and (eq nelisp-aot-compiler--os 'darwin)
+                   (nelisp-aot-compiler--ir-get node :varargs-p))
+              (min (length gp-regs)
+                   (cl-count-if-not
+                    (lambda (a) (nelisp-aot-compiler--ir-get a :varargs-p))
+                    args))
+            (length gp-regs)))
          ;; Executable/selfhost smoke resolves helper defuns as in-buffer
          ;; labels, possibly forward-defined.  Relocatable object mode
          ;; records externs.  Both stack modes need the same BL.
          (emit-bl
           (lambda ()
-            (if nelisp-aot-compiler--allow-external-user-calls
-                (progn
-                  (nelisp-asm-arm64-emit-reloc buf 'b26-pc (symbol-name name))
-                  (nelisp-asm-arm64--emit-word buf #x94000000))
+            (cond
+             (fn-value (nelisp-asm-arm64-blr buf 'x16))
+             (nelisp-aot-compiler--allow-external-user-calls
+              (nelisp-asm-arm64-emit-reloc buf 'b26-pc (symbol-name name))
+              (nelisp-asm-arm64--emit-word buf #x94000000))
+             (t
               (nelisp-asm-arm64--emit-word buf #x94000000)
               (nelisp-asm-arm64-emit-fixup
-               buf (- (nelisp-asm-arm64-buffer-pos buf) 4) name 'bl26)))))
+               buf (- (nelisp-asm-arm64-buffer-pos buf) 4) name 'bl26))))))
     (dolist (a args)
       (unless (eq (nelisp-aot-compiler--ir-get a :cls) 'gp)
         (signal 'nelisp-aot-compiler-error
                 (list :extern-call-f64-arg-unsupported-aarch64 name))))
+    (when fn-value
+      (nelisp-aot-compiler--emit-value fn-value buf)
+      (nelisp-asm-arm64-str-pre-sp-16 buf 'x0))
     (dolist (a args)
       (nelisp-aot-compiler--emit-value a buf)
       (nelisp-asm-arm64-str-pre-sp-16 buf 'x0))
@@ -25886,6 +25907,8 @@ f64 arguments remain explicitly unsupported on this arm64 path."
         (progn
           (cl-loop for i from (1- n) downto 0
                    do (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf (nth i gp-regs)))
+          (when fn-value
+            (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x16))
           (funcall emit-bl))
       ;; AAPCS64 stack-argument path.  The temporary arg saves are 16-byte
       ;; slots above the outgoing stack area; ABI-visible stack args are
@@ -25909,9 +25932,12 @@ f64 arguments remain explicitly unsupported on this arm64 path."
                  do
                  (nelisp-aot-compiler--arm64-emit-ldr-sp
                   buf reg (+ stack-rounded (* 16 (- (1- n) idx)))))
+        (when fn-value
+          (nelisp-aot-compiler--arm64-emit-ldr-sp
+           buf 'x16 (+ stack-rounded (* 16 n))))
         (funcall emit-bl)
         (nelisp-aot-compiler--arm64-emit-sp-adjust
-         buf 'add (+ stack-rounded (* 16 n)))))))
+         buf 'add (+ stack-rounded (* 16 n) (if fn-value 16 0)))))))
 
 (defun nelisp-aot-compiler--emit-call-arm64 (node buf)
   "Emit a fixed-arity call for aarch64 (AAPCS64), direct or indirect.

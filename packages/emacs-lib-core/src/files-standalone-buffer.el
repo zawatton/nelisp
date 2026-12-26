@@ -2752,9 +2752,10 @@ on a symbolic link itself.  Return t on success."
     (let* ((path (files--expand-file-name filename))
            (handler (find-file-name-handler path 'set-file-times))
            ;; Linux uses different raw syscall numbers on the two targets.
-           (syscall (and (eq system-type 'gnu/linux)
+           (syscall (and (memq system-type '(gnu/linux darwin))
                          (fboundp 'syscall-direct)
-                         (cond ((string-prefix-p "x86_64" system-configuration) 280)
+                         (cond ((eq system-type 'darwin) 280)
+                               ((string-prefix-p "x86_64" system-configuration) 280)
                                ((string-prefix-p "aarch64" system-configuration) 88)))))
       (if handler
           (funcall handler 'set-file-times path time flag)

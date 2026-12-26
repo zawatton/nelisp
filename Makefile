@@ -666,6 +666,16 @@ standalone-reader-status:
 build-stamp:
 	python3 -I test/nelisp-build-stamp-test.py
 
+# The signed macOS arm64 reader, built on any host; try it on a Mac with
+# scripts/macho-image-acceptance.sh.
+.PHONY: standalone-reader-macos
+standalone-reader-macos:
+	@mkdir -p target
+	NELISP_STANDALONE_TARGET=macos-aarch64 NELISP_STANDALONE_READER_OUTPUT=target/nelisp-macos \
+	  $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive nil)' \
+	  -l nelisp-standalone-build -f nelisp-standalone-build-reader
+
 # gnu562: the dynamically linked reader as an opt-in fast flavor.  Its native
 # libm arms (`nelisp-standalone--math-dispatch-arms') are live there, so sin,
 # cos, tan, exp, log and atan run as single libm calls and answer what GNU
@@ -1636,6 +1646,11 @@ divergence-ledger:
 ns-gate:
 	$(EMACS) --batch -Q -L packages/nl-prelude/src -L packages/nl-condition/src \
 	  -L packages/nl-ns/src -l scripts/nl-ns-gate.el
+
+# Raw system call numbers and /proc names that a non-Linux target reaches.
+.PHONY: raw-syscall-gate
+raw-syscall-gate:
+	python3 tools/raw-syscall-gate.py
 
 parens-check:
 	$(EMACS) --batch -Q -L packages/nl-parens/src -l tools/nl-parens-check.el

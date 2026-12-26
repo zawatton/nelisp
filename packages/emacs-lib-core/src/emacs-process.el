@@ -426,7 +426,7 @@ ENCODE, if non-nil, turns each program argument into the bytes the child gets."
                              (pty (emacs-process-posix-spawn-pty
                                    argv stderr (emacs-process--call-process-cwd)
                                    (car (memq pty '(input output)))))
-                             ((and (eq system-type 'gnu/linux)
+                             ((and (memq system-type '(gnu/linux darwin))
                                    (fboundp 'syscall-direct)
                                    (fboundp 'emacs-process-posix-spawn-pipe))
                               (emacs-process-posix-spawn-pipe
@@ -687,7 +687,7 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
     (when (integerp fd)
       (if (and (fboundp 'emacs-process-posix--available-p)
                (emacs-process-posix--available-p))
-          (emacs-process-posix--syscall 3 #x2000006 fd 0 0)
+          (emacs-process-posix--syscall 3 fd 0 0)
         (syscall-direct 3 fd 0 0 0 0 0))
       (emacs-process--native-set-metadata process :stderr-fd nil))))
 
@@ -888,7 +888,7 @@ ADAPTIVE-GENERAL-WAIT allows one pending read defer for unselected output."
              (= (aref process 3) 0))
     ;; SIGTERM can remain pending forever in a stopped child, or be caught.
     (let* ((pid (emacs-process--native-pid process))
-           (group (emacs-process-posix--syscall 121 #x2000097 pid 0 0)))
+           (group (emacs-process-posix--syscall 121 pid 0 0)))
       (emacs-process-posix--signal (if (= group pid) (- group) pid) 'KILL)))
   (when (fboundp 'nelisp-process-close-stdin)
     (ignore-errors (nelisp-process-close-stdin process)))
@@ -1404,8 +1404,9 @@ existing wait and drain order.  Windows has its own backend."
             (when (fboundp 'nelisp-process-close-stdin)
               (nelisp-process-close-stdin proc))
             (let* ((blocking
-                    (and (eq system-type 'gnu/linux)
-                         (string-prefix-p "x86_64" system-configuration)
+                    (and (or (eq system-type 'darwin)
+                             (and (eq system-type 'gnu/linux)
+                                  (string-prefix-p "x86_64" system-configuration)))
                          (emacs-process--native-process-p proc)
                          (let* ((fd (aref proc 2))
                                 (flags (syscall-direct 72 fd 3 0 0 0 0)))
@@ -2074,9 +2075,10 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
 Return t when an OS wait was performed, including a timeout.  A nil result
 asks the shared wait to use its raw delay on hosts without this syscall ABI.
 Linux x86-64 poll(2) storage is released even when interrupted or unwound."
-  (when (and (eq system-type 'gnu/linux)
-             (boundp 'system-configuration)
-             (string-prefix-p "x86_64" system-configuration)
+  (when (and (or (eq system-type 'darwin)
+                 (and (eq system-type 'gnu/linux)
+                      (boundp 'system-configuration)
+                      (string-prefix-p "x86_64" system-configuration)))
              (fboundp 'syscall-direct)
              (fboundp 'nl-ffi-memory-allocate)
              (fboundp 'nl-ffi-memory-address)

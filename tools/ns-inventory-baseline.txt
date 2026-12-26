@@ -343,6 +343,7 @@
 # emacs-cc-gnutls-1--processp, is gone.  GNU owns these names, so they cannot be renamed.
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
 ns-collision 563
+ns-collision 571
 # 354 -> 344 on 2026-11-05 (cl-gnu P3): native pcase deleted; GNU pcase.el is the only pcase.
 # Removed only the 10 pinned rows for pcase-defmacro, pcase, pcase--flip and nelisp-pcase--*.
 # 353 -> 354 on 2026-10-20 (prim-alias): the baked explicit-local provider
@@ -1215,6 +1216,7 @@ ns-private-escape 4895
 # and thread implementation crossing files: the prelude and the thread scheduler
 # call `nelisp-module--' and `emacs-cc-thread-1--' helpers of the files that
 # own them; the module code uses the backtrace, pipe-process and loader helpers.
+# 2026-12-26 (macos2): 4692 -> 4753, the sum with cloud/macos1 (+61, the Mach-O writer, reason above).
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
@@ -2445,6 +2447,8 @@ pinned-collision ns-collision-divergent	coding-system-p	packages/emacs-lib-core/
 pinned-collision ns-collision-divergent	completion-ignored-extensions	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-parity-core-vars.el	410a990852a9
 # 2026-12-26 files2: copy-file re-digested, definition changed to follow GNU (cloud/files2).
 pinned-collision ns-collision-divergent	copy-file	packages/emacs-lib-core/src/emacs-fileio-builtins.el scripts/nelisp-stdlib-prelude.el	319fdafd283e
+# macOS: the prelude's copy-file takes KEEP-TIME on darwin too (utimes through
+# the libSystem layer); the two definitions stay divergent as before.
 pinned-collision ns-collision-divergent	copy-marker	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	8b9d9f514b5b
 pinned-collision ns-collision-divergent	copy-sequence	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer.el packages/emacs-lib-core/src/emacs-list.el scripts/nelisp-stdlib-prelude.el	07bdcc4873d6
 pinned-collision ns-collision-divergent	current-active-maps	packages/emacs-lib-core/src/emacs-keymap-builtins.el scripts/nelisp-stdlib-prelude.el	44392a112f91

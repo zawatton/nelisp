@@ -391,7 +391,8 @@ group, as `interrupt-process' sends, would find none."
   "Create a controlling PTY using the existing raw OS primitives.
 PIPE-SIDE `input' or `output' gives that side of the child a pipe instead,
 for a `:connection-type' cons such as (pipe . pty)."
-  (unless (eq system-type 'gnu/linux) (error "PTY spawn is qualified only on Linux"))
+  (unless (memq system-type '(gnu/linux darwin))
+    (error "PTY spawn is qualified only on Linux and macOS"))
   (emacs-process-posix--retry-memory-releases)
   (let ((emacs-process-posix--spawn-memory nil)
         (emacs-process-posix--spawn-arena nil)

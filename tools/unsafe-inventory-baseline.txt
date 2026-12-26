@@ -868,7 +868,8 @@ pinned-kernel-call scripts/nelisp-standalone-profiler.el 109
 # 2026-12-26 r188: 22 -> 23, kill(2) with signal 0 for the owner of a lock file (cloud/parityfile1).
 # 2026-12-26 files2: 23 -> 27, copy-file's PRESERVE-UID-GID calls chown(2)
 # (mmap, path bytes, chown, munmap), which has no other Lisp form.
-pinned-kernel-call scripts/nelisp-stdlib-prelude.el 27
+# 2026-12-26 integration: 27 -> 28, one call each from the branch and cloud/macos2-s.
+pinned-kernel-call scripts/nelisp-stdlib-prelude.el 28
 pinned-kernel-call scripts/nemacs-runtime-process-preload.el 27
 
 # 2026-12-24, merge of the r181 line into main: catch-up, conceded, not reviewed
@@ -889,3 +890,7 @@ pinned-kernel-call scripts/nemacs-runtime-process-preload.el 27
 #   scripts/nelisp-boot-image.el 13 -> 29
 #   scripts/nelisp-standalone-build.el 1978 -> 6856
 #   unsafe-call 2656 -> 8137
+
+# macOS arm64 (Doc 151 section 4.3): the libSystem layer's native source, and
+# one `syscall-direct' (getpid) in the prelude where Linux reads /proc.
+pinned-kernel-call lisp/nelisp-darwin-libsystem.el 8

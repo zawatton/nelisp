@@ -780,13 +780,15 @@ A dispatch arm nothing installs is dead code that still links."
       (setq svc-count (1+ svc-count)
             pos (match-end 0)))
     (should (> (length text) 16))
-    (should (= svc-count 1))
+    (should (= svc-count 0))
+    (should (cl-find "nl_dl_start" relocs
+                     :key (lambda (r) (plist-get r :symbol))
+                     :test #'equal))
     (should (cl-find "driver" relocs
                      :key (lambda (r) (plist-get r :symbol))
                      :test #'equal))
     (should (cl-find 'b26-pc relocs
                      :key (lambda (r) (plist-get r :type))))))
-
 (ert-deftest nelisp-standalone-target-macos-reader-start-uses-native-stack ()
   "The macOS reader start unit switches onto an explicit native stack."
   (let* ((nelisp-standalone--target 'macos-aarch64)
@@ -803,15 +805,19 @@ A dispatch arm nothing installs is dead code that still links."
     (while (string-match (regexp-quote svc80) text pos)
       (setq svc-count (1+ svc-count)
             pos (match-end 0)))
-    (should (> (length text) 80))
-    ;; mmap, exit, and the mmap-failure block's two writes plus its exit.
-    (should (= svc-count 5))
+    ;; Eight instructions: a frame record and three calls.
+    (should (= (length text) 32))
+    ;; No system call: `nl_dl_start' maps the stack through libSystem and
+    ;; answers the new stack pointer.
+    (should (= svc-count 0))
+    (should (cl-find "nl_dl_start" relocs
+                     :key (lambda (r) (plist-get r :symbol))
+                     :test #'equal))
     (should (cl-find "driver" relocs
                      :key (lambda (r) (plist-get r :symbol))
                      :test #'equal))
     (should (cl-find 'b26-pc relocs
                      :key (lambda (r) (plist-get r :type))))))
-
 (ert-deftest nelisp-standalone-target-windows-start-imports-exitprocess ()
   "The Windows start unit calls driver, then KERNEL32!ExitProcess."
   (let* ((nelisp-standalone--target 'windows-x86_64)
@@ -1002,32 +1008,18 @@ with the failure block reporting the errno and exiting 88."
                          thereis (= (funcall w k) #xd2800ba8)))))
 
 (ert-deftest nelisp-standalone-target-macos-aarch64-start-checks-stack-mmap ()
-  "The macOS arm64 reader start unit branches away when the mmap fails.
-Darwin signals failure with the carry flag and returns errno in x0, so the
-check is `b.cs fail' straight after the mmap `svc #0x80'."
-  (let* ((nelisp-standalone--target 'macos-aarch64)
-         (unit (nelisp-standalone--target-start-unit t))
-         (text (cdr (assq 'text (plist-get unit :sections))))
-         (w (lambda (i) (nelisp-standalone-target-test--word text i)))
-         (svc80 #xd4001001)
-         (i 0))
-    (should (equal (plist-get unit :name) "start.o"))
-    (while (/= (funcall w i) svc80) (setq i (1+ i)))
-    ;; The mmap svc is directly followed by b.cc .+8 (inverted cs) and a B.
-    (should (= (funcall w (1+ i)) #x54000043))
-    (should (= (logand (funcall w (+ i 2)) #xfc000000) #x14000000))
-    (let* ((imm26 (logand (funcall w (+ i 2)) #x3ffffff))
-           (target-word (+ i 2 imm26)))
-      ;; The failure block starts with `mov x9, x0' (errno already positive).
-      (should (= (funcall w target-word) #xaa0003e9))
-      ;; and its exit uses Darwin exit (x16 = 1), so it is reached only by branch.
-      (should (> target-word (+ i 20))))
-    (should (string-search nelisp-standalone--native-stack-mmap-fail-message
-                           text))
-    ;; x0 = 88 (movz x0,#88) is loaded exactly once, in the failure block.
-    (should (= 1 (cl-loop for k below (/ (length text) 4)
-                          count (= (funcall w k) #xd2800b00))))))
-
+  "The macOS reader reports a failed stack mapping and exits with 88."
+  (require 'nelisp-darwin-libsystem)
+  (let* ((source (nelisp-darwin-libsystem-source))
+         (start (cl-find-if (lambda (form) (eq (car-safe (cdr-safe form))
+                                               'nl_dl_start))
+                            (cdr source)))
+         (failed (cl-find-if (lambda (form) (eq (car-safe (cdr-safe form))
+                                                'nl_dl_start_failed))
+                             (cdr source))))
+    (should start)
+    (should (memq 'nl_dl_start_failed (flatten-tree start)))
+    (should (string-search "(nl_sys_exit 88)" (prin1-to-string failed)))))
 (ert-deftest nelisp-standalone-target-windows-reader-uses-wide-file-api ()
   "Windows reader opens files with CreateFileW and UTF-8/UTF-16 conversion."
   (let* ((nelisp-standalone--target 'windows-x86_64)
@@ -1087,270 +1079,19 @@ check is `b.cs fail' straight after the mmap `svc #0x80'."
       (setenv "NELISP_READER_DYNAMIC" old))))
 
 (ert-deftest nelisp-standalone-target-macos-reader-uses-darwin-syscalls ()
-  "macOS reader file/stdin/stdout helpers use Darwin syscall numbers."
-  (let ((nelisp-standalone--target 'macos-aarch64))
-    (cl-labels ((tree-member-p
-                 (needle tree)
-                 (cond
-                  ((equal needle tree) t)
-                  ((consp tree)
-                   (or (tree-member-p needle (car tree))
-                       (tree-member-p needle (cdr tree)))))))
-      (let ((forms (nelisp-standalone--reader-os-source-forms)))
-        (should (tree-member-p '(syscall-direct 5 path 0 0 0 0 0) forms))
-        (should (tree-member-p '(syscall-direct 5 path 1537 420 0 0 0) forms))
-        (should (tree-member-p '(syscall-direct 6 fd 0 0 0 0 0) forms))
-        (should (tree-member-p '(syscall-direct 3 fd ptr len 0 0 0) forms))
-        (should (tree-member-p '(syscall-direct 4 fd ptr len 0 0 0) forms))
-        (should (tree-member-p '(ptr-write-u32 mib 4 49) forms))
-        (should (tree-member-p '(syscall-direct 202 mib 3 buf lenp 0 0) forms))
-        (should-not (tree-member-p '(syscall-direct 2 path 0 0 0 0 0) forms))
-        (should-not (tree-member-p '(syscall-direct 0 fd ptr len 0 0 0) forms))
-        (should-not (tree-member-p '(syscall-direct 1 fd ptr len 0 0 0) forms))))))
-
-(ert-deftest nelisp-standalone-target-macos-procargs-env-is-bounded ()
-  "Darwin procargs parsing preserves empty argv and installs child envp.
-
-The native fixture is represented by the generated forms: the bounded NUL
-walker is the parser used by both argv and environment paths, and the driver
-must leave the established envp ABI slot untouched after the Darwin init
-function fills it.  This catches the old skip-all-NULs/empty-environment
-implementation before a cross-host binary is available."
-  :tags '(:expensive-test)
-  (nelisp-test-fresh-emacs-unless (not (nelisp-test-fresh-emacs-core-records-defined-p))
-    (skip-unless (equal emacs-version "31.1"))
-    (let ((nelisp-standalone--target 'macos-aarch64))
-      (cl-labels
-          ((tree-member-p
-             (needle tree)
-             (cond
-              ((equal needle tree) t)
-              ((consp tree)
-               (or (tree-member-p needle (car tree))
-                   (tree-member-p needle (cdr tree))))))
-           (defun-form
-             (name forms)
-             (cl-find-if (lambda (form)
-                           (and (consp form) (eq (car form) 'defun)
-                                (eq (cadr form) name)))
-                         forms)))
-        (let* ((forms (nelisp-standalone--reader-os-source-forms))
-               (nul (defun-form 'nl_darwin_procargs_nul forms))
-               (env-walk (defun-form 'nl_darwin_procargs_env_walk forms))
-               (argv-end (defun-form 'nl_darwin_procargs_argv_end forms))
-               (fill (defun-form 'nl_darwin_procargs_fill forms))
-               (env-init (defun-form 'nl_os_environ_init forms))
-               (argv-init (defun-form 'nl_os_argv_init forms))
-               (driver (nelisp-standalone-target-test--driver-source)))
-          (should nul)
-          (should env-walk)
-          (should argv-end)
-          (should fill)
-          (should env-init)
-          (should argv-init)
-          ;; Every byte access in the synthetic-buffer fixture is preceded by
-          ;; its length check; both consumers use the same bounded helper.
-          ;; b51fe66f4 moved these byte reads to `heap-read-u8'.
-          (should (tree-member-p
-                   '(while (and (= done 0) (< i limit))
-                      (if (= (heap-read-u8 ptr i) 0)
-                          (setq done 1)
-                        (setq i (+ i 1))))
-                   nul))
-          (should (tree-member-p
-                   '(while (and (< i limit) (= (heap-read-u8 ptr i) 0))
-                      (setq i (+ i 1)))
-                   (defun-form 'nl_darwin_procargs_skip_padding forms)))
-          (should (tree-member-p
-                   '(while (and (< i end) (< found 0))
-                      (if (= (heap-read-u8 ptr i) 61)
-                          (setq found i)
-                        (setq i (+ i 1))))
-                   (defun-form 'nl_darwin_procargs_env_eq forms)))
-          (should (equal (caddr argv-end) '(ptr off limit argc i)))
-          (should (equal (caddr fill) '(argc buf off limit i argv)))
-          (should (tree-member-p
-                   '(nl_darwin_procargs_skip_padding
-                     buf (+ path-end 1) limit)
-                   argv-init))
-          (should (tree-member-p
-                   '(nl_alloc_str (+ buf off) (- eqpos off) name_sx)
-                   env-walk))
-          (should (tree-member-p
-                   '(ptr-write-u64 268435600 0 0)
-                   env-init))
-          (should (tree-member-p
-                   '(ptr-write-u64 268435600 0 envp)
-                   env-init))
-          ;; The old Linux-shaped write would overwrite the envp generated
-          ;; above with an offset into the synthetic argv vector.
-          (should-not
-           (tree-member-p
-            '(ptr-write-u64 268435600 0
-                            (if (= sp0 0)
-                                0
-                              (+ sp0 (* (+ argc 2) 8))))
-            driver))
-          ;; Truncation is an explicit fallback in both startup paths.
-          (should (tree-member-p
-                   '(or (< rc 0) (< limit 4) (> limit 65536))
-                   argv-init))
-          (should (tree-member-p '(>= argc (- limit off0)) argv-init))
-          (should (tree-member-p '(>= argv-end limit) argv-init))
-          (should (tree-member-p '(>= path-end limit) argv-init))
-          ;; Execute the generated bounded readers against a synthetic
-          ;; KERN_PROCARGS2 byte buffer as a host fixture.  This uses the actual
-          ;; generated function bodies (only heap-read-u8 is adapted to a String),
-          ;; so padding, an empty middle argv, valid PATH/EMPTY values, a
-          ;; malformed entry, and truncation all exercise the same offsets that
-          ;; the native target will use.
-          (let* ((make-fn
-                  (lambda (form)
-                    (eval (list 'lambda (nth 2 form) (nth 3 form)))))
-                 (nul-fn (funcall make-fn nul))
-                 (padding-fn
-                  (funcall make-fn
-                           (defun-form 'nl_darwin_procargs_skip_padding forms)))
-                 (argv-end-fn (funcall make-fn argv-end))
-                 (eq-fn (funcall make-fn
-                                 (defun-form 'nl_darwin_procargs_env_eq forms)))
-                 (fixture
-                  (concat "exec" "\0\0\0" "arg0" "\0" "" "\0"
-                          "arg2" "\0" "PATH=/x" "\0" "EMPTY=" "\0"
-                          "NOEQ" "\0" "\0"))
-                 (limit (length fixture)))
-            (cl-letf (((symbol-function 'heap-read-u8)
-                       (lambda (ptr off) (aref ptr off)))
-                      ((symbol-function 'nl_darwin_procargs_nul)
-                       nul-fn)
-                      ((symbol-function 'nl_darwin_procargs_argv_end)
-                       argv-end-fn))
-              (let* ((path-end (funcall nul-fn fixture 4 limit))
-                     (argv-off (funcall padding-fn fixture (+ path-end 1)
-                                        limit))
-                     (env-off (funcall argv-end-fn fixture argv-off limit 3 0))
-                     (path-eq (funcall eq-fn fixture env-off
-                                       (funcall nul-fn fixture env-off limit))))
-                (should (= path-end 4))
-                (should (= argv-off 7))
-                (should (equal (substring fixture argv-off (+ argv-off 4))
-                               "arg0"))
-                (should (= (aref fixture (+ argv-off 4)) 0))
-                ;; The fifth byte is the empty middle argv element; it was
-                ;; swallowed by the old skip-all-NULs implementation.
-                (should (= (aref fixture (+ argv-off 5)) 0))
-                (should (equal (substring fixture (+ argv-off 6)
-                                          (+ argv-off 10))
-                               "arg2"))
-                (should (= env-off 18))
-                (should (= path-eq 22))
-                (should (= (funcall eq-fn fixture 26 32) 31))
-                (should (= (funcall eq-fn fixture 33 37) -1))
-                (should (= (funcall nul-fn fixture 0 3) 3))
-                (should (= (funcall padding-fn fixture 4 5) 5))
-                (should (= (funcall argv-end-fn fixture argv-off 10 3 0)
-                           10))))))))))
-
-(ert-deftest nelisp-standalone-target-macos-access-translates-portable-number ()
-  "macOS maps every portable syscall number the layer above it passes.
-
-The layer addresses syscalls by the LINUX x86_64 vocabulary number, so each
-one has to be translated here or the call silently does nothing useful.
-This used to pin the whole `nl_os_syscall_path_int' form, which meant it
-asserted the SHAPE of a two-arm `if' rather than the mapping, and adding a
-second translation to that function broke it without anything being wrong.
-It now names each (portable . darwin) pair it requires, so a new arm
-extends the table instead of breaking the test, while a wrong or dropped
-number still fails.  Numbers are from the macOS SDK's `sys/syscall.h' and
-each was exercised from C against macOS 26.6.2 arm64 on 2026-09-12."
-  (cl-labels ((tree-member-p
-               (needle tree)
-               (cond
-                ((equal needle tree) t)
-                ((consp tree)
-                 (or (tree-member-p needle (car tree))
-                     (tree-member-p needle (cdr tree)))))))
-    (let* ((nelisp-standalone--target 'macos-aarch64)
-           (forms (nelisp-standalone--os-syscall-xlat-forms))
-           (named (lambda (name)
-                    (car (seq-filter
-                          (lambda (f)
-                            (and (consp f) (eq (car f) 'defun)
-                                 (eq (nth 1 f) name)))
-                          forms)))))
-      ;; access 21, mkdir 83, chmod 90 -> Darwin 33, 136, 15.
-      (let ((path-int (funcall named 'nl_os_syscall_path_int)))
-        (should path-int)
-        (dolist (pair '((21 . 33) (83 . 136) (90 . 15)))
-          (should (tree-member-p (list '= 'nr (car pair)) path-int))
-          (should (tree-member-p
-                   (list 'syscall-direct (cdr pair) 'cpath 'iarg 0 0 0 0)
-                   path-int))))
-      ;; unlink 87, rmdir 84 -> Darwin 10, 137.
-      (let ((path (funcall named 'nl_os_syscall_path)))
-        (should path)
-        (dolist (pair '((87 . 10) (84 . 137)))
-          (should (tree-member-p (list '= 'nr (car pair)) path))
-          (should (tree-member-p
-                   (list 'syscall-direct (cdr pair) 'cpath 0 0 0 0 0)
-                   path))))
-      ;; rename 82, symlink 88 -> Darwin 128, 57.
-      (let ((path2 (funcall named 'nl_os_syscall_path2)))
-        (should path2)
-        (dolist (pair '((82 . 128) (88 . 57)))
-          (should (tree-member-p (list '= 'nr (car pair)) path2))
-          (should (tree-member-p
-                   (list 'syscall-direct (cdr pair) 'c1 'c2 0 0 0 0)
-                   path2)))))))
-
-(ert-deftest nelisp-standalone-target-macos-stat-uses-darwin-offsets ()
-  "macOS rewrites Darwin `struct stat' into the layer's Linux layout.
-
-Both structs are 144 bytes, so nothing about a buffer size catches a
-layout mistake here, and Linux's st_size offset 48 is Darwin's
-st_mtimespec.tv_sec -- keeping the Linux offsets makes a 365-byte file
-report its size as a Unix timestamp.  Pin the reads at the Darwin offsets
-(`offsetof', macOS 26.6.2 arm64 SDK) and the writes at the Linux ones."
-  (cl-labels ((tree-member-p
-               (needle tree)
-               (cond
-                ((equal needle tree) t)
-                ((consp tree)
-                 (or (tree-member-p needle (car tree))
-                     (tree-member-p needle (cdr tree)))))))
-    (let* ((nelisp-standalone--target 'macos-aarch64)
-           (forms (nelisp-standalone--os-syscall-xlat-forms))
-           (xlat (car (seq-filter
-                       (lambda (f)
-                         (and (consp f) (eq (car f) 'defun)
-                              (eq (nth 1 f) 'nl_darwin_stat_to_linux)))
-                       forms))))
-      (should xlat)
-      ;; Darwin reads: size@96, mtime@48, mode@4 (u16), nlink@6 (u16).
-      (should (tree-member-p '(heap-read-u64 buf 96) xlat))
-      (should (tree-member-p '(heap-read-u64 buf 48) xlat))
-      (should (tree-member-p '(heap-read-u16 buf 4) xlat))
-      (should (tree-member-p '(heap-read-u16 buf 6) xlat))
-      ;; Linux writes: size@48, mtime@88, mode@24 (u32), nlink@16 (u64).
-      (should (tree-member-p '(ptr-write-u64 buf 48 size) xlat))
-      (should (tree-member-p '(ptr-write-u64 buf 88 mtime) xlat))
-      (should (tree-member-p '(ptr-write-u32 buf 24 mode) xlat))
-      (should (tree-member-p '(ptr-write-u64 buf 16 nlink) xlat))
-      ;; stat64 is 338 and lstat64 is 340, not the other way round.
-      (let ((stat-fn (car (seq-filter
-                           (lambda (f)
-                             (and (consp f) (eq (car f) 'defun)
-                                  (eq (nth 1 f) 'nl_os_stat_path)))
-                           forms)))
-            (lstat-fn (car (seq-filter
-                            (lambda (f)
-                              (and (consp f) (eq (car f) 'defun)
-                                   (eq (nth 1 f) 'nl_os_lstat_path)))
-                            forms))))
-        (should (tree-member-p '(syscall-direct 338 cpath buf 0 0 0 0) stat-fn))
-        (should (tree-member-p '(syscall-direct 340 cpath buf 0 0 0 0)
-                               lstat-fn))))))
-
+  "The macOS reader's file and stream helpers call libSystem, never SVC."
+  (require 'nelisp-darwin-libsystem)
+  (let* ((nelisp-standalone--target 'macos-aarch64)
+         (forms (nelisp-standalone--target-syscalls
+                 (cons 'seq (nelisp-standalone--reader-os-source-forms))))
+         (flat (flatten-tree forms)))
+    (should-not (memq 'syscall-direct flat))
+    (should-not (memq 'syscall-direct-store-x1 flat))
+    (dolist (name '(nl_sys_open nl_sys_close nl_sys_read nl_sys_write))
+      (should (memq name flat)))
+    (let ((imports (nelisp-darwin-libsystem-imports)))
+      (dolist (name '("openat" "close" "read" "write" "mmap" "___error"))
+        (should (member name imports))))))
 (ert-deftest nelisp-standalone-target-reader-installs-process-builtin ()
   "The reader exposes the synchronous process substrate primitive."
   (cl-labels ((tree-member-p
@@ -1497,30 +1238,20 @@ report its size as a Unix timestamp.  Pin the reads at the Darwin offsets
                                forms))
         (should (tree-member-p '(syscall-direct 231 127 0 0 0 0 0)
                                forms))))
+    ;; macOS writes the same forms; the build turns them into calls of
+    ;; libSystem, so fork and pipe need no second result register.
     (let ((nelisp-standalone--target 'macos-aarch64))
       (let ((forms (nelisp-standalone--reader-os-source-forms)))
-        ;; Darwin fork/pipe return values are carried in x1 by the raw
-        ;; syscall shim; the helpers store that secondary result before the
-        ;; driver interprets it.
-        (should (tree-member-p
-                 '(syscall-direct-store-x1 2 0 0 0 0 0 0 childp 0)
-                 forms))
-        (should (tree-member-p '(syscall-direct 59 path argv envp 0 0 0)
+        (should (tree-member-p '(syscall-direct 57 0 0 0 0 0 0) forms))
+        (should (tree-member-p '(syscall-direct 61 pid statusp options 0 0 0)
                                forms))
-        (should (tree-member-p '(syscall-direct 7 pid statusp options 0 0 0)
-                               forms))
-        (should (tree-member-p '(syscall-direct 90 oldfd newfd 0 0 0 0)
-                               forms))
-        (should (tree-member-p
-                 '(syscall-direct-store-x1 42 0 0 0 0 0 0 x1buf 0)
-                 forms))
-        (should (tree-member-p '(ptr-write-u32 pipev 0 rc) forms))
-        (should (tree-member-p '(syscall-direct 92 fd 4 4 0 0 0)
-                               forms))
-        (should (tree-member-p '(syscall-direct 37 pid sig 0 0 0 0)
-                               forms))
-        (should (tree-member-p '(syscall-direct 1 127 0 0 0 0 0)
-                               forms))))
+        (should-not (memq 'syscall-direct-store-x1 (flatten-tree forms)))
+        (let ((calls (flatten-tree
+                      (nelisp-standalone--target-syscalls (cons 'seq forms)))))
+          (should-not (memq 'syscall-direct calls))
+          (dolist (name '(nl_sys_fork nl_sys_execve nl_sys_wait4 nl_sys_dup2
+                          nl_sys_pipe nl_sys_fcntl nl_sys_kill nl_sys_exit))
+            (should (memq name calls))))))
     (let ((nelisp-standalone--target 'windows-x86_64))
       (let ((forms (nelisp-standalone--reader-os-source-forms)))
         (should (tree-member-p '(defun nl_os_process_fork nil -1) forms))
@@ -1529,7 +1260,6 @@ report its size as a Unix timestamp.  Pin the reads at the Darwin offsets
                                forms))
         (should (tree-member-p '(defun nl_os_process_pipe (pipev) -1)
                                forms))))))
-
 (ert-deftest nelisp-standalone-target-reader-detects-shifted-argv ()
   "The reader driver can detect and normalize macOS LC_MAIN argv+1."
   :tags '(:expensive-test)
@@ -2023,6 +1753,9 @@ carries the `nl_arena_base' slot unit on every dynamic-arena-base target.
                 ((symbol-function 'nelisp-link-units-macho-exec)
                  (lambda (_out units _entry _arch)
                    (setq captured units)))
+                ((symbol-function 'nelisp-standalone--link-macos)
+                 (lambda (_out units)
+                   (setq captured units)))
                 ((symbol-function 'set-file-modes)
                  (lambda (&rest _) nil))
                 ((symbol-function 'nelisp-standalone--codesign-macos-adhoc)
@@ -2036,7 +1769,6 @@ carries the `nl_arena_base' slot unit on every dynamic-arena-base target.
                          captured
                          :key (lambda (u) (plist-get u :name))
                          :test #'equal))))))
-
 (ert-deftest nelisp-standalone-target-stage8-chunk-arena-rewrite-cross-platform ()
   "Doc 140 Stage 8: chunk-arena rewrite fires for linux, windows, and macOS.
 It leaves the base-establishing `nl_arena_init' untouched while rewriting
@@ -2324,9 +2056,8 @@ standalone MCP fast handshake completed before this change, 20/20 after."
                      arena))))
     (let ((nelisp-standalone--target 'macos-aarch64))
       (should (tree-member-p
-               '(syscall-direct 197 0 size 3 4098 -1 0)
+               '(syscall-direct 9 0 size 3 34 -1 0)
                (nelisp-standalone--target-arena-source))))))
-
 (ert-deftest nelisp-standalone-target-arena-adds-target-chunk-reclaimer ()
   "Growth chunk reclamation is wired on every standalone native target."
   (cl-labels ((tree-member-p
@@ -2352,12 +2083,11 @@ standalone MCP fast handshake completed before this change, 20/20 after."
     (let ((nelisp-standalone--target 'macos-aarch64))
       (let ((arena (nelisp-standalone--target-arena-source)))
         (should (tree-member-p
-                 '(syscall-direct 73 base size 0 0 0 0)
+                 '(syscall-direct 11 base size 0 0 0 0)
                  arena))
         (should-not (tree-member-p
                      '(defun nl_os_free_chunk (_base _size) 0)
                      arena))))))
-
 (ert-deftest nelisp-standalone-target-chunk-reclaim-invalidates-pointer-caches ()
   "Empty-chunk release invalidates both raw arena-pointer caches first."
   (cl-labels ((defun-form
@@ -2636,12 +2366,8 @@ deterministic against-the-bug gate for both emitted cache implementations."
       (let ((arena (nelisp-standalone--target-arena-source)))
         (should (tree-member-p '(nl_intern_region_init) arena))
         (should (tree-member-p
-                 `(syscall-direct 197 0 ,size 3 4098 -1 0)
-                 arena))
-        (should-not (tree-member-p
-                     `(syscall-direct 9 0 ,size 3 34 -1 0)
-                     arena)))))))
-
+                 `(syscall-direct 9 0 ,size 3 34 -1 0)
+                 arena)))))))
 (ert-deftest nelisp-standalone-target-arena-allocation-is-chunk-aware ()
   "Doc 140 Stage 4 routes allocation through current chunk descriptors."
   (cl-labels ((tree-member-p
@@ -2732,12 +2458,19 @@ deterministic against-the-bug gate for both emitted cache implementations."
                   (cdr (assoc "KERNEL32.dll"
                               (nelisp-standalone--reader-pe-imports))))))
 
+(ert-deftest nelisp-standalone-target-macos-portable-numbers-reach-the-layer ()
+  "The path numbers that the Lisp layer passes exist in the libSystem layer."
+  (require 'nelisp-darwin-libsystem)
+  (let ((calls (nelisp-darwin-libsystem-calls)))
+    (dolist (number '(2 3 4 5 6 21 76 80 82 83 84 86 87 88 89 90 217))
+      (should (assq number calls)))))
+
 (ert-deftest nelisp-standalone-target-macos-uses-bounded-native-stack ()
   "macOS standalone uses an explicit stack that Darwin can mmap reliably."
-  (should (= nelisp-standalone--macos-native-stack-size #x20000000))
-  (should (< nelisp-standalone--macos-native-stack-size
+  (require 'nelisp-darwin-libsystem)
+  (should (= nelisp-darwin-libsystem-stack-size #x20000000))
+  (should (< nelisp-darwin-libsystem-stack-size
              nelisp-standalone--native-stack-size)))
-
 ;; Doc 194 S5.3/P3 exit criterion: the eight `nelisp-socket-*' names (six
 ;; Phase 1 primitives + `nelisp-socket-poll'/`nelisp-socket-connect-error',
 ;; added this phase) must carry real arms on `linux-x86_64', `linux-aarch64'
@@ -2789,7 +2522,7 @@ deterministic against-the-bug gate for both emitted cache implementations."
 
 (ert-deftest nelisp-standalone-target-socket-dispatch-unsupported-targets ()
   "Every socket primitive -- including the two P3 additions -- raises the
-catchable `nelisp-unsupported-primitive' signal form on macos-aarch64 and
+catchable `nelisp-unsupported-primitive' signal form on
 windows-aarch64, never a real call form.
 
 `nelisp-standalone--applyfn-unsupported-primitive-form' is NOT a pure
@@ -2813,7 +2546,7 @@ real) native call\"."
                            "nelisp-socket-connect" "nelisp-socket-send"
                            "nelisp-socket-recv" "nelisp-socket-close"
                            "nelisp-socket-poll" "nelisp-socket-connect-error")))
-    (dolist (target '(macos-aarch64 windows-aarch64))
+    (dolist (target '(windows-aarch64))
       (let* ((nelisp-standalone--target target)
              (arms (nelisp-standalone--socket-dispatch-arms))
              (names (mapcar (lambda (a) (cadr (car a))) arms))
@@ -2826,7 +2559,6 @@ real) native call\"."
                             (append real-impls
                                     (mapcar (lambda (s) (intern (format "%s_w" s)))
                                             real-impls)))))))))
-
 (ert-deftest nelisp-standalone-target-tls-builtins-installed ()
   "The complete TLS family is visible only in the Win64 reader."
   (let ((nelisp-standalone--target 'windows-x86_64))
@@ -2978,7 +2710,7 @@ real) native call\"."
                           "nelisp-thread-spawn"
                           "nelisp-thread-join"
                           "nelisp-thread-gc-inhibit")))
-    (dolist (target '(windows-x86_64 windows-aarch64 macos-aarch64))
+    (dolist (target '(windows-x86_64 windows-aarch64))
       (let* ((nelisp-standalone--target target)
              (arms (nelisp-standalone--thread-dispatch-arms))
              (shared (cdr (car arms))))
@@ -2992,7 +2724,6 @@ real) native call\"."
                             (append real-impls
                                     (mapcar (lambda (s) (intern (format "%s_w" s)))
                                             real-impls)))))))))
-
 (ert-deftest nelisp-standalone-target-gc-conserv-owner-rejects-pointer-words ()
   "`nl_gc_conserv_owner\' must not take a 64-bit pointer word for a block header.
 
@@ -3896,6 +3627,29 @@ Two-argument `round' is defined in the prelude and is not yet dispatched to it."
     (should (string-match-p "1000000000" (nelisp-standalone-target-test--defun-text text "nl_bignum_extract_chunks")))
     (should (string-match-p "(mod dcount 9)" rd))
     (should (string-match-p "mulk" rd))))
+
+(ert-deftest nelisp-standalone-target-no-literal-in-arena-window ()
+  "No literal in the build source may fall into another target's arena window.
+The arena rewrite turns such an integer into a run-time arena address, so a
+constant of an algorithm (2^35 in `m5_mod32') silently changes on that target."
+  (with-temp-buffer
+    (insert-file-contents
+     (locate-library "nelisp-standalone-build.el"))
+    (dolist (target '(macos-aarch64 windows-x86_64))
+      (let ((base (nelisp-standalone--target-arena-base target)))
+        (goto-char (point-min))
+        (while (re-search-forward
+                "\\(?:^\\|[ (]\\)\\(#x[0-9a-fA-F]+\\|[0-9]\\{9,\\}\\)\\(?:$\\|[ )]\\)"
+                nil t)
+          (let* ((text (match-string 1))
+                 (value (if (eq (aref text 0) ?#)
+                            (string-to-number (substring text 2) 16)
+                          (string-to-number text))))
+            (backward-char 1)
+            (unless (nth 4 (save-excursion (syntax-ppss))) ; comments
+              (unless (nth 3 (save-excursion (syntax-ppss))) ; strings
+                (should-not (and (>= value base) (< value (+ base #x1000))
+                                 (list target text (line-number-at-pos))))))))))))
 
 (provide 'nelisp-standalone-target-test)
 

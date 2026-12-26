@@ -5,8 +5,8 @@
 (defun emacs-process-posix--available-p ()
   (and (fboundp 'syscall-direct) (memq system-type '(gnu/linux darwin))))
 
-(defun emacs-process-posix--syscall (linux darwin a b c)
-  (syscall-direct (if (eq system-type 'darwin) darwin linux) a b c 0 0 0))
+(defun emacs-process-posix--syscall (number a b c)
+  (syscall-direct number a b c 0 0 0))
 
 (defun emacs-process-posix--signal-number (signal)
   (if (integerp signal) signal
@@ -38,7 +38,7 @@
                  (emacs-process--native-pid process-or-pid) process-or-pid)))
     (unless (integerp pid) (signal 'wrong-type-argument (list 'integerp pid)))
     (let ((result (emacs-process-posix--syscall
-                   62 #x2000025 pid (emacs-process-posix--signal-number signal) 0)))
+                   62 pid (emacs-process-posix--signal-number signal) 0)))
       (if (= result 0) 0 -1))))
 
 (defun emacs-process-posix--refresh (process)
@@ -48,16 +48,16 @@
            (status-ptr (or (emacs-process--native-metadata process :wait-status-pointer)
                            (emacs-process--native-set-metadata
                             process :wait-status-pointer (alloc-bytes 8 8))))
-           ;; Linux WCONTINUED=8; Darwin WCONTINUED=16.
-           (options (logior 1 2 (if (eq system-type 'darwin) 16 8))))
+           ;; WNOHANG, WUNTRACED and WCONTINUED.
+           (options (logior 1 2 8)))
       (ptr-write-u64 status-ptr 0 0)
       (let ((result (emacs-process-posix--syscall
-                     61 #x2000007 pid status-ptr options)))
+                     61 pid status-ptr options)))
         (when (= result pid)
           (let* ((status (ptr-read-u64 status-ptr 0))
                  (signal (logand status 127)))
             (cond
-             ((= status (if (eq system-type 'darwin) #x137f #xffff))
+             ((= status #xffff)
               (emacs-process--native-set-metadata process :stop-signal nil))
              ((= (logand status 255) 127)
               (emacs-process--native-set-metadata
@@ -87,7 +87,7 @@
   ;; Like GNU, pipe connections always address the child's own group,
   ;; including t/lambda CURRENT-GROUP. PTY routing needs a tty descriptor.
   (let* ((pid (emacs-process--native-pid process))
-         (private (emacs-process-posix--syscall 121 #x2000097 pid 0 0))
+         (private (emacs-process-posix--syscall 121 pid 0 0))
          (master (emacs-process--native-metadata process :pty-master))
          (group private)
          (tries 0))
@@ -103,7 +103,7 @@
     (when (and current-group master)
       (let ((word (alloc-bytes 8 8)))
         (ptr-write-u64 word 0 0)
-        (when (= (emacs-process-posix--syscall 16 #x2000036 master #x540f word) 0)
+        (when (= (emacs-process-posix--syscall 16 master #x540f word) 0)
           (setq group (ptr-read-u64 word 0)))))
     (unless (= private pid)
       (error "Child has no private process group"))

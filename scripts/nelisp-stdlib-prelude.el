@@ -5537,7 +5537,7 @@ GNU fileio.c keeps the mask in `realumask' as well; the C runtime's starts at 0.
         nelisp--windows-file-modes
       (let* ((os (nelisp--target-os-code))
              (arch (nelisp--target-arch-code))
-             (number (cond ((= os 1) #x200003c)
+             (number (cond ((= os 1) 95)
                            ((= os 0) (if (= arch 1) 166 95))
                            (t (error "The process creation mask is unavailable"))))
              (mask (syscall-direct number 0 0 0 0 0 0)))
@@ -5554,7 +5554,7 @@ GNU fileio.c keeps the mask in `realumask' as well; the C runtime's starts at 0.
         (setq nelisp--windows-file-modes (logand mode #o777))
       (let* ((os (nelisp--target-os-code))
              (arch (nelisp--target-arch-code))
-             (number (cond ((= os 1) #x200003c)
+             (number (cond ((= os 1) 95)
                            ((= os 0) (if (= arch 1) 166 95))
                            (t (error "The process creation mask is unavailable")))))
         (syscall-direct number (logand (lognot mode) #o777) 0 0 0 0 0)))
@@ -27430,10 +27430,14 @@ Linux publishes it as the first field of /proc/self/stat.  Separated from
 `nelisp--temp-name-process-token\=' so `emacs-pid\=' can answer the real number
 without inheriting that function's clock fallback, which is a uniqueness
 token rather than a process id and must never be reported as one."
-  (let* ((stat (and (fboundp 'nelisp--syscall-read-file)
-                    (nelisp--syscall-read-file "/proc/self/stat")))
-         (pid (and (stringp stat) (> (length stat) 0)
-                   (string-to-number stat))))
+  (let ((pid (if (eq system-type 'darwin)
+                 ;; No /proc: ask for it, getpid in the Linux vocabulary.
+                 (and (fboundp 'syscall-direct)
+                      (syscall-direct 39 0 0 0 0 0 0))
+               (let ((stat (and (fboundp 'nelisp--syscall-read-file)
+                                (nelisp--syscall-read-file "/proc/self/stat"))))
+                 (and (stringp stat) (> (length stat) 0)
+                      (string-to-number stat))))))
     (and (integerp pid) (> pid 0) pid)))
 
 (unless (fboundp 'emacs-pid)
@@ -28117,18 +28121,21 @@ The file and socket layers of every target report Linux numbers."
              errno)))
 (defun nelisp--file-errno-message (errno)
   "Return the OS message for ERRNO, including during early bootstrap."
+  ;; System calls answer the numbers of Linux on macOS as well, which its C
+  ;; library does not know.
   (or (and (fboundp 'ptr-call) (fboundp 'require)
+           (not (eq system-type 'darwin))
            (ignore-errors
              (require 'nl-ffi)
              (let ((handle (nl-ffi--dlopen
-                            (if (eq system-type 'darwin) "libSystem.B.dylib" "libc.so.6"))))
+                            "libc.so.6")))
                (unwind-protect
                    (let ((address (nl-ffi--dlsym handle "strerror")))
                      (when (> address 0)
                        (nl-ffi-get-string (ptr-call address errno 0 0 0 0 0))))
                  (nl-ffi--call-checked 'nelisp--file-errno-message "dlclose" handle)))))
       ;; A static Linux reader may have no dynamic loader.
-      (and (eq system-type 'gnu/linux) (nelisp--errno-text errno))
+      (and (memq system-type '(gnu/linux darwin)) (nelisp--errno-text errno))
       (or (cdr (assq errno '((1 . "Operation not permitted")
                             (2 . "No such file or directory")
                             (5 . "Input/output error")
@@ -28142,9 +28149,9 @@ The file and socket layers of every target report Linux numbers."
                             (30 . "Read-only file system")
                             (31 . "Too many links"))))
           (cond
-           ((= errno (if (eq system-type 'darwin) 66 39)) "Directory not empty")
-           ((= errno (if (eq system-type 'darwin) 63 36)) "File name too long")
-           ((= errno (if (eq system-type 'darwin) 62 40)) "Too many levels of symbolic links")
+           ((= errno 39) "Directory not empty")
+           ((= errno 36) "File name too long")
+           ((= errno 40) "Too many levels of symbolic links")
            (t (format "Unknown error %d" errno))))))
 
 (defun nelisp--signal-file-errno (operation status paths)
@@ -28407,7 +28414,6 @@ Keep the original precision rather than reducing a timestamp's frequency."
           (sort names #'string-lessp))))
     (defun nelisp--directory-files-error (status path)
       (let* ((errno (abs status))
-             (darwin (eq system-type 'darwin))
              (message
               (or (cdr (assq errno
                              '((1 . "Operation not permitted")
@@ -28422,10 +28428,10 @@ Keep the original precision rather than reducing a timestamp's frequency."
                                (23 . "Too many open files in system")
                                (24 . "Too many open files"))))
                   (cond
-                   ((= errno (if darwin 63 36)) "File name too long")
-                   ((= errno (if darwin 62 40)) "Too many levels of symbolic links")
-                   ((= errno (if darwin 70 116)) "Stale file handle")
-                   ((= errno (if darwin 84 75)) "Value too large for defined data type")
+                   ((= errno 36) "File name too long")
+                   ((= errno 40) "Too many levels of symbolic links")
+                   ((= errno 116) "Stale file handle")
+                   ((= errno 75) "Value too large for defined data type")
                    (t (format "Unknown error %d" errno))))))
         (signal (cond ((= errno 2) 'file-missing)
                       ((= errno 13) 'permission-denied)
@@ -34476,7 +34482,7 @@ frames that were unwound since are put back; their handle is nil."
   "Set SIGPIPE to HANDLER (0 default, 1 ignore) through the existing OS bridge."
   (if (eq system-type 'windows-nt) 0
     (nelisp-sigaction-set
-     (cond ((eq system-type 'darwin) #x200002e)
+     (cond ((eq system-type 'darwin) 13)
            ((= (nelisp--target-arch-code) 1) 134)
            (t 13))
      13 handler)))

@@ -322,7 +322,7 @@
               ((symbol-function 'emacs-process-posix--syscall)
                (lambda (&rest args) (setq syscall-args args) 0)))
       (should (= (emacs-process-posix--signal native 'TERM) 0))
-      (should (= (nth 2 syscall-args) 4242)))))
+      (should (= (nth 1 syscall-args) 4242)))))
 
 (ert-deftest emacs-process-builtins-test/make-process-uses-native-nelisp-object ()
   "Standalone native process builtins should be preferred over fallback."

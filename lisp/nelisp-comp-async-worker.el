@@ -10,8 +10,9 @@
 (defun nelisp-comp-async-worker (source load directory cache always-compile)
   "Compile SOURCE in a child and write its result to the parent's DIRECTORY."
   ;; A compiler must yield CPU to the frontend under load.
-  (when (and (eq system-type 'gnu/linux)
-             (string-prefix-p "x86_64" system-configuration))
+  (when (or (eq system-type 'darwin)
+            (and (eq system-type 'gnu/linux)
+                 (string-prefix-p "x86_64" system-configuration)))
     (syscall-direct 141 0 0 10 0 0 0))
   (let ((temporary-file-directory (file-name-as-directory directory))
         (native-comp-eln-load-path cache)

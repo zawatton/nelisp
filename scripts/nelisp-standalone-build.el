@@ -4077,7 +4077,7 @@ twice appears twice; readers keep the last occurrence of each unit."
 Another thread writes its result, then this word.  x86-64 loads are never
 reordered with later loads, so a plain one will do; on arm64 the result could
 be read first.  Reading by adding 0 costs a write, which polling can afford."
-  (if (memq (nelisp-standalone-arena-rewrite-target) '(linux-aarch64))
+  (if (memq (nelisp-standalone-arena-rewrite-target) '(linux-aarch64 macos-aarch64))
       `(atomic-fetch-add ,(if offset `(+ ,address ,offset) address) 0)
     `(heap-read-u64 ,address ,(or offset 0))))
 
@@ -4111,6 +4111,17 @@ be read first.  Reading by adding 0 costs a write, which polling can afford."
 SHAPE is a list that the call's first arguments must equal, or nil.
 :args replaces the arguments; :flags N replaces the first one; :before goes in front of them, and as many
 unused ones at the end are dropped.")
+
+(defun nelisp-standalone--target-syscalls (source)
+  "Return SOURCE with its system calls made those of the target.
+SOURCE speaks the vocabulary of Linux x86-64.  macOS reaches the kernel only
+through libSystem; see lisp/nelisp-darwin-libsystem.el."
+  (pcase (nelisp-standalone-arena-rewrite-target)
+    ('macos-aarch64
+     (require 'nelisp-darwin-libsystem)
+     (nelisp-darwin-libsystem-rewrite source))
+    ('linux-aarch64 (nelisp-standalone--linux-aarch64-syscalls source))
+    (_ source)))
 
 (defun nelisp-standalone--linux-aarch64-syscalls (source)
   "Return SOURCE with x86-64 system call numbers made arm64 ones.
@@ -4207,7 +4218,7 @@ walk keeps its own stack, as `nelisp-standalone--n5-syscall-dispatch' does."
             (nelisp-standalone--inline-unit-source
              (nelisp-standalone--inline-source source imports))))
          ;; Last, so that helpers inlined from other units are covered.
-         (source (nelisp-standalone--linux-aarch64-syscalls source))
+         (source (nelisp-standalone--target-syscalls source))
          (resolved-abi (or abi (nelisp-standalone--target-abi)))
          (arch (nelisp-standalone--target-arch))
          (nelisp-aot-compiler--label-counter 0)
@@ -9405,12 +9416,12 @@ arm64 Linux has no legacy x86 numbering)."
         obj))))
 
 (defun nelisp-standalone--macos-arena-init-form ()
-  "Return the macOS `nl_arena_init' form using Darwin mmap(NULL, ...)."
+  "Return the macOS `nl_arena_init' form: the kernel chooses the address."
   `(defun nl_arena_init ()
      (let ((base (nl_os_alloc_chunk ,nelisp-standalone--macos-arena-size)))
        (if (= base 0)
            ;; Exit code 88 = standalone arena allocation failure.
-           (syscall-direct 1 88 0 0 0 0 0)
+           (nl_os_alloc_fail)
            (seq
             (ptr-write-u64 (data-addr nl_arena_base) 0 base)
             ,@(nelisp-standalone--arena-init-metadata-forms-dynamic
@@ -9419,9 +9430,9 @@ arm64 Linux has no legacy x86 numbering)."
             base)))))
 
 (defun nelisp-standalone--macos-intern-region-init-form ()
-  "Return macOS `nl_intern_region_init' using Darwin mmap(NULL, ...)."
+  "Return macOS `nl_intern_region_init': the kernel chooses the address."
   `(defun nl_intern_region_init ()
-     (let ((rbase (syscall-direct 197 0 ,(nelisp-intern-layout :intern-bytes) 3 4098 -1 0)))
+     (let ((rbase (syscall-direct 9 0 ,(nelisp-intern-layout :intern-bytes) 3 34 -1 0)))
        (if (< rbase 4096)
            0
          (seq
@@ -9431,10 +9442,10 @@ arm64 Linux has no legacy x86 numbering)."
 (defun nelisp-standalone--macos-alloc-chunk-form ()
   "Return macOS chunk allocation forms using mmap(NULL, ...)."
   '((defun nl_os_alloc_chunk (size)
-      (let ((p (syscall-direct 197 0 size 3 4098 -1 0)))
+      (let ((p (syscall-direct 9 0 size 3 34 -1 0)))
         (if (< p 4096) 0 p)))
     (defun nl_os_free_chunk (base size)
-      (syscall-direct 73 base size 0 0 0 0))  ; Darwin munmap(base, size)
+      (syscall-direct 11 base size 0 0 0 0))
     (defun nl_os_discard_free_pages (_base _size) 0)
     (defun nl_os_empty_chunk_reclaim_p () 0)
     (defun nl_os_reclaim_empty_chunk (_base _size) 1)
@@ -9442,7 +9453,7 @@ arm64 Linux has no legacy x86 numbering)."
     (defun nl_os_commit_range (base old new) 1)
     ;; Exit code 88 = standalone arena allocation failure.
     (defun nl_os_alloc_fail ()
-      (syscall-direct 1 88 0 0 0 0 0))))
+      (syscall-direct 231 88 0 0 0 0 0))))
 
 (defun nelisp-standalone--runtime-reload-enabled-p (&optional target)
   "Return non-nil for the opt-in native runtime reload slice.
@@ -37152,7 +37163,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; no literal >= 2^31 reaches a bit-op or `ptr-write-u64'.
     (defun m5_mod32 (s k32)
       ;; S is congruent to the wanted value mod 2^32 and > -2^35.
-      (let* ((p (+ s 34359738368)))
+      ;; 2^35 is written as 8*K32: the literal is the macOS arena base, and
+      ;; the arena rewrite would turn it into the run-time arena address.
+      (let* ((p (+ s (* 8 k32))))
         (- p (* (/ p k32) k32))))
     (defun m5_sha_fch (e f g) (logxor g (logand e (logxor f g))))
     (defun m5_sha_fmaj (a b c) (logior (logand a b) (logand c (logior a b))))
@@ -57989,12 +58002,6 @@ relies on for `nelisp-cc-evalport-combiner-cons--source' and its siblings).")
 1 GiB, virtual-only (anonymous); must stay < 2^31 so SIZE / SIZE-16 fit the
 32-bit immediate / displacement fields in the hand-assembled `_start'.")
 
-(defconst nelisp-standalone--macos-native-stack-size #x20000000
-  "Size (bytes) of the macOS mmap'd native stack.
-Darwin backs anonymous mappings more eagerly than Linux's demand-paged stack
-trampoline, so macOS uses a smaller explicit stack while still exceeding the
-system default stack enough for standalone-reader initialization.")
-
 (defun nelisp-standalone--le32 (n)
   "N as a 4-byte little-endian list (for hand-assembled imm32/disp32 fields)."
   (list (logand n #xff) (logand (ash n -8) #xff)
@@ -58173,114 +58180,60 @@ stack, writes the message and the decimal errno, and exits 88."
                      (ash (nth 2 bytes) 16) (ash (nth 3 bytes) 24)))
         (setq bytes (nthcdr 4 bytes))))))
 
-(defun nelisp-standalone--macos-aarch64-basic-start-unit ()
-  "Return the small macOS arm64 Mach-O `_main' start unit.
-Dyld enters `_main(argc, argv, envp)'.  The driver expects the Linux entry-stack
-argv shape (`argc' at slot 0, argv pointers inline after it), so this trampoline
-copies argc and argv[0..3] into a small stack block and passes that block to
-`driver'.  It then exits through the Darwin raw syscall ABI with x16=1 and
-SVC #0x80."
-  (let* ((buf (nelisp-asm-arm64-make-buffer))
-         (reloc-off nil))
-    (nelisp-asm-arm64-sub-imm buf 'sp 'sp 48)
-    (nelisp-asm-arm64-str-imm buf 'x0 'sp 0)  ; argc
-    (nelisp-heap-accessors-arm64-ldr-imm buf 'x2 'x1 0)
-    (nelisp-asm-arm64-str-imm buf 'x2 'sp 8)
-    (nelisp-heap-accessors-arm64-ldr-imm buf 'x2 'x1 8)
-    (nelisp-asm-arm64-str-imm buf 'x2 'sp 16)
-    (nelisp-heap-accessors-arm64-ldr-imm buf 'x2 'x1 16)
-    (nelisp-asm-arm64-str-imm buf 'x2 'sp 24)
-    (nelisp-heap-accessors-arm64-ldr-imm buf 'x2 'x1 24)
-    (nelisp-asm-arm64-str-imm buf 'x2 'sp 32)
-    (nelisp-asm-arm64-mov-reg-reg buf 'x0 'sp)
-    (setq reloc-off (nelisp-asm-arm64-buffer-pos buf))
-    (nelisp-asm-arm64-emit-reloc buf 'b26-pc "driver")
-    (nelisp-asm-arm64--emit-word buf #x94000000) ; bl driver
-    (nelisp-asm-arm64-mov-imm64 buf 'x16 1)
-    (nelisp-asm-arm64-svc buf #x80)
+(defun nelisp-standalone--macos-aarch64-start-unit ()
+  "Return the macOS arm64 `_main' start unit.
+dyld calls `_main (argc, argv, envp)' as an ordinary C function.
+`nl_dl_start' makes a large stack that begins with these in the shape of
+the Linux entry stack, which `driver' expects."
+  (require 'nelisp-asm-arm64)
+  (let ((buf (nelisp-asm-arm64-make-buffer)) (relocs nil))
+    (cl-flet ((call (name)
+                (push (list :offset (nelisp-asm-arm64-buffer-pos buf)
+                            :type 'b26-pc :symbol name :addend 0 :section 'text)
+                      relocs)
+                (nelisp-asm-arm64-emit-reloc buf 'b26-pc name)
+                (nelisp-asm-arm64--emit-word buf #x94000000)))
+      ;; A frame record that ends the chain, for debuggers.
+      (nelisp-asm-arm64-sub-imm buf 'sp 'sp 16)
+      (nelisp-asm-arm64-str-imm buf 'xzr 'sp 0)
+      (nelisp-asm-arm64-str-imm buf 'xzr 'sp 8)
+      (nelisp-asm-arm64-add-imm buf 'x29 'sp 0)
+      (call "nl_dl_start")
+      (nelisp-asm-arm64-add-imm buf 'sp 'x0 0)
+      (call "driver")
+      (call "nl_sys_exit"))
     (nelisp-link-unit-make
-     "start.o"
+     (nelisp-standalone--target-object-name "start.o")
      (list (cons 'text (nelisp-asm-arm64-buffer-bytes buf)))
      (list (nelisp-link-symbol "_main" 0
                                :section 'text :bind 'global :type 'func))
-     (list (list :offset reloc-off
-                 :type 'b26-pc
-                 :symbol "driver"
-                 :addend 0
-                 :section 'text)))))
+     (nreverse relocs))))
 
-(defun nelisp-standalone--macos-aarch64-reader-start-unit ()
-  "Return the macOS arm64 Mach-O `_main' start unit for standalone-reader.
-Dyld enters `_main(argc, argv, envp)' through LC_MAIN, which is an ordinary
-C call: argc in x0 and argv in x1, NOT the Linux kernel's entry stack.  The
-reader driver wants the Linux shape (`argc' at slot 0, argv pointers inline
-after it), so this trampoline snapshots argc and argv[0..3] from those two
-registers (as `nelisp-standalone--macos-aarch64-basic-start-unit' does),
-switches onto a large anonymous mmap'd native stack, copies the snapshot into
-a fresh driver stack block, and passes that block to `driver'.  It then exits
-through the Darwin raw syscall ABI with x16=1 and SVC #0x80."
-  (let* ((size nelisp-standalone--macos-native-stack-size)
-         (buf (nelisp-asm-arm64-make-buffer))
-         (reloc-off nil))
-    (nelisp-asm-arm64-sub-imm buf 'sp 'sp 48)
-    (nelisp-asm-arm64-str-imm buf 'x0 'sp 0)  ; argc
-    (nelisp-heap-accessors-arm64-ldr-imm buf 'x2 'x1 0)
-    (nelisp-asm-arm64-str-imm buf 'x2 'sp 8)
-    (nelisp-heap-accessors-arm64-ldr-imm buf 'x2 'x1 8)
-    (nelisp-asm-arm64-str-imm buf 'x2 'sp 16)
-    (nelisp-heap-accessors-arm64-ldr-imm buf 'x2 'x1 16)
-    (nelisp-asm-arm64-str-imm buf 'x2 'sp 24)
-    (nelisp-heap-accessors-arm64-ldr-imm buf 'x2 'x1 24)
-    (nelisp-asm-arm64-str-imm buf 'x2 'sp 32)
-    (nelisp-asm-arm64-mov-imm64 buf 'x0 0)
-    (nelisp-asm-arm64-mov-imm64 buf 'x1 size)
-    (nelisp-asm-arm64-mov-imm64 buf 'x2 3)       ; PROT_READ|PROT_WRITE
-    (nelisp-asm-arm64-mov-imm64 buf 'x3 4098)    ; MAP_PRIVATE|MAP_ANON
-    (nelisp-asm-arm64-mov-imm64 buf 'x4 -1)
-    (nelisp-asm-arm64-mov-imm64 buf 'x5 0)
-    (nelisp-asm-arm64-mov-imm64 buf 'x16 197)    ; Darwin mmap
-    (nelisp-asm-arm64-svc buf #x80)
-    (nelisp-asm-arm64-b-cond buf 'cs 'mmap-fail) ; Darwin: carry set = error, x0 = errno
-    (nelisp-asm-arm64-mov-imm64 buf 'x10 size)
-    (nelisp-asm-arm64-add-reg-reg buf 'x9 'x0 'x10)
-    (nelisp-asm-arm64-sub-imm buf 'x9 'x9 64)
-    (nelisp-heap-accessors-arm64-ldr-imm buf 'x2 'sp 0)
-    (nelisp-asm-arm64-str-imm buf 'x2 'x9 0)
-    (nelisp-heap-accessors-arm64-ldr-imm buf 'x2 'sp 8)
-    (nelisp-asm-arm64-str-imm buf 'x2 'x9 8)
-    (nelisp-heap-accessors-arm64-ldr-imm buf 'x2 'sp 16)
-    (nelisp-asm-arm64-str-imm buf 'x2 'x9 16)
-    (nelisp-heap-accessors-arm64-ldr-imm buf 'x2 'sp 24)
-    (nelisp-asm-arm64-str-imm buf 'x2 'x9 24)
-    (nelisp-heap-accessors-arm64-ldr-imm buf 'x2 'sp 32)
-    (nelisp-asm-arm64-str-imm buf 'x2 'x9 32)
-    (nelisp-asm-arm64-add-imm buf 'sp 'x9 0)
-    (nelisp-asm-arm64-mov-reg-reg buf 'x0 'sp)
-    (setq reloc-off (nelisp-asm-arm64-buffer-pos buf))
-    (nelisp-asm-arm64-emit-reloc buf 'b26-pc "driver")
-    (nelisp-asm-arm64--emit-word buf #x94000000) ; bl driver
-    (nelisp-asm-arm64-mov-imm64 buf 'x16 1)
-    (nelisp-asm-arm64-svc buf #x80)
-    (nelisp-standalone--arm64-emit-mmap-fail buf 'x16 4 1 #x80 nil)
-    (nelisp-asm-arm64-resolve-fixups buf)
-    (nelisp-link-unit-make
-     "start.o"
-     (list (cons 'text (nelisp-asm-arm64-buffer-bytes buf)))
-     (list (nelisp-link-symbol "_main" 0
-                               :section 'text :bind 'global :type 'func))
-     (list (list :offset reloc-off
-                 :type 'b26-pc
-                 :symbol "driver"
-                 :addend 0
-                 :section 'text)))))
+(defun nelisp-standalone--darwin-libsystem-units ()
+  "Return the units of the libSystem layer; nil for other targets."
+  (when (eq (nelisp-standalone-arena-rewrite-target) 'macos-aarch64)
+    (require 'nelisp-darwin-libsystem)
+    (list (nelisp-standalone--compile-to-unit
+           (nelisp-standalone--target-object-name "darwin-libsystem.o")
+           (nelisp-darwin-libsystem-source))
+          (nelisp-link-unit-make
+           (nelisp-standalone--target-object-name "darwin-state.o")
+           (list (cons 'bss nelisp-darwin-libsystem-state-size))
+           (list (nelisp-link-symbol "nl_dl_state" 0
+                                     :section 'bss :bind 'global :type 'object))
+           nil))))
 
-(defun nelisp-standalone--macos-aarch64-start-unit (&optional reader-p)
-  "Return the macOS arm64 start unit.
-When READER-P is non-nil, switch onto a larger explicit native stack before
-calling the reader driver."
-  (if reader-p
-      (nelisp-standalone--macos-aarch64-reader-start-unit)
-    (nelisp-standalone--macos-aarch64-basic-start-unit)))
+(defun nelisp-standalone--link-macos (out units)
+  "Link UNITS into the signed Mach-O program OUT, which imports libSystem.
+A name that no unit defines must be a function of the layer's import list,
+so that a misspelt helper is an error here and not at the start on a Mac."
+  (require 'nelisp-mach-o-image)
+  (require 'nelisp-darwin-libsystem)
+  (nelisp-mach-o-image-link
+   out units
+   :imports (mapcar (lambda (name) (list :name name))
+                    (nelisp-darwin-libsystem-imports)))
+  (set-file-modes out #o755))
 
 (defun nelisp-standalone--linux-aarch64-start-unit ()
   "Return the Linux arm64 ELF `_start' unit.
@@ -58368,7 +58321,7 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
   (pcase (nelisp-standalone-arena-rewrite-target)
     ('windows-x86_64 (nelisp-standalone--windows-start-unit))
     ('windows-aarch64 (nelisp-standalone--windows-aarch64-start-unit))
-    ('macos-aarch64 (nelisp-standalone--macos-aarch64-start-unit reader-p))
+    ('macos-aarch64 (nelisp-standalone--macos-aarch64-start-unit))
     ('linux-aarch64 (nelisp-standalone--linux-aarch64-start-unit))
     (_ (nelisp-standalone--start-unit))))
 
@@ -59644,9 +59597,7 @@ the reader and none of the reader REPL."
                                      :stack-commit
                                      nelisp-standalone--windows-stack-commit)))
       ('macos-aarch64
-       (nelisp-link-units-macho-exec out units "_main" 'aarch64)
-       (set-file-modes out #o755)
-       (nelisp-standalone--codesign-macos-adhoc out))
+       (nelisp-standalone--link-macos out units))
       ('linux-aarch64
        (nelisp-link-units out units "_start" nil 'aarch64)
        (set-file-modes out #o755))
@@ -59815,25 +59766,14 @@ other arches need their own stub\=' since it was written."
 ;; rdi = out (32-byte slot); fills it with a Float Sexp = tv_sec + tv_usec*1e-6
 ;; and returns out.  linux-x86_64 only (__NR_gettimeofday=96), matching the
 ;; x86_64-specific reader-float.o; other arches need their own stub.
-(defun nelisp-standalone--float-time-unit-aarch64-text (syscall-nr svc-imm usec-64-p)
+(defun nelisp-standalone--float-time-unit-aarch64-text (syscall-nr)
   "Return an AAPCS64 body of `nl_os_float_time' for one OS.
 
 x0 = the 32-byte Sexp slot; fills it with Float(tv_sec + tv_usec/1e6)
-and returns it in x0.  SYSCALL-NR is the OS gettimeofday number, SVC-IMM
-the `SVC' immediate its ABI uses, and USEC-64-P says whether tv_usec is
-a full 64-bit field.
-
-The three OS-dependent pieces, and why each is a parameter rather than a
-constant:
-
-- Darwin is BSD 116 through `SVC #0x80'; Linux/arm64 is 169 through
-  `SVC #0'.  Every other syscall in this reader already goes through the
-  matching door for its target.
-- `struct timeval' on arm64 Darwin is `{ int64 tv_sec; int32 tv_usec; }'
-  padded to 16 bytes, so tv_usec is read with a 32-bit LDR -- reading
-  eight bytes there would fold the four padding bytes into the count.
-  On LP64 Linux `suseconds_t' is `long', so the field really is 64-bit
-  and the wider load is the correct one.
+and returns it in x0.  SYSCALL-NR is the number of gettimeofday for a raw
+system call of arm64 Linux; nil calls `nl_sys_gettimeofday' of the macOS
+layer.  The result is (TEXT . RELOCS).  Both fill a struct timeval with
+two fields of 64 bits.
 
 Only caller-saved registers are touched (x0/x1/x8-x12/x16, d0-d2).  The
 x86_64 body has to push rcx/r11 because `syscall' clobbers them; `SVC'
@@ -59842,21 +59782,24 @@ preserved."
   (require 'nelisp-asm-arm64)
   (let ((buf (nelisp-asm-arm64-make-buffer))
         ;; 1e6 as an IEEE-754 double.
-        (million-bits #x412E848000000000))
+        (million-bits #x412E848000000000)
+        (call nil))
     (nelisp-asm-arm64-sub-imm buf 'sp 'sp 32)
     (nelisp-asm-arm64-str-imm buf 'x0 'sp 16)      ; save the out slot
     (nelisp-asm-arm64-str-imm buf 'xzr 'sp 0)
     (nelisp-asm-arm64-str-imm buf 'xzr 'sp 8)
     (nelisp-asm-arm64-add-imm buf 'x0 'sp 0)       ; x0 = &tv (ADD: SP-capable)
     (nelisp-asm-arm64-mov-imm64 buf 'x1 0)         ; tzp = NULL
-    ;; gettimeofday.  Linux takes the number in x8, Darwin in x16.
-    (nelisp-asm-arm64-mov-imm64 buf (if (= svc-imm 0) 'x8 'x16) syscall-nr)
-    (nelisp-asm-arm64-svc buf svc-imm)
+    (if syscall-nr
+        (progn (nelisp-asm-arm64-mov-imm64 buf 'x8 syscall-nr)
+               (nelisp-asm-arm64-svc buf 0))
+      (nelisp-asm-arm64-str-imm buf 'x30 'sp 24)
+      (setq call (nelisp-asm-arm64-buffer-pos buf))
+      (nelisp-asm-arm64-emit-reloc buf 'b26-pc "nl_sys_gettimeofday")
+      (nelisp-asm-arm64--emit-word buf #x94000000)
+      (nelisp-heap-accessors-arm64-ldr-imm buf 'x30 'sp 24))
     (nelisp-heap-accessors-arm64-ldr-imm buf 'x9 'sp 0)       ; tv_sec
-    (if usec-64-p
-        (nelisp-heap-accessors-arm64-ldr-imm buf 'x10 'sp 8)  ; tv_usec (64-bit)
-      (nelisp-asm-arm64-add-imm buf 'x12 'sp 8)
-      (nelisp-heap-accessors-arm64-ldrw-reg-reg buf 'x10 'x12 'xzr)) ; tv_usec (32-bit)
+    (nelisp-heap-accessors-arm64-ldr-imm buf 'x10 'sp 8)      ; tv_usec
     (nelisp-heap-accessors-arm64-ldr-imm buf 'x0 'sp 16)      ; restore the out slot
     (nelisp-asm-arm64-scvtf-d-from-x buf 'd0 'x9)
     (nelisp-asm-arm64-scvtf-d-from-x buf 'd1 'x10)
@@ -59874,7 +59817,11 @@ preserved."
     (nelisp-asm-arm64-str-imm buf 'xzr 'x0 24)
     (nelisp-asm-arm64-add-imm buf 'sp 'sp 32)
     (nelisp-asm-arm64-ret buf)
-    (nelisp-asm-arm64-buffer-bytes buf)))
+    (cons (nelisp-asm-arm64-buffer-bytes buf)
+          (and call
+               (list (list :offset call :type 'b26-pc
+                           :symbol "nl_sys_gettimeofday" :addend 0
+                           :section 'text))))))
 
 (defun nelisp-standalone--float-time-unit-windows-x86_64 ()
   "Return (TEXT . RELOCS) for the Win64 body of `nl_os_float_time'.
@@ -59955,10 +59902,10 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
 
 ;; nl_os_monotonic_ns (Doc 235): clock_gettime(CLOCK_MONOTONIC) as raw integer
 ;; nanoseconds in the return register; 0 means the clock is unavailable (the
-;; timespec is pre-zeroed so a failing syscall yields 0).  Linux only:
-;; x86_64 __NR_clock_gettime=228, aarch64 (generic table) 113.  Darwin has no
-;; clock_gettime syscall and Windows would need QueryPerformanceCounter through
-;; the IAT, so those targets get a body that returns 0.  Integer-only: no f64.
+;; timespec is pre-zeroed so a failing syscall yields 0).  Linux:
+;; x86_64 __NR_clock_gettime=228, aarch64 (generic table) 113.  macOS asks the
+;; libSystem layer.  Windows would need QueryPerformanceCounter through the
+;; IAT, so that target gets a body that returns 0.  Integer-only: no f64.
 (defun nelisp-standalone--monotonic-ns-text ()
   "Return the `nl_os_monotonic_ns' machine code for the current target."
   (pcase (nelisp-standalone-arena-rewrite-target)
@@ -60000,8 +59947,8 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
     ('macos-aarch64
      (require 'nelisp-asm-arm64)
      (let ((buf (nelisp-asm-arm64-make-buffer)))
-       (nelisp-asm-arm64-mov-imm64 buf 'x0 0)          ; unavailable
-       (nelisp-asm-arm64-ret buf)
+       ;; `b nl_sys_monotonic_ns'; the unit adds the relocation.
+       (nelisp-asm-arm64--emit-word buf #x14000000)
        (nelisp-asm-arm64-buffer-bytes buf)))
     ((or 'windows-x86_64 'windows-aarch64)
      (unibyte-string #x31 #xc0 #xc3))                   ; xor eax, eax ; ret
@@ -60012,15 +59959,13 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
   "Return the raw link unit exporting `nl_os_float_time' and `nl_os_monotonic_ns'."
   (let* ((text-and-relocs
           (pcase (nelisp-standalone-arena-rewrite-target)
-           ;; Darwin arm64: BSD gettimeofday 116 via SVC #0x80, 32-bit
-           ;; tv_usec.
            ('macos-aarch64
-            (cons (nelisp-standalone--float-time-unit-aarch64-text 116 #x80 nil) nil))
+            (nelisp-standalone--float-time-unit-aarch64-text nil))
            ;; Linux arm64: generic-table gettimeofday 169 via SVC #0,
            ;; 64-bit tv_usec (LP64 `suseconds_t' is `long').  Run under
            ;; qemu by test/nelisp-arm64-linux-exec-test.el.
            ('linux-aarch64
-            (cons (nelisp-standalone--float-time-unit-aarch64-text 169 0 t) nil))
+            (nelisp-standalone--float-time-unit-aarch64-text 169))
            ;; Windows x86_64: `GetSystemTimeAsFileTime' via this unit's own
            ;; IAT thunk -- see `nelisp-standalone--float-time-unit-windows-
            ;; x86_64''s own doc comment for the full design.
@@ -60089,7 +60034,12 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
                                :section 'text :bind 'global :type 'func)
            (nelisp-link-symbol "nl_os_monotonic_ns" mono-off
                                :section 'text :bind 'global :type 'func))
-     relocs)))
+     (if (eq (nelisp-standalone-arena-rewrite-target) 'macos-aarch64)
+         (append relocs
+                 (list (list :offset mono-off :type 'b26-pc
+                             :symbol "nl_sys_monotonic_ns" :addend 0
+                             :section 'text)))
+       relocs))))
 
 (defun nelisp-standalone--source-loop-scan-unit ()
   "Build the source-load prefilter of the Linux targets.
@@ -66570,10 +66520,8 @@ boundary (Doc 151 Phase B):
 - linux-aarch64: arm64 Linux has no legacy syscalls — map to the *at
   family (faccessat/unlinkat/mkdirat/renameat/newfstatat/...) with
   AT_FDCWD, preserving each builtin's return contract.
-- macos: return -ENOSYS(-38) stubs.  Previously the shared fileio unit
-  fired the raw x86 numbers on those targets, i.e. random foreign
-  syscalls — the stub is strictly safer (callers already handle
-  negative rc as failure).
+- macos: the same forms as linux-x86_64; `nelisp-standalone--target-syscalls'
+  turns their system calls into calls of libSystem.
 - windows: the read side is native Win32 — access(F_OK) via
   GetFileAttributesW (Doc 201 §2), stat/lstat via
   GetFileAttributesExW and directory enumeration via
@@ -66640,7 +66588,7 @@ boundary (Doc 151 Phase B):
          (syscall-direct 291 (- 0 100) cpath flags 4095 buf 0))
        (defun nl_os_nanosleep (ts)
          (syscall-direct 101 ts 0 0 0 0 0))))
-    ('linux-x86_64
+    ((or 'linux-x86_64 'macos-aarch64)
      `(;; Process termination uses exit_group; worker entries keep SYS_exit.
        (defun nl_os_exit_process (code) (syscall-direct 231 code 0 0 0 0 0))
        (defun nl_os_syscall_path (nr cpath) (syscall-direct nr cpath 0 0 0 0 0))
@@ -66933,189 +66881,6 @@ boundary (Doc 151 Phase B):
          (let* ((ms (+ (* (ptr-read-u64 ts 0) 1000)
                        (/ (ptr-read-u64 ts 8) 1000000))))
            (seq (extern-call Sleep (if (< ms 1) 1 ms)) 0)))))
-    ('macos-aarch64
-     ;; Darwin path/stat/dir layer.  The portable fileio layer above this
-     ;; addresses syscalls by the LINUX x86_64 vocabulary number and reads
-     ;; `struct stat' at LINUX x86_64 offsets, so each OS branch translates
-     ;; into that shape rather than the layer growing a per-OS API: see
-     ;; `nl_win_stat_from_data', which synthesises the same 144-byte Linux
-     ;; layout out of `GetFileAttributesExW' data, and `nl_os_stat_fixup' on
-     ;; linux-aarch64, which rewrites arm64's two swapped fields into it.
-     ;; The errno space is Linux vocabulary for the same reason, which is why
-     ;; an unimplemented arm below still answers -38 (Linux ENOSYS) and not
-     ;; Darwin's 78.  Real Darwin syscall failures DO arrive as Darwin errno
-     ;; numbers; the file-op codes callers actually branch on (ENOENT 2,
-     ;; EACCES 13, EEXIST 17, ENOTDIR 20) are identical on both kernels, but
-     ;; the ranges above ~34 are not (EAGAIN is Linux 11, Darwin 35).
-     ;;
-     ;; Syscall numbers are from this SDK's `sys/syscall.h', and every one of
-     ;; them was exercised from C against macOS 26.6.2 arm64 on 2026-09-12
-     ;; before being written here -- stat64 338, lstat64 340, rename 128,
-     ;; getdirentries64 344, select 93 all returned 0 with the expected
-     ;; payload.  Darwin has NO `nanosleep' syscall (libc builds it on
-     ;; `__semwait_signal'), hence `select' below.
-     ;;
-     ;; `struct stat' is the trap in this branch and it is a silent one.
-     ;; Darwin's is ALSO 144 bytes, so no buffer-size check can catch a
-     ;; layout mistake, and Linux's st_size offset 48 is Darwin's
-     ;; st_mtimespec.tv_sec: keeping the Linux offsets makes a 365-byte file
-     ;; report its size as 1654566969.  Offsets below are `offsetof' output,
-     ;; not read off a header by eye:
-     ;;   Darwin: dev@0(4) mode@4(2) nlink@6(2) ino@8(8) uid@16(4) gid@20(4)
-     ;;           atime@32 mtime@48 ctime@64 size@96 blocks@104
-     ;;   Linux:  dev@0(8) ino@8(8) nlink@16(8) mode@24(4) uid@28(4)
-     ;;           gid@32(4) size@48(8) blocks@64 atime@72 mtime@88 ctime@104
-     `((defun nl_os_exit_process (code) (syscall-direct 1 code 0 0 0 0 0))
-       ;; Linux vocabulary -> Darwin number.  These seven are the only ones
-       ;; the layer above ever passes: 21 access, 83 mkdir, 90 chmod,
-       ;; 84 rmdir, 87 unlink, 82 rename, 88 symlink.
-       (defun nl_os_syscall_path (nr cpath)
-         (if (= nr 87)
-             (syscall-direct 10 cpath 0 0 0 0 0)
-           (if (= nr 84)
-               (syscall-direct 137 cpath 0 0 0 0 0)
-             (- 0 38))))
-       (defun nl_os_syscall_path_int (nr cpath iarg)
-         (if (= nr 21)
-             (syscall-direct 33 cpath iarg 0 0 0 0)
-           (if (= nr 83)
-               (syscall-direct 136 cpath iarg 0 0 0 0)
-             (if (= nr 90)
-                 (syscall-direct 15 cpath iarg 0 0 0 0)
-               (- 0 38)))))
-       (defun nl_os_syscall_path2 (nr c1 c2)
-         (if (= nr 82)
-             (syscall-direct 128 c1 c2 0 0 0 0)
-           (if (= nr 88)
-               (syscall-direct 57 c1 c2 0 0 0 0)
-             (- 0 38))))
-       (defun nl_darwin_stat_zero (buf)
-         (let* ((i 0))
-           (seq
-            (while (< i 144)
-              (seq (ptr-write-u64 buf i 0) (setq i (+ i 8))))
-            0)))
-       ;; Every Darwin field is read into a local BEFORE the buffer is
-       ;; zeroed, because the two layouts overlap in both directions
-       ;; (Darwin size@96 -> Linux 48, Darwin mtime@48 -> Linux 88): an
-       ;; in-place field-by-field move would clobber its own inputs.
-       (defun nl_darwin_stat_to_linux (rc buf)
-         (if (< rc 0)
-             rc
-           (let* ((dev (heap-read-u32 buf 0))
-                  (mode (heap-read-u16 buf 4))
-                  (nlink (heap-read-u16 buf 6))
-                  (ino (heap-read-u64 buf 8))
-                  (uid (heap-read-u32 buf 16))
-                  (gid (heap-read-u32 buf 20))
-                  (atime (heap-read-u64 buf 32))
-                  (mtime (heap-read-u64 buf 48))
-                  (ctime (heap-read-u64 buf 64))
-                  (size (heap-read-u64 buf 96))
-                  (blocks (heap-read-u64 buf 104)))
-             (seq
-              (nl_darwin_stat_zero buf)
-              (ptr-write-u64 buf 0 dev)
-              (ptr-write-u64 buf 8 ino)
-              (ptr-write-u64 buf 16 nlink)
-              (ptr-write-u32 buf 24 mode)
-              (ptr-write-u32 buf 28 uid)
-              (ptr-write-u32 buf 32 gid)
-              (ptr-write-u64 buf 48 size)
-              (ptr-write-u64 buf 64 blocks)
-              (ptr-write-u64 buf 72 atime)
-              (ptr-write-u64 buf 88 mtime)
-              (ptr-write-u64 buf 104 ctime)
-              0))))
-       (defun nl_os_stat_path (cpath buf)
-         (nl_darwin_stat_to_linux
-          (syscall-direct 338 cpath buf 0 0 0 0) buf))          ; stat64
-       (defun nl_os_lstat_path (cpath buf)
-         (nl_darwin_stat_to_linux
-          (syscall-direct 340 cpath buf 0 0 0 0) buf))          ; lstat64
-       (defun nl_os_readlink_path (cpath buf cap)
-         (syscall-direct 58 cpath buf cap 0 0 0))               ; readlink
-       ;; `getdirentries64' needs a `off_t *position' the Linux
-       ;; `nl_os_getdents64 (fd dbuf cap)' contract has nowhere to put, so
-       ;; -- exactly as the Windows branch does for `FindFirstFileW' -- this
-       ;; owns a state block instead of a bare fd and returns its (always
-       ;; positive) address, which is what the caller's `(< fd 0)' failure
-       ;; test reads.  Layout: fd@0, position@8, Darwin record scratch@32
-       ;; (4096 bytes).  The scratch lives IN the block for the reason the
-       ;; Windows branch spells out: `nl_bi_syscall_readdir_names' loops
-       ;; while holding raw `alloc-bytes' buffers, so allocating per call
-       ;; would let a collection invalidate them mid-enumeration.
-       (defun nl_os_open_dir (cpath)
-         (let* ((fd (syscall-direct 5 cpath 0 0 0 0 0)))        ; open O_RDONLY
-           (if (< fd 0)
-               fd
-             (let* ((st (alloc-bytes 4128 8)))
-               (seq (ptr-write-u64 st 0 fd)
-                    (ptr-write-u64 st 8 0)
-                    st)))))
-       ;; Darwin record -> Linux dirent64 record.  A translated record is
-       ;; always SHORTER than its source (name moves from +21 to +19), so
-       ;; asking the kernel for at most CAP bytes guarantees the output
-       ;; fits CAP without a second bound to carry.
-       (defun nl_darwin_dir_translate (src n dbuf)
-         (let* ((si 0) (di 0) (reclen 0) (namlen 0) (dtype 0) (i 0))
-           (seq
-            (while (< si n)
-              (seq
-               (setq reclen (heap-read-u16 src (+ si 16)))
-               (setq namlen (heap-read-u16 src (+ si 18)))
-               (setq dtype (heap-read-u8 src (+ si 20)))
-               (if (= reclen 0)
-                   ;; Malformed: stop rather than spin forever on a
-                   ;; zero-length record.
-                   (setq si n)
-                 (seq
-                  (ptr-write-u64 dbuf di (heap-read-u64 src si))
-                  (ptr-write-u64 dbuf (+ di 8) (heap-read-u64 src (+ si 8)))
-                  (ptr-write-u16 dbuf (+ di 16) (+ 20 namlen))
-                  (ptr-write-u8 dbuf (+ di 18) dtype)
-                  (setq i 0)
-                  (while (< i namlen)
-                    (seq (ptr-write-u8 dbuf (+ di (+ 19 i))
-                                       (heap-read-u8 src (+ si (+ 21 i))))
-                         (setq i (+ i 1))))
-                  (ptr-write-u8 dbuf (+ di (+ 19 namlen)) 0)
-                  (setq di (+ di (+ 20 namlen)))
-                  (setq si (+ si reclen))))))
-            di)))
-       (defun nl_os_getdents64 (st dbuf cap)
-         (if (< st 0)
-             0
-           (let* ((want (if (< cap 4096) cap 4096))
-                  (n (syscall-direct 344 (heap-read-u64 st 0) (+ st 32)
-                                     want (+ st 8) 0 0)))
-             (if (< n 1)
-                 0
-               (nl_darwin_dir_translate (+ st 32) n dbuf)))))
-       (defun nl_os_close_dir (st)
-         (if (< st 0) 0 (nl_os_close_handle (heap-read-u64 st 0))))
-       ;; Linux passes `struct timespec[2]' (sec@0 nsec@8 sec@16 nsec@24)
-       ;; to `utimensat'.  Darwin has no `utimensat' syscall; `utimes' wants
-       ;; `struct timeval[2]', same 32 bytes and same sec offsets, so only
-       ;; the sub-second field changes unit.
-       (defun nl_os_utimes_path (cpath buf)
-         (let* ((tv (alloc-bytes 32 8)))
-           (seq
-            (ptr-write-u64 tv 0 (heap-read-u64 buf 0))
-            (ptr-write-u64 tv 8 (/ (heap-read-u64 buf 8) 1000))
-            (ptr-write-u64 tv 16 (heap-read-u64 buf 16))
-            (ptr-write-u64 tv 24 (/ (heap-read-u64 buf 24) 1000))
-            (syscall-direct 138 cpath tv 0 0 0 0))))
-       ;; No `statx' on Darwin.  Callers already fall back to `stat' when
-       ;; this answers ENOSYS, which is now the only honest answer left in
-       ;; this branch.
-       (defun nl_os_statx_path (_cpath _flags _buf) (- 0 38))
-       (defun nl_os_nanosleep (ts)
-         (let* ((tv (alloc-bytes 16 8)))
-           (seq
-            (ptr-write-u64 tv 0 (heap-read-u64 ts 0))
-            (ptr-write-u64 tv 8 (/ (heap-read-u64 ts 8) 1000))
-            (syscall-direct 93 0 0 0 0 tv 0))))))
     (_
      `(;; Any future target: BSD exit(2) is syscall 1,
        ;; which is also what this repo's darwin `nl_os_alloc_fail' uses.
@@ -67221,7 +66986,7 @@ emitted for the Linux targets and `windows-x86_64'.  See this file's socket sect
 banner comment just above for the raw-memory boundary, and
 `nelisp-standalone--socket-dispatch-arms' for per-name target availability."
   (if (not (memq (nelisp-standalone-arena-rewrite-target)
-                 '(linux-x86_64 linux-aarch64 windows-x86_64)))
+                 '(linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64)))
       nil
     (append
      (list
@@ -67578,7 +67343,7 @@ signaller receives their negative form; and one reader-startup
      (mapcar #'nelisp-standalone--linux-aarch64-socket-form
              (let ((nelisp-standalone--target 'linux-x86_64))
                (nelisp-standalone--socket-impl-forms))))
-    ('linux-x86_64
+    ((or 'linux-x86_64 'macos-aarch64)
      (list
       ;; nelisp-socket-listen HOST PORT &optional NOWAIT -> listen-fd.
       ;; socket(2) -> setsockopt(2) SO_REUSEADDR (best-effort: a failure
@@ -68441,14 +68206,14 @@ routes to the SAME catchable `nelisp-unsupported-primitive' form as the
 unknown-builtin default, so a partial target arm remains honestly unsupported
 instead of referencing an implementation that was never emitted."
   (let ((entries
-         '(("nelisp-socket-listen" nl_socket_listen_impl linux-x86_64 linux-aarch64 windows-x86_64)
-           ("nelisp-socket-accept" nl_socket_accept_impl linux-x86_64 linux-aarch64 windows-x86_64)
-           ("nelisp-socket-connect" nl_socket_connect_impl linux-x86_64 linux-aarch64 windows-x86_64)
-           ("nelisp-socket-send" nl_socket_send_impl linux-x86_64 linux-aarch64 windows-x86_64)
-           ("nelisp-socket-recv" nl_socket_recv_impl linux-x86_64 linux-aarch64 windows-x86_64)
-           ("nelisp-socket-close" nl_socket_close_impl linux-x86_64 linux-aarch64 windows-x86_64)
-           ("nelisp-socket-poll" nl_socket_poll_impl linux-x86_64 linux-aarch64 windows-x86_64)
-           ("nelisp-socket-connect-error" nl_socket_connect_error_impl linux-x86_64 linux-aarch64 windows-x86_64)))
+         '(("nelisp-socket-listen" nl_socket_listen_impl linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64)
+           ("nelisp-socket-accept" nl_socket_accept_impl linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64)
+           ("nelisp-socket-connect" nl_socket_connect_impl linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64)
+           ("nelisp-socket-send" nl_socket_send_impl linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64)
+           ("nelisp-socket-recv" nl_socket_recv_impl linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64)
+           ("nelisp-socket-close" nl_socket_close_impl linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64)
+           ("nelisp-socket-poll" nl_socket_poll_impl linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64)
+           ("nelisp-socket-connect-error" nl_socket_connect_error_impl linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64)))
         (sig (list :word 'seq
                    (nelisp-standalone--applyfn-unsupported-primitive-form) 0)))
     (mapcar
@@ -69153,12 +68918,15 @@ belongs to the caller, just as `nelisp-tls-connect' does not open it."
 
 (defun nelisp-standalone--thread-forms ()
   "Return Doc 199 Tier-2/Tier-3a native worker units for the current target.
-Only Linux receives raw mmap/clone/exit syscalls.  Every other target
+`linux-x86_64' uses raw mmap/clone/exit syscalls, `macos-aarch64' pthreads;
+arm64 orders plain loads weakly, so macOS reads a shared counter with an
+atomic operation, before the results that it announces.  Every other target
 gets no native definitions and is gated by
 `nelisp-standalone--thread-dispatch-arms', matching the socket precedent."
   (if (not (memq (nelisp-standalone-arena-rewrite-target)
-                 '(linux-x86_64 linux-aarch64)))
+                 '(linux-x86_64 linux-aarch64 macos-aarch64)))
       nil
+    (let ((darwin (eq (nelisp-standalone-arena-rewrite-target) 'macos-aarch64)))
     (list
      ;; GC-free registry worker ID 1.  Recursion consumes only the private
      ;; clone stack; it never allocates or reads a tagged Lisp value.
@@ -69266,9 +69034,10 @@ gets no native definitions and is gated by
      ;; frame on the clone stack before calling this entry.  ACK releases the
      ;; parent's short spawn handshake only after no child code can reference
      ;; the parent's native frame.  All remaining loads are from LAUNCH/A0-A2.
-     '(defun nl_thread_worker_start (launch)
+     `(defun nl_thread_worker_start (launch)
         (seq
-         (ptr-write-u64 launch 32 1)
+         ,(if darwin '(atomic-fetch-add (+ launch 32) 1)
+            '(ptr-write-u64 launch 32 1))
          (nl_thread_worker_registry_call
           (heap-read-u64 launch 0)
           (heap-read-u64 launch 8)
@@ -69318,7 +69087,7 @@ gets no native definitions and is gated by
      ;; one.  The top 64 bytes are reserved for the raw launch record.  clone
      ;; returns the child tid to the parent; the child never returns through
      ;; this function, because `nl_thread_worker_start' exits task 60.
-     '(defun nl_thread_spawn_impl_w (args env _pad)
+     `(defun nl_thread_spawn_impl_w (args env _pad)
         (let* ((worker_id (wf_argval args 0))
                (requested_top (wf_argval args 1))
                (a0 (if (= worker_id 2)
@@ -69351,9 +69120,19 @@ gets no native definitions and is gated by
                  (ptr-write-u64 launch 24 a2)
                  (ptr-write-u64 launch 32 0)
                  (ptr-write-u64 launch 40 worker_env)
-                 (nl_thread_clone_dispatch_w
-                  (syscall-direct 56 1792 launch 0 0 0 0)
-                  launch 0)))
+                 ,(if darwin
+                      ;; The top page of our own stack holds LAUNCH; a stack
+                      ;; of the caller, whose size is unknown, holds only that.
+                      '(let ((status (nl_dl_thread_start
+                                      (data-addr nl_thread_worker_start) launch
+                                      stack_base
+                                      (if (= stack_base 0) 0
+                                        (- stack_size 16384)))))
+                         (nl_thread_clone_dispatch_w
+                          (if (< status 0) status launch) launch 0))
+                    '(nl_thread_clone_dispatch_w
+                      (syscall-direct 56 1792 launch 0 0 0 0)
+                      launch 0))))
             (seq
              (wf_write_int_w 0 (if (= worker_id 2)
                                (if (< worker_env 4096)
@@ -69455,11 +69234,11 @@ gets no native definitions and is gated by
                      (ptr-write-u64 268435624 0 1)
                      (nl_thread_gc_inhibit_begin)
                      (wf_write_int_w 0 1)))))))))
-      '(defun nl_thread_gc_inhibit_impl (args out) (nl_abi_word_to_rc (nl_thread_gc_inhibit_impl_w args 0) out)))))
+      '(defun nl_thread_gc_inhibit_impl (args out) (nl_abi_word_to_rc (nl_thread_gc_inhibit_impl_w args 0) out))))))
 
 (defun nelisp-standalone--thread-dispatch-arms ()
   "Return the Doc 199 `nelisp-thread-*' apply-function dispatch arms.
-The raw native units are linked only for Linux.  On every other
+The raw native units are linked only for Linux and `macos-aarch64'.  On every other
 target the same installed names signal catchable
 `nelisp-unsupported-primitive', exactly like the socket family."
   (let ((names '("nelisp-thread-shared-alloc"
@@ -69469,7 +69248,7 @@ target the same installed names signal catchable
                  "nelisp-thread-join"
                  "nelisp-thread-gc-inhibit")))
     (if (memq (nelisp-standalone-arena-rewrite-target)
-              '(linux-x86_64 linux-aarch64))
+              '(linux-x86_64 linux-aarch64 macos-aarch64))
         (list
          `((:lit "nelisp-thread-shared-alloc") :word .
            (nl_thread_shared_alloc_impl_w args 0))
@@ -69510,10 +69289,9 @@ workers keep it; only exec children restore SIG_DFL.  Failed exec restores
 SIG_IGN so a caller that handles the failure can continue safely."
   (let* ((target (nelisp-standalone-arena-rewrite-target))
          (windows (memq target '(windows-x86_64 windows-aarch64)))
-         (darwin (eq target 'macos-aarch64))
          (arm (eq target 'linux-aarch64))
          (exec-nr (if arm 221 59))
-         (sigaction-nr (cond (darwin 46) (arm 134) (t 13))))
+         (sigaction-nr (if arm 134 13)))
     (if windows
         '((defun nl_os_sigpipe (handler) 0)
           (defun nl_os_interpreted_syscall (nr a b c d e f)
@@ -69522,14 +69300,12 @@ SIG_IGN so a caller that handles the failure can continue safely."
           (let ((action (alloc-bytes 32 8)))
             (seq
              ;; Linux kernel sigaction: handler, flags, restorer, mask.
-             ;; Darwin user_sigaction: handler, trampoline, mask32, flags32.
-             ;; Zeroing both layouts is sufficient for SIG_IGN/SIG_DFL;
-             ;; no user handler runs, so no restorer/trampoline is required.
+             ;; No user handler runs, so no restorer is required.
              (ptr-write-u64 action 0 handler)
              (ptr-write-u64 action 8 0)
              (ptr-write-u64 action 16 0)
              (ptr-write-u64 action 24 0)
-             (syscall-direct ,sigaction-nr 13 action 0 ,(if darwin 0 8) 0 0))))
+             (syscall-direct ,sigaction-nr 13 action 0 8 0 0))))
         (defun nl_os_execve (path argv envp)
           (let ((setup (nl_os_sigpipe 0)))
             (if (< setup 0) setup
@@ -69537,7 +69313,7 @@ SIG_IGN so a caller that handles the failure can continue safely."
                 (seq (nl_os_sigpipe 1) rc)))))
         (defun nl_os_interpreted_syscall (nr a b c d e f)
           ;; Covers Lisp PTY/pipe spawn paths using the existing raw bridge.
-          (if ,(if darwin '(or (= nr 59) (= nr 33554491)) `(= nr ,exec-nr))
+          (if (= nr ,exec-nr)
               (nl_os_execve a b c)
             (syscall-direct nr a b c d e f)))))))
 
@@ -69819,302 +69595,6 @@ SIG_IGN so a caller that handles the failure can continue safely."
      ;; Doc 170 Stage 2: env probe defuns (compile-time UTF-16LE name
      ;; constants; see the generator's docstring).
      (nelisp-standalone--alloc-check-env-probe-forms)))
-    ('macos-aarch64
-     `(;; `KERN_PROCARGS2' returns argc, the executable path, argv, and the
-       ;; environment in one bounded byte buffer.  The old macOS arm left
-       ;; the environment empty because its synthetic argv vector is not an
-       ;; entry stack and cannot be used as Linux's envp.  Keep every offset
-       ;; below the length returned by sysctl: malformed/truncated argv data
-       ;; falls back to the original startup argument pointer, while the
-       ;; environment walker keeps only complete valid entries before a bad
-       ;; tail.  Neither path performs an out-of-bounds read.
-       (defun nl_darwin_procargs_nul (ptr off limit)
-         (let* ((i off) (done 0))
-           (while (and (= done 0) (< i limit))
-             (if (= (heap-read-u8 ptr i) 0)
-                 (setq done 1)
-               (setq i (+ i 1))))
-           i))
-       ;; KERN_PROCARGS2 places one or more separator NULs after the
-       ;; executable path.  They are padding, whereas NULs encountered after
-       ;; argv[0] are empty arguments and must be preserved by the one-string
-       ;; step below.
-       (defun nl_darwin_procargs_skip_padding (ptr off limit)
-         (let* ((i off))
-           (while (and (< i limit) (= (heap-read-u8 ptr i) 0))
-             (setq i (+ i 1)))
-           i))
-       ;; Advance over exactly one argv string.  In particular, an empty
-       ;; argv element is a real element and must not be swallowed by a
-       ;; skip-all-NULs helper.
-       (defun nl_darwin_procargs_argv_end (ptr off limit argc i)
-         (let* ((cursor off) (n i))
-           (while (and (< n argc) (< cursor limit))
-             (let ((end (nl_darwin_procargs_nul ptr cursor limit)))
-               (if (>= end limit)
-                   (setq cursor limit n argc)
-                 (setq cursor (+ end 1))
-                 (setq n (+ n 1)))))
-           cursor))
-       (defun nl_darwin_procargs_env_eq (ptr off end)
-         (let* ((i off) (found -1))
-           (while (and (< i end) (< found 0))
-             (if (= (heap-read-u8 ptr i) 61)
-                 (setq found i)
-               (setq i (+ i 1))))
-           found))
-       ;; Build both views of the environment from the same procargs
-       ;; buffer.  ENVP contains pointers into BUF for direct execve use;
-       ;; OUT receives the ordinary (NAME . VALUE) alist.  Invalid entries
-       ;; without '=' are ignored, matching the POSIX walker.  A truncated
-       ;; final entry ends the walk after any complete valid prefix already
-       ;; collected.
-       (defun nl_darwin_procargs_env_walk (buf off limit envp i out)
-         (if (>= off limit)
-             (seq (ptr-write-u64 envp (* i 8) 0)
-                  (wf_write_nil out))
-           (let ((end (nl_darwin_procargs_nul buf off limit)))
-             (if (>= end limit)
-                 (seq (ptr-write-u64 envp (* i 8) 0)
-                      (wf_write_nil out))
-               (if (= end off)
-                   (seq (ptr-write-u64 envp (* i 8) 0)
-                        (wf_write_nil out))
-                 (let ((eqpos (nl_darwin_procargs_env_eq buf off end)))
-                   (if (< eqpos 0)
-                       (nl_darwin_procargs_env_walk
-                        buf (+ end 1) limit envp i out)
-                     (let* ((name_sx (alloc-bytes 32 8))
-                            (val_sx (alloc-bytes 32 8))
-                            (pair (alloc-bytes 32 8))
-                            (rest (alloc-bytes 32 8)))
-                       (seq
-                        (ptr-write-u64 envp (* i 8) (+ buf off))
-                        (nl_alloc_str (+ buf off) (- eqpos off) name_sx)
-                        (nl_alloc_str (+ buf eqpos 1)
-                                      (- end (+ eqpos 1)) val_sx)
-                        (nelisp_cons_construct name_sx val_sx pair)
-                        (nl_darwin_procargs_env_walk
-                         buf (+ end 1) limit envp (+ i 1) rest)
-                        (nelisp_cons_construct pair rest out))))))))))
-       ;; Populate the alist and the initial-stack envp slot together.  The
-       ;; slot is the existing process-substrate ABI location used by
-       ;; nl_bi_process_call_process; the driver leaves it intact on Mac.
-       ;; Both raw buffers are allocated before the boot watermark freezes,
-       ;; so the stored envp and its strings survive later collections.
-       (defun nl_os_environ_init (_sp result-slot)
-         (seq
-          (ptr-write-u64 268435600 0 0)
-          (let* ((mib (alloc-bytes 16 4))
-                 (lenp (alloc-bytes 8 8))
-                 (buf (alloc-bytes 65536 8))
-                 (pid (syscall-direct 20 0 0 0 0 0 0)))
-            (seq
-             (ptr-write-u32 mib 0 1)
-             (ptr-write-u32 mib 4 49)
-             (ptr-write-u32 mib 8 pid)
-             (ptr-write-u64 lenp 0 65536)
-             (let* ((rc (syscall-direct 202 mib 3 buf lenp 0 0)))
-               (if (< rc 0)
-                   (wf_write_nil result-slot)
-                 (let* ((limit (heap-read-u64 lenp 0)))
-                   (if (or (< limit 4) (> limit 65536))
-                       (wf_write_nil result-slot)
-                     (let* ((argc (heap-read-u32 buf 0))
-                            (path-end
-                             (nl_darwin_procargs_nul buf 4 limit))
-                            (argv-off
-                             (nl_darwin_procargs_skip_padding
-                              buf (+ path-end 1) limit))
-                            (env-off
-                             (nl_darwin_procargs_argv_end
-                              buf argv-off limit argc 0))
-                            ;; At most one environment pointer per byte in
-                            ;; the bounded buffer, plus its NULL terminator.
-                            (envp (alloc-bytes (* (+ limit 1) 8) 8)))
-                       (if (>= env-off limit)
-                           (wf_write_nil result-slot)
-                         (seq
-                          (ptr-write-u64 268435600 0 envp)
-                          (nl_darwin_procargs_env_walk
-                           buf env-off limit envp 0 result-slot))))))))))))
-       (defun nl_darwin_skip_to_nul (ptr off)
-         (if (= (heap-read-u8 ptr off) 0)
-             off
-           (nl_darwin_skip_to_nul ptr (+ off 1))))
-       ;; `default-directory' on macOS.  This was a `wf_write_nil' stub, so
-       ;; the symbol was bound to nil and `(expand-file-name "a")' answered
-       ;; "/a" -- the exact failure the POSIX body's own comment describes
-       ;; from before getcwd(2) was wired there.
-       ;;
-       ;; Darwin has no getcwd syscall at all: `sys/syscall.h' on macOS 26
-       ;; carries 459 numbers and not one of them is a cwd call (296, the
-       ;; number some older tables give for `__getcwd', is
-       ;; `vm_pressure_monitor' here -- checked, not assumed).  libc's
-       ;; `getcwd' is a library routine.  The supported syscall-level answer
-       ;; is `fcntl(fd, F_GETPATH, buf)' on a descriptor for ".", which
-       ;; writes the absolute path the kernel itself holds:
-       ;;
-       ;;   open(".", O_DIRECTORY)  -- BSD 5,  O_DIRECTORY = 0x100000
-       ;;   fcntl(fd, F_GETPATH=50, buf)  -- BSD 92, 0 on success
-       ;;   close(fd)                     -- BSD 6
-       ;;
-       ;; F_GETPATH wants at least MAXPATHLEN (1024); the 4096 buffer below
-       ;; is the same size the POSIX body passes to getcwd(2).  Errors arrive
-       ;; as a negative errno (the Darwin carry-flag conversion), so `(< fd 0)'
-       ;; and `(= rc 0)' are the real tests.  The descriptor is closed on both
-       ;; paths.  Length comes from `nl_darwin_skip_to_nul' above, then the
-       ;; trailing-slash rule Emacs keeps: append one unless the path already
-       ;; ends in it, which only "/" itself does.
-       (defun nl_os_getcwd (out)
-         (let* ((dot (alloc-bytes 8 1)))
-           (seq
-            (ptr-write-u64 dot 0 46)          ; "." + NUL, little-endian
-            (let* ((fd (syscall-direct 5 dot 1048576 0 0 0 0)))
-              (if (< fd 0)
-                  (wf_write_nil out)
-                (let* ((buf (alloc-bytes 4096 1))
-                       (rc (syscall-direct 92 fd 50 buf 0 0 0)))
-                  (seq
-                   (syscall-direct 6 fd 0 0 0 0 0)
-                   (if (= rc 0)
-                       (let* ((n (nl_darwin_skip_to_nul buf 0)))
-                         (if (> n 0)
-                             (if (= (heap-read-u8 buf (- n 1)) 47)
-                                 (nl_alloc_str buf n out)
-                               (seq (ptr-write-u8 buf n 47)
-                                    (nl_alloc_str buf (+ n 1) out)))
-                           (wf_write_nil out)))
-                     (wf_write_nil out)))))))))
-       (defun nl_darwin_procargs_fill (argc buf off limit i argv)
-         (if (= i argc)
-             (nl_seq2 (ptr-write-u64 argv (* (+ i 1) 8) 0) argv)
-           (if (>= off limit)
-               (seq
-                (ptr-write-u64 argv (* (+ i 1) 8) 0)
-                (nl_darwin_procargs_fill argc buf off limit (+ i 1) argv))
-             (let ((end (nl_darwin_procargs_nul buf off limit)))
-               (if (>= end limit)
-                   (seq
-                    (ptr-write-u64 argv (* (+ i 1) 8) 0)
-                    (nl_darwin_procargs_fill
-                     argc buf off limit (+ i 1) argv))
-                 (seq
-                  (ptr-write-u64 argv (* (+ i 1) 8) (+ buf off))
-                  (nl_darwin_procargs_fill
-                   argc buf (+ end 1) limit (+ i 1) argv)))))))
-       (defun nl_os_argv_init (sp)
-         (let* ((mib (alloc-bytes 16 4))
-                (lenp (alloc-bytes 8 8))
-                (buf (alloc-bytes 65536 8))
-                (pid (syscall-direct 20 0 0 0 0 0 0)))
-           (seq
-            (ptr-write-u32 mib 0 1)     ; CTL_KERN
-            (ptr-write-u32 mib 4 49)    ; KERN_PROCARGS2
-            (ptr-write-u32 mib 8 pid)
-            (ptr-write-u64 lenp 0 65536)
-            (let* ((rc (syscall-direct 202 mib 3 buf lenp 0 0))
-                   (limit (heap-read-u64 lenp 0)))
-              (if (or (< rc 0) (< limit 4) (> limit 65536))
-                  sp
-                (let* ((argc (heap-read-u32 buf 0))
-                       (path-end (nl_darwin_procargs_nul buf 4 limit))
-                       (off0
-                        (nl_darwin_procargs_skip_padding
-                         buf (+ path-end 1) limit)))
-                  ;; Before multiplying argc for alloc-bytes, prove that
-                  ;; every argument can have at least one in-buffer NUL and
-                  ;; that the bounded walk reaches the following separator.
-                  ;; This rejects a corrupt argc without a giant allocation.
-                  (if (or (>= path-end limit)
-                          (>= argc (- limit off0)))
-                      sp
-                    (let ((argv-end
-                           (nl_darwin_procargs_argv_end
-                            buf off0 limit argc 0)))
-                      (if (>= argv-end limit)
-                          sp
-                        (let ((argv (alloc-bytes (* (+ argc 2) 8) 8)))
-                          (seq
-                           (ptr-write-u64 argv 0 argc)
-                           (nl_darwin_procargs_fill
-                            argc buf off0 limit 0 argv))))))))))))
-       (defun nl_os_open_read (path)
-         (syscall-direct 5 path 0 0 0 0 0))
-       (defun nl_os_open_write_truncate (path)
-         (syscall-direct 5 path 1537 420 0 0 0))
-       (defun nl_os_open_write_append (path)
-         (syscall-direct 5 path 521 438 0 0 0))
-       (defun nl_os_close_handle (fd)
-         (syscall-direct 6 fd 0 0 0 0 0))
-       (defun nl_os_read_file_handle (fd ptr len)
-         (if (< fd 0) -1 (syscall-direct 3 fd ptr len 0 0 0)))
-       (defun nl_os_write_file_handle (fd ptr len)
-         (if (< fd 0)
-             -1
-           (syscall-direct 4 fd ptr len 0 0 0)))
-       (defun nl_os_read_file_cpath (path buf len)
-         (let* ((fd (nl_os_open_read path))
-                (n (nl_os_read_file_handle fd buf len)))
-           (nl_seq2 (nl_os_close_handle fd) n)))
-       (defun nl_os_read_stdin (ptr len)
-         (syscall-direct 3 0 ptr len 0 0 0))
-       (defun nl_os_write_stdout (ptr len)
-         (syscall-direct 4 1 ptr len 0 0 0))
-       (defun nl_os_write_stderr (ptr len)
-         (syscall-direct 4 2 ptr len 0 0 0))
-       (defun nl_os_process_fork ()
-         ;; Darwin arm64 returns the child indicator in x1: x1=0 is the
-         ;; parent, x1!=0 is the child, which must return zero.
-         (let* ((childp (alloc-bytes 8 8))
-                (pid (syscall-direct-store-x1 2 0 0 0 0 0 0 childp 0)))
-           (if (< pid 0) pid
-             (if (> (heap-read-u64 childp 0) 0) 0 pid))))
-	       (defun nl_os_process_setsid ()
-	         (syscall-direct 147 0 0 0 0 0 0))
-	       (defun nl_os_process_execve (path argv envp)
-	         (nl_os_execve path argv envp))
-	       (defun nl_os_process_wait4 (pid statusp options)
-	         (syscall-direct 7 pid statusp options 0 0 0))
-	       (defun nl_os_process_dup2 (oldfd newfd)
-	         (syscall-direct 90 oldfd newfd 0 0 0 0))
-       (defun nl_os_process_pipe (pipev)
-         ;; Darwin pipe(2) returns read/write descriptors in x0/x1 rather
-         ;; than filling the pointer argument.  Preserve x1 and publish both.
-         (let* ((x1buf (alloc-bytes 8 8))
-                (rc (syscall-direct-store-x1 42 0 0 0 0 0 0 x1buf 0)))
-           (if (< rc 0) rc
-             (seq (ptr-write-u32 pipev 0 rc)
-                  (ptr-write-u32 pipev 4 (heap-read-u64 x1buf 0))
-                  0))))
-	       (defun nl_os_process_set_nonblock (fd)
-	         (syscall-direct 92 fd 4 4 0 0 0))
-	       (defun nl_os_process_poll_readable (fd)
-	         (let* ((pfd (alloc-bytes 8 4)))
-	           (seq
-	            (ptr-write-u32 pfd 0 fd)
-	            (ptr-write-u32 pfd 4 1)
-	            (let* ((rc (syscall-direct 230 pfd 1 0 0 0 0))
-	                   (revents (/ (heap-read-u32 pfd 4) 65536)))
-	              (if (> rc 0)
-	                  (if (= (logand revents 25) 0) 0 1)
-	                0)))))
-	       (defun nl_os_process_kill (pid sig)
-	         (syscall-direct 37 pid sig 0 0 0 0))
-	       (defun nl_os_process_exit127 ()
-	         (syscall-direct 1 127 0 0 0 0 0))
-	       (defun nl_os_syscall_nr_getpid () 20)
-	       (defun nl_os_syscall_nr_fork () 2)
-	       (defun nl_os_syscall_nr_wait4 () 7)
-	       (defun nl_os_syscall_nr_kill () 37)
-	       (defun nl_os_syscall_nr_pipe () 42)
-	       (defun nl_os_syscall_nr_read () 3)
-	       (defun nl_os_syscall_nr_write () 4)
-	       (defun nl_os_syscall_nr_close () 6)
-	       (defun nl_os_syscall_nr_dup2 () 90)
-	       (defun nl_os_syscall_nr_poll () 230)
-	       (defun nl_os_syscall_nr_fcntl () 92)
-	       (defun nl_os_syscall_nr_exit () 1)))
     ('linux-aarch64
      ;; arm64 Linux has no legacy x86 syscalls: open/dup2/pipe/fork/poll are
      ;; absent — use openat(56, AT_FDCWD=-100)/dup3(24)/pipe2(59)/clone(220,
@@ -82975,25 +82455,17 @@ is unchanged by this argument."
             (list sf-cc capture errstub fileio catch-throw boundary)
             (delq nil (list eval-source neln-demo))
             (list gc arena)
-            (delq nil (list arena-base callsite (nelisp-nk-chars-unicode-unit (nelisp-standalone--target-object-name "nk-chars.o")))))))
+            (delq nil (list arena-base callsite (nelisp-nk-chars-unicode-unit (nelisp-standalone--target-object-name "nk-chars.o"))))
+            (nelisp-standalone--darwin-libsystem-units))))
 
 (defun nelisp-standalone--codesign-macos-adhoc (out)
-  "Apply an ad-hoc code signature to OUT for the macos-aarch64 target.
-The native Mach-O writer emits an UNSIGNED MH_EXECUTE; Apple Silicon's
-kernel SIGKILLs any unsigned arm64 binary at exec time, so a fresh build
-is unrunnable until signed.  When the system `codesign' is available we
-sign in place (`codesign -f -s -'); otherwise (e.g. a Linux host
-cross-building the macOS artifact) `nelisp-mach-o-codesign-file' writes
-the same kind of signature in Lisp.  Re-signing is harmless."
-  (cond
-   ((not (executable-find "codesign"))
-    (require 'nelisp-mach-o-codesign)
-    (nelisp-mach-o-codesign-file out)
-    (message "[standalone] ad-hoc signed %s (no codesign, in Lisp)" out))
-   ((zerop (call-process "codesign" nil nil nil "-f" "-s" "-" out))
-    (message "[standalone] ad-hoc signed %s" out))
-   (t
-    (error "[standalone] codesign failed for %s" out))))
+  "Renew the ad-hoc code signature of OUT after a change of its bytes.
+Apple Silicon kills a program without a valid signature.  The signer is
+ours on every host, so that a Mac without developer tools can build, and the
+same input gives the same file everywhere."
+  (require 'nelisp-mach-o-codesign)
+  (nelisp-mach-o-codesign-file out)
+  (message "[standalone] ad-hoc signed %s" out))
 
 ;;;###autoload
 (defun nelisp-standalone--artifact-runtime-cache-skip-defun-p (name)
@@ -83293,9 +82765,7 @@ The trace parent directory must exist; tracing never skips a build stage."
                                      :stack-commit
                                      nelisp-standalone--windows-stack-commit)))
       ('macos-aarch64
-       (nelisp-link-units-macho-exec out units "_main" 'aarch64)
-       (set-file-modes out #o755)
-       (nelisp-standalone--codesign-macos-adhoc out))
+       (nelisp-standalone--link-macos out units))
       ('linux-aarch64
        (nelisp-link-units out units "_start" nil 'aarch64)
        (set-file-modes out #o755))
