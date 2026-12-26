@@ -2870,6 +2870,26 @@ one place both callers of it would then inherit it from."
       (and (nelisp--network-process-p p) p)))
    (t nil)))
 
+(defun nelisp-net--designated (name designator)
+  "Return the process DESIGNATOR means for the function NAME.
+Signal what GNU's `get_process' does when there is none."
+  (cond
+   ((processp designator) designator)
+   ((and (stringp designator) (eq name 'process-status))
+    (get-process designator))
+   (t
+    (let ((object designator))
+      (when (stringp object)
+        (setq object (or (get-process object) (get-buffer object)
+                         (error "Process %s does not exist" object))))
+      (when (null object) (setq object (current-buffer)))
+      (if (not (bufferp object))
+          object
+        (unless (buffer-name object)
+          (error "Attempt to get process for a dead buffer"))
+        (or (get-buffer-process object)
+            (error "Buffer %s has no process" (buffer-name object))))))))
+
 (defun nelisp-net--wrap (name)
   "Give the public function NAME an arm for network processes, once."
   (unless (and (get name 'nelisp-net--wrapper)
@@ -2883,6 +2903,11 @@ one place both callers of it would then inherit it from."
                               (nelisp-net--find (car args))
                             (and (nelisp--network-process-p (car args))
                                  (car args)))))
+                ;; The bare reader has no `get-process'.
+                (when (and designator (null proc) next
+                           (fboundp 'get-process) (fboundp 'get-buffer-process))
+                  (setq args (cons (nelisp-net--designated name (car args))
+                                   (cdr args))))
                 (cond
                  (proc (nelisp-net--op name (cons proc (cdr args))))
                  (next (apply next args))

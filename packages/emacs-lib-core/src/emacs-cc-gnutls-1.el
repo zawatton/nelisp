@@ -11,6 +11,7 @@
 ;; - `gnutls-deinit' also frees the session of a failed blocking
 ;;   `gnutls-boot', which GNU leaks.  The return value is GNU's.
 
+(declare-function emacs-tls-ffi-adopt "emacs-tls-ffi" (process))
 (declare-function emacs-tls-ffi-address "emacs-tls-ffi" (name))
 (declare-function emacs-tls-ffi-allocate "emacs-tls-ffi" (size))
 (declare-function emacs-tls-ffi-boot-error "emacs-tls-ffi"
@@ -429,6 +430,7 @@ one trustfile (usually a CA bundle)."
     (let ((hostname (plist-get proplist :hostname))
           (level (plist-get proplist :loglevel))
           (log-level 0))
+      (emacs-tls-ffi-adopt proc)
       (cond
        ((not (emacs-tls-ffi-available-p))
         (emacs-tls-ffi-boot-error proc "GnuTLS not available"))

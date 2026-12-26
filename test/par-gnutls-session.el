@@ -1,20 +1,15 @@
 ;;; par-gnutls-session.el --- TLS connections and verification -*- lexical-binding: t; -*-
 
 ;; The peers are in fixtures/par-gnutls-server.py, with a private CA made for
-;; this run.  GNU Emacs connects with `make-network-process'.  NeLisp has no
-;; socket process yet, so a pipe process stands for the connection and
-;; `emacs-tls-ffi-attach' gives it a loopback socket; everything between
-;; connecting and transferring data is the same code.
+;; this run.
 
 (require 'cl-lib)
 (require 'gnutls)
 (require 'nsm)
 
-(defvar par-tls-nelisp (fboundp 'emacs-tls-ffi-attach))
 (defvar par-tls-directory (file-name-as-directory (make-temp-file "par-tls" t)))
 (defvar par-tls-ports nil)
 (defvar par-tls-output "")
-(defvar par-tls-transports nil)
 
 (defun par-tls-file (name) (expand-file-name name par-tls-directory))
 
@@ -34,7 +29,7 @@
       (push (cons (match-string 1) (string-to-number (match-string 2)))
             par-tls-ports))))
 
-;;; The two ways to have a connection.
+;;; Connections.
 
 (defun par-tls-filter (_process text) (setq par-tls-output (concat par-tls-output text)))
 
@@ -42,14 +37,9 @@
   "Open a TCP connection to PEER, without TLS."
   (setq par-tls-output "")
   (let ((port (cdr (assoc peer par-tls-ports))))
-    (if par-tls-nelisp
-        (let ((process (make-pipe-process :name "par-tls" :noquery t))
-              (fd (emacs-network-ffi-client-tcp "127.0.0.1" port)))
-          (push (list process fd (emacs-tls-ffi-attach process fd)) par-tls-transports)
-          process)
-      (make-network-process :name "par-tls" :host "127.0.0.1" :service port
-                            :coding 'binary :noquery t :sentinel #'ignore
-                            :filter #'par-tls-filter))))
+    (make-network-process :name "par-tls" :host "127.0.0.1" :service port
+                          :coding 'binary :noquery t :sentinel #'ignore
+                          :filter #'par-tls-filter)))
 
 (defun par-tls-connect-nowait (peer parameters)
   "Connect to PEER and shake hands with PARAMETERS without blocking.
@@ -58,49 +48,23 @@ Return (PROCESS RESULT), RESULT being `open' or `failed'."
   (let ((port (cdr (assoc peer par-tls-ports)))
         (boot (cons 'gnutls-x509pki parameters))
         (end (+ (float-time) 20)))
-    (if par-tls-nelisp
-        (let* ((process (make-pipe-process :name "par-tls" :noquery t))
-               (fd (emacs-network-ffi--socket 2 1 0))
-               (status 'connecting))
-          (emacs-network-ffi--set-nonblocking fd)
-          (emacs-network-ffi--connect-inet fd "127.0.0.1" port)
-          (push (list process fd (emacs-tls-ffi-attach
-                                  process fd t (list :host "127.0.0.1" :service port)))
-                par-tls-transports)
-          (gnutls-asynchronous-parameters process boot)
-          (while (and (eq status 'connecting) (< (float-time) end))
-            (setq status (emacs-tls-ffi-continue process))
-            (when (eq status 'connecting) (sleep-for 0.01)))
-          (list process (if (eq status 'connected) 'open (car-safe status))))
-      (let ((process (make-network-process
-                      :name "par-tls" :host "127.0.0.1" :service port :nowait t
-                      :coding 'binary :noquery t :sentinel #'ignore
-                      :filter #'par-tls-filter :tls-parameters boot)))
-        (while (and (eq (process-status process) 'connect) (< (float-time) end))
-          (accept-process-output process 0.01))
-        (list process (process-status process))))))
+    (let ((process (make-network-process
+                    :name "par-tls" :host "127.0.0.1" :service port :nowait t
+                    :coding 'binary :noquery t :sentinel #'ignore
+                    :filter #'par-tls-filter :tls-parameters boot)))
+      (while (and (eq (process-status process) 'connect) (< (float-time) end))
+        (accept-process-output process 0.01))
+      (list process (process-status process)))))
 
 (defun par-tls-exchange (process text)
   "Send TEXT to PROCESS and return all it answers until it closes."
-  (if par-tls-nelisp
-      (let* ((io (nth 2 (assq process par-tls-transports)))
-             (start 0) (chunks nil) (data nil) (end (+ (float-time) 40)))
-        (while (and (not (equal data "")) (< (float-time) end))
-          (when (< start (length text))
-            (setq start (+ start (funcall (cdr io) text start))))
-          (setq data (funcall (car io) 65536))
-          (if data (push data chunks) (sleep-for 0.002)))
-        (apply #'concat (nreverse chunks)))
-    (process-send-string process text)
-    (let ((end (+ (float-time) 40)))
-      (while (and (memq (process-status process) '(open run)) (< (float-time) end))
-        (accept-process-output process 0.01)))
-    par-tls-output))
+  (process-send-string process text)
+  (let ((end (+ (float-time) 40)))
+    (while (and (memq (process-status process) '(open run)) (< (float-time) end))
+      (accept-process-output process 0.01)))
+  par-tls-output)
 
 (defun par-tls-delete (process)
-  (when par-tls-nelisp
-    (gnutls-deinit process)
-    (emacs-network-ffi--close (nth 1 (assq process par-tls-transports))))
   (delete-process process))
 
 ;;; What to print.

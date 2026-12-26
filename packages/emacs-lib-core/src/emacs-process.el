@@ -1348,12 +1348,14 @@ for the capture mechanism."
                         (cons program args)
                       (emacs-process--call-process-command
                        program (or infile "/dev/null") 0 args cwd))))
-      (make-process :name "call-process" :command command
-                    :connection-type 'pipe
-                    :sentinel (lambda (process _event)
-                                (unless (process-live-p process)
-                                  (delete-process process)))
-                    :noquery t)
+      (emacs-process--native-set-metadata
+       (make-process :name "call-process" :command command
+                     :connection-type 'pipe
+                     :sentinel (lambda (process _event)
+                                 (unless (process-live-p process)
+                                   (delete-process process)))
+                     :noquery t)
+       :unlisted t)
       nil))
    ((and (null infile) (null destination) (eq system-type 'gnu/linux)
          (fboundp 'nelisp--process-redirection)
@@ -1692,7 +1694,9 @@ matches the `files.el' convention of dispatching `start-file-process' on
    (t
     (let ((processes nil))
       (dolist (process (emacs-process--native-live-processes))
-        (push process processes))
+        ;; GNU has no process object for `call-process' without waiting.
+        (unless (emacs-process--native-metadata process :unlisted)
+          (push process processes)))
       (dolist (process emacs-process--fallback-processes)
         (unless (emacs-process--fallback-process-deleted-p process)
           (push process processes)))
@@ -1894,11 +1898,12 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
                                  (nelisp-net-source-p process)
                                  (list process))
                           (nelisp-net-live-processes)))
-          ;; A connect in progress completes on writability: keep it on
-          ;; the short polling cadence instead.
-          (cond ((eq (aref target 2) 'connect) (setq status-poll t))
-                ((nelisp-net-reading-p target)
-                 (push (aref target 3) fds)))))
+          ;; A connect in progress completes on writability.  An entry with
+          ;; its own events is the finished pollfd word.
+          (let ((events (nelisp-net-wait-events target)))
+            (when (nelisp-net-pending-p target) (setq seconds 0))
+            (when (/= events 0)
+              (push (logior (aref target 3) (ash events 32)) fds)))))
       (when fds
         (let* ((count (length fds))
                (owner (nl-ffi-memory-allocate (* count 8)))
@@ -1910,7 +1915,9 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
                 (dolist (fd fds)
                   ;; Linux x86-64 is little-endian: fd occupies the low word,
                   ;; events=POLLIN the next short, and revents starts at bit 48.
-                  (ptr-write-u64 buf offset (logior fd #x100000000))
+                  (ptr-write-u64 buf offset (if (< fd #x100000000)
+                                                (logior fd #x100000000)
+                                              fd))
                   (setq offset (+ offset 8)))
                 (let* ((interval (if status-poll (min seconds 0.05) seconds))
                        (millis (ceiling (* (max 0 (min interval 2147483)) 1000)))

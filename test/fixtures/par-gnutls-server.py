@@ -12,6 +12,10 @@ After the handshake a peer reads one line and answers it:
   hello      "HELLO CLIENT-SUBJECT SERVER-NAME", then an orderly close
   size N     reads N more bytes and answers their SHA-256
   big N      N bytes
+  parts      one record, sent byte group by byte group with pauses
+  held N     N bytes in one TCP segment, then the connection stays open
+             until the next line
+  echo       every later line, until the line "end"
   cut        a complete record, then half of one, then a closed connection
   abrupt     a complete record, then a closed connection without close-notify
 """
@@ -155,6 +159,23 @@ class Peer:
             self.write(digest.hexdigest().encode() + b"\n")
         elif words[0] == "big":
             self.write(bytes(i % 251 for i in range(int(words[1]))))
+        elif words[0] == "parts":
+            self.tls.write(b"in several parts\n")
+            record = self.outside.read()
+            for start in (0, 3, 5, 6, 12):
+                stop = {0: 3, 3: 5, 5: 6, 6: 12, 12: len(record)}[start]
+                self.connection.sendall(record[start:stop])
+                time.sleep(0.05)
+        elif words[0] == "held":
+            self.write(b"x" * int(words[1]))
+            self.read(1)
+        elif words[0] == "echo":
+            line = b""
+            while line != b"end\n":
+                line = b""
+                while not line.endswith(b"\n"):
+                    line += self.read(1)
+                self.write(b"<" + line)
         else:
             self.write(b"complete\n")
             if words[0] == "cut":
