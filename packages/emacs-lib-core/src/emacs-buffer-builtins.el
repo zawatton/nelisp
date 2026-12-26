@@ -4527,8 +4527,9 @@ off here.  The registers are read again after the before hooks."
 ;; declines before any change when the buffer has intervals or overlays, or
 ;; the range or text is not plain; the general path then runs unchanged.
 (defun emacs-buffer-builtins--replace-match-plain
-    (b e newtext fixedcase literal)
-  "Replace B..E by NEWTEXT as `replace-match' does, or return nil untouched."
+    (b e newtext fixedcase literal &optional sub)
+  "Replace B..E by NEWTEXT as `replace-match' does, or return nil untouched.
+B..E is the match of group SUB."
   (and (< b e) (stringp newtext)
        (null buffer-read-only)
        (null before-change-functions) (null after-change-functions)
@@ -4542,7 +4543,8 @@ off here.  The registers are read again after the before hooks."
                 (nelisp--cc03-expand-replacement
                  newtext literal nil
                  (and (not fixedcase)
-                      (nelisp--cc03-replacement-case (buffer-substring b e)))))))
+                      (nelisp--cc03-replacement-case (buffer-substring b e)))
+                 sub))))
          (and (null (gethash replacement nelisp--tp-string-properties))
               (cond
                ((emacs-buffer-builtins--edit b e replacement))
@@ -4630,7 +4632,7 @@ OLD at BEG..END was replaced by text now ending, after OLD, at NEW-END."
           (emacs-buffer-builtins--primitive-replace-match
            newtext fixedcase literal nil subexp)
         (if (emacs-buffer-builtins--replace-match-plain
-             b e newtext fixedcase literal)
+             b e newtext fixedcase literal sub)
             (let ((change (- (point) e))
                   (caps nlre--last-caps))
               (if (integerp caps)
