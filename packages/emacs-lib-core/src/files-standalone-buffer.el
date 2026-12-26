@@ -2191,6 +2191,14 @@ Falls back to a read-based existence check when the reader exposes no
   "Return non-nil when access(2) on FILENAME with MODE succeeds."
   (files--access-ok-p filename mode))
 
+(defun files--file-name-handler (operation &rest names)
+  "Return the handler for OPERATION of the first of NAMES that has one."
+  (let ((handler nil))
+    (while (and names (not handler) file-name-handler-alist)
+      (setq handler (find-file-name-handler (car names) operation)
+            names (cdr names)))
+    handler))
+
 (defun files--file-access-p (filename operation mode)
   (let* ((path (files--expand-file-name filename))
          (handler (and file-name-handler-alist
@@ -2224,14 +2232,16 @@ Falls back to a read-based existence check when the reader exposes no
     "Return non-nil if FILENAME is writable, via access(2) W_OK.
 As GNU fileio.c does, a FILENAME that does not exist is writable when
 its directory exists and is writable, so a new file can be created."
-    (or (files--access-ok-p filename files--ok-write)
-        (and (not (files--access-ok-p filename files--ok-exist))
-             ;; Keep DIR's slash: access(2) then fails on a non-directory
-             ;; parent (ENOTDIR), where GNU answers nil.
-             (let ((dir (file-name-directory
-                         (files--expand-file-name filename))))
-               (and dir
-                    (files--access-ok-p dir files--ok-write)))))))
+    (let* ((path (files--expand-file-name filename))
+           (handler (files--file-name-handler 'file-writable-p path)))
+      (if handler (funcall handler 'file-writable-p path)
+        (or (files--access-ok-p filename files--ok-write)
+            (and (not (files--access-ok-p filename files--ok-exist))
+                 ;; Keep DIR's slash: access(2) then fails on a non-directory
+                 ;; parent (ENOTDIR), where GNU answers nil.
+                 (let ((dir (file-name-directory path)))
+                   (and dir
+                        (files--access-ok-p dir files--ok-write)))))))))
 (when (files--install-fallback-function-p 'file-executable-p)
   (defun file-executable-p (filename)
     "Return non-nil if FILENAME is executable/searchable, via access(2) X_OK."
@@ -2241,7 +2251,10 @@ its directory exists and is writable, so a new file can be created."
     "Return non-nil if FILENAME is a directory that can be searched."
     (unless (stringp filename)
       (signal 'wrong-type-argument (list 'stringp filename)))
-    (and (file-directory-p filename) (file-executable-p filename))))
+    (let* ((path (files--expand-file-name filename))
+           (handler (files--file-name-handler 'file-accessible-directory-p path)))
+      (if handler (funcall handler 'file-accessible-directory-p path)
+        (and (file-directory-p filename) (file-executable-p filename))))))
 (when (files--install-fallback-function-p 'file-regular-p)
   (defun file-regular-p (filename)
     "Return non-nil if FILENAME names a regular file, following symlinks."
@@ -2620,10 +2633,12 @@ With FLAG `nofollow', use lstat(2) -- the symbolic link's own mode -- instead
 of following the link."
     ;; GNU fileio.c expand_and_dir_to_file drops a trailing slash.
     (let* ((filename (files--expanded-directory-file-name filename))
-           (m (if (eq flag 'nofollow)
-                  (files--lstat-field filename files--stat-off-mode)
-                (files--stat-field filename files--stat-off-mode))))
-      (and m (logand m #o7777)))))
+           (handler (files--file-name-handler 'file-modes filename)))
+      (if handler (funcall handler 'file-modes filename flag)
+        (let ((m (if (eq flag 'nofollow)
+                     (files--lstat-field filename files--stat-off-mode)
+                   (files--stat-field filename files--stat-off-mode))))
+          (and m (logand m #o7777)))))))
 
 (unless (or (and (fboundp 'nelisp--file-attributes-reference)
                  files--native-file-attributes)
@@ -3194,18 +3209,21 @@ Without OK-IF-ALREADY-EXISTS an existing NEWNAME signals
                                     (file-name-nondirectory
                                      (directory-file-name file)))
                           newname))))
-          (when (and (or (not ok-if-already-exists)
-                         (integerp ok-if-already-exists))
-                     (files--access-ok-p target files--ok-exist)
-                     (not (and ok-if-already-exists
-                               (yes-or-no-p
-                                (format "File %s already exists; rename to it anyway? "
-                                        target)))))
-            (signal 'file-already-exists
-                    (list "File already exists" target)))
-          (let ((rc (nelisp--syscall-path2 files--syscall-rename source target)))
-            (when (< rc 0)
-              (files--signal-file-error "Renaming" rc (list source target)))))
+          (let ((handler (files--file-name-handler 'rename-file source target)))
+            (if handler
+                (funcall handler 'rename-file source target ok-if-already-exists)
+              (when (and (or (not ok-if-already-exists)
+                             (integerp ok-if-already-exists))
+                         (files--access-ok-p target files--ok-exist)
+                         (not (and ok-if-already-exists
+                                   (yes-or-no-p
+                                    (format "File %s already exists; rename to it anyway? "
+                                            target)))))
+                (signal 'file-already-exists
+                        (list "File already exists" target)))
+              (let ((rc (nelisp--syscall-path2 files--syscall-rename source target)))
+                (when (< rc 0)
+                  (files--signal-file-error "Renaming" rc (list source target)))))))
       (signal 'file-error
               (list "rename-file unavailable (no nelisp--syscall-path2)" file)))
     nil))
@@ -3245,14 +3263,18 @@ link(2).  OK-IF-ALREADY-EXISTS permits replacing an existing NEWNAME."
           newname (files--expand-file-name newname))
     (when (eq (aref newname (1- (length newname))) ?/)
       (setq newname (concat newname (file-name-nondirectory oldname))))
-    (if (fboundp 'nelisp--syscall-path2)
-        (files--create-link files--syscall-link oldname newname
-                            ok-if-already-exists "Adding new name"
-                            "make it a new name")
-      (signal 'file-error
-              (list "add-name-to-file unavailable (no nelisp--syscall-path2)"
-                    oldname)))
-    nil))
+    (let ((handler (files--file-name-handler 'add-name-to-file oldname newname)))
+      (if handler
+          (funcall handler 'add-name-to-file oldname newname
+                   ok-if-already-exists)
+        (if (fboundp 'nelisp--syscall-path2)
+            (files--create-link files--syscall-link oldname newname
+                                ok-if-already-exists "Adding new name"
+                                "make it a new name")
+          (signal 'file-error
+                  (list "add-name-to-file unavailable (no nelisp--syscall-path2)"
+                        oldname)))
+        nil))))
 
 (when (files--install-fallback-function-p 'make-symbolic-link)
   (defun make-symbolic-link (target linkname &optional ok-if-already-exists)
@@ -3275,33 +3297,42 @@ failure (rc < 0).  OK-IF-ALREADY-EXISTS permits replacing an existing link."
     (when (eq (aref linkname (1- (length linkname))) ?/)
       (setq linkname (concat linkname
                              (file-name-nondirectory (directory-file-name target)))))
-    (if (fboundp 'nelisp--syscall-path2)
-        (files--create-link files--syscall-symlink target linkname
-                            ok-if-already-exists "Making symbolic link"
-                            "make it a link")
-      (signal 'file-error
-              (list "make-symbolic-link unavailable (no nelisp--syscall-path2)"
-                    linkname)))
-    nil))
+    (let ((handler (files--file-name-handler 'make-symbolic-link
+                                             target linkname)))
+      (if handler
+          (funcall handler 'make-symbolic-link target linkname
+                   ok-if-already-exists)
+        (if (fboundp 'nelisp--syscall-path2)
+            (files--create-link files--syscall-symlink target linkname
+                                ok-if-already-exists "Making symbolic link"
+                                "make it a link")
+          (signal 'file-error
+                  (list "make-symbolic-link unavailable (no nelisp--syscall-path2)"
+                        linkname)))
+        nil))))
 
 (when (files--install-fallback-function-p 'set-file-modes)
-  (defun set-file-modes (filename mode &optional _flag)
+  (defun set-file-modes (filename mode &optional flag)
     "Set the permission bits of FILENAME to MODE via the reader's
 `nelisp--syscall-path-int' chmod(2).  MODE is the integer permission bits
-\(e.g. #o644).  Signals a file error on kernel failure.  FLAG is ignored."
+\(e.g. #o644).  Signals a file error on kernel failure.  FLAG only reaches a
+file name handler."
     (unless (stringp filename)
       (signal 'wrong-type-argument (list 'stringp filename)))
     (unless (fixnump mode)
       (signal 'wrong-type-argument (list 'fixnump mode)))
-    (if (fboundp 'nelisp--syscall-path-int)
-        (let* ((path (files--expand-file-name filename))
-               (rc (nelisp--syscall-path-int files--syscall-chmod path mode)))
+    (let* ((path (files--expand-file-name filename))
+           (handler (files--file-name-handler 'set-file-modes path)))
+      (cond
+       (handler (funcall handler 'set-file-modes path mode flag))
+       ((fboundp 'nelisp--syscall-path-int)
+        (let ((rc (nelisp--syscall-path-int files--syscall-chmod path mode)))
           (when (< rc 0)
             (files--signal-file-error "Doing chmod" rc (list path))))
-      (signal 'file-error
-              (list "set-file-modes unavailable (no nelisp--syscall-path-int)"
-                    filename)))
-    nil))
+        nil)
+       (t (signal 'file-error
+                  (list "set-file-modes unavailable (no nelisp--syscall-path-int)"
+                        filename)))))))
 
 ;; Bridge the file reader to the standalone reader's `rdf' primitive (the only
 ;; file-read entry point baked into target/nelisp).  files--read-file-text
