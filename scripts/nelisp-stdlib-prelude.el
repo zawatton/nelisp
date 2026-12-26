@@ -1417,9 +1417,9 @@ Compare binary digits, preserving distinctions lost by float division."
         (setq first (or first (point-min)) last (or last (point-max)))
         (when (> first last) (let ((tmp first)) (setq first last last tmp)))
         (unless (and (<= (point-min) first) (<= last (point-max)))
-          (signal 'args-out-of-range (list first last)))
+          (signal 'args-out-of-range (list start end)))
         (buffer-substring first last))))
-   (t (signal 'error (list "Invalid object argument" object)))))
+   (t (signal 'error (list "Invalid object argument" (or object "nil"))))))
 
 (defun nelisp--hash-program (algorithm)
   "Return a lazily located hash command and digest width for ALGORITHM."
@@ -32268,9 +32268,22 @@ START and END select the text.  BINARY requests a unibyte digest."
       (if binary (nelisp--secure-hash-hex-to-bytes digest) digest))))))
 
 (unless (fboundp 'md5)
-  (defun md5 (object &optional start end _coding-system _noerror)
-    "Return the MD5 hex digest of OBJECT (string or buffer) between START and END."
-    (secure-hash 'md5 object start end)))
+  (defun md5 (object &optional start end coding-system noerror)
+    "Return the MD5 hex digest of OBJECT (string or buffer) between START and END.
+Multibyte text is encoded with CODING-SYSTEM, or as UTF-8 when it is nil.
+An unknown CODING-SYSTEM is an error unless NOERROR is non-nil."
+    (if (null coding-system)
+        (secure-hash 'md5 object start end)
+      (let ((text (nelisp--hash-text object start end)))
+        (when (multibyte-string-p text)
+          (unless (coding-system-p coding-system)
+            (if noerror
+                ;; GNU falls back to raw-text, whose bytes for multibyte
+                ;; characters are the UTF-8 ones.
+                (setq coding-system 'utf-8-unix)
+              (signal 'coding-system-error (list coding-system))))
+          (setq text (encode-coding-string text coding-system)))
+        (secure-hash 'md5 text)))))
 
 ;; Reserve the native function-mirror identity before EvalCtx creation.  The
 ;; optional JIT module replaces this source-only fallback when required.
