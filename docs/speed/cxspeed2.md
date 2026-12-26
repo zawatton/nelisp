@@ -212,3 +212,43 @@ Byte-compiled loops, 1K calls/sample, three samples, empty-loop subtraction. Eac
 | `generate-new-buffer` | multibyte | 0.0195 | 0.4071 | 20.9x | Name resolution and buffer lifecycle. |
 
 `par-buffer-life2-speed2` matched GNU on 5/5 semantic rows. These are timing estimates only; no runtime instruction profile is available.
+
+## Final substring census
+
+Byte-compiled loops, 1K calls/sample, three samples, empty-loop subtraction. The property preserving version has a `face` property on the copied range; no-properties uses the same range without property copying.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `buffer-substring` | short ASCII | 0.0001 | 0.0038 | 38.0x | Runtime range extraction and string allocation. |
+| `buffer-substring` | long ASCII | 0.0809 | 0.1167 | 1.4x | Range copy and property preservation. |
+| `buffer-substring` | multibyte | 0.0634 | 0.0902 | 1.4x | Range copy plus character/byte mapping. |
+| `buffer-substring-no-properties` | short ASCII | 0.0000 | 0.0010 | below timer resolution | Runtime range extraction and wrapper call. |
+| `buffer-substring-no-properties` | long ASCII | 0.2753 | 0.0630 | 0.2x | Runtime faster on this large property-free copy. |
+| `buffer-substring-no-properties` | multibyte | 0.2232 | 0.0722 | 0.3x | Runtime faster on this multibyte copy. |
+
+The split driver succeeded after the grouped driver failed twice. `par-buffer-substring-speed2` remains a 5/5 semantic/error match.
+
+## Designs for measured outliers
+
+The measured ratios above identify candidates, but no instruction profile can be collected here: `perf` and Callgrind are absent, `perf_event_open` returns `EPERM`, and the runtime profiler entry point is missing. The next owner-side designs, ranked by measured ratio, are:
+
+1. `compare-buffer-substrings` multibyte: current Lisp copies both ranges with `buffer-substring-no-properties` and compares them character by character. A native direct range comparator should map each range once, compare in order, handle case folding, and compute the same signed mismatch position. Expected cost: O(n) character comparisons and O(1) extra memory, removing two O(n) allocations. Preserve nil buffer, narrowing, argument errors, and multibyte semantics.
+2. `set-marker` short buffer: the native marker operation should use an O(1) fixnum position update after marker validation, while declining markers, nil buffer, or invalid positions to the current correct path. Preserve marker insertion type and buffer attachment.
+3. `make-overlay` multibyte: an allocation/registration path that computes character and byte positions once and inserts into the existing overlay interval registry should cost O(log m) registry insertion plus allocation, where m is overlay count. Preserve argument validation, zero width, front/rear advance flags, and modification hooks.
+
+These designs are recorded for future instruction-profile-guided work; none is a timing-only special case.
+
+## Before and after interpretation and remaining designs
+
+The initial section is the census before the char leaf edit. The paired char-after/char-before section is the only before/after change table; every other measured operation is unchanged, so its before value equals the corresponding census value above. No claim is made that the table is instruction-count evidence. No top-three call profile is available; the highest local ratios are `compare-buffer-substrings` multibyte, `set-marker` short, and `make-overlay` multibyte.
+
+Other measured groups that remain over GNU need these owner-level designs before implementation:
+
+- Point and line motion: extend existing buffer leaves for fixnum point updates and boundary predicates at O(1); line count/motion remains O(distance or lines scanned), with one char/byte mapping and no repeated Lisp helper dispatch.
+- Insertions and substitutions: make repeated character insertion write directly through the existing gap insertion path with O(1) scratch plus output bytes, rather than constructing a repeated temporary string; substitute directly over the selected region in O(n), without copying the region.
+- Text-property queries: use the existing property span/run representation, starting from the requested position and stopping at the first change/match; expected O(log spans + scanned spans), with no full substring materialization.
+- Buffer lifecycle: keep current-buffer selection and registry lookup O(1); create/kill temporary buffers with one registry insertion/removal and only required buffer initialization.
+- Save/restriction: snapshot point/bounds in O(1) and restore those values directly; retain marker adjustment and narrowing validation semantics.
+- Substrings: property-free copy should allocate only the result and copy the requested range once; property-preserving copy adds one property-span pass, both O(n) time and O(n) result storage.
+
+These are design decisions, not timing-only special cases. They remain pending instruction-level evidence and owner review; no further runtime edits were made.
