@@ -6201,6 +6201,17 @@ strings, and empty-overlay after-strings, in the order redisplay emits them."
                          (< position (cdr bounds)))
                collect overlay))))
 
+(defun emacs-redisplay--display-overlay (active)
+  "Return the overlay of ACTIVE whose `display' value wins, or nil."
+  (let (winner best)
+    (dolist (overlay active)
+      (when (emacs-redisplay--ovly-prop overlay 'display)
+        (let ((priority (emacs-redisplay--ovly-prop overlay 'priority)))
+          (unless (numberp priority) (setq priority 0))
+          (when (or (not winner) (> priority best))
+            (setq winner overlay best priority)))))
+    winner))
+
 (defun emacs-redisplay--next-render-boundary (position limit buffer overlays)
   "Return the next character-property or overlay boundary in BUFFER."
   (let* ((property-change
@@ -6404,8 +6415,11 @@ changes.  Source positions remain absolute even when display text shrinks."
                  (run-limit-i (max (1+ i) (min n (- run-limit start))))
                  (ch (aref text i))
                  (face (emacs-redisplay--face-at pos buffer))
-                 (display (emacs-redisplay--text-property-at
-                           pos 'display buffer))
+                 (covering (emacs-redisplay--display-overlay active))
+                 (display (if covering
+                              (emacs-redisplay--ovly-prop covering 'display)
+                            (emacs-redisplay--text-property-at
+                             pos 'display buffer)))
                  (spec (and display (emacs-redisplay--resolve-display display nil)))
                  (space (and display
                              (emacs-redisplay--space-display-width
@@ -6436,8 +6450,10 @@ changes.  Source positions remain absolute even when display text shrinks."
               ;; `display' run.  `next-single-property-change' avoids reading
               ;; the value at every covered position.
               (let* ((display-end
-                      (emacs-redisplay--next-text-property-change
-                       pos 'display limit buffer))
+                      (if covering
+                          (min limit (cdr (emacs-redisplay--ovly-bounds covering)))
+                        (emacs-redisplay--next-text-property-change
+                         pos 'display limit buffer)))
                      (end-index (max (1+ i)
                                      (min n (- display-end start))))
                      (space-width (if (consp space) (car space) space))
