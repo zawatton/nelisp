@@ -3,7 +3,7 @@
 ## Progress
 
 - Census: 97 marked blocks; 222 result/error/print marks; 211 marks have a candidate Lisp form and 11 are unparsed interactive/output-only marks. 968 definition directives; 960 unique names.
-- Compared: 179 rows / 525 calls over 129 names. Equal: 525 calls; differences found/fixed: 61/61; left: 0 known differences. `set-buffer-major-mode` now owns its arity check in the Lisp buffer layer. Path string and temporary filesystem rows cover 7 more functions, all matching GNU. The controlled environment row found and fixed `getenv`/`setenv` wrong-arity data in `emacs-callproc.el`; it passes with that source reloaded.
+- Compared: 180 rows / 531 calls over 131 names. Equal: 531 calls; differences found/fixed: 61/61; left: 0 known differences. Path and temporary filesystem rows cover 7 functions. Controlled environment row found and fixed `getenv`/`setenv` wrong-arity data. Mode predicate row covers `derived-mode-p` and `provided-mode-derived-p` normal, empty/nil, and wrong-argument cases; it matches.
 - Keymap ERT: 80/80 passed. Command builtins ERT: 27/28 passed; the remaining test reaches EOF while seeking `suppress-keymap` in its shim source. GNU goldens are byte-identical from unrelated directories.
 - `manual-examples.py` emits 109 safe candidate calls across 8 chapters; 113 forms are excluded for interaction or unstable host state. GNU and runtime batch sweeps completed in parallel with per-file time limits: 109/109 safe candidates match. The emitted scripts are temporary sweep evidence, not stable checked-in golden rows.
 
