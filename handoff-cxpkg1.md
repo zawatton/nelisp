@@ -55,3 +55,5 @@
 ## anvil
 
 - Used `defs-search`, `nested-defun-read`, `file-read`, `file-replace-string`, `nested-defun-replace`, and `anvil-golden` for runtime/GNU source tracing, edits and golden validation. `anvil-golden` passed when given an absolute row path; relative command paths failed because its unrelated working directory could not resolve them. No Anvil patch was needed.
+- Evil alignment follow-up: focused `evil-test-align` passes GNU, fails runtime at `cl-assertion-failed (closurep oclosure)` during the first `M-x untabify` sequence. Read GNU `src/data.c` `closurep`, `lisp/emacs-lisp/oclosure.el` (copy/fix-type assertions), and the runtime `oclosure-shim.el`. An after-main shim overlay did not change the failure, so the failure is not yet isolated to the shim's load order. Per the two-failed-attempt rule, leave this minimal case open and move to the next GNU-passing test; next inspect the exact `oclosure` value and call path entering the assertion.
+- Anvil note: `defs-references` did not find a string-only load reference, so used the source's documented `oclosure-shim` contract directly. No patch written; this one search did not need repeated use.
