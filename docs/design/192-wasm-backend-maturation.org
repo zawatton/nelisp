@@ -598,7 +598,7 @@ type check.
 | comparisons, if cond and or when unless | runs; truth is "non-zero"                                    | probed only                   |
 | let let* setq while, direct recursion   | runs                                                         | wasm-smoke (let); rest probed |
 | dotimes dolist                          | fails: =sexp-int-make= / =sexp-write-nil= unsupported         | none                          |
-| =addr-of= + =call-ptr=                  | runs only in a module with no imports (table index bug)      | probed only                   |
+| =addr-of= + =call-ptr=                  | runs (table index was wrong beside imports; fixed, §8)       | wasm-lisp closure             |
 | lambda without free variables           | inlined                                                      | probed only                   |
 | closures, =funcall= of a function value | host imports =nelisp_aot_make_closure= / =funcall1=          | none                          |
 | =catch= / =throw= (raw tags)            | runs (wasm legacy EH)                                        | proofs only                   |
@@ -645,3 +645,15 @@ wasm module; =make wasm-lisp-smoke=):
 | condition | catch throw signal condition-case unwind-protect define-error, GNU error data |
 | string    | concat substring comparisons case (ASCII) intern symbol-name number conversion format error prin1-to-string mapconcat |
 | host      | =nlw-import= functions of the host, princ prin1 terpri message |
+| edge      | argument checks, evaluation order, scope                        |
+
+Not in the subset (refused): floats, bignums, symbol properties, hash
+tables, records, buffers, =cl-lib= functions, many GNU primitives
+(=abs=, =zerop=, ...), format flags and widths, =eval= and =read=, macros
+defined at run time.  Run-time declines also cover =prin1= of symbols that
+need escaping and of closures.  Deep recursion ends in an engine trap, not
+=excessive-lisp-nesting=.  Not done from Doc 164: WASI through the Lisp
+subset, a baked full image, memory reclamation.
+
+Seen while testing, not fixed here: the NeLisp binary of r187 segfaults on
+=(format "%s")= and =(error "%s")= (too few arguments).

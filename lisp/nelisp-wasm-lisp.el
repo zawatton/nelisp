@@ -12,6 +12,8 @@
 ;; value is the address of an 8-byte-aligned object whose first u64 is
 ;; its type.  Constants live in one static data segment.
 ;;
+;; The program is read as lexically bound.
+;;
 ;; Anything outside the subset is refused at compile time
 ;; (`nelisp-wasm-lisp-unsupported').  A case only visible at run time
 ;; (integer overflow, for one) calls the host import `nlw_decline', which
@@ -257,7 +259,22 @@
   (let ((nil* nelisp-wasm-lisp--nil)
         (catches nelisp-wasm-lisp--catches))
     `((defun nlw-lisp-signal (p-symbol p-data)
-        (nlw-signal (nlw-need-symbol p-symbol) p-data))
+        (let ((symbol p-symbol))
+          (seq
+           (if (= symbol ,nil*)
+               (if (= (nlw-type p-data) ,nelisp-wasm-lisp--type-cons)
+                   (nlw-decline 14)
+                 (setq symbol ,(nelisp-wasm-lisp--symbol 'error)))
+             0)
+           (let ((names (ptr-read-u64 (nlw-need-symbol symbol) 24)))
+             (seq
+              ;; A run-time symbol's `error-conditions' are unknown here.
+              (if (= names ,nelisp-wasm-lisp--t) (nlw-decline 14) 0)
+              (if (= names ,nil*)
+                  (nlw-error2 ,(nelisp-wasm-lisp--symbol 'error)
+                              ,(nelisp-wasm-lisp--string "Invalid error symbol")
+                              symbol)
+                (nlw-signal symbol p-data)))))))
       (defun nlw-throw (p-tag p-value)
         ;; As in GNU, a nil tag never finds its catch.
         (if (if (= p-tag ,nil*) 1
@@ -758,11 +775,11 @@ address of its object."
       (defun nlw-min (p-a p-b)
         (let ((a (nlw-num p-a))) (if (> a (nlw-num p-b)) p-b p-a)))
       (defun nlw-logand (p-a p-b)
-        (let ((a (nlw-imarker p-a))) (nlw-box (logand a (nlw-imarker p-b)))))
+        (let ((a (nlw-num p-a))) (nlw-box (logand a (nlw-num p-b)))))
       (defun nlw-logior (p-a p-b)
-        (let ((a (nlw-imarker p-a))) (nlw-box (logior a (nlw-imarker p-b)))))
+        (let ((a (nlw-num p-a))) (nlw-box (logior a (nlw-num p-b)))))
       (defun nlw-logxor (p-a p-b)
-        (let ((a (nlw-imarker p-a))) (nlw-box (logxor a (nlw-imarker p-b)))))
+        (let ((a (nlw-num p-a))) (nlw-box (logxor a (nlw-num p-b)))))
       (defun nlw-integerp (p-x) (nlw-bool (= (logand p-x 3) 1)))
       (defun nlw-natnump (p-x)
         (if (= (logand p-x 3) 1) (nlw-bool (>= (sar p-x 2) 0)) ,nil*))
@@ -876,7 +893,9 @@ address of its object."
                             (setq i (+ i 1))))
                      v)))
           (if (= (nlw-type p-x) ,str) (nlw-decline 4)
-            (nlw-reverse-onto p-x ,nil*))))
+            (if (if (= p-x ,nil*) 1 (= (nlw-type p-x) ,cons*))
+                (nlw-reverse-onto p-x ,nil*)
+              ,(nelisp-wasm-lisp--wta 'sequencep 'p-x)))))
       (defun nlw-nreverse (p-list)
         (let ((tail p-list) (acc ,nil*) (next 0))
           (if (if (= p-list ,nil*) 0 (if (= (nlw-type p-list) ,cons*) 0 1))
@@ -887,7 +906,8 @@ address of its object."
                     (ptr-write-u64 tail 16 acc)
                     (setq acc tail)
                     (setq tail next)))
-             (if (= tail ,nil*) acc ,(nelisp-wasm-lisp--wta 'listp 'tail))))))
+             ;; GNU's data for a dotted list is its half-reversed state.
+             (if (= tail ,nil*) acc (nlw-decline 4))))))
       ;; Two-argument `append': copy the first list onto the second.
       (defun nlw-append (p-a p-b)
         (if (= p-a ,nil*) p-b
