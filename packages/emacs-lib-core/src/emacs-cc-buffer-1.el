@@ -28,17 +28,39 @@ If the text under POSITION (which defaults to point) has the
     "Return the last name of BUFFER, or its current name."
     (buffer-name (emacs-cc-buffer-1--buffer (or buffer (current-buffer))))))
 
+(defun emacs-cc-buffer-1--text-state (buffer)
+  "Return BUFFER's (MULTIBYTE TEXT BEG END POINT), as buffer.c swaps them."
+  (with-current-buffer buffer
+    (let ((beg (point-min)) (end (point-max)) (pos (point)))
+      (save-restriction
+        (widen)
+        (list enable-multibyte-characters
+              (buffer-substring (point-min) (point-max))
+              beg end pos)))))
+
+(defun emacs-cc-buffer-1--set-text-state (buffer state)
+  "Make BUFFER hold the text STATE, which `emacs-cc-buffer-1--text-state' made."
+  (with-current-buffer buffer
+    (let ((inhibit-read-only t))
+      (widen)
+      (erase-buffer)
+      ;; The buffer is empty, so nothing is converted.
+      (set-buffer-multibyte (nth 0 state))
+      (insert (nth 1 state))
+      (narrow-to-region (nth 2 state) (nth 3 state))
+      (goto-char (nth 4 state)))))
+
 (unless (fboundp 'buffer-swap-text)
   (defun buffer-swap-text (buffer)
     "Swap the text between current buffer and BUFFER."
     (let ((other (emacs-cc-buffer-1--buffer buffer))
           (here (current-buffer)))
       (unless (eq other here)
-        (let ((a (with-current-buffer here (buffer-substring (point-min) (point-max))))
-              (b (with-current-buffer other (buffer-substring (point-min) (point-max)))))
-          (with-current-buffer here (let ((inhibit-read-only t)) (erase-buffer) (insert b)))
-          (with-current-buffer other (let ((inhibit-read-only t)) (erase-buffer) (insert a)))))
-      t)))
+        (let ((a (emacs-cc-buffer-1--text-state here))
+              (b (emacs-cc-buffer-1--text-state other)))
+          (emacs-cc-buffer-1--set-text-state here b)
+          (emacs-cc-buffer-1--set-text-state other a)))
+      nil)))
 
 (unless (fboundp 'bury-buffer-internal)
   (defun bury-buffer-internal (buffer)
