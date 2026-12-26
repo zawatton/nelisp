@@ -8,6 +8,6 @@ Counts: 20 core groups compared (11 keymaps, 9 modes); 20 currently equal; 4 fix
 
 Validation: `emacs-parity-misc-test.el` ERT 7/7 passed. Combined `emacs-parity-shims-test.el` had one failure in pre-existing `make-char-latin-jisx0201-parity`: its source extractor cannot find `make-char-latin-jisx0201` in `emacs-parity-shims.el`. The focused `par-cxkeys1-menu` and all map/wheel/two-column rows pass with changed owner sources loaded. GNU fixtures are deterministic from `/tmp`.
 
-Deferred cause (failed twice): minimal repro is `(with-temp-buffer (text-mode) (abbrev-table-name local-abbrev-table))`; GNU returns `text-mode-abbrev-table`, runtime nil. GNU source is `$GNU_SRC/lisp/textmodes/text-mode.el` (`define-derived-mode text-mode nil ...`). Loading that source alone or trying an `emacs-mode` hook fixup did not change the runtime result; the hook experiment was reverted. Revisit text-mode abbrev-table initialization.
+Fixed cause: the parity shim had prebound `text-mode-abbrev-table` to an unnamed table. GNU `define-derived-mode` skips initialization when that variable is already bound, and the runtime table name registry also needed the text-mode entry. The shim now initializes and registers it; the mode comparison passes.
 
-Next: fix the remaining text-mode difference, then broaden major/minor mode inventory beyond the current 9 modes and 11 base maps. Before the final push run all required repository gates, tier-precheck, and preflight.
+Next: broaden major/minor mode inventory beyond the current 9 modes and 11 base maps, adding discovered differences as grouped comparison rows. Before the final push run all required repository gates, tier-precheck, and preflight.
