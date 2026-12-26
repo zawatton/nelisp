@@ -579,49 +579,29 @@ split from stdout in this MVP."
                 command emacs-shell-command-shell-file-name)))
     (apply #'call-process (car shell) nil destination nil (cdr shell))))
 
-(defun emacs-shell-command--call-shell-region (start end command destination)
-  "Run COMMAND synchronously on region START..END into DESTINATION."
+(defun emacs-shell-command--call-shell-region
+    (start end command destination &optional delete)
+  "Run COMMAND synchronously on region START..END into DESTINATION.
+A non-nil DELETE removes the region before the output is inserted."
   (let ((shell (emacs-process-shell-invocation
                 command emacs-shell-command-shell-file-name)))
     (apply #'call-process-region start end (car shell)
-           nil destination nil (cdr shell))))
+           delete destination nil (cdr shell))))
 
-(defun emacs-shell-command--replace-region (start end text)
-  "Replace region START..END with TEXT."
-  (save-excursion
-    (goto-char start)
-    (delete-region start end)
-    (insert text)))
+(defun emacs-shell-command--default-output-name ()
+  "Name of the buffer a command writes to when the caller names none."
+  (or (bound-and-true-p shell-command-buffer-name)
+      emacs-shell-command-output-buffer-name))
 
 (defun emacs-shell-command--async-sentinel-fn (process event)
-  "Process sentinel for async shell commands.
-Recovers OUTPUT-BUFFER + COMMAND via `process-buffer' / `process-name'
-instead of closure capture, since NeLisp closure semantics differ from
-host Emacs and earlier closure-based sentinel raised
-\"Symbol's value as variable is void: output-buffer\" at sentinel firing."
+  "Report the end of an async shell command, like `shell-command-sentinel'.
+Nothing is added to the output buffer.  Read PROCESS's own command line
+rather than closing over it: NeLisp closure semantics differ from host
+Emacs and a closure-based sentinel raised a void-variable error here."
   (when (memq (process-status process) '(exit signal))
-    (let ((output-buffer (process-buffer process))
-          (proc-name (process-name process)))
-      (when (and output-buffer (buffer-live-p output-buffer))
-        (with-current-buffer output-buffer
-          (let ((inhibit-read-only t))
-            (goto-char (point-max))
-            (unless (bolp)
-              (insert "\n"))
-            (insert
-             (format "[Process %s %s]" proc-name (string-trim-right event)))
-            (unless (bolp)
-              (insert "\n")))))
-      (let ((status (process-exit-status process)))
-        (when (and (integerp status) (/= status 0))
-          (let ((command (if (and (stringp proc-name)
-                                  (string-match "\\`async-shell-command<\\(.*\\)>\\'"
-                                                proc-name))
-                             (match-string 1 proc-name)
-                           proc-name)))
-            (emacs-shell-command--message "%s"
-                                          (emacs-shell-command--exit-summary
-                                           command status))))))))
+    (message "%s: %s."
+             (car (cdr (cdr (process-command process))))
+             (substring event 0 -1))))
 
 (defun emacs-shell-command--make-process (command output-buffer &optional error-buffer)
   "Start COMMAND asynchronously, writing into OUTPUT-BUFFER.
@@ -671,7 +651,7 @@ leave the output in the destination buffer."
     (let* ((buffer (emacs-shell-command--prepare-buffer
                     (emacs-shell-command--get-buffer
                      output-buffer
-                     emacs-shell-command-output-buffer-name)
+                     (emacs-shell-command--default-output-name))
                     t))
            (status (emacs-shell-command--call-shell command buffer error-buffer)))
       (when (and (integerp status) (/= status 0))
@@ -699,23 +679,37 @@ command output.  Return the exit status integer."
          nil
          current-prefix-arg))
   (ignore error-buffer display-error-buffer region-noncontiguous-p)
-  (let* ((buffer (emacs-shell-command--prepare-buffer
-                  (emacs-shell-command--get-buffer
-                   output-buffer
-                   emacs-shell-command-output-buffer-name)
-                  t))
-         (status (emacs-shell-command--call-shell-region start end command buffer)))
-    (when replace-flag
-      (emacs-shell-command--replace-region
-       start end
-       (with-current-buffer buffer
-         (buffer-string))))
+  ;; As in simple.el, a REPLACE-FLAG, or an OUTPUT-BUFFER that is neither
+  ;; a buffer nor a name, puts the output in the current buffer.
+  (let* ((here (or replace-flag
+                   (and output-buffer
+                        (not (or (bufferp output-buffer)
+                                 (stringp output-buffer))))))
+         (buffer (if here
+                     (current-buffer)
+                   (emacs-shell-command--prepare-buffer
+                    (emacs-shell-command--get-buffer
+                     output-buffer
+                     (emacs-shell-command--default-output-name))
+                    t)))
+         (swap (and replace-flag (< start end)))
+         status)
+    (when here
+      (when replace-flag
+        (barf-if-buffer-read-only))
+      (goto-char (min start end))
+      (when replace-flag
+        (push-mark (point) t)))
+    (setq status (emacs-shell-command--call-shell-region
+                  start end command buffer replace-flag))
+    (when swap
+      (exchange-point-and-mark t))
     (when (and (integerp status) (/= status 0))
       (emacs-shell-command--message "%s"
                                     (emacs-shell-command--exit-summary
                                      command status)))
     (when (and (called-interactively-p 'interactive)
-               (not replace-flag))
+               (not here))
       (display-buffer buffer))
     status))
 
@@ -732,8 +726,12 @@ supplied."
                    output-buffer
                    emacs-shell-command-async-buffer-name)
                   nil))
-         (process (emacs-shell-command--make-process
-                   command buffer error-buffer)))
+         (process (progn
+                    (when (fboundp 'shell-command-mode)
+                      (with-current-buffer buffer
+                        (shell-command-mode)))
+                    (emacs-shell-command--make-process
+                     command buffer error-buffer))))
     (setq emacs-shell-command-last-async-process process)
     (when (called-interactively-p 'interactive)
       (display-buffer buffer))
