@@ -533,7 +533,11 @@ With no predicate, use the native key extraction and list completion paths."
       (let* ((key (if (consp item) (car item) item))
              (name (cond ((stringp key) key)
                          ((symbolp key) (symbol-name key)))))
-        (setq found (and name (eq t (compare-strings string 0 nil name 0 nil fold)))) )
+        (setq found
+              (and name
+                   (if fold
+                       (eq t (compare-strings string 0 nil name 0 nil t))
+                     (equal string name)))))
       (setq collection (cdr collection)))
     (when (and found item
                (or (null completion-regexp-list)
