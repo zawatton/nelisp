@@ -1287,9 +1287,20 @@ existing wait and drain order.  Windows has its own backend."
                         program args spawn-directory discard-stderr
                         (not same-directory))))
          (proc (or fast-proc
-                   (apply #'nelisp-process-start
-                          (emacs-process--call-process-command
-                           program infile destination args fallback-cwd)))))
+                   (let ((command (emacs-process--call-process-command
+                                   program infile destination args
+                                   fallback-cwd)))
+                     ;; `nelisp-process-start' hands the child the startup
+                     ;; environment, not `process-environment'.
+                     (if (and (eq system-type 'gnu/linux)
+                              (not (emacs-process--startup-environment-p))
+                              (fboundp 'syscall-direct)
+                              (fboundp 'emacs-process-posix-spawn-pipe))
+                         (emacs-process-posix-spawn-pipe
+                          (cons (emacs-process--resolve-program (car command))
+                                (cdr command))
+                          nil (emacs-process--call-process-cwd))
+                       (apply #'nelisp-process-start command))))))
       (unwind-protect
           (progn
             (when (fboundp 'nelisp-process-close-stdin)
