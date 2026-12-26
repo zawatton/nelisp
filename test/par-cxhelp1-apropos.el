@@ -10,3 +10,9 @@
 (with-current-buffer "*Apropos*"
   (princ (format "VARIABLES\n%s\nPOINT=%d\n"
                  (buffer-substring-no-properties (point-min) (point-max)) (point))))
+
+(apropos "^cxhelp1-apropos")
+(with-current-buffer "*Apropos*"
+  (princ (format "APROPOS\n%s\nPOINT=%d\n"
+                 (buffer-substring-no-properties (point-min) (point-max)) (point))))
+
