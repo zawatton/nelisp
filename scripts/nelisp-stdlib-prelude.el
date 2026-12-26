@@ -36,7 +36,18 @@
                   (cons (list 'features features)
                         nelisp--autoload-queue)))
           (setq features (cons feature features)))
-        feature))
+feature))
+(defvar initial-major-mode 'lisp-interaction-mode
+  "Major mode command for the initial *scratch* buffer.")
+
+(unless (fboundp 'get-scratch-buffer-create)
+  (defun get-scratch-buffer-create ()
+    "Return the initial *scratch* buffer, creating it when needed."
+    (or (get-buffer "*scratch*")
+        (let ((scratch (get-buffer-create "*scratch*")))
+          (with-current-buffer scratch
+            (funcall initial-major-mode))
+          scratch))))
 ;; Doc 216 S4.2: the evaluator caches this special variable's mirror entry.
 ;; Define it early so bootstrap does not repeatedly search an absent name.
 (unless (boundp 'max-lisp-eval-depth)
