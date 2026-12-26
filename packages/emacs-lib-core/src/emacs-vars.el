@@ -49,6 +49,11 @@ at load time, so the variable must exist before net/tramp-cache.el loads."))
   (defvar temporary-file-directory "/tmp/"
     "Polyfill: NeLisp standalone fallback for Emacs' temporary-file-directory."))
 ;; GNU files.el declares this with defcustom, so `standard-value' holds the
+;; `temporary-file-directory` is a directory name, including its trailing
+;; separator.  The runtime may initialize it from TMPDIR without that separator.
+(when (stringp temporary-file-directory)
+  (setq temporary-file-directory
+        (file-name-as-directory temporary-file-directory)))
 ;; default form.  net/tramp-compat.el evaluates it at load time:
 ;; (eval (car (get 'temporary-file-directory 'standard-value)) t).
 (unless (get 'temporary-file-directory 'standard-value)
