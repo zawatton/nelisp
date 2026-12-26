@@ -12,6 +12,22 @@
           (error "null owner cleanup not found"))
         (goto-char (match-beginning 0))
         (eval (read (current-buffer))))))
+  ;; Load only the corrected defaults from broad owners; loading whole files
+  ;; would introduce unrelated function and interactive-form differences.
+  (dolist (entry '(("packages/emacs-lib-core/src/emacs-mode-builtins.el"
+                    "(setq-default mode-name nil)")
+                   ("packages/emacs-lib-core/src/emacs-fileio-builtins.el"
+                    "(setq-default buffer-file-coding-system 'utf-8-unix)")
+                   ("packages/emacs-lib-core/src/nemacs-loadup.el"
+                    "(setq resize-mini-windows 'grow-only)")))
+    (let ((source (expand-file-name (car entry) root)))
+      (with-temp-buffer
+        (insert-file-contents source)
+        (goto-char (point-min))
+        (unless (search-forward (cadr entry) nil t)
+          (error "Census owner default not found: %s" (cadr entry)))
+        (goto-char (match-beginning 0))
+        (eval (read (current-buffer))))))
   ;; Default-value comparisons load only their relevant owners in the row.
   (when (fboundp 'emacs-buffer--copy-buffer-properties-to-string)
     (when (and (fboundp 'advice-remove)

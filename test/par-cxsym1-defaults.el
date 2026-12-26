@@ -9,5 +9,6 @@
     (load (expand-file-name "packages/emacs-lib-core/src/emacs-mode-builtins.el" root)
           nil t)))
 (prin1 (mapcar (lambda (symbol) (list symbol (default-value symbol)))
-               '(mode-name max-lisp-eval-depth buffer-file-coding-system)))
+               '(mode-name max-lisp-eval-depth buffer-file-coding-system
+                 resize-mini-windows)))
 (terpri)
