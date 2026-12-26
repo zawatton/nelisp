@@ -1812,18 +1812,29 @@ One system call does both, so two processes cannot create the same file."
   "Return the text of START..END as `write-region' writes it (fileio.c).
 Each of `write-region-annotate-functions' may return (POSITION . STRING)
 pairs to splice in; one that switches buffers replaces the whole text with
-that buffer's."
-  (let ((annotations nil))
+that buffer's.  A nil START, the whole buffer, reaches them as nil:
+`tar-write-region-annotate' tells a save from a region write by it."
+  (let ((annotations nil)
+        (functions write-region-annotate-functions)
+        (used-global nil))
+    (while (consp functions)
+      (let ((function (car functions))
+            (buffer (current-buffer)))
+        (if (and (eq function t) (not used-global))
+            ;; A buffer-local hook ending in t runs the global value too.
+            (setq used-global t
+                  functions (append (default-value
+                                      'write-region-annotate-functions)
+                                    (cdr functions)))
+          (let ((result (funcall function start end)))
+            (unless (eq buffer (current-buffer))
+              (setq start (point-min) end (point-max) annotations nil))
+            (setq annotations (append annotations result)))
+          (setq functions (cdr functions)))))
     (unless start
       (save-restriction
         (widen)
         (setq start (point-min) end (point-max))))
-    (dolist (function write-region-annotate-functions)
-      (let* ((buffer (current-buffer))
-             (result (funcall function start end)))
-        (unless (eq buffer (current-buffer))
-          (setq start (point-min) end (point-max) annotations nil))
-        (setq annotations (append annotations result))))
     (when (markerp start) (setq start (marker-position start)))
     (when (markerp end) (setq end (marker-position end)))
     (when (> start end) (setq start (prog1 end (setq end start))))
