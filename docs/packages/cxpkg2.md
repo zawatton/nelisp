@@ -29,7 +29,7 @@ processes.
 | compat | `31.1.0.0` / `90880f814195` | pass/pass | pass/pass (10) | 222 | 204 → pending | 29/59 | 48,598,939/71,111,739 |
 | f | `v0.20.0` / `de6d4d40ddc8` | pass/pass | pass/pass (2) | 134 | 132 → 134 | 87/142 → 70/150 | 273,236,109/312,821,813 |
 | ht | `2.3` / `2eddb85a6650` | pass/pass | pass/pass (1) | 41 | 41 → 41 | 73/145 | 239,295,543/270,392,898 |
-| yasnippet | `0.14.0` / `3bf9a3b1af37` | pass/pass | pass/pass (3) | 82 | 36 → 78 | 143/592 | 469,007,835/1,437,552,360 |
+| yasnippet | `0.14.0` / `3bf9a3b1af37` | pass/pass | pass/pass (3) | 82 | 36 → 80 | 143/592 | 469,007,835/1,437,552,360 |
 | markdown-mode | `v2.6` / `193b61605f44` | pass/pass | pass/pass (3) | 536 | 466 → 468 | 107/504 | 494,083,739/740,775,290 |
 | avy | `0.5.0` / `f2cf43b5372a` | pass/pass | pass/pass (5) | 2 | 2 → 2 | 84/77 | 233,163,402/184,456,534 |
 | rainbow-delimiters | `2.1.5` / `7919681b0d88` | pass/pass | pass/pass (2) | 24 | 14 → 14 | 24/71 | 66,661,567/116,074,021 |
@@ -40,7 +40,7 @@ processes.
 fix raised runtime passing tests from 117 to 125. Five passing GNU cases still
 fail here: four depend on text properties in `#("..." ...)` literals and one
 depends on wrapped headless `vertical-motion`. The comparison rows are
-`par-cxpkg2-propertized-string` and `par-cxpkg2-vertical-motion-wrap`.
+`par-cxpkg2-propertized-string` and `par-cxpkg2-vertical-motion-wrap`. YASnippet’s 80 runtime passes include its two menu tests with `nelisp-stdlib-sparse-keymap.el` loaded; the default startup does not yet load that provider, so the 80 is source-overlay evidence, not a normal-startup count.
 
 Flycheck's Buttercup files and LSP mode's tests are not counted: the isolated GNU runs show failing Flycheck specs under the current test setup. LSP mode has 9 GNU-passing tests and 9 of those pass in the runtime after pinning its `f` and `dash` dependencies. Its suite starts no language server. Helm's `async` test dependency is pinned in `tools/ai/package-check-deps.tsv`;
 the three GNU and runtime Helm mode tests pass with it. `*` is the earlier load
