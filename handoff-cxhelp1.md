@@ -30,7 +30,7 @@ GNU help remains the source for help text. `emacs-help.el` normalizes virtual bo
 - A dedicated source-map row now passes after the source-map helper resolves the GNU `.el` source file next to its loaded `.elc`; census moved to 162 equal with no regressions.
 - Custom variable/group/face/save row: 1 compared, 1 equal. GNU `custom-file` requires `user-init-file` to be non-nil; binding both to the existing scratch path makes the requested save behave as expected.
 - `ert-run-distilled` under GNU Emacs fails loading `nelisp-emacs`, a runtime-only library; runtime `target/nelisp -Q --batch -l test/cxhelp1-menu-helper-test.el -f ert-run-tests-batch-and-exit` passes 2/2.
-- Theme sweep: 24/24 GNU Emacs 31.1 shipped themes load in GNU and runtime when the staged GNU `etc/themes` directory is explicitly added. Output records theme names/statuses only, no path.
+- Theme sweep: 24/24 GNU Emacs 31.1 shipped themes load in GNU and runtime when the staged GNU `etc/themes` directory is explicitly added. Output records theme names/statuses only, no path. `custom-theme-load` is not defined in GNU Emacs 31.1 (`fboundp` nil); no direct call can be compared.
 - Info: `makeinfo` is not installed (`command -v makeinfo` returns no path), so the conditional Info manual generation is unavailable here.
 - Help navigation/lossage rows both match: `help-go-back` called in `*Help*` after matching `fill-column` descriptions; `view-lossage` on clean batch key history.
 - Dynamic runtime build succeeded, but its binary cannot consume the pre-existing dump format. A runtime-dump regeneration attempt failed because `build/nemacs-bootstrap.el` was missing.
