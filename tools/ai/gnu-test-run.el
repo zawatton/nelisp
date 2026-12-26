@@ -1,8 +1,9 @@
 ;;; gnu-test-run.el --- Run one GNU test file under GNU's ert.el -*- lexical-binding: t -*-
 
 ;; Loaded by tools/ai/gnu-test-run.py, on GNU batch and on the runtime, with
-;; GNUTEST_FILE naming the test file and GNUTEST_SKIP the tests (one name per
-;; line) that crashed or hung an earlier process of the same file.  Records
+;; GNUTEST_FILE naming the test file, GNUTEST_SKIP the tests (one name per
+;; line) that crashed or hung an earlier process of the same file, and, when
+;; working on one failure, GNUTEST_ONLY a regexp of the names to run.  Records
 ;; go to stderr, one per line, so that a test's own output cannot hide them:
 ;;   @@L MESSAGE      the file did not load
 ;;   @@T NAME         a selected test
@@ -56,7 +57,10 @@
     (condition-case err
         (load file nil t t)
       (error (gnutest--emit "@@L" (gnutest--short err))))
-    (let ((tests (ert-select-tests selector t)))
+    (let ((tests (ert-select-tests selector t))
+          (only (getenv "GNUTEST_ONLY")))
+      (when only
+        (setq tests (ert-select-tests only tests)))
       (dolist (test tests)
         (gnutest--emit "@@T" (ert-test-name test)))
       (dolist (test tests)
