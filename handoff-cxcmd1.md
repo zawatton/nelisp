@@ -197,3 +197,11 @@ gamma delta
 - Counts: 2,372 compared, 1,789 equal, 249 fixed, 583 left (459 output differences, 124 process failures); 749 skipped.
 - Next: rerun other high-count TSV groups against the current harness before selecting a runtime fix; prefer actionable repeatable causes and update the TSV only from observed rows.
 - anvil: same tool set as previous entry. No failures or misleading tools in this group; no Anvil patch.
+
+## Follow-up probes (2026-06-10)
+
+- Attempted Buffer-menu-mode-menu with a focused comparison row. GNU source (easymenu.el and callint.c) defines this menu as an @e command and errors when called without a key vector. The runtime easy-menu-do-define currently installs a no-argument command, and call-interactively does not enforce the missing event. A source-loaded call-interactively experiment did not affect the runtime row; it was reverted, along with the trial row. Minimal repro: define (defun foo (event) (interactive "@e") nil) and call (call-interactively 'foo); GNU errors "foo must be bound to an event with parameters", runtime returns nil. Needs a loader-safe row and then fixes at easy-menu-do-define / call-interactively owners.
+- Tried isearch-edit-string with prepared answer beta. GNU still reads stdin and errors "End of file during parsing: Error reading from stdin"; runtime changes the search text but differs in point, two extra message entries, and match data. Trial row removed. This is input routing plus isearch state, unresolved.
+- No counts changed in these probes. Current totals remain 2,372 compared, 1,789 equal, 249 fixed, 583 left (459 output differences, 124 process failures); 749 skipped.
+- Next: build a focused loader-safe @e row for the command-loop owner, or move to the next actionable output group if source injection remains ineffective.
+- anvil: nested-defun-read, defs-search, file-read, file-create, nested-defun-replace, file-replace-string, nested-parens-check, anvil-golden, and anvil-rowdiff used. file-replace-string exact-match attempts were brittle with shell quoting; no Anvil patch.
