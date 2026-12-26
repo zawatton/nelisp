@@ -129,3 +129,7 @@ After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t 
 ### missing-public-suffix-list
 
 The vendored `etc/` has no `publicsuffix.txt.gz`, so `(url-domsuf-parse-file)` signals `(wrong-type-argument stringp nil)`; tests in `url/` and `international/textsec-tests.el` fail through it. The file has to be added under `vendor/`.
+
+### subr-is-a-cons
+
+A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t and its `car` is the symbol `builtin`, where GNU Emacs has an opaque subr object. GNU code that asks `(consp def)` before `subrp` takes the wrong branch; `describe-function` calls `car` "a builtin" instead of "a primitive-function".
