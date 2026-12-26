@@ -1,5 +1,8 @@
 ;;; par-cxkeys1-maps.el --- Canonical keymap compatibility snapshot -*- lexical-binding: t; -*-
 
+(dolist (feature '(cc-mode python org))
+  (condition-case nil (require feature) (error nil)))
+
 (defun par-cxkeys1--stable (value)
   (cond
    ((or (null value) (eq value t) (symbolp value) (numberp value)) value)
@@ -51,10 +54,22 @@
            (minibuffer-local-completion-map ,minibuffer-local-completion-map)
            (minibuffer-local-must-match-map ,minibuffer-local-must-match-map)
            (minibuffer-local-isearch-map ,minibuffer-local-isearch-map)
-           (isearch-mode-map ,isearch-mode-map) (query-replace-map ,query-replace-map)))
+           (isearch-mode-map ,isearch-mode-map) (query-replace-map ,query-replace-map)
+           (text-mode-map ,text-mode-map) (prog-mode-map ,prog-mode-map)
+           (emacs-lisp-mode-map ,emacs-lisp-mode-map)
+           (lisp-interaction-mode-map ,lisp-interaction-mode-map)
+           (c-mode-map ,c-mode-map) (python-mode-map ,python-mode-map)
+           (org-mode-map ,org-mode-map)))
   (par-cxkeys1--dump-map (car entry) (cadr entry)))
 
 (princ (format "where-is %s\n" (mapcar (lambda (key) (key-description key))
                                          (where-is-internal 'find-file global-map))))
 (princ (format "lookup-remap %s\n" (lookup-key global-map [remap self-insert-command])))
+(dolist (map-name '(text-mode-map prog-mode-map emacs-lisp-mode-map
+                        lisp-interaction-mode-map c-mode-map python-mode-map org-mode-map))
+  (let ((map (symbol-value map-name)))
+    (princ (format "map-query %s self-insert=%S remap=%S\n" map-name
+                   (mapcar (lambda (key) (key-description key))
+                           (where-is-internal 'self-insert-command map))
+                   (lookup-key map [remap self-insert-command])))))
 (princ (format "key-binding-C-x-C-f %s\n" (key-binding (kbd "C-x C-f"))))
