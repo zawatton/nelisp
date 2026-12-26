@@ -1,0 +1,17 @@
+# Primitive speed census, part 2
+
+Preliminary local data only; the branch-matched runtime was built with `make standalone-reader-dynamic`. `perf` and Callgrind are unavailable, and `perf_event_open` is denied, so these are byte-compiled long-loop timings with an empty-loop subtraction. Times below are for a pair of forward/backward calls per loop (2,000,000 calls), median of five runs.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `forward-char` | short ASCII | 0.0230 | 0.0690 | 3.0x | Profile unavailable; Lisp path reads point/min/max and calls `nelisp-ec-goto-char`. |
+| `forward-char` | long ASCII | 0.0210 | 0.0862 | 4.1x | Profile unavailable; same Lisp path. |
+| `forward-char` | multibyte | 0.0267 | 0.0704 | 2.6x | Profile unavailable; same Lisp path. |
+
+`goto-char` was measured separately with 10,000,000 calls and a paired old/new wrapper check. Its times were too noisy to rank, and removing the `fboundp` check did not improve the paired runtime measurements, so that source edit was reverted. The semantic comparison row remains in `test/par-goto-char-speed2.el`.
+
+## Forward-char design decision
+
+There is no `forward-char` native call entry in the current FXIR table. The polyfill makes separate point, point-min, point-max, and goto-char calls. A direct leaf could accept nil or a fixnum, compute `PT + N`, and update PT when the result is within BEGV..ZV. It would decline invalid types and boundary crossings to the existing Lisp path, preserving its type errors and clamped `beginning-of-buffer` / `end-of-buffer` behavior. Expected fast-path cost: decode the optional argument, read PT and bounds, add and compare, write PT, return nil. This needs a native-entry design and instruction evidence before implementation.
+
+The census and before/after table are incomplete. See `handoff-cxspeed2.md` for counts and the next item.
