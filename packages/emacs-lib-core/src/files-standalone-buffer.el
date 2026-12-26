@@ -602,13 +602,6 @@ GNU implements these in C (editfns.c, buffer.c); NeLisp runs them as native
 subrs on the current buffer.  A Lisp fallback layered on top only adds call
 overhead, so the fallback is skipped while the native subr is in place.")
 
-(defvar files--native-zero-arg-readers
-  (mapcar (lambda (symbol)
-            (cons symbol (and (fboundp symbol) (symbol-function symbol))))
-          '(point point-min point-max bobp eobp bolp eolp
-            following-char preceding-char))
-  "Native zero-argument buffer readers captured before standalone shims load.")
-
 (defun files--native-buffer-read-subr-p (symbol)
   "Return non-nil when SYMBOL is a native buffer read primitive in place."
   (and files--standalone-runtime-p
@@ -652,8 +645,8 @@ overhead, so the fallback is skipped while the native subr is in place.")
 
 (when (files--install-fallback-function-p 'buffer-string)
   (defun buffer-string ()
-  "Return the accessible current buffer contents, with properties."
-  (buffer-substring (point-min) (point-max))))
+    "Return the accessible current buffer contents, with properties."
+    (buffer-substring (point-min) (point-max))))
 
 (when (files--install-fallback-function-p 'erase-buffer)
   (defun erase-buffer ()
@@ -894,22 +887,20 @@ every plain insertion sets up."
       nil))
 
 (when (files--install-fallback-function-p 'buffer-modified-p)
-  (defvar files--buffer-autosaved-ticks (make-hash-table :test 'eq :weakness 'key))
-
-(defun buffer-modified-p (&rest arguments)
-  "Return BUFFER's fallback modified flag, defaulting to the current buffer."
-  (when (> (length arguments) 1)
-    (signal 'wrong-number-of-arguments
-            (list 'buffer-modified-p (length arguments))))
-  (let* ((buffer (car arguments))
-         (current (and (not buffer) files--buffer-initial-tick
-                       (not files--native-buffer-modified-p)
-                       (eq (symbol-function 'buffer-modified-tick)
-                           'emacs-buffer-builtins-bridge-buffer-modified-tick)
-                       emacs-buffer-builtins--native-buffer-modified-tick
-                       (current-buffer)))
-         (modified
-          (if (not (and current (nelisp-buffer-p current)))
+  (defun buffer-modified-p (&optional buffer)
+    "Return BUFFER's fallback modified flag, defaulting to the current buffer."
+    (let ((current (and (not buffer) files--buffer-initial-tick
+                        (not files--native-buffer-modified-p)
+                        (eq (symbol-function 'buffer-modified-tick)
+                            'emacs-buffer-builtins-bridge-buffer-modified-tick)
+                        emacs-buffer-builtins--native-buffer-modified-tick
+                        (current-buffer))))
+      (if (not (and current (nelisp-buffer-p current)))
+          (files--buffer-modified-value buffer)
+        ;; Slot 7 of the sidecar record is its base buffer, slot 9 the tick
+        ;; delta of property changes; the struct accessors cost over 1 us.
+        (let ((ext (gethash current emacs-buffer--state)))
+          (if (and ext (aref ext 7))
               (files--buffer-modified-value buffer)
             (let ((tick (+ 1 (nelisp-buffer-tick current)
                            (if ext (aref ext 9) 0))))
@@ -935,7 +926,11 @@ This is GNU buffer.c's `restore_buffer_modified_p'."
     nil))
 
 (when (files--install-fallback-function-p 'restore-buffer-modified-p)
-  (put 'restore-buffer-modified-p 'emacs-stub-bulk nil)
+  (defun restore-buffer-modified-p (flag)
+    "Restore the fallback modified flag to FLAG without modification hooks."
+    (files--lock-for-modified flag)
+    (files--set-buffer-modified-value flag)
+    flag)
   (put 'restore-buffer-modified-p 'emacs-stub-bulk nil))
 
 (defun files--read-range-linux (path from size)
@@ -2834,15 +2829,12 @@ on a symbolic link itself.  Return t on success."
 
 (when (files--install-fallback-function-p 'char-before)
   (defun char-before (&optional pos)
-  "Character before POS (or point) in the fallback current buffer, or nil."
-  (unless (or (null pos) (integer-or-marker-p pos))
-    (signal 'wrong-type-argument (list 'integer-or-marker-p pos)))
-  (let* ((p (or pos (files--buffer-point-value)))
-         (content (files--buffer-string-value))
-         (idx (- p (point-min) 1)))
-    (if (and (> p (point-min)) (<= p (point-max))
-             (>= idx 0) (< idx (files--string-length content)))
-        (aref content idx) nil))))
+    "Character before POS (or point) in the fallback current buffer, or nil."
+    (let* ((p (or pos (files--buffer-point-value)))
+           (content (files--buffer-string-value))
+           (idx (- p 2)))
+      (if (and (>= idx 0) (< idx (files--string-length content)))
+          (aref content idx) nil))))
 (when (files--install-fallback-function-p 'char-after)
   (defun char-after (&optional pos)
     "Character at POS (or point) in the fallback current buffer, or nil."
@@ -3213,8 +3205,8 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
       col))))
 
 (when (files--install-fallback-function-p 'indent-to)
-  (defun indent-to (&rest arguments)
-  "Indent from point to COLUMN, at least MINIMUM (default 0) columns.
+  (defun indent-to (column &optional minimum)
+    "Indent from point to COLUMN, at least MINIMUM (default 0) columns.
 Use tabs before spaces when `indent-tabs-mode' is non-nil, like GNU
 `indent-to'.  Return the column reached."
     (unless (fixnump column) (signal 'wrong-type-argument (list 'fixnump column)))
@@ -3238,7 +3230,7 @@ Use tabs before spaces when `indent-tabs-mode' is non-nil, like GNU
             (setq cur (* (/ target tw) tw)))))
       (when (> target cur)
         (insert-char ?\s (- target cur) t))
-      target))))
+      target)))
 
 (when (files--install-fallback-function-p 'count-lines)
   (defun count-lines (start end)
@@ -3540,18 +3532,6 @@ The public function records the deletion (undo.c record_delete)."
                             (symbol-function name)))
             (fset (intern (concat "nelisp--bytecode-" (symbol-name name)))
                   (cdr entry))))))))
-(defun files--native-zero-arg-read-wrapper (symbol native &rest arguments)
-  "Call NATIVE for zero-argument SYMBOL, preserving GNU arity data."
-  (unless (null arguments)
-    (signal 'wrong-number-of-arguments (list symbol (length arguments))))
-  (funcall native))
-
-(when (or (fboundp 'nelisp--repr) (fboundp 'nelisp--gb-edit))
-  (dolist (entry files--native-zero-arg-readers)
-    (when (cdr entry)
-      (defalias (car entry)
-        (apply-partially #'files--native-zero-arg-read-wrapper
-                         (car entry) (cdr entry))))))
 
 (provide 'files-standalone-buffer)
 

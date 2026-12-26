@@ -133,29 +133,25 @@ NUMERATOR is nonnegative and smaller than the positive DENOMINATOR."
                                (ptr-read-u64 stat 96))))))
 
 (unless (fboundp 'set-visited-file-modtime)
-  (defun set-visited-file-modtime (&rest arguments)
-  "Record TIME-FLAG, or the visited file's current modification time.
+  (defun set-visited-file-modtime (&optional time-flag)
+    "Record TIME-FLAG, or the visited file's current modification time.
 Integer flags must be -1 or 0.  Other arguments are Lisp timestamps."
-  (unless (<= (length arguments) 1)
-    (signal 'wrong-number-of-arguments
-            (list 'set-visited-file-modtime (length arguments))))
-  (let ((time-flag (car arguments)))
     (let ((handler (and (null time-flag) (stringp buffer-file-name)
                         (find-file-name-handler buffer-file-name
                                                 'set-visited-file-modtime))))
       (if handler
           (funcall handler 'set-visited-file-modtime time-flag)
         (let ((time (cond ((null time-flag)
-                           (emacs-cc-census-files-w301--file-time buffer-file-name))
-                          ((integerp time-flag)
-                           (unless (and (<= -1 time-flag) (<= time-flag 0))
-                             (signal 'args-out-of-range (list time-flag -1 0)))
-                           time-flag)
-                          (t (emacs-cc-census-files-w301--timestamp time-flag)))))
+                          (emacs-cc-census-files-w301--file-time buffer-file-name))
+                         ((integerp time-flag)
+                          (unless (and (<= -1 time-flag) (<= time-flag 0))
+                            (signal 'args-out-of-range (list time-flag -1 0)))
+                          time-flag)
+                         (t (emacs-cc-census-files-w301--timestamp time-flag)))))
           (make-local-variable 'emacs-cc-census-files-w301--visited-time)
           (put 'emacs-cc-census-files-w301--visited-time 'permanent-local t)
           (setq emacs-cc-census-files-w301--visited-time time))))
-    nil)))
+    nil))
 
 (unless (fboundp 'subr-native-comp-unit)
   (defun subr-native-comp-unit (subr)
@@ -184,14 +180,16 @@ Integer flags must be -1 or 0.  Other arguments are Lisp timestamps."
     (with-current-buffer (or buffer (current-buffer))
       (let ((file buffer-file-name)
             (time emacs-cc-census-files-w301--visited-time))
-        (cond ((or (not (stringp file)) (eql time 0)) t)
-              ((find-file-name-handler file 'verify-visited-file-modtime)
-               (funcall (find-file-name-handler file 'verify-visited-file-modtime)
-                        'verify-visited-file-modtime (current-buffer)))
-              (t (let ((now (emacs-cc-census-files-w301--file-time file)))
-                   (if (eql now 0)
-                       (eql time -1)
-                     (and (consp time) (time-equal-p now time)))))))))))
+        (cond
+         ((or (not (stringp file)) (eql time 0)) t)
+         ((find-file-name-handler file 'verify-visited-file-modtime)
+          (funcall (find-file-name-handler file 'verify-visited-file-modtime)
+                   'verify-visited-file-modtime (current-buffer)))
+         (t (let ((now (emacs-cc-census-files-w301--file-time file)))
+              ;; A missing file matches the "nonexistent" flag -1.
+              (if (eql now 0)
+                  (eql time -1)
+                (and (consp time) (time-equal-p now time))))))))))
 
 ;; open-dribble-file needs an input-reader recording hook.  The shared
 ;; command-loop reader has none, so its implementation is outside this unit.
