@@ -64,10 +64,12 @@
     ;; and +14 for the hash step (nelisp--maphash-step), the editing leaves
     ;; (nelisp--gb-edit, -motion, -excursion, nelisp--self-insert-usual,
     ;; nelisp--keymap-modes-off-p) and the hook runners (8): 241.
+    ;; Then +24 for the filling entries nelisp--fl-* (nl_fl_w): 265.  No
+    ;; other row changed (the hash without them is the previous pin).
     (should (eq (cadar table) :word))
-    (should (= (length table) 241))
+    (should (= (length table) 265))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "1794bc6839e99734e149f9f23808a2483444a183b28c46de4f16c5898ff5dfed"))))
+                   "74e18fd63f10893b72f40bc3a41680f8df9a4985858762bab29d5fa7177d9332"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)
