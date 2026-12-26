@@ -37338,6 +37338,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          (mut-str-push-byte ms 41) 1)))
     (defun m5_prin1_plain_cons (ms vptr)
       (seq (mut-str-push-byte ms 40) (m5_prin1_list_tail ms vptr 1)))
+    ;; A special form's marker carries one more nil: (builtin NAME nil).
+    (defun nl_subr_marker_tail_p (tail)
+      (if (= (nl_val_tag tail) 0) 1
+        (if (= (nl_val_tag tail) 7)
+            (if (= (nl_val_tag (nl_cons_car_word tail)) 0)
+                (if (= (nl_val_tag (nl_cons_cdr_word tail)) 0) 1 0)
+              0)
+          0)))
     (defun m5_prin1_cons (ms vptr)
       (let* ((h (nl_cons_car_ptr vptr)))
         (if (= 1 0)
@@ -37348,7 +37356,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                     (if (= (m5_sym_is h 31078196194145634 0 7) 1)
                         ;; A subr marker is exactly (builtin NAME); a longer
                         ;; list which starts with that symbol is data.
-                        (if (= (nl_val_tag (nl_cons_cdr_word d1)) 0)
+                        (if (= (nl_subr_marker_tail_p (nl_cons_cdr_word d1)) 1)
                             (m5_prin1_subr ms vptr)
                           (m5_prin1_plain_cons ms vptr))
                       (if (= (m5_sym_is h 28554821421198435 0 7) 1)

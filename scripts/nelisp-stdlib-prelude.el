@@ -23960,7 +23960,7 @@ As in print.c: the named escapes, else characters of a graphic base category."
 (defun nelisp--prn-unreadable-p (obj)
   "Return non-nil for the unreadable objects `print-unreadable-function' sees."
   (or (and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj))
-           (null (cdr (cdr obj))))
+           (member (cdr (cdr obj)) '(nil (nil))))
       (nelisp--lisp-primitive-p obj)
       (and (vectorp obj) (> (length obj) 1) (eq (aref obj 0) 'buffer))
       (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p obj))
@@ -23980,7 +23980,7 @@ As in print.c: the named escapes, else characters of a graphic base category."
          ;; Match the opaque branches of the print pass, including its buffer
          ;; adapter. Their hidden implementation graphs must never be walked.
          (not (or (and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj))
-                       (null (cdr (cdr obj))))
+                       (member (cdr (cdr obj)) '(nil (nil))))
                   (and (vectorp obj) (> (length obj) 1) (eq (aref obj 0) 'buffer))
                   (and (fboundp 'bufferp) (bufferp obj))
                   (and (fboundp 'markerp) (markerp obj))
@@ -24186,7 +24186,7 @@ without the `charset' property, `plain' to print the string without intervals."
    ;; them readable Lisp that means something else.
    ((nelisp--prn-hash-table-p obj) (nelisp--prn-hash-table obj escape cache))
    ((and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj))
-         (null (cdr (cdr obj))))
+         (member (cdr (cdr obj)) '(nil (nil))))
     (concat "#<subr " (symbol-name (car (cdr obj))) ">"))
    ((nelisp--lisp-primitive-p obj)
     (concat "#<subr " (symbol-name (nelisp--lisp-primitive-name obj)) ">"))

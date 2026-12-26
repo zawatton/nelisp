@@ -75,6 +75,9 @@
 
 (defvar native-comp-enable-subr-trampolines)
 
+;; cdl is obsolete and not preloaded in GNU: load it as a user would.
+(require 'cdl)
+
 (par-vendor-a-row cdl ("cdl" 'cdl-get-file)
   (let ((native-comp-enable-subr-trampolines nil)
         (call (symbol-function 'call-process))
