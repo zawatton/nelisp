@@ -6165,7 +6165,10 @@
     ;; one run when it does, 0 to leave the question to Lisp.
     (defun nl_la_context (env buffer table)
       (let* ((r (- buffer 6)))
-        (nl_rx_context env (ptr-read-u64 r 80) (nl_la_value env 19) table)))
+        ;; Without `parse-sexp-lookup-properties' the answer is nil: do not
+        ;; look up the buffer-local `syntax-propertize-function' for it.
+        (if (= (nl_la_value env 18) 3) 3
+          (nl_rx_context env (ptr-read-u64 r 80) (nl_la_value env 19) table))))
     ;; 3 when the subject with interval tree ROOT needs no syntax context, the
     ;; context vector filled for one run when it does, 0 when it cannot be.
     (defun nl_rx_context (env root function table)
@@ -6882,6 +6885,17 @@
                                              (m5_strlen regexp) (ptr-read-u64 row 10)) 1)
                             0)
                           (seq
+                           ;; A content hit for another string object moves
+                           ;; the entry to this object's identity slot, so
+                           ;; its next call takes the identity path.
+                           (if (if (= k 2) (/= (ptr-read-u64 row 2) regexp) 0)
+                               (seq (wf_dirty_fx_vector row)
+                                    (wf_dirty_fx_vector ring)
+                                    (ptr-write-u64 row 2 regexp)
+                                    (ptr-write-u64 ring (+ 10 (* base 8))
+                                                   (ptr-read-u64 ring (+ 2 (* base 8))))
+                                    (ptr-write-u64 ring (+ 2 (* base 8)) row))
+                             0)
                            (if (= (ptr-read-u64 row 2) regexp)
                                (ptr-write-u64 row 26 epoch) 0)
                            (ptr-write-u64 (data-addr nl_smd_cache) 616 (ptr-read-u64 row 90))
