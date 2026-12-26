@@ -790,4 +790,6 @@ indentation step.  However, if the major mode’s indentation facility
 inserts one or more TAB characters, this variable will affect the
 indentation step as well, even if ‘indent-tabs-mode’ is non-nil.")
 (put 'tab-width 'standard-value '(8))
+
+
 ;;; emacs-subr-extras.el ends here
