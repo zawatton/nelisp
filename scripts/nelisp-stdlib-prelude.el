@@ -38911,7 +38911,9 @@ SYNTAX should be \" \", \"w\", \".\" or \"_\"."
       (signal 'wrong-type-argument (list 'symbolp variable)))
     (when (eq (indirect-variable variable) variable)
       (signal 'error (list "Cannot undeclare a variable that is not an alias" variable)))
-    (makunbound variable)))
+    (makunbound variable)
+    ;; eval.c Finternal_delete_indirect_variable also drops the doc string.
+    (put variable 'variable-documentation nil)))
 
 ;; GNU DEFVAR_PER_BUFFER (buffer.c) and bindings.el: these variables become
 ;; local to a buffer on assignment.  Missing ones get GNU's initial default;
