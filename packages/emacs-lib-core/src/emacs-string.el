@@ -346,21 +346,33 @@ space character, and leading/trailing whitespace is removed."
 ;; `unless (fboundp ...)'.  collate-* fall back to byte order (no locale
 ;; collation in the standalone runtime).
 
+;; The C.UTF-8 collation of glibc is code point order; ignoring case it
+;; folds with `towlower', which differs from `downcase' on a few letters.
+(defun emacs-string--towlower (s)
+  "Return S, a string or symbol, with each character folded as `towlower'."
+  (apply #'string
+         (mapcar (lambda (c)
+                   (pcase c
+                     (#x130 ?i)
+                     (#x212a ?k)
+                     (#x212b #xe5)
+                     (#x2126 #x3c9)
+                     (#x3f4 #x3b8)
+                     (_ (downcase c))))
+                 (if (symbolp s) (symbol-name s) s))))
+
 (unless (fboundp 'string-collate-lessp)
   (defun string-collate-lessp (s1 s2 &optional _locale ignore-case)
-    "Return non-nil if S1 is less than S2.
-The standalone runtime has no locale collation, so this falls back to
-byte order (`string-lessp'); IGNORE-CASE folds with `downcase'."
+    "Return non-nil if S1 is less than S2 in the C.UTF-8 collation."
     (if ignore-case
-        (string-lessp (downcase s1) (downcase s2))
+        (string-lessp (emacs-string--towlower s1) (emacs-string--towlower s2))
       (string-lessp s1 s2))))
 
 (unless (fboundp 'string-collate-equalp)
   (defun string-collate-equalp (s1 s2 &optional _locale ignore-case)
-    "Return non-nil if S1 and S2 are equal.
-Falls back to `string-equal'; IGNORE-CASE folds with `downcase'."
+    "Return non-nil if S1 and S2 collate the same."
     (if ignore-case
-        (string-equal (downcase s1) (downcase s2))
+        (string-equal (emacs-string--towlower s1) (emacs-string--towlower s2))
       (string-equal s1 s2))))
 
 (when (fboundp 'nl-ffi-call)

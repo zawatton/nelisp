@@ -244,7 +244,7 @@ invisible run with an ellipsis contributes \"...\", as GNU measures it."
     "Return the Unicode bidi class of CHARACTER when its property is known."
     (let ((class (and (fboundp 'get-char-code-property)
                       (get-char-code-property character 'bidi-class))))
-      (or (and (memq class '(L R AL)) class)
+      (or class
           ;; The character property table is the source of truth.  These
           ;; ranges are a bootstrap fallback for images loaded before it.
           (cond
@@ -256,8 +256,7 @@ invisible run with an ellipsis contributes \"...\", as GNU measures it."
                 (and (>= character #xfe70) (<= character #xfeff))) 'AL)
            ((and (fboundp 'get-char-code-property)
                  (memq (get-char-code-property character 'general-category)
-                       '(Lu Ll Lt Lm Lo))) 'L)
-           (t class)))))
+                       '(Lu Ll Lt Lm Lo))) 'L)))))
 
   (defun emacs-cc-xdisp-1--bidi-paragraph-start (position regexp)
     "Return the preceding bidi paragraph start at POSITION using REGEXP."
