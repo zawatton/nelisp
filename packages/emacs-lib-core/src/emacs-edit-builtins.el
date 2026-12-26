@@ -446,7 +446,7 @@ Native commands use `current-buffer' and its change hooks/undo.  The shared
 pure-buffer adapter records changes in its ec-buffer undo history."
     (interactive "*P\np")
     (let ((count (prefix-numeric-value n)))
-      (when (< count 0) (error "Negative repetition argument %d" count))
+      (when (< count 0) (error "Repetition argument has to be non-negative"))
       (if (not (emacs-edit--pure-buffer-p))
           (emacs-edit--gnu-newline n interactive)
         (let ((beg (nelisp-ec-point)))
@@ -3450,14 +3450,10 @@ skip the kill entirely."))
     "Text properties to discard when yanking, or t to discard all of them."))
 
 (unless (boundp 'yank-handled-properties)
-  ;; GNU Emacs ships three handlers here (`yank-handler', `font-lock-face'
-  ;; and `category').  None of them is ported, so an empty list is the
-  ;; accurate statement of what this substrate does with yanked properties.
-  ;; Naming the handlers anyway would put void functions in a list that
-  ;; `insert-for-yank' walks.
-  (defvar yank-handled-properties nil
-    "Alist of (PROPERTY . FUNCTION) run over yanked text.
-Empty here: the handlers GNU Emacs installs are not ported."))
+  (defvar yank-handled-properties
+    '((font-lock-face . yank-handle-font-lock-face-property)
+      (category . yank-handle-category-property))
+    "Alist of (PROPERTY . FUNCTION) run over yanked text."))
 
 (unless (boundp 'yank-undo-function)
   (defvar yank-undo-function nil
