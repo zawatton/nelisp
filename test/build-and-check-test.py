@@ -11,6 +11,10 @@ TOOL = Path(__file__).resolve().parents[1] / 'tools/ai/build-and-check.py'
 # Called as `nelisp --cold-load-from DUMP --eval FORM'.  It prints "ok" for a
 # row unless the dump's text names the row as broken.
 RUNTIME = r'''#!/bin/sh
+case "$4" in *BASE-PAIR-OK*)
+  if grep -qx other-binary "$2"; then exit 1; fi
+  echo BASE-PAIR-OK; exit 0;;
+esac
 row=$(printf '%s' "$4" | grep -o 'par-[a-z]*\.el' | tail -1)
 if grep -qx "${row%.el}" "$2"; then echo broken; else echo ok; fi
 echo NEMLSPAR-END
@@ -62,6 +66,20 @@ class BuildAndCheck(unittest.TestCase):
         done = self.run_tool()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn('new failures: 0', done.stdout)
+
+    def test_save_base_wants_a_pair_that_loads(self):
+        (self.root / 'build/nemacs-runtime.dump').write_text('other-binary\n')
+        done = self.run_tool('--save-base')
+        self.assertEqual(done.returncode, 2)
+        self.assertIn('loads in none of', done.stderr)
+        self.assertFalse((self.root / 'build/base/nelisp').exists())
+        # The older binary that does load it is taken instead of the new one.
+        older = self.root / 'target/nelisp'
+        older.write_text(RUNTIME.replace('other-binary', 'nothing'))
+        older.chmod(0o755)
+        done = self.run_tool('--save-base')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual((self.root / 'build/base/nelisp').read_text(), older.read_text())
 
     def test_stops_at_the_failing_stage(self):
         (self.root / 'dump-content').write_text('')

@@ -21,6 +21,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = Path(__file__).resolve().parent / 'selfgate' / 'run-par-dump-rows.py'
@@ -82,6 +83,16 @@ def all_rows(root):
     return [p.stem for p in sorted((root / 'test').glob('par-*.el')) if p.stem not in excluded]
 
 
+def loads(binary, dump, root):
+    """True when DUMP loads in BINARY: a dump belongs to the binary that baked it."""
+    with tempfile.TemporaryDirectory() as home:
+        env = dict(os.environ, HOME=home, NELISP_HOME=str(root), LC_ALL='C.UTF-8')
+        done = subprocess.run([str(binary), '--cold-load-from', str(dump), '--eval',
+                               '(progn (nemacs-runtime-dump-reinit) (princ "BASE-PAIR-OK\\n") (kill-emacs 0))'],
+                              cwd=home, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=180)
+    return done.returncode == 0 and b'BASE-PAIR-OK' in done.stdout
+
+
 def copy_pair(binary, dump, directory):
     """Copy a runtime (with its .cold companions) and its dump into DIRECTORY."""
     directory.mkdir(parents=True, exist_ok=True)
@@ -116,10 +127,12 @@ def main():
     out = (args.out or root / 'build/build-and-check').resolve()
     saved = root / 'build/base'
     if args.save_base:
-        current = binary if binary.exists() or args.binary else (root / 'target/nelisp')
-        for path in (current, dump):
-            if not path.exists():
-                parser.error(f'no {path} to save')
+        candidates = [binary] if args.binary else [binary, root / 'target/nelisp']
+        if not dump.exists():
+            parser.error(f'no dump at {dump}')
+        current = next((b for b in candidates if b.exists() and loads(b, dump, root)), None)
+        if current is None:
+            parser.error(f'{dump} loads in none of: {", ".join(map(str, candidates))}')
         copy_pair(current, dump, saved)
         say(f'base saved from {current} and {dump} into {saved}')
         return 0
@@ -153,7 +166,7 @@ def main():
         parser.error(f'no binary at {binary}')
     if not args.no_bake:
         stage('bake', ['make', '-f', 'mk/emacs-lib.mk', 'bake-runtime-dump', f'NELISP_BIN={binary}',
-                       f'NEMACS_RUNTIME_DUMP={dump}', f'EMACS={os.environ.get("EMACS") or "emacs"}'],
+                       f'NEMACS_RUNTIME_DUMP={dump}', f'EMACS={os.environ.get("EMACS") or "emacs"} --batch'],
               out / 'bake.log', env, root)
     if not dump.exists():
         parser.error(f'no dump at {dump}')
