@@ -37,14 +37,15 @@ Neither address space randomization nor the usual allocators use it.")
   "Functions that keep their own system calls.")
 
 (defun nelisp-library-runtime-bss-unit (unit)
-  "Add the word `nl_library_registry' to UNIT and return it.
-The prelink proof knows the data symbols of units that have text."
-  (let ((sections (plist-get unit :sections)))
-    (plist-put unit :sections
-               (append (cl-remove 'bss sections :key #'car) (list (cons 'bss 8))))
+  "Add the word `nl_library_registry' to the BSS of UNIT and return it.
+UNIT is the arena base unit: the prelink proof accepts data targets only
+there."
+  (let* ((bss (assq 'bss (plist-get unit :sections)))
+         (offset (logand (+ (cdr bss) 7) -8)))
+    (setcdr bss (+ offset 8))
     (plist-put unit :symbols
                (append (plist-get unit :symbols)
-                       (list (nelisp-link-symbol "nl_library_registry" 0
+                       (list (nelisp-link-symbol "nl_library_registry" offset
                                                  :section 'bss :bind 'global
                                                  :type 'object))))))
 

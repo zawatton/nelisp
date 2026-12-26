@@ -81810,7 +81810,7 @@ is unchanged by this argument."
          (library (when (featurep 'nelisp-library-runtime)
                     (nelisp-standalone--compile-to-unit
                      "library.o" (nelisp-library-runtime-forms))))
-         (_library-bss (when library (nelisp-library-runtime-bss-unit library)))
+         (_library-bss (when library (nelisp-library-runtime-bss-unit arena-base)))
          (nelisp-standalone--rooted-protocol-startup-source
           (nelisp-standalone--build-trace-phase "proof-prepare"
             (let ((nelisp-standalone--native-startup-eval-p eval-p))
