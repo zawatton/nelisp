@@ -4421,8 +4421,8 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                (string-suffix-p ".eln" resolved))
           (emacs-load--load-eln resolved nil))
          ((and (not elc-path)
-               (eq (aref resolved (1- (length resolved))) ?o)
-               (string-suffix-p ".so" resolved))
+               (boundp 'module-file-suffix)
+               (string-suffix-p module-file-suffix resolved))
           (emacs-load--load-module resolved))
          (t
           (let* (;; GNU can recognize a compiled header in a file of any name.
@@ -4619,7 +4619,8 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                  (not (or (file-name-directory file)
                           (string-suffix-p ".el" file)
                           (string-suffix-p ".elc" file)
-                          (string-suffix-p ".so" file))))
+                          (and (boundp 'module-file-suffix)
+                               (string-suffix-p module-file-suffix file)))))
             suffixes
           (append suffixes representations)))))
 
@@ -5340,7 +5341,7 @@ Unlike `load', this never searches `load-path' or adds a suffix."
   (when (equal load-suffixes '(".el"))
     (setq load-suffixes '(".elc" ".el")))
   ;; lread.c syms_of_lread, HAVE_MODULES.
-  (setq module-file-suffix ".so")
+  (setq module-file-suffix (if (eq system-type 'windows-nt) ".dll" ".so"))
   (unless (member module-file-suffix load-suffixes)
     (setq load-suffixes (cons module-file-suffix load-suffixes)))
   (provide 'nelisp-elc-load)

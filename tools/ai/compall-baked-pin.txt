@@ -668,3 +668,8 @@ emacs-process--result-value
 files--lock-for-modified
 files--splice-at-offset
 emacs-edit--forward-word-perbuf
+nelisp-module--extract-time
+nelisp-module--thread-id
+nelisp-module--timespec
+nelisp-module--unmap
+nelisp-module--windows-p

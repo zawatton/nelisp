@@ -126,10 +126,27 @@ fast exit check, address of the first environment stub.")
     (while (/= (ptr-read-u8 address length) 0) (setq length (1+ length)))
     (nelisp-module--read-bytes address length)))
 
+(defun nelisp-module--windows-p ()
+  "Return non-nil on Windows, after loading what modules need there."
+  (and (eq system-type 'windows-nt)
+       (require 'emacs-cc-emacs-module-w32)))
+
+(defun nelisp-module--unmap (address length)
+  (if (nelisp-module--windows-p)
+      (nelisp-module-w32--unmap address)
+    (syscall-direct 11 address length 0 0 0 0)))
+
+(defun nelisp-module--thread-id ()
+  (if (nelisp-module--windows-p)
+      (nelisp-module-w32--thread-id #'nelisp-module--with-cstring)
+    (syscall-direct 186 0 0 0 0 0 0)))
+
 (defun nelisp-module--map (length protection)
   "Return the address of LENGTH fresh bytes with PROTECTION (mmap's)."
-  (let ((address (syscall-direct 9 0 length protection 34 -1 0)))
-    (when (< -4096 address 0) (nelisp-module--memory-full))
+  (let ((address (if (nelisp-module--windows-p)
+                     (nelisp-module-w32--map length)
+                   (syscall-direct 9 0 length protection 34 -1 0))))
+    (when (< -4096 address 1) (nelisp-module--memory-full))
     address))
 
 ;;;; Machine code
@@ -210,6 +227,13 @@ values for rax, rdx and xmm0."
          (first (+ page 512))
          (count (length nelisp-module--entries))
          (entry (nelisp-native-load--symbol-addr "nelisp_module_callback_entry")))
+    (if (nelisp-module--windows-p)
+        (nelisp-module--write-bytes
+         page
+         (nelisp-module-w32--page
+          entry control count
+          (seq-position nelisp-module--entries '(nelisp-module--extract-time . 0))
+          #'nelisp-module--word-bytes))
     (nelisp-module--write-bytes
      page (apply #'unibyte-string
                  (nelisp-module--common-code entry control)))
@@ -229,8 +253,10 @@ values for rax, rdx and xmm0."
         (nelisp-module--write-bytes
          stub (apply #'unibyte-string
                      (append (list #xb8 (logand i 255) (ash i -8) 0 0 #xe9)
-                             (butlast (nelisp-module--word-bytes distance) 4))))))
-    (unless (= (syscall-direct 10 page 4096 5 0 0 0) 0)
+                             (butlast (nelisp-module--word-bytes distance) 4)))))))
+    (unless (if (nelisp-module--windows-p)
+                (nelisp-module-w32--protect-code page 4096 (+ control 256))
+              (= (syscall-direct 10 page 4096 5 0 0 0) 0))
       (signal 'module-load-failed (list "Cannot make the module stubs executable")))
     (vector (emacs-pid) thunk control to-bits to-float check first)))
 
@@ -250,7 +276,7 @@ values for rax, rdx and xmm0."
   (when (and nelisp-module--state (eq (aref nelisp-module--state 0) (emacs-pid)))
     (let ((control (aref nelisp-module--state 2)))
       (nelisp-module--write-word (+ control 8) (nelisp--native-env))
-      (nelisp-module--write-word (+ control 16) (syscall-direct 186 0 0 0 0 0 0)))))
+      (nelisp-module--write-word (+ control 16) (nelisp-module--thread-id)))))
 
 (defalias 'nelisp-module--ptr-call (and (fboundp 'ptr-call) (symbol-function 'ptr-call))
   "`ptr-call', under a name that backtraces leave out.")
@@ -437,7 +463,7 @@ call of a module function does."
 
 (defun nelisp-module--dladdr (address)
   "Return (SYMBOL . FILE) of the C function at ADDRESS, or nil."
-  (when (nelisp-module--state)
+  (when (and (not (nelisp-module--windows-p)) (nelisp-module--state))
     (let* ((info (+ (aref nelisp-module--state 2) 128))
            (function (nelisp-module--dlsym 0 "dladdr")))
       (unless (eq function 0)
@@ -748,14 +774,25 @@ call of a module function does."
 
 (defun nelisp-module--extract-time (_env frame)
   (let ((time (nelisp-module--timespec (nelisp-module--lisp-arg frame 1))))
-    (ptr-write-u64 frame 72 (cdr time))
-    (car time)))
+    (if (nelisp-module--windows-p)
+        ;; The third slot is the result's address, which is also returned.
+        (let ((result (nelisp-module--arg frame 2)))
+          (nelisp-module--write-word result (car time))
+          (nelisp-module--write-word (+ result 8) (cdr time))
+          result)
+      (ptr-write-u64 frame 72 (cdr time))
+      (car time))))
 
 (defun nelisp-module--make-time (env frame)
-  (nelisp-module--value
-   env (cons (+ (* (nelisp-module--read-signed (+ frame 8)) 1000000000)
-                (nelisp-module--read-signed (+ frame 16)))
-             1000000000)))
+  (let* ((windows (nelisp-module--windows-p))
+         ;; Win64 passes the address of the struct; tv_nsec is a `long'.
+         (struct (if windows (nelisp-module--arg frame 1) (+ frame 8))))
+    (nelisp-module--value
+     env (cons (+ (* (nelisp-module--read-signed struct) 1000000000)
+                  (if windows
+                      (nelisp-module--read-int (+ struct 8))
+                    (nelisp-module--read-signed (+ struct 8))))
+               1000000000))))
 
 (defun nelisp-module--extract-big-integer (_env frame)
   (let ((n (nelisp-module--lisp-arg frame 1))
@@ -807,6 +844,9 @@ call of a module function does."
     0))
 
 (defun nelisp-module--open-channel (_env frame)
+  (when (nelisp-module--windows-p)
+    ;; GNU returns a C runtime file descriptor (_open_osfhandle).
+    (error "Module channels are not supported on Windows"))
   (emacs-cc-pipe-process-1--open-channel (nelisp-module--lisp-arg frame 1)))
 
 (defun nelisp-module--make-interactive (_env frame)
@@ -883,7 +923,7 @@ environment function has the condition `debug'."
          (entry (aref nelisp-module--entries index))
          (address (nelisp-module--read-word frame)))
     (when nelisp-module--assertions
-      (cond ((/= (syscall-direct 186 0 0 0 0 0 0)
+      (cond ((/= (nelisp-module--thread-id)
                  (nelisp-module--read-word (+ (aref nelisp-module--state 2) 16)))
              (nelisp-module--abort
               "Module function called from outside the current Lisp thread"))
@@ -963,7 +1003,7 @@ The evaluator calls this for a record of type `module-function'."
                                                 (aref (aref function 9) 0)))))
               (nelisp-module--leave env)
               (nelisp-module--object result)))
-        (when large (syscall-direct 11 vector large 0 0 0 0))
+        (when large (nelisp-module--unmap vector large))
         (nelisp-module--free-env env)))))
 
 (defun nelisp-module--dl (name &rest arguments)
@@ -979,15 +1019,24 @@ The evaluator calls this for a record of type `module-function'."
     (unwind-protect
         (progn (unless (equal bytes "") (nelisp-module--write-bytes address bytes))
                (funcall function address))
-      (syscall-direct 11 address size 0 0 0 0))))
+      (nelisp-module--unmap address size))))
 
 (defun nelisp-module--dlsym (handle name)
   "Return the address of NAME in HANDLE, or 0."
-  (nelisp-module--with-cstring
-   name (lambda (address) (nelisp-module--dl "dlsym" handle address))))
+  (if (nelisp-module--windows-p)
+      (nelisp-module-w32--export handle name #'nelisp-module--with-cstring)
+    (nelisp-module--with-cstring
+     name (lambda (address) (nelisp-module--dl "dlsym" handle address)))))
 
 (defun nelisp-module--dlopen (file)
   "Open the shared object FILE and return its handle, or signal."
+  (if (nelisp-module--windows-p)
+      (let ((result (nelisp-module-w32--load-library
+                     file #'nelisp-module--with-cstring)))
+        (when (eq (car result) 0)
+          (signal 'module-open-failed
+                  (list file (format "LoadLibrary error %d" (cdr result)))))
+        (car result))
   (nelisp-module--with-cstring
    file
    (lambda (address)
@@ -997,7 +1046,7 @@ The evaluator calls this for a record of type `module-function'."
          (signal 'module-open-failed
                  (list file (nelisp-module--read-cstring
                              (nelisp-module--dl "dlerror")))))
-       handle))))
+       handle)))))
 
 (defun nelisp-module--init (file)
   "Load the module FILE."
@@ -1048,10 +1097,11 @@ The evaluator calls this for a record of type `module-function'."
   (let ((file (car arguments)))
     (unless (stringp file)
       (signal 'wrong-type-argument (list 'stringp file)))
-    (condition-case nil
-        (nelisp-module--dl "dlerror")
-      ;; The statically linked runtime.
-      (nelisp-unsupported-primitive (nelisp-module--open-error file)))
+    (unless (nelisp-module--windows-p)
+      (condition-case nil
+          (nelisp-module--dl "dlerror")
+        ;; The statically linked runtime.
+        (nelisp-unsupported-primitive (nelisp-module--open-error file))))
     (nelisp-module--init file)))
 
 ;; GNU's backtraces show only the module function, not what serves it.
