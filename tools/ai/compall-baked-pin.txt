@@ -657,3 +657,5 @@ emacs-process-posix--await-exec
 emacs-process-posix--close-gate
 nelisp-buffer--convert-intervals
 emacs-process--native-write
+emacs-process-posix--spawn-attributes
+emacs-process-posix--spawn-pty-child

@@ -75,6 +75,13 @@
                               :filter (lambda (_p s) (setq out (+ out (length s)))) :sentinel #'ignore)))
         (let ((sent (condition-case e (progn (process-send-string p big) (when (process-live-p p) (process-send-eof p)) t) (error (car e)))))
           (par-wait p) (list sent out (process-status p))))))
+  ;; A child gets the default SIGPIPE: a writer whose reader left dies quietly.
+  (par-row 'sigpipe-call-process (with-temp-buffer (call-process "sh" nil t nil "-c" "yes | head -n 1") (buffer-string)))
+  (dolist (type '(pipe pty))
+    (par-row (list 'sigpipe type)
+      (let* ((out "") (p (make-process :name "p12" :command '("sh" "-c" "yes | head -n 1") :connection-type type
+                                       :filter (lambda (_p s) (setq out (concat out s))) :sentinel #'ignore)))
+        (par-wait p) (list out (process-exit-status p)))))
   (par-row 'async-delete (let (log) (let ((p (make-process :name "p7" :command '("sleep" "5") :sentinel (lambda (_p m) (push m log))))) (delete-process p) (par-wait p) (list log (process-status p) (process-exit-status p) (memq p (process-list))))))
   (par-row 'async-send (let (out) (let ((p (make-process :name "p8" :command '("cat") :connection-type 'pipe :filter (lambda (_p s) (push s out))))) (process-send-string p "hi\n") (process-send-string p "é日\n") (process-send-eof p) (par-wait p) (list (apply #'concat (nreverse out)) (process-status p)))))
   (par-row 'async-send-region (let (out) (with-temp-buffer (insert "abc\ndef\n") (let ((p (make-process :name "p9" :command '("cat") :connection-type 'pipe :filter (lambda (_p s) (push s out))))) (process-send-region p 1 4) (process-send-eof p) (par-wait p) (apply #'concat (nreverse out))))))
