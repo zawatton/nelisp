@@ -886,6 +886,11 @@
 (if (boundp 'xwidget-webkit-disable-javascript) (internal--define-uninitialized-variable 'xwidget-webkit-disable-javascript) (condition-case nil (defvar xwidget-webkit-disable-javascript nil) (error nil)))
 (if (boundp 'yes-or-no-prompt) (internal--define-uninitialized-variable 'yes-or-no-prompt) (condition-case nil (defvar yes-or-no-prompt "(yes or no) ") (error nil)))
 
+;; DEFVAR_PER_BUFFER: `kill-local-variable' notifies no watcher for these
+;; (data.c Fkill_local_variable, SYMBOL_FORWARDED).
+(dolist (symbol '(abbrev-mode auto-fill-function bidi-display-reordering bidi-paragraph-direction bidi-paragraph-separate-re bidi-paragraph-start-re buffer-auto-save-file-format buffer-auto-save-file-name buffer-backed-up buffer-display-count buffer-display-table buffer-display-time buffer-file-coding-system buffer-file-format buffer-file-name buffer-file-truename buffer-invisibility-spec buffer-read-only buffer-saved-size buffer-undo-list cache-long-scans ctl-arrow cursor-in-non-selected-windows cursor-type default-directory fill-column fringe-cursor-alist fringe-indicator-alist fringes-outside-margins header-line-format horizontal-scroll-bar indicate-buffer-boundaries indicate-empty-lines left-fringe-width left-margin left-margin-width line-spacing local-abbrev-table local-minor-modes major-mode mark-active mode-line-format mode-name overwrite-mode point-before-scroll right-fringe-width right-margin-width scroll-bar-height scroll-bar-width scroll-down-aggressively scroll-up-aggressively selective-display selective-display-ellipses tab-line-format tab-width text-conversion-style truncate-lines vertical-scroll-bar word-wrap))
+  (put symbol 'nelisp--per-buffer t))
+
 ;; Skipped (value computed at run time in C, or kboard-local):
 ;;   byte-code-meter: initial value computed in C: make_nil_vector (256)
 ;;   bytecomp-version-regexp: initial value computed in C: build_string ("^

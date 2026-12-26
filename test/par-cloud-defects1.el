@@ -42,3 +42,33 @@
 ;; GNU without native compilation leaves this one void.
 (par-cd1 (or (not (boundp 'comp-subr-arities-h))
              (hash-table-p comp-subr-arities-h)))
+
+;; 4. kill-local-variable and set-default-toplevel-value notify watchers.
+(defvar par-cd1-log nil)
+(defun par-cd1-watch (symbol value operation where)
+  (push (list symbol value operation (and where (buffer-name where)))
+        par-cd1-log))
+(defmacro par-cd1-w (&rest body)
+  `(progn (setq par-cd1-log nil)
+          (par-cd1 (list (progn ,@body) (reverse par-cd1-log)))))
+(defvar par-cd1-var 0)
+(defvar par-cd1-plain 0)
+(defvaralias 'par-cd1-alias 'par-cd1-var)
+(make-variable-buffer-local 'par-cd1-auto-local)
+(add-variable-watcher 'par-cd1-var #'par-cd1-watch)
+(add-variable-watcher 'par-cd1-plain #'par-cd1-watch)
+(add-variable-watcher 'par-cd1-auto-local #'par-cd1-watch)
+(add-variable-watcher 'fill-column #'par-cd1-watch)
+(par-cd1-w (set-default-toplevel-value 'par-cd1-var 1))
+(par-cd1-w (with-temp-buffer (kill-local-variable 'par-cd1-var)))
+(par-cd1-w (with-temp-buffer
+             (make-local-variable 'par-cd1-var)
+             (setq par-cd1-var 5)
+             (kill-local-variable 'par-cd1-var)))
+(par-cd1-w (with-temp-buffer (kill-local-variable 'par-cd1-var)))
+(par-cd1-w (with-temp-buffer
+             (make-local-variable 'par-cd1-alias)
+             (kill-local-variable 'par-cd1-alias)))
+(par-cd1-w (kill-local-variable 'par-cd1-plain))
+(par-cd1-w (with-temp-buffer (kill-local-variable 'par-cd1-auto-local)))
+(par-cd1-w (with-temp-buffer (kill-local-variable 'fill-column)))

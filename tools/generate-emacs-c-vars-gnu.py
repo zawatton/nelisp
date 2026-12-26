@@ -158,6 +158,10 @@ with open(OUT, 'w') as o:
         else:
             o.write(f"(if (boundp '{en}) (internal--define-uninitialized-variable '{en}) (condition-case nil (defvar {en} {v}) (error nil)))\n")
         if bl: o.write(f"(make-variable-buffer-local '{en})\n")
+    o.write("\n;; DEFVAR_PER_BUFFER: `kill-local-variable' notifies no watcher for these\n"
+            ";; (data.c Fkill_local_variable, SYMBOL_FORWARDED).\n"
+            "(dolist (symbol '(" + ' '.join(n for n, _, bl in res if bl) + "))\n"
+            "  (put symbol 'nelisp--per-buffer t))\n")
     o.write("\n;; Skipped (value computed at run time in C, or kboard-local):\n")
     for n, why in sorted(set(skipped)):
         if n not in seen: o.write(f";;   {n}: {why}\n")

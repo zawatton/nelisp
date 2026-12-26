@@ -15,3 +15,11 @@
 (t t)
 (t t t t t t)
 t
+(nil ((par-cd1-var 1 set nil)))
+(par-cd1-var nil)
+(par-cd1-var ((par-cd1-var 5 set " *temp*") (par-cd1-var nil makunbound " *temp*")))
+(par-cd1-var ((par-cd1-var nil makunbound " *temp*")))
+(par-cd1-var ((par-cd1-var nil makunbound " *temp*")))
+(par-cd1-plain nil)
+(par-cd1-auto-local ((par-cd1-auto-local nil makunbound " *temp*")))
+(fill-column nil)
