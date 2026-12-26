@@ -5385,6 +5385,12 @@ trailing newline) that `message' would otherwise do.")
   (nelisp--hash-capacity table)
   (and (> (length (nelisp--hash-meta table)) 4) (aref (nelisp--hash-meta table) 4)))
 
+(unless (fboundp 'hash-table-contains-p)
+  (defun hash-table-contains-p (key table)
+    "Return non-nil if TABLE has an element with KEY."
+    (let ((missing (make-symbol "missing")))
+      (not (eq (gethash key table missing) missing)))))
+
 (defun copy-hash-table (table)
   (nelisp--hash-capacity table)
   (let* ((m (nelisp--hash-meta table)) (copy (copy-sequence m)))
