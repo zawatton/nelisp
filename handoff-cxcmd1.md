@@ -402,3 +402,9 @@ gamma delta
 - `cycle-spacing` is another reproducible match-data difference: in the prepared `alpha beta` fixture, GNU leaves nil and runtime leaves `(0 4)`. GNU's current definition is in `simple.el`; the runtime has no indexed source owner, and `just-one-space` already matches. Keep the minimal case open while taking the button/region group next.
 - Next: resolve the remaining `merge-tabs`, `tab-bar-merge-tabs`, and `table-recognize-cell` entries, then return to `cycle-spacing`.
 - anvil: `nested-defun-read`, `defs-search`, `file-create`, `anvil-golden`, and `anvil-rowdiff` helped. No patches.
+
+## Remaining list and table commands (2026-06-10)
+- The remaining three commands in the raw `(3 4)` match-data group were `merge-tabs`, `tab-bar-merge-tabs`, and `table-recognize-cell`. Their focused rows match GNU (3/3), closing that seven-command group.
+- Counts: 2,372 compared, 1,738 equal, 395 fixed, 634 left (507 output differences, 127 process failures); 749 skipped.
+- Next open source-backed probes: `tabulated-list-narrow-current-column`, `tabulated-list-widen-current-column`, and `transpose-lines` still differ at `MATCH` (GNU nil, runtime `(0 4)`). `cycle-spacing` has the same first differing line. These rows were removed after the current-source probe confirmed the mismatch.
+- anvil: `file-create`, `anvil-golden`, `anvil-rowdiff`, `nested-defun-read`, and `defs-search` helped. No patches.
