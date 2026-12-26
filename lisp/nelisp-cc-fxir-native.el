@@ -2165,11 +2165,13 @@ function, because the compiler rejects an empty unit."
 This deliberately small effect summary proves only absence of calls, memory,
 global references and traps.  Ordinary inlining still applies all its checks.
 The source DSL is inspected before normalization: every accepted operation
-already has a nontrapping scalar compiler lowering.  Unknown syntax declines."
+already has a nontrapping scalar compiler lowering.  Value-word forms are
+lowered first.  Unknown syntax declines."
   (when (equal (or target (getenv "NELISP_STANDALONE_TARGET") "linux-x86_64")
                "linux-x86_64")
     (let ((providers (make-hash-table :test 'eq)) result
-          (catalog (or forms nelisp-cc-fxir-native--shared-source)))
+          (catalog (nelisp-value-layout-lower
+                    (or forms nelisp-cc-fxir-native--shared-source))))
       (cl-labels
           ((binder-p (name)
              (and (symbolp name) name (not (memq name '(t nil)))

@@ -4078,7 +4078,8 @@ twice appears twice; readers keep the last occurrence of each unit."
                           (memq name nelisp-cc-fxir-native--fixed-boundaries)
                           ;; Do not exempt a replaced or imported provider.
                           (equal (cl-find name (cdr source) :key #'cadr)
-                                 (cl-find name nelisp-cc-fxir-native--shared-source :key #'cadr))))
+                                 (nelisp-value-layout-lower
+                                  (cl-find name nelisp-cc-fxir-native--shared-source :key #'cadr)))))
                    nelisp-standalone--inline-boundaries)))
             (nelisp-standalone--inline-unit-source
              (nelisp-standalone--inline-source source imports))))
@@ -51035,7 +51036,8 @@ defined twice is left out: the lowering must open the definition that links."
                         (pcase f
                           (`(defun ,name ,params . ,body)
                            (if (gethash name table) (push name dup)
-                             (puthash name (cons params body) table)))
+                             (puthash name (nelisp-value-layout-lower (cons params body))
+                                      table)))
                           (`(seq . ,rest) (walk rest))))))
           (walk (append nelisp-standalone--applyfn-core-helpers
                         nelisp-standalone--applyfn-fa-file-helpers
@@ -51070,7 +51072,8 @@ must open the definition that links."
                       (pcase f
                         (`(defun ,name ,params . ,body)
                          (if (gethash name table) (push name dup)
-                           (puthash name (cons params body) table)))
+                           (puthash name (nelisp-value-layout-lower (cons params body))
+                                      table)))
                         (`(seq . ,rest) (walk rest))))))
         (walk (append nelisp-standalone--applyfn-core-helpers
                       nelisp-standalone--applyfn-fa-file-helpers
@@ -52218,7 +52221,7 @@ RESOLVED uses the operand base and arity validation from its caller."
       (cl-labels ((rewrite (node)
                     (pcase node
                       (`(seq (setq op (seq (setq a ,fetch)
-                                           (if (= (logand a 1) 1) (sar a 2)
+                                           (if (vw-is immediate a) (sar a 2)
                                              (wf_bytecode_w_int a))))
                              ,dispatch)
                        (if-let* ((plan (nelisp-standalone--fx-dispatch-table dispatch)))
@@ -52229,7 +52232,7 @@ RESOLVED uses the operand base and arity validation from its caller."
                                       ;; Keep the ordinary lookup in the hot ELSE arm so x86
                                       ;; falls through the join without a hot-path jump.
                                       (if (/= (logand ,raw 255) ,raw)
-                                          (if (= (logand ,raw 1) 1) 255
+                                          (if (vw-is immediate ,raw) 255
                                             (let* ((legacy (wf_bytecode_w_int ,raw)))
                                               (if (if (>= legacy 0) (<= legacy ,max-op) 0)
                                                   (seq (setq ,raw (vw-fixnum legacy))
@@ -52350,6 +52353,8 @@ extern arms in dynamic builds."
 PARTS (default `nelisp-standalone--applyfn-frame-unit-count') argv-entry units;
 SOURCE without frame leaves is returned alone, as (SOURCE)."
   (let* ((parts (or parts nelisp-standalone--applyfn-frame-unit-count))
+         ;; The parts are balanced by printed size: measure what is compiled.
+         (source (nelisp-value-layout-lower source))
          (forms (cdr source))
          (defs (make-hash-table :test #'eq))
          leaves specs routers)

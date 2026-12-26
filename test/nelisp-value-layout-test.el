@@ -176,6 +176,25 @@ Only the emitted DSL is selected by the generator profile.")
           (should (= (cdr (assq 'string words))
                      (funcall run `(vw-retag ,class string w) w))))))))
 
+;; These passes choose by the shape or size of unit source.  Each one silently
+;; chose differently when it saw the forms instead of what they stand for.
+(ert-deftest nelisp-value-layout/source-passes-see-lowered-forms ()
+  (let ((load-path (cons (expand-file-name "scripts") load-path))
+        (max-lisp-eval-depth 100000))
+    (load "nelisp-standalone-build" nil t))
+  (should (equal (nelisp-cc-fxir-native--closed-scalar-helpers) '(nc_mul_fast)))
+  (should (assq 'data-blob
+                (nelisp-standalone--fx-dense-dispatch nelisp-standalone--applyfn-m5-helpers)))
+  (dolist (table (list (nelisp-standalone--argframe-inline-table)
+                       (nelisp-standalone--argframe-helper-defs)))
+    (maphash (lambda (name def)
+               (should (equal (cons name def)
+                              (cons name (nelisp-value-layout-lower def)))))
+             table))
+  (let ((source '(seq (defun nl_dk () (vw-is cons w)))))
+    (should (equal (nelisp-standalone--applyfn-split-units source)
+                   (list (nelisp-value-layout-lower source))))))
+
 (ert-deftest nelisp-value-layout/word-forms-refuse-an-unknown-class ()
   (should-error (nelisp-value-layout-lower '(seq (vw-is flota w))))
   ;; A local may be named like a Lisp quoting form.

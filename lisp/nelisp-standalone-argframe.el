@@ -10,6 +10,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'nelisp-value-layout)
 
 (define-error 'nelisp-argframe-ineligible "Argument list requires ordinary transport")
 
@@ -639,7 +640,10 @@ MODE, the result keeps FORM whole for list mode (MODE zero)."
   "Lower FORM's argument reads onto BASE and ARGC.
 The indexed pass (`nelisp-argframe--lower-indexed') first, else the
 argument-list walks (`nelisp-argframe-walk-lower', wordroute).
-A form the indexed pass admits is lowered exactly as before."
+A form the indexed pass admits is lowered exactly as before.
+Value-word forms go first: the walks match nil tests and the size limits
+count conses, both of the forms the compiler gets."
+  (setq form (nelisp-value-layout-lower form))
   (condition-case nil
       (nelisp-argframe--lower-indexed form base argc mode)
     (nelisp-argframe-ineligible
@@ -655,6 +659,7 @@ the indexed pass admits are not affected.")
 (defun nelisp-argframe--entry-lower (entry base argc mode)
   "Lower the guarded table ENTRY's body: the indexed pass, else the walk when
 `nelisp-argframe-walk-names' allows ENTRY's name."
+  (setq entry (nelisp-value-layout-lower entry))
   (condition-case err
       (nelisp-argframe--lower-indexed (cddr entry) base argc mode)
     (nelisp-argframe-ineligible
