@@ -724,7 +724,14 @@ Each caller handles ENOSYS, the answer that it gets.")
               (extern-call wait4 process status
                            (:to-d options WNOHANG WUNTRACED WCONTINUED)
                            usage))))
-        (seq (if (> result 0) (nl_dl_rusage_linux usage) 0) result)))
+        ;; A continued child is #x137f here (stopped by SIGCONT) and
+        ;; #xffff in the Linux vocabulary.
+        (seq (if (and (> result 0) (/= status 0))
+                 (if (= (ptr-read-u32 status 0) #x137f)
+                     (ptr-write-u32 status 0 #xffff)
+                   0)
+               0)
+             (if (> result 0) (nl_dl_rusage_linux usage) 0) result)))
     (defun nl_sys_getrusage (who usage)
       (let ((status (nl_dl_ret (extern-call getrusage who usage))))
         (seq (if (< status 0) 0 (nl_dl_rusage_linux usage)) status)))

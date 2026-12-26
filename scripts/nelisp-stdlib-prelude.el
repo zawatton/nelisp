@@ -27171,10 +27171,14 @@ Linux publishes it as the first field of /proc/self/stat.  Separated from
 `nelisp--temp-name-process-token\=' so `emacs-pid\=' can answer the real number
 without inheriting that function's clock fallback, which is a uniqueness
 token rather than a process id and must never be reported as one."
-  (let* ((stat (and (fboundp 'nelisp--syscall-read-file)
-                    (nelisp--syscall-read-file "/proc/self/stat")))
-         (pid (and (stringp stat) (> (length stat) 0)
-                   (string-to-number stat))))
+  (let ((pid (if (eq system-type 'darwin)
+                 ;; No /proc: ask for it, getpid in the Linux vocabulary.
+                 (and (fboundp 'syscall-direct)
+                      (syscall-direct 39 0 0 0 0 0 0))
+               (let ((stat (and (fboundp 'nelisp--syscall-read-file)
+                                (nelisp--syscall-read-file "/proc/self/stat"))))
+                 (and (stringp stat) (> (length stat) 0)
+                      (string-to-number stat))))))
     (and (integerp pid) (> pid 0) pid)))
 
 (unless (fboundp 'emacs-pid)
