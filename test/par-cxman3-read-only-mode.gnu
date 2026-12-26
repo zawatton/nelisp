@@ -1,1 +1,1 @@
-(t nil t (error wrong-number-of-arguments (0 . 1) 2))
+(t nil t (error wrong-number-of-arguments 2))

@@ -1,6 +1,6 @@
 (defun cxman3-delete-backward-capture (thunk)
   (condition-case err (funcall thunk)
-    (error (list 'error (car err) (cdr err)))))
+    (error (list 'error (car err) (if (eq (car err) 'wrong-number-of-arguments) (cddr err) (cdr err))))))
 (with-temp-buffer
   (insert "aλbc")
   (goto-char (point-max))
