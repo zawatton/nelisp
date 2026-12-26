@@ -19,7 +19,7 @@
     (nelisp-asm-x86_64-define-label buf 'f)
     (dolist (sym '(foo bar foo nl_sym_sid foo nl_sym_sid))
       (nelisp-asm-x86_64--append-bytes buf (unibyte-string #xE8))
-      (nelisp-asm-x86_64-emit-reloc buf 'plt32 sym 0)
+      (nelisp-asm-x86_64-emit-reloc buf 'plt32 sym -4)
       (nelisp-asm-x86_64--append-bytes buf (unibyte-string 0 0 0 0)))
     (nelisp-standalone--unit-from-buffer unit buf 'x86_64 nil nil '("f"))))
 

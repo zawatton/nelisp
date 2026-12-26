@@ -4328,45 +4328,52 @@ is sorted, so the unit's bytes do not depend on the order of the sites."
              count)
     (sort out #'string<)))
 
+(defun nelisp-standalone--x86-extern-site (reloc text)
+  "Return the extern name when RELOC is a `call' or `jmp' rel32 in TEXT.
+The assembler records such a site as `plt32' with addend -4."
+  (let ((off (plist-get reloc :offset)))
+    (and (eq (plist-get reloc :type) 'plt32)
+         (eq (or (plist-get reloc :section) 'text) 'text)
+         (eql (plist-get reloc :addend) -4)
+         (> off 0)
+         (memq (aref text (1- off)) '(#xE8 #xE9))
+         (format "%s" (or (plist-get reloc :symbol) (plist-get reloc :sym))))))
+
 (defun nelisp-standalone--x86-extern-stubs (buf)
   "Send the repeated extern calls of the x86-64 assembler BUF through stubs.
-A `call' or `jmp' rel32 with a `plt32' relocation against a repeated extern
-loses the relocation and gets a fixup to a `jmp' stub at the end of the text,
-which carries the only relocation.  Return BUF."
-  (let* ((text (nelisp-asm-x86_64-buffer-bytes buf))
-         (site-p (lambda (r)
-                   (and (eq (plist-get r :type) 'plt32)
-                        (eq (or (plist-get r :section) 'text) 'text)
-                        (= (or (plist-get r :addend) 0) 0)
-                        (> (plist-get r :offset) 0)
-                        (memq (aref text (1- (plist-get r :offset)))
-                              '(#xE8 #xE9)))))
-         (name-of (lambda (r)
-                    (format "%s" (or (plist-get r :symbol) (plist-get r :sym)))))
-         (stubbed (make-hash-table :test 'equal))
-         (names nil) (keep nil) (fixups nil))
+A `call' or `jmp' rel32 with a relocation against a repeated extern loses the
+relocation and gets a fixup to a `jmp' stub at the end of the text, which
+carries the only relocation.  Return BUF."
+  (let ((text (nelisp-asm-x86_64-buffer-bytes buf))
+        (stubbed (make-hash-table :test 'equal))
+        (names nil) (wanted nil) (keep nil) (fixups nil))
     (dolist (r (aref buf 4))
-      (when (funcall site-p r)
-        (push (funcall name-of r) names)))
-    (dolist (n (nelisp-standalone--extern-stub-names names))
+      (let ((n (nelisp-standalone--x86-extern-site r text)))
+        (when n (push n names))))
+    (setq wanted (nelisp-standalone--extern-stub-names names))
+    (dolist (n wanted)
       (puthash n (nelisp-standalone--extern-stub-label n) stubbed))
-    (when (> (hash-table-count stubbed) 0)
+    (when wanted
       (dolist (r (aref buf 4))
-        (let ((label (and (funcall site-p r)
-                          (gethash (funcall name-of r) stubbed))))
+        (let* ((n (nelisp-standalone--x86-extern-site r text))
+               (label (and n (gethash n stubbed))))
           (if label
               (push (cons (plist-get r :offset) label) fixups)
             (push r keep))))
       (aset buf 4 (nreverse keep))
       (aset buf 3 (nconc fixups (aref buf 3)))
-      (let (all)
-        (maphash (lambda (n _label) (push n all)) stubbed)
-        (dolist (n (sort all #'string<))
-          (nelisp-asm-x86_64-define-label buf (gethash n stubbed))
-          (nelisp-asm-x86_64--append-bytes buf (unibyte-string #xE9))
-          (nelisp-asm-x86_64-emit-reloc buf 'plt32 (intern n) 0)
-          (nelisp-asm-x86_64--append-bytes buf (unibyte-string 0 0 0 0)))))
+      (dolist (n wanted)
+        (nelisp-asm-x86_64-define-label buf (gethash n stubbed))
+        (nelisp-asm-x86_64--append-bytes buf (unibyte-string #xE9))
+        (nelisp-asm-x86_64-emit-reloc buf 'plt32 (intern n) -4)
+        (nelisp-asm-x86_64--append-bytes buf (unibyte-string 0 0 0 0))))
     buf))
+
+(defun nelisp-standalone--arm64-extern-site (fixup defined)
+  "Return the extern name when FIXUP is a `bl' or `b' to a label not in DEFINED."
+  (and (memq (nth 2 fixup) '(bl26 b26))
+       (let ((n (format "%s" (nth 1 fixup))))
+         (and (not (gethash n defined)) n))))
 
 (defun nelisp-standalone--arm64-extern-stubs (buf)
   "Send the repeated extern calls of the arm64 assembler BUF through stubs.
@@ -4376,37 +4383,30 @@ unresolved branch left for that extern.  `bl' and `b' reach 128 MiB, far more
 than one unit, and the stub leaves every register alone.  Return BUF."
   (let ((defined (make-hash-table :test 'equal))
         (stubbed (make-hash-table :test 'equal))
-        (names nil))
+        (targets (make-hash-table :test 'equal))
+        (names nil) (wanted nil) (fixups nil))
     (dolist (cell (nelisp-asm-arm64-buffer-labels buf))
       (puthash (format "%s" (car cell)) t defined))
-    (let ((site-p (lambda (f)
-                    (and (memq (nth 2 f) '(bl26 b26))
-                         (not (gethash (format "%s" (nth 1 f)) defined))))))
+    (dolist (f (nelisp-asm-arm64-buffer-fixups buf))
+      (let ((n (nelisp-standalone--arm64-extern-site f defined)))
+        (when n (push n names))))
+    (setq wanted (nelisp-standalone--extern-stub-names names))
+    (dolist (n wanted)
+      (puthash n (nelisp-standalone--extern-stub-label n) stubbed))
+    (when wanted
       (dolist (f (nelisp-asm-arm64-buffer-fixups buf))
-        (when (funcall site-p f)
-          (push (format "%s" (nth 1 f)) names)))
-      (setq names (nelisp-standalone--extern-stub-names names))
-      (when names
-        (dolist (n names)
-          (puthash n (nelisp-standalone--extern-stub-label n) stubbed))
-        (let ((targets (make-hash-table :test 'equal))
-              (plist (nelisp-asm-arm64--unwrap buf)))
-          (setq plist
-                (plist-put
-                 plist :fixups
-                 (mapcar (lambda (f)
-                           (let ((label (and (funcall site-p f)
-                                             (gethash (format "%s" (nth 1 f))
-                                                      stubbed))))
-                             (if (not label)
-                                 f
-                               (puthash (format "%s" (nth 1 f)) (nth 1 f) targets)
-                               (list (nth 0 f) label (nth 2 f)))))
-                         (plist-get plist :fixups))))
-          (setq buf (nelisp-asm-arm64--rewrap buf plist))
-          (dolist (n names)
-            (setq buf (nelisp-asm-arm64-define-label buf (gethash n stubbed)))
-            (nelisp-asm-arm64-b buf (gethash n targets))))))
+        (let* ((n (nelisp-standalone--arm64-extern-site f defined))
+               (label (and n (gethash n stubbed))))
+          (if (not label)
+              (push f fixups)
+            (puthash n (nth 1 f) targets)
+            (push (list (nth 0 f) label (nth 2 f)) fixups))))
+      (let ((plist (nelisp-asm-arm64--unwrap buf)))
+        (setq buf (nelisp-asm-arm64--rewrap
+                   buf (plist-put plist :fixups (nreverse fixups)))))
+      (dolist (n wanted)
+        (setq buf (nelisp-asm-arm64-define-label buf (gethash n stubbed)))
+        (nelisp-asm-arm64-b buf (gethash n targets))))
     buf))
 
 (defun nelisp-standalone--unit-from-buffer (name buf arch smap-cell unit-data exported)
