@@ -5,7 +5,7 @@
 ;; is refused by the resolver itself (a label has at most 63 bytes), so that
 ;; no question leaves this machine.
 
-(defvar par-n3s--dir (make-temp-file "n3s" t))
+(defvar par-n3s--dir (let ((temporary-file-directory "/tmp/")) (make-temp-file "n3s" t)))
 (defvar par-n3s--ports nil "Alist of the port numbers to hide in the output.")
 
 (defun par-n3s--clean (value)

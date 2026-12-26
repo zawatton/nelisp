@@ -2,7 +2,7 @@
 ;; The files inside an application program answer like files of a directory.
 ;; Each line shows the answer for the directory, then "same" or the other one.
 (require 'cl-lib)
-(let* ((home (or (getenv "NELISP_HOME") (error "NELISP_HOME is unset")))
+(let* ((home (or (getenv "NELISP_HOME") (expand-file-name ".." (file-name-directory (or load-file-name buffer-file-name)))))
        (work (file-name-as-directory (file-truename (make-temp-file "par-application-" t))))
        (real (concat work "tree/"))
        (container (concat work "program.exe"))

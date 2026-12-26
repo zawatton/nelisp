@@ -96,7 +96,7 @@ drwxr-xr-x 4096 Jan  1  2020 ディレクトリ
 -rw-r--r-- 7 Jan  1  2020 日本語ファイル.txt
 "
 dired-names: ("." ".." "a b.txt" "plain" "ディレクトリ" "日本語ファイル.txt")
-dired-move-to: (43 "日本語ファイル.txt")
+dired-move-to: (33 "日本語ファイル.txt")
 files: ("a b.txt" "plain" "ディレクトリ" "日本語ファイル.txt")
 attrs: (("a b.txt" 1) ("日本語ファイル.txt" 7))
 completion: (("日本語ファイル.txt") "a b.txt")

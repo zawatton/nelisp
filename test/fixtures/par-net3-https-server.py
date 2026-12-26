@@ -234,6 +234,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", "100")
             self.end_headers()
             self.wfile.write(b"only this")
+            self.wfile.flush()
+            # Let the client read the head before the connection goes.
+            time.sleep(0.3)
         elif path == "/echo":
             self.reply(json.dumps(
                 {"method": self.command, "type": self.headers.get("Content-Type"),
@@ -382,6 +385,28 @@ class Forwarder(socketserver.ThreadingTCPServer):
         pass
 
 
+class Forwarder6(Forwarder):
+    address_family = socket.AF_INET6
+
+
+class Loopback6(socketserver.BaseRequestHandler):
+    """Where `localhost' is ::1 first: pass the bytes on to 127.0.0.1."""
+
+    def handle(self):
+        try:
+            tunnel(self.request, self.server.server_address[1])
+        except OSError:
+            pass
+
+
+def serve6(port):
+    try:
+        server = Forwarder6(("::1", port), Loopback6)
+    except OSError:
+        return
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
 def main():
     os.umask(0o077)
     make_certificates()
@@ -402,6 +427,8 @@ def main():
         server.port = int(ports["https"])
         lines.append(f"{name} {server.server_address[1]}\n")
         threading.Thread(target=server.serve_forever, daemon=True).start()
+    for line in lines:
+        serve6(int(line.split()[1]))
     (work / "ports.new").write_text("".join(lines))
     (work / "ports.new").rename(work / "ports")
     end = time.monotonic() + 200
