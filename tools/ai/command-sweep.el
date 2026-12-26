@@ -344,10 +344,10 @@
          (rest (cdr lines))
          (code (and first (> (length first) 0) (aref first 0)))
          (prompt (and first (substring first 1))))
-    (when (and (memq code '(?s ?b ?B))
+    (when (and (memq code '(?s ?M ?b ?B))
                (cl-every (lambda (line) (equal line "P")) rest))
       (let ((answer-form
-             (cond ((eq code ?s)
+             (cond ((memq code '(?s ?M))
                     `(command-sweep--prompt-answer (list ,prompt) "a"))
                    ((eq code ?b)
                     `(command-sweep--prepared-buffer-read ,prompt (current-buffer)))

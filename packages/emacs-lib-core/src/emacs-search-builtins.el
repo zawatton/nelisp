@@ -227,21 +227,23 @@ with the host builtin but applied via a simple loop here."
 (when (emacs-search-builtins--install-function-p 'search-forward)
   (defun search-forward (string &optional bound noerror count)
     "Phase 11.B' polyfill: forward to `nelisp-ec-search-forward'."
+    (interactive "MSearch: ")
     (let ((c (or count 1))
           (last nil))
       (while (and (> c 0)
                   (setq last (nelisp-ec-search-forward string bound noerror)))
-        (setq c (1- c)))
+	(setq c (1- c)))
       last)))
 
 (when (emacs-search-builtins--install-function-p 'search-backward)
   (defun search-backward (string &optional bound noerror count)
     "Phase 11.B' polyfill: forward to `nelisp-ec-search-backward'."
+    (interactive "MSearch backward: ")
     (let ((c (or count 1))
           (last nil))
       (while (and (> c 0)
                   (setq last (nelisp-ec-search-backward string bound noerror)))
-        (setq c (1- c)))
+	(setq c (1- c)))
       last)))
 
 ;;;; --- looking-at family ------------------------------------------------
