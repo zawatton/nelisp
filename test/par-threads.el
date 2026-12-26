@@ -40,7 +40,6 @@
                             (thread-yield)
                             (par-threads--note 'thread par-threads--special))))))
    (let ((par-threads--special 'main))
-     (while (thread-live-p th) (thread-yield))
      (par-threads--note 'main par-threads--special)
      (thread-join th)
      (par-threads--note 'main par-threads--special))
