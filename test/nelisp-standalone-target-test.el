@@ -2963,8 +2963,8 @@ real) native call\"."
                      nl_thread_atomic_read_impl_w nl_thread_spawn_impl_w
                      nl_thread_join_impl_w nl_thread_gc_inhibit_impl_w)))))
 
-(ert-deftest nelisp-standalone-target-thread-non-linux-x86-64-unsupported ()
-  "Every non-Linux-x86_64 target installs only unsupported-signal arms."
+(ert-deftest nelisp-standalone-target-thread-non-linux-unsupported ()
+  "Every non-Linux target installs only unsupported-signal arms."
   (let ((real-impls '(nl_thread_shared_alloc_impl nl_thread_atomic_add_impl
                       nl_thread_atomic_read_impl nl_thread_spawn_impl
                       nl_thread_join_impl nl_thread_gc_inhibit_impl))
@@ -2974,8 +2974,7 @@ real) native call\"."
                           "nelisp-thread-spawn"
                           "nelisp-thread-join"
                           "nelisp-thread-gc-inhibit")))
-    (dolist (target '(windows-x86_64 windows-aarch64 macos-aarch64
-                     linux-aarch64))
+    (dolist (target '(windows-x86_64 windows-aarch64 macos-aarch64))
       (let* ((nelisp-standalone--target target)
              (arms (nelisp-standalone--thread-dispatch-arms))
              (shared (cdr (car arms))))
@@ -3435,7 +3434,7 @@ A name that the headers lack gives nil."
                           (syscall-direct 57 fd 0 0 0 0 0)
                           (syscall-direct 220 17 0 0 0 0 0)
                           (syscall-direct 56 -100 path 0 0 0 0)
-                          (syscall-direct 220 768 sp 0 0 0 0)
+                          (syscall-direct 220 331520 sp 0 0 0 0)
                           (syscall-direct 56 -100 path 2 0 0 0)
                           (syscall-direct nr 9 0 0 0 0 0))))
         (should (equal (car (last actual)) '(syscall-direct 222 0 n 3 34 -1 0)))
