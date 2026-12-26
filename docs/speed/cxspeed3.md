@@ -23,6 +23,31 @@ Worst-shape profile (`funcall`, 0 args) after loading the byte-compiled driver a
 
 The `funcall` and `apply` result values agree between GNU and runtime in the call sweep. Existing parity rows `par-call1` and `par-apply-bytecode` also pass. The `apply` and `funcall` counter rows are identical within rounding because both use a dynamic `+` callee and the same fixed argument words.
 
+## Closure, control flow, and binding (prebuilt runtime)
+
+The same Callgrind setup and empty-loop subtraction produced these additional rows. They measure one normal/error shape where applicable; all results matched in the loop driver (the runtime prints the eval result a second time, so its raw suffix is duplicated).
+
+| Function | Shape | GNU Ir/call | Runtime Ir/call | Ratio | Top profile functions |
+|---|---:|---:|---:|---:|---|
+| closure call | 1 arg | 325.0 | 280.1 | 0.86 | pending isolated profile |
+| `condition-case` | normal | 207.0 | 284.3 | 1.37 | pending isolated profile |
+| `condition-case` | caught error | 2917.1 | 3711.8 | 1.27 | pending isolated profile |
+| `catch` / `throw` | matching tag | 521.0 | 2258.3 | 4.33 | pending isolated profile |
+| `unwind-protect` | normal exit | 496.0 | 2144.0 | 4.32 | pending isolated profile |
+| dynamic binding | 1 variable | 57.0 | 28.9 | 0.51 | pending isolated profile |
+| dynamic binding | 2 variables | 57.0 | 28.8 | 0.51 | pending isolated profile |
+| dynamic binding | 3 variables | 57.0 | 28.9 | 0.51 | pending isolated profile |
+| dynamic binding | 4 variables | 57.0 | 29.1 | 0.51 | pending isolated profile |
+| dynamic binding | 5 variables | 57.0 | 28.7 | 0.50 | pending isolated profile |
+| dynamic binding | 6 variables | 57.0 | 29.1 | 0.51 | pending isolated profile |
+| dynamic binding | 7 variables | 57.0 | 28.7 | 0.50 | pending isolated profile |
+| dynamic binding | 8 variables | 57.0 | 28.8 | 0.50 | pending isolated profile |
+| `setq-default` | 1 variable | 304.0 | 12983.9 | 42.71 | pending isolated profile |
+| `symbol-value` | bound symbol | 102.0 | 55.9 | 0.55 | pending isolated profile |
+| `run-hooks` | one hook | 602.0 | 5322.4 | 8.84 | pending isolated profile |
+
+Worst observed ratios in this group are `setq-default` and `run-hooks`. They are from the old prebuilt runtime and need current-branch measurements before a code change. The after table remains pending.
+
 ## After table
 
 Pending the current-branch build and profile-guided changes. Remaining census groups: closures, condition/catch/unwind, dynamic binding, symbol/default/hooks, file operations, time operations, collections, readers, and hashes/base64.
