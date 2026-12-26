@@ -187,7 +187,8 @@
          (unread-command-events
           (cond ((equal name "calc-dispatch") (list ?x))
                 ((equal name "Helper-help") (list ?c ?q))
-                ((equal name "Helper-describe-bindings") (list ?q))))
+                ((equal name "Helper-describe-bindings") (list ?q))
+                ((string-prefix-p "5x5-crack-" name) (list ?q))))
          (exec-directory
           (let ((emacs (executable-find "emacs")))
             (and emacs (expand-file-name
