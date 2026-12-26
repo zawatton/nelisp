@@ -588,7 +588,8 @@ for &optional/&rest functions; argc is then in xmm0."
          ;; every record is a plain symbol before the first one is undone (a cleanup has a fixnum here)
          (dotimes (i k)
            (vmp-ld vmp-r10 vmp-r11 (* -16 i)) (vmp-mov 0 vmp-r10) (vmp-andi32 0 7) (vmp-cmpi 0 6) (vmp-jcc 'ne slow)
-           (vmp-ld 0 vmp-r10 -6) (vmp-and32i32 0 33536) (vmp-jcc 'ne slow))
+           ;; 36608: also the trapped_write bits (3072), a watcher may have been added inside the binding.
+           (vmp-ld 0 vmp-r10 -6) (vmp-and32i32 0 36608) (vmp-jcc 'ne slow))
          (dotimes (i k)
            (vmp-ld vmp-r10 vmp-r11 (* -16 i)) (vmp-ld 0 vmp-r11 (- 8 (* 16 i)))
            (vmp-sti vmp-r11 (* -16 i) 3) (vmp-sti vmp-r11 (- 8 (* 16 i)) 3)

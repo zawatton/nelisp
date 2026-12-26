@@ -543,7 +543,9 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
             ;; variable creates the binding in this buffer and names it.
             (when (and (fboundp 'local-variable-p)
                        (or (local-variable-p emacs-watch--symbol)
-                           (and (eq emacs-watch--operation 'set)
+                           ;; A `let' names it too (data.c specbind ->
+                           ;; set_internal with SET_INTERNAL_BIND).
+                           (and (memq emacs-watch--operation '(set let))
                                 (local-variable-if-set-p emacs-watch--symbol))))
               (setq emacs-watch--where (current-buffer))))
           (when (eq emacs-watch--where 'default) (setq emacs-watch--where nil))
