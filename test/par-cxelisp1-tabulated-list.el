@@ -1,0 +1,31 @@
+;;; -*- lexical-binding: t; -*-
+(require 'tabulated-list)
+(defun cx-tab-run (fn)
+  (with-temp-buffer
+    (setq tabulated-list-use-header-line nil
+          tabulated-list-padding 2
+          tabulated-list-format [("Name" 10 t) ("Score" 5 t)]
+          tabulated-list-entries '(("b" ["Beta" "2"]) ("a" ["Alpha" "1"])))
+    (tabulated-list-print)
+    (goto-char (point-min))
+    (funcall fn)))
+(prin1 (cx-tab-run (lambda () (list (tabulated-list-get-id) (tabulated-list-get-entry))))) (terpri)
+(prin1 (cx-tab-run (lambda () (progn (forward-line 1) (list (tabulated-list-get-id) (tabulated-list-get-entry)))))) (terpri)
+(prin1 (cx-tab-run (lambda () (progn (tabulated-list-put-tag "*" t) (buffer-substring-no-properties (point-min) (point-max)))))) (terpri)
+(prin1 (cx-tab-run (lambda () (progn (tabulated-list-put-tag "!" t) (tabulated-list-clear-all-tags) (buffer-substring-no-properties (point-min) (point-max)))))) (terpri)
+(prin1 (cx-tab-run (lambda () (tabulated-list-delete-entry)))) (terpri)
+(prin1 (cx-tab-run (lambda () (progn (tabulated-list-set-col 0 "Bee" t) (list (tabulated-list-get-id) (tabulated-list-get-entry)))))) (terpri)
+(prin1 (cx-tab-run (lambda () (progn (tabulated-list-set-col "Name" "Bee" t) (tabulated-list-get-entry))))) (terpri)
+(prin1 (cx-tab-run (lambda () (progn (tabulated-list-init-header) (list (stringp header-line-format) (tabulated-list-header-overlay-p)))))) (terpri)
+(prin1 (cx-tab-run (lambda () (progn (tabulated-list-print t) (list (tabulated-list-get-id) (tabulated-list-get-entry)))))) (terpri)
+(prin1 (cx-tab-run (lambda () (progn (tabulated-list-print-entry "z" ["Zed" "9"]) (buffer-substring-no-properties (point-min) (point-max)))))) (terpri)
+(prin1 (cx-tab-run (lambda () (progn (tabulated-list-print-entry nil ["" ""]) (tabulated-list-get-id (point-min)))))) (terpri)
+(prin1 (cx-tab-run (lambda () (progn (tabulated-list-put-tag "X") (tabulated-list-get-id))))) (terpri)
+(prin1 (cx-tab-run (lambda () (progn (forward-line 1) (tabulated-list-delete-entry))))) (terpri)
+(prin1 (cx-tab-run (lambda () (progn (forward-line 2) (tabulated-list-delete-entry))))) (terpri)
+(prin1 (cx-tab-run (lambda () (progn (tabulated-list-clear-all-tags) (buffer-substring-no-properties (point-min) (point-max)))))) (terpri)
+(prin1 (cx-tab-run (lambda () (tabulated-list-groups-flatten '(("Group" . [("a" ["Alpha" "1"]) ("b" ["Beta" "2"])])))))) (terpri)
+(prin1 (cx-tab-run (lambda () (tabulated-list-groups-categorize '(("a" ["Alpha" "1"]) ("b" ["Beta" "2"])) (lambda (entry) (list (list (aref (cadr entry) 0)))))))) (terpri)
+(prin1 (cx-tab-run (lambda () (tabulated-list-groups-sort '(("b" . [("x" ["X"])]) ("a" . [("y" ["Y"])])) (lambda (tree _level) (sort tree (lambda (a b) (string< (car a) (car b))))))))) (terpri)
+(prin1 (cx-tab-run (lambda () (progn (tabulated-list-print-entry "x" ["X" "0"]) (list (tabulated-list-get-id) (tabulated-list-get-entry)))))) (terpri)
+(prin1 (cx-tab-run (lambda () (progn (goto-char (point-min)) (list (tabulated-list-get-id (point)) (tabulated-list-get-entry (point))))))) (terpri)
