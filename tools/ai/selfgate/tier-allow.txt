@@ -154,3 +154,4 @@ emacs-process--unique-name	runs once per process start, file lock or overridden 
 emacs-subr-extras--process-id-syscall	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 nelisp--lock-file-name	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 nelisp--lock-host	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+emacs-shell-command--replace-region	Deleted by the files2 merge: shell-command inserts as simple.el does and no caller of this helper is left.

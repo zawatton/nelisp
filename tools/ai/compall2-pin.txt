@@ -487,3 +487,8 @@ nelisp--syntax-after-reference
 nelisp--cc03-word-syntax-p
 nelisp--float-mod
 nelisp--lock-user
+nelisp-process-buffer-deliver
+nelisp-process-buffer-finish
+nelisp--copy-file-owner
+nelisp--copy-local-file
+nelisp--lock-boot-time
