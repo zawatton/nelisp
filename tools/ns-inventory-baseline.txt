@@ -1088,7 +1088,10 @@ ns-prefix-violation 2418
 # 2026-12-26: 4528 -> 4650 (+122).  89 were already present on the r186 line.
 # The 33 of r187 are the standalone build and its checks naming the private
 # regexp and match-data entries which now have native bodies.
-ns-private-escape 4650
+# 2026-12-26: 4650 -> 4651 (+1).  A regenerated native row in
+# lisp/nelisp-fxir-native-data.el calls nelisp--gb-move-column-reference,
+# the prelude's Lisp reference of move-to-column.
+ns-private-escape 4651
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
