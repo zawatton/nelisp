@@ -1,5 +1,7 @@
 ;;; -*- lexical-binding: t; -*-
 (setq system-time-locale "C")
+(setenv "TZ" "UTC0")
+(set-time-zone-rule "UTC0")
 ;; Parity rows for time functions with fixed zones.  GNU 31.1 output in .gnu.
 ;; Load the runtime's optional interval compatibility package for the GNU row.
 (unless (fboundp 'object-intervals)
