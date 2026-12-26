@@ -1324,19 +1324,29 @@ implement with only the primitives Doc 194 already has."
         address)))
 
 (defun nelisp-net--map (size)
-  "Return the address of SIZE fresh zeroed bytes (mmap, private anonymous).
-The adapter also loads on its own, without the nl-ffi allocation package."
-  (let ((address (syscall-direct 9 0 size 3 34 -1 0)))
-    (when (< address 0)
-      (error "Cannot allocate %d bytes: errno %d" size (- address)))
-    address))
+  "Return the address of SIZE fresh zeroed bytes.
+The adapter also loads on its own, without the nl-ffi allocation
+functions; map private anonymous memory then."
+  (if (fboundp 'nl-ffi-malloc)
+      (nl-ffi-malloc size)
+    (let ((address (syscall-direct 9 0 size 3 34 -1 0)))
+      (when (< address 0)
+        (error "Cannot allocate %d bytes: errno %d" size (- address)))
+      address)))
+
+(defun nelisp-net--unmap (address size)
+  "Release the SIZE bytes that `nelisp-net--map' returned at ADDRESS."
+  (if (fboundp 'nl-ffi-malloc)
+      (nl-ffi-free address)
+    (syscall-direct 11 address size 0 0 0 0)))
 
 (defun nelisp-net--poke-bytes (address string)
-  "Write the bytes of STRING, in UTF-8 if it is multibyte, at ADDRESS."
+  "Write the bytes of STRING, in UTF-8 if it is multibyte, at ADDRESS.
+ADDRESS must come from `nelisp-net--map'."
   (let ((octets (if (multibyte-string-p string)
                     (encode-coding-string string 'utf-8-unix t)
                   string)))
-    (if (fboundp 'nl-ffi-write-bytes)
+    (if (fboundp 'nl-ffi-malloc)
         (nl-ffi-write-bytes address octets)
       (let ((n (length octets))
             (i 0))
@@ -1351,7 +1361,7 @@ The adapter also loads on its own, without the nl-ffi allocation package."
     `(let* ((,size ,(cadr spec))
             (,(car spec) (nelisp-net--map ,size)))
        (unwind-protect (progn ,@body)
-         (syscall-direct 11 ,(car spec) ,size 0 0 0 0)))))
+         (nelisp-net--unmap ,(car spec) ,size)))))
 
 (defun nelisp-net--with-cstring (string function)
   (let ((n (string-bytes string)))

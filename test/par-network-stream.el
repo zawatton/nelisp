@@ -14,9 +14,11 @@
    (t value)))
 
 (defmacro par-ns--try (label &rest body)
-  `(progn (prin1 (cons ,label (par-ns--clean
-                               (condition-case err (progn ,@body)
-                                 (error (cons 'signalled err))))))
+  `(progn (let ((print-escape-newlines t)
+                (print-escape-control-characters t))
+            (prin1 (cons ,label (par-ns--clean
+                                 (condition-case err (progn ,@body)
+                                   (error (cons 'signalled err)))))))
           (terpri)
           (dolist (p (process-list)) (delete-process p))))
 
