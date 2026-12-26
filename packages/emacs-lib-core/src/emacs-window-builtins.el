@@ -939,7 +939,8 @@ Batch windows have an initial end distance of zero from the buffer end."
     (emacs-window--ensure-root)
     (emacs-window-configuration--make
      :root (emacs-window-builtins--snapshot emacs-window--root nil)
-     :selected (emacs-window-id emacs-window--selected))))
+     :selected (emacs-window-id emacs-window--selected)
+     :buffer (current-buffer))))
 
 (when (emacs-window-builtins--install-function-p 'set-window-configuration)
   (defun set-window-configuration (configuration &optional _dont-set-frame
@@ -966,6 +967,11 @@ Batch windows have an initial end distance of zero from the buffer end."
          (- (emacs-frame-builtins--frame-pixel-height frame)
             (max 0 (or (frame-parameter frame 'menu-bar-lines) 1))))))
     (emacs-window-select-window emacs-window--selected)
+    ;; GNU makes the buffer that was current when CONFIGURATION was taken
+    ;; current again, if it is still live.
+    (let ((buffer (emacs-window-configuration-buffer configuration)))
+      (when (buffer-live-p buffer)
+        (set-buffer buffer)))
     t))
 
 (when (emacs-window-builtins--install-function-p 'set-window-prev-buffers)

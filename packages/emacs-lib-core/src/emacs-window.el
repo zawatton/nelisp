@@ -1767,8 +1767,10 @@ The list format is compatible with Emacs: each entry is
 
 Slots:
 - ROOT      : a fully detached deep copy of the window tree at snapshot.
-- SELECTED  : the leaf-id within that copy that was selected."
-  root selected)
+- SELECTED  : the leaf-id within that copy that was selected.
+- BUFFER    : the buffer that was current, which need not be the
+              selected window's."
+  root selected buffer)
 
 (defun emacs-window--copy-tree (node parent)
   "Deep copy NODE; its parent in the copy will be PARENT."
@@ -1799,7 +1801,8 @@ Slots:
   (emacs-window--ensure-root)
   (emacs-window-configuration--make
    :root     (emacs-window--copy-tree emacs-window--root nil)
-   :selected (emacs-window-id emacs-window--selected)))
+   :selected (emacs-window-id emacs-window--selected)
+   :buffer   (current-buffer)))
 
 (defun emacs-window-set-window-configuration (config)
   "Restore the window tree from CONFIG.
