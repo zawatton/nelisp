@@ -1133,19 +1133,26 @@
     ;; `mut-str-byte-at' grammar op exists).
     ;; ===========================================================
 
-    (defun nelisp_reader_atom_is_lone_dot (str-ptr start end)
+    ;; Whether a "." atom that stops at END is the dotted-pair dot: GNU asks
+    ;; for a delimiter after it.  Asked only of a one-byte "." atom.
+    (defun nelisp_reader_dot_ends_p (str-ptr end)
       (let* ((n (str-len str-ptr))
              (next (if (< end n) (str-byte-at str-ptr end) -1)))
-        (if (and (= (- end start) 1)
-                 (= (str-byte-at str-ptr start) 46)
-                 (or (< next 0) (<= next 32)
-                     (= next 34) (= next 39) (= next 59)
-                     (= next 40) (= next 91) (= next 35)
-                     (= next 63) (= next 96) (= next 44)
-                     (and (= next 194) (< (+ end 1) n)
-                          (= (str-byte-at str-ptr (+ end 1)) 160))))
+        (if (or (< next 0) (<= next 32)
+                (= next 34) (= next 39) (= next 59)
+                (= next 40) (= next 91) (= next 35)
+                (= next 63) (= next 96) (= next 44)
+                (and (= next 194) (< (+ end 1) n)
+                     (= (str-byte-at str-ptr (+ end 1)) 160)))
             1
           0)))
+
+    (defun nelisp_reader_atom_is_lone_dot (str-ptr start end)
+      (if (= (- end start) 1)
+          (if (= (str-byte-at str-ptr start) 46)
+              (nelisp_reader_dot_ends_p str-ptr end)
+            0)
+        0))
 
     ;; ===========================================================
     ;; Per-token leaf dispatchers.  Each writes the cursor-out
@@ -1182,8 +1189,14 @@
 
     (defun nelisp_reader_lex_atom_finalize
         (str-ptr start end payload-slot cursor-out-slot scratch)
+      ;; Doc 238 A1r4: the first byte is read once (a `str-byte-at' on a string
+      ;; view re-resolves its data pointer) and shared by the dot test and the
+      ;; numeric-starter test; the empty atom (START >= END) reads nothing.
       (let* ((b0 (if (< start end) (str-byte-at str-ptr start) 0)))
-        (if (= (nelisp_reader_atom_is_lone_dot str-ptr start end) 1)
+        (if (= (if (= (- end start) 1)
+                   (if (= b0 46) (nelisp_reader_dot_ends_p str-ptr end) 0)
+                 0)
+               1)
             (nelisp_reader_prog2
              (sexp-int-make cursor-out-slot end)
              10)
