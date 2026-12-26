@@ -7,12 +7,26 @@ AUTOLOAD is accepted for the GNU primitive's calling convention."
     (unless (= (length arguments) 2)
       (signal 'wrong-number-of-arguments
               (list 'keymap--get-keyelt (length arguments))))
-    (let ((object (car arguments)))
-      (while (and (consp object) (stringp (car object)))
-        (setq object (cdr object)))
-      (if (and (consp object) (eq (car object) 'menu-item))
-          (nth 2 object)
-        object))))
+    ;; keymap.c get_keyelt.
+    (let ((object (car arguments)) (autoload (cadr arguments)) (more t))
+      (while (and more (consp object))
+        (cond
+         ((eq (car object) 'menu-item)
+          (if (not (consp (cdr object)))
+              (setq more nil)
+            (let ((tail (cddr object)))
+              (setq object (if (consp tail) (car tail) tail))
+              (while (and (consp tail) (consp (cdr tail)))
+                (if (and autoload (eq (car tail) :filter))
+                    ;; menu_item_eval_property: an error gives nil.
+                    (setq object (condition-case nil
+                                     (eval (list (cadr tail) (list 'quote object)) t)
+                                   (error nil))
+                          tail nil)
+                  (setq tail (cdr tail)))))))
+         ((stringp (car object)) (setq object (cdr object)))
+         (t (setq more nil))))
+      object)))
 
 (defun emacs-keymap--accessible-map (object)
   "Resolve OBJECT as a prefix without loading a keymap autoload."
