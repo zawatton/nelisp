@@ -111,51 +111,47 @@ message line to stderr, whatever the text is."
                      (t (+ opoint (- (length text) (- finish start))))))
     t)))
 
-(unless (fboundp 'translate-region-internal)
+(progn
   (defun translate-region-internal (start end table)
-    "Translate characters between START and END according to TABLE; return count changed."
-    ;; editfns.c validate_region accepts the bounds in either order.
-    (when (and (integerp start) (integerp end) (> start end))
-      (setq start (prog1 end (setq end start))))
-    (unless (and (integerp start) (integerp end)
-                 (<= (point-min) start end) (<= end (point-max)))
-      (signal 'args-out-of-range (list (current-buffer) start end)))
-    (unless (or (stringp table) (char-table-p table))
-      (signal 'args-out-of-range (list (current-buffer) start end)))
-    ;; editfns.c Ftranslate_region_internal: modify_text (START, END)
-    ;; checks the region once, before any change; each
-    ;; character is then replaced in place, keeping its properties and
-    ;; point.
-    ;; Point is an integer here: a marker would slide back over the
-    ;; delete-then-insert that stands for GNU's in-place replacement.
-    (when (fboundp 'emacs-buffer-builtins--barf-if-buffer-read-only)
-      (emacs-buffer-builtins--barf-if-buffer-read-only
-       start (if (= start end) nil end)))
-    ;; ... and runs before-change-functions for START..END once, then one
-    ;; after-change call per replaced character (signal_after_change).
-    (when (fboundp 'emacs-buffer-builtins--run-change-hook)
-      (emacs-buffer-builtins--run-change-hook 'before-change-functions start end))
-    (let ((count 0) (pos start) (checked t) (saved (point)))
-      (unwind-protect
+  "Translate characters between START and END according to TABLE; return count changed."
+  (unless (integer-or-marker-p start)
+    (signal 'wrong-type-argument (list 'integer-or-marker-p start)))
+  (unless (integer-or-marker-p end)
+    (signal 'wrong-type-argument (list 'integer-or-marker-p end)))
+  (setq start (if (markerp start) (marker-position start) start)
+        end (if (markerp end) (marker-position end) end))
+  (when (and (integerp start) (integerp end) (> start end))
+    (setq start (prog1 end (setq end start))))
+  (unless (and (integerp start) (integerp end)
+               (<= (point-min) start end) (<= end (point-max)))
+    (signal 'args-out-of-range (list (current-buffer) start end)))
+  (unless (or (stringp table) (char-table-p table))
+    (signal 'args-out-of-range (list (current-buffer) start end)))
+  (when (fboundp 'emacs-buffer-builtins--barf-if-buffer-read-only)
+    (emacs-buffer-builtins--barf-if-buffer-read-only
+     start (if (= start end) nil end)))
+  (when (fboundp 'emacs-buffer-builtins--run-change-hook)
+    (emacs-buffer-builtins--run-change-hook 'before-change-functions start end))
+  (let ((count 0) (pos start) (checked t) (saved (point)))
+    (unwind-protect
         (while (< pos end)
           (let* ((old (char-after pos))
-                 (new (if (stringp table) (and (< old (length table)) (aref table old)) (aref table old))))
-            ;; A char-table value is a character or a vector of characters
-            ;; that replaces this one; any other value changes nothing.
+                 (new (if (stringp table)
+                          (and (< old (length table)) (aref table old))
+                        (aref table old))))
             (when (or (vectorp new) (and (characterp new) (/= old new)))
               (unless checked
                 (when (fboundp 'emacs-buffer-builtins--barf-if-buffer-read-only)
                   (emacs-buffer-builtins--barf-if-buffer-read-only pos end))
                 (setq checked t))
-              (let ((props (text-properties-at pos)) (inhibit-read-only t)
-                    (inhibit-modification-hooks t))
+              (let ((props (text-properties-at pos))
+                    (inhibit-read-only t) (inhibit-modification-hooks t))
                 (goto-char pos) (delete-char 1)
                 (if (vectorp new)
                     (let ((added (1- (length new))))
                       (insert (concat new))
                       (set-text-properties pos (point) props)
                       (when (> saved pos) (setq saved (+ saved added)))
-                      ;; The count is of the characters put in.
                       (setq end (+ end added) pos (+ pos added)
                             count (+ count added)))
                   (insert new)
@@ -165,8 +161,8 @@ message line to stderr, whatever the text is."
                  'after-change-functions pos (1+ pos) 1))
               (setq count (1+ count)))
             (setq pos (1+ pos))))
-        (goto-char saved))
-      count)))
+      (goto-char saved))
+    count)))
 
 (progn
   (defun transpose-regions (&rest arguments)
