@@ -51,9 +51,9 @@
           (command-sweep--read-env "COMMAND_SWEEP_ANSWERS" command-sweep-minibuffer-answers))
     (with-current-buffer buf
       (erase-buffer)
+      (insert command-sweep-text)
       (funcall (if (and (symbolp command-sweep-mode) (fboundp command-sweep-mode))
                    command-sweep-mode 'text-mode))
-      (insert command-sweep-text)
       (goto-char (min (point-max)
                       (command-sweep--read-env "COMMAND_SWEEP_POINT" (point-min))))
       (set-mark (min (point-max)
