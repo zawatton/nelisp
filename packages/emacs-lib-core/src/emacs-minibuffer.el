@@ -582,71 +582,74 @@ sentinels for control-flow tests."
 Pushes a new buffer + prompt + prompt-end stack entry, ensures the
 window exists, calls the thunk, and pops the frame on normal *or*
 abnormal exit.  Returns the BODY's value."
-  (emacs-minibuffer--ensure-window)
-  (let* ((buf       (emacs-minibuffer--allocate-buffer))
-         (prompt-end (emacs-minibuffer--insert-prompt buf prompt))
-         (select-window-p
-          (and (fboundp 'emacs-window-selected-window)
-               (fboundp 'emacs-window-select-window)
-               (fboundp 'emacs-window-window-live-p)
-               (emacs-window-window-live-p emacs-minibuffer--window)))
-         (selected-window (and select-window-p
-                               (emacs-window-selected-window)))
-         (saved-mini-buffer (and select-window-p
-                                 (emacs-window-window-buffer emacs-minibuffer--window)))
-         (saved-window-state emacs-minibuffer--saved-window)
-         (update-saved-window-p
-          (and select-window-p selected-window
-               (or (= emacs-minibuffer--depth 0)
-                   (not (eq selected-window emacs-minibuffer--window))))))
-    (emacs-minibuffer--insert-initial buf initial)
-    (emacs-minibuffer--push buf prompt prompt-end)
-    (when select-window-p
-      (push (cons selected-window saved-window-state)
-            emacs-minibuffer--window-selection-stack)
-      (when update-saved-window-p
-        (setq emacs-minibuffer--saved-window selected-window)))
-    (unwind-protect
-        (progn
-          (when (and select-window-p
-                     (emacs-window-window-live-p selected-window))
-            (emacs-window-set-window-buffer emacs-minibuffer--window buf)
-            (emacs-window-select-window emacs-minibuffer--window))
-          ;; minibuf.c runs the body with the minibuffer current, and
-          ;; runs `minibuffer-setup-hook' / `minibuffer-exit-hook' in it.
-          (save-current-buffer
-            (set-buffer buf)
-            (when (boundp 'minibuffer-local-map)
-              (when (keymapp minibuffer-local-map)
-                (use-local-map minibuffer-local-map)))
-            (when (boundp 'minibuffer-setup-hook)
-              (run-hooks 'minibuffer-setup-hook))
-            (unwind-protect
-                (funcall body)
-              (when (and (buffer-live-p buf)
-                         (boundp 'minibuffer-exit-hook))
-                (with-current-buffer buf
-                  (run-hooks 'minibuffer-exit-hook))))))
-      (when saved-mini-buffer
-        (emacs-window-set-window-buffer emacs-minibuffer--window saved-mini-buffer))
-      (emacs-minibuffer--pop)
-      (when (and (= emacs-minibuffer--depth 0)
-                 (fboundp 'emacs-window-resize-mini-window))
-        (emacs-window-resize-mini-window 1 t))
+  ;; Reading leaves the caller's buffer current, whatever the window
+  ;; selections on the way in and out make current.
+  (save-current-buffer
+    (emacs-minibuffer--ensure-window)
+    (let* ((buf       (emacs-minibuffer--allocate-buffer))
+           (prompt-end (emacs-minibuffer--insert-prompt buf prompt))
+           (select-window-p
+            (and (fboundp 'emacs-window-selected-window)
+                 (fboundp 'emacs-window-select-window)
+                 (fboundp 'emacs-window-window-live-p)
+                 (emacs-window-window-live-p emacs-minibuffer--window)))
+           (selected-window (and select-window-p
+                                 (emacs-window-selected-window)))
+           (saved-mini-buffer (and select-window-p
+                                   (emacs-window-window-buffer emacs-minibuffer--window)))
+           (saved-window-state emacs-minibuffer--saved-window)
+           (update-saved-window-p
+            (and select-window-p selected-window
+                 (or (= emacs-minibuffer--depth 0)
+                     (not (eq selected-window emacs-minibuffer--window))))))
+      (emacs-minibuffer--insert-initial buf initial)
+      (emacs-minibuffer--push buf prompt prompt-end)
       (when select-window-p
-        (setq emacs-minibuffer--window-selection-stack
-              (cdr-safe emacs-minibuffer--window-selection-stack)
-              emacs-minibuffer--saved-window saved-window-state)
-        (let ((restore (if (emacs-window-window-live-p selected-window)
-                           selected-window
-                         (cl-find-if
-                          (lambda (window)
-                            (and (emacs-window-window-live-p window)
-                                 (not (emacs-window-window-parameter
-                                       window 'minibuffer))))
-                          (emacs-window-window-list)))))
-          (when restore
-            (emacs-window-select-window restore)))))))
+        (push (cons selected-window saved-window-state)
+              emacs-minibuffer--window-selection-stack)
+        (when update-saved-window-p
+          (setq emacs-minibuffer--saved-window selected-window)))
+      (unwind-protect
+          (progn
+            (when (and select-window-p
+                       (emacs-window-window-live-p selected-window))
+              (emacs-window-set-window-buffer emacs-minibuffer--window buf)
+              (emacs-window-select-window emacs-minibuffer--window))
+            ;; minibuf.c runs the body with the minibuffer current, and
+            ;; runs `minibuffer-setup-hook' / `minibuffer-exit-hook' in it.
+            (save-current-buffer
+              (set-buffer buf)
+              (when (boundp 'minibuffer-local-map)
+                (when (keymapp minibuffer-local-map)
+                  (use-local-map minibuffer-local-map)))
+              (when (boundp 'minibuffer-setup-hook)
+                (run-hooks 'minibuffer-setup-hook))
+              (unwind-protect
+                  (funcall body)
+                (when (and (buffer-live-p buf)
+                           (boundp 'minibuffer-exit-hook))
+                  (with-current-buffer buf
+                    (run-hooks 'minibuffer-exit-hook))))))
+        (when saved-mini-buffer
+          (emacs-window-set-window-buffer emacs-minibuffer--window saved-mini-buffer))
+        (emacs-minibuffer--pop)
+        (when (and (= emacs-minibuffer--depth 0)
+                   (fboundp 'emacs-window-resize-mini-window))
+          (emacs-window-resize-mini-window 1 t))
+        (when select-window-p
+          (setq emacs-minibuffer--window-selection-stack
+                (cdr-safe emacs-minibuffer--window-selection-stack)
+                emacs-minibuffer--saved-window saved-window-state)
+          (let ((restore (if (emacs-window-window-live-p selected-window)
+                             selected-window
+                           (cl-find-if
+                            (lambda (window)
+                              (and (emacs-window-window-live-p window)
+                                   (not (emacs-window-window-parameter
+                                         window 'minibuffer))))
+                            (emacs-window-window-list)))))
+            (when restore
+              (emacs-window-select-window restore))))))))
 
 ;;; GUI backend helpers
 
