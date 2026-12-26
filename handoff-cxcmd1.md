@@ -433,3 +433,9 @@ gamma delta
 - Added `par-cxcmd1-command-key-help`; its rendered output now matches GNU, and the existing helper-help row remains exact. This improves the command help formatter used by Allout and other docs. The broad command count does not change because the Allout default still has a separate match-data difference.
 - Next: investigate that remaining Allout match state, and revisit the prelude wrappers for `cycle-spacing` and tabulated-list using current source rather than the old runtime.
 - anvil: `nested-defun-read`, `file-replace-string`, `nested-defun-replace`, `nested-parens-check`, `file-create`, `anvil-golden`, and `anvil-rowdiff` helped. No patch.
+
+## Active-map command-key lookup (2026-06-10)
+- Extended implicit `\[COMMAND]` expansion from global-only lookup to the active keymap stack, honoring local bindings before the global map. Kept key preference aligned with GNU by preferring ordinary control bindings over symbolic function-key aliases at equal length.
+- Added `par-cxcmd1-command-key-active-map`, which verifies a local `C-c x` binding wins over the global `describe-mode` binding. Both this row and `par-cxcmd1-command-key-help` pass; their GNU files are byte-stable from `/tmp`. The broad command count remains unchanged because Allout's default command still differs at final match data.
+- Next: recheck Allout's final match state and the remaining checkdoc/text group.
+- anvil: `nested-defun-read`, `file-replace-string`, `nested-defun-replace`, `file-create`, `nested-parens-check`, and `anvil-golden` helped. No patch.

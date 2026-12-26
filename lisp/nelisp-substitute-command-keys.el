@@ -25,28 +25,60 @@
      map)))
 
 (defun nl-substitute-command-keys--find (command map)
-  (let ((state (vector nil nil)))
-    (when map (nl-substitute-command-keys--walk map command [] nil state))
-    (unless (aref state 0)
+  (let* ((maps (cond ((null map) nil)
+                     ((keymapp map) (list map))
+                     ((listp map) map)
+                     (t nil)))
+         (unsupported nil))
+    (catch 'found
+      (dolist (active-map maps)
+        (when (keymapp active-map)
+          (let ((state (vector nil nil)))
+            (nl-substitute-command-keys--walk
+             active-map command [] nil state)
+            (when (aref state 0)
+              (throw 'found
+                     (car (sort (aref state 0)
+                                (lambda (a b)
+                                  (if (= (length a) (length b))
+                                      (let ((a-name (key-description a))
+                                                  (b-name (key-description b)))
+                                              (let ((a-symbolic
+                                                     (and (> (length a-name) 1)
+                                                          (= (aref a-name 0) ?<)))
+                                                    (b-symbolic
+                                                     (and (> (length b-name) 1)
+                                                          (= (aref b-name 0) ?<))))
+                                                (if (eq a-symbolic b-symbolic)
+                                                    (string< a-name b-name)
+                                                  (not a-symbolic))))
+                                    (< (length a) (length b))))))))
+            (when (aref state 1) (setq unsupported t)))))
       (when (and (boundp 'global-map) (keymapp global-map)
-                 (not (eq map global-map)))
-        (nl-substitute-command-keys--walk global-map command [] nil state)))
-    (when (and (not (aref state 0)) (aref state 1))
-      (error "Matching binding uses an unsupported key event"))
-    (car (sort (aref state 0)
-               (lambda (a b)
-                 (if (= (length a) (length b))
-                     (let ((a-name (key-description a))
-                           (b-name (key-description b)))
-                       (let ((a-symbolic (and (> (length a-name) 1)
-                                              (= (aref a-name 0) ?<)))
-                             (b-symbolic (and (> (length b-name) 1)
-                                              (= (aref b-name 0) ?<))))
-                         (if (eq a-symbolic b-symbolic)
-                             (string< a-name b-name)
-                           (not a-symbolic))))
-                   (< (length a) (length b)))))))
-)
+                 (not (memq global-map maps)))
+        (let ((state (vector nil nil)))
+          (nl-substitute-command-keys--walk global-map command [] nil state)
+          (when (aref state 0)
+            (throw 'found
+                   (car (sort (aref state 0)
+                              (lambda (a b)
+                                (if (= (length a) (length b))
+                                    (let ((a-name (key-description a))
+                                          (b-name (key-description b)))
+                                      (let ((a-symbolic
+                                             (and (> (length a-name) 1)
+                                                  (= (aref a-name 0) ?<)))
+                                            (b-symbolic
+                                             (and (> (length b-name) 1)
+                                                  (= (aref b-name 0) ?<))))
+                                        (if (eq a-symbolic b-symbolic)
+                                            (string< a-name b-name)
+                                          (not a-symbolic))))
+                                  (< (length a) (length b))))))))
+          (when (aref state 1) (setq unsupported t))))
+      (when unsupported
+        (error "Matching binding uses an unsupported key event"))
+      nil)))
 
 (defun nl-substitute-command-keys--delimited (string start close)
   (let ((end start))
@@ -96,7 +128,10 @@
       (91 (let* ((field (nl-substitute-command-keys--delimited
                          string (+ i 2) 93))
                  (command (intern (car field)))
-                 (key (nl-substitute-command-keys--find command map))
+                 (lookup-map (if explicit-map map
+                               (and (fboundp 'current-active-maps)
+                                    (current-active-maps))))
+                 (key (nl-substitute-command-keys--find command lookup-map))
                  (text (if key (key-description key)
                          (concat "M-x " (symbol-name command)))))
             (list (cdr field)
@@ -108,7 +143,7 @@
 
 (defun nl-substitute-command-keys (string &optional no-face _include-menus)
   "Expand explicit-map `\\<MAPVAR>' and `\\[COMMAND]' escapes in STRING.
-Unqualified command escapes use the global map when no explicit map is set.
+Unqualified command escapes search active maps, then the global map.
 Unsupported documentation forms signal an error because map summaries are
 unavailable."
   (if (null string)
