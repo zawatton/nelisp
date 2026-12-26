@@ -243,7 +243,6 @@ japanese-zenkaku-region	6	MARK 6	MARK 5
 java-ts-mode	1	NAME java-ts-mode	Cloning repository
 js-ts-mode	1	NAME js-ts-mode	Cloning repository
 json-ts-mode	1	NAME json-ts-mode	Cloning repository
-key-translate-remove	12	ERROR nil	"ERROR \Wrong type argument: char-table-p, nil\"""""
 kill-buffer	2	"TEXT \alpha beta"""	"TEXT \Package cdl is deprecated"""
 kill-current-buffer	2	"TEXT \\"""""	"TEXT \Package cdl is deprecated"""
 kill-matching-buffers	1	Kill buffers matching this regular expression: NAME kill-matching-buffers	NAME kill-matching-buffers

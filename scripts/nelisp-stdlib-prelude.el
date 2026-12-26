@@ -1334,6 +1334,17 @@ SUBLIST (compared by `eq') removed, not an approximation."
   '(advice-add 'halfwidth-region :around
                #'nelisp--halfwidth-region-marker-compat))
 
+(defun nelisp--key-translate-select-init-table (original &rest args)
+  "Create GNU's empty keyboard translation table before selecting an entry."
+  (unless (char-table-p keyboard-translate-table)
+    (setq keyboard-translate-table
+          (make-char-table 'keyboard-translate-table nil)))
+  (apply original args))
+
+(eval-after-load 'keymap
+  '(advice-add 'key-translate-select :around
+               #'nelisp--key-translate-select-init-table))
+
 (defvar nelisp--buffer-multibyte-table (make-hash-table :test 'eq)
   "BUFFER -> multibyte flag (t/nil).  Absent means multibyte (t).")
 (defvar enable-multibyte-characters t)
