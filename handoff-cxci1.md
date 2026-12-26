@@ -2,7 +2,7 @@
 
 ## Current counts
 
-- Latest full dynamic sweep with the matching binary and dump: 765 rows, 763 match, 2 files differ (`par-nested-env2`, `par-startup`); those files contain 5 differing rows total (B1/B3/B4 and the two `g env raw ...` rows). `par-nested-env` is 17/17 and `par-r5-identity` 4/4. `par-file-names2` and `par-dir-attrs` remain 419/419 and 208/208.
+- Counts: compared 765, equal 763, fixed 0 in this turn, left 5. The matching-binary full sweep has 2 differing files (`par-nested-env2`, `par-startup`); their 5 differing rows are B1/B3/B4 and the two `g env raw ...` rows. `par-nested-env` is 17/17 and `par-r5-identity` 4/4. `par-file-names2` and `par-dir-attrs` remain 419/419 and 208/208.
 - Remaining closure differences: `par-nested-env2` (3 rows with extra names) and `par-startup` (2 rows where pair environments should reduce to `(t)`).
 - Runtime changes in `emacs-process--call-process-command`: child commands now receive dynamically bound `process-environment`, and child `PWD` is corrected for changed cwd. Focused rows pass: dynamic env 1/1, PWD 1/1, process environment 11/11, process spawn 22/22, subprocess 117/117.
 - Native feature comparisons pass 42/42 invocations using `target/nelisp-dynamic` with its matching `build/nemacs-runtime-dynamic.dump`. `par-r5-identity` passes 4/4 when its child runtime uses that matching dump.
