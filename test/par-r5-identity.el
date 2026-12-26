@@ -18,7 +18,12 @@
   (let* ((file load-file-name)
          (program (expand-file-name invocation-name invocation-directory))
          (ne (fboundp 'nemacs-runtime-dump-reinit))
-         (dump (expand-file-name "../build/nemacs-runtime.dump" invocation-directory))
+         (dump (expand-file-name
+                (if (string= invocation-name "nelisp-dynamic")
+                    "../build/nemacs-runtime-dynamic.dump"
+                  "../build/nemacs-runtime.dump")
+                invocation-directory))
+
          (args (if ne
                    (list "--cold-load-from" dump "--eval"
                          (format "(progn (nemacs-runtime-dump-reinit) (load %S nil t t t) (kill-emacs 0))" file))
