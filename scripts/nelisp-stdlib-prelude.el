@@ -29146,63 +29146,45 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
             (pieces nil))
         (while (and (< from l) (string-match regexp string from))
           (let* ((whole-b (match-beginning 0))
-                 (whole-match-end (match-end 0))
+                 (whole-e (match-end 0))
                  (mb (if subexp (match-beginning subexp) whole-b))
-                 (me (if subexp (match-end subexp) whole-match-end))
-                 (whole-e whole-match-end)
-                 (matched (substring string mb me))
-                 (text (if (stringp rep)
-                           (nelisp--rris-expand rep string literal matched)
-                         (let ((replacement
-                                ;; GNU translates match data to the matched
-                                ;; substring while calling a functional REP.
-                                (if (fboundp 'match-data--translate)
-                                    (let ((saved-data (match-data)))
-                                      (unwind-protect
-                                          (progn
-                                            (match-data--translate (- whole-b))
-                                            (funcall rep
-                                                     (substring string whole-b
-                                                                whole-match-end)))
-                                        (set-match-data saved-data)))
-                                  (let ((saved-caps nlre--last-caps)
-                                        (saved-buffer nlre--last-buffer)
-                                        (translated (copy-sequence (nlre--caps-vector nlre--last-caps)))
-                                        (i 0))
-                                    (while (< i (length translated))
-                                      (let ((cap (aref translated i)))
-                                        (when cap
-                                          (aset translated i
-                                                (cons (- (car cap) whole-b)
-                                                      (- (cdr cap) whole-b)))))
-                                      (setq i (1+ i)))
-                                    (unwind-protect
-                                        (progn
-                                          (setq nlre--last-caps translated
-                                                nlre--last-buffer nil)
-                                          (funcall rep
-                                                   (substring string whole-b
-                                                              whole-match-end)))
-                                      (setq nlre--last-caps saved-caps
-                                            nlre--last-buffer saved-buffer))))))
-                           ;; A function's result is still NEWTEXT: expand it
-                           ;; unless LITERAL requests verbatim insertion.
-                           ;; The function may reuse and change its string
-                           ;; later: keep the value it has now.
-                           (let ((new (nelisp--rris-expand replacement string literal matched)))
-                             (if (eq new replacement) (copy-sequence new) new))))))
+                 (me (if subexp (match-end subexp) whole-e)))
             (when (= whole-e whole-b)
               (setq whole-e (min l (1+ whole-b))))
-            (let ((next-from whole-e))
-              ;; Keep the rest of the whole match when replacing a subgroup,
-              ;; and the character skipped to advance after an empty match.
-              (let* ((suffix (unless (eq me next-from)
-                               (substring string me next-from)))
-                     (replacement (if fixedcase text (nelisp--rris-case matched text)))
-                     (prefix (substring string from mb)))
-                (setq pieces (cons replacement (cons prefix pieces)))
-                (when suffix (push suffix pieces))
-                (setq from next-from)))))
+            (if (stringp rep)
+                (let* ((matched (substring string mb me))
+                       (text (nelisp--rris-expand rep string literal matched))
+                       (replacement (if fixedcase text (nelisp--rris-case matched text)))
+                       (prefix (substring string from mb)))
+                  (setq pieces (cons replacement (cons prefix pieces)))
+                  ;; Keep the rest of the whole match when replacing a
+                  ;; subgroup, and the character skipped to advance after an
+                  ;; empty match.
+                  (unless (eq me whole-e)
+                    (push (substring string me whole-e) pieces)))
+              ;; A function: as subr.el, `replace-match' works on the matched
+              ;; substring with whatever match data REP leaves.  The match
+              ;; data is that of the substring while REP runs; shifting a
+              ;; copy of the capture vector is far cheaper than
+              ;; `match-data--translate'.
+              (let ((str (substring string whole-b whole-e))
+                    (translated (copy-sequence (nlre--caps-vector nlre--last-caps)))
+                    (i 0))
+                (while (< i (length translated))
+                  (let ((cap (aref translated i)))
+                    (when cap
+                      (aset translated i (cons (- (car cap) whole-b)
+                                               (- (cdr cap) whole-b)))))
+                  (setq i (1+ i)))
+                (setq nlre--last-caps translated
+                      nlre--last-buffer nil)
+                (let ((replacement (replace-match
+                                    (funcall rep (match-string 0 str))
+                                    fixedcase literal str subexp)))
+                  (setq pieces (cons replacement
+                                     (cons (substring string from whole-b)
+                                           pieces))))))
+            (setq from whole-e)))
         (setq pieces (cons (substring string from l) pieces))
         (apply #'concat (nreverse pieces))))))
 (unless (fboundp 'nelisp--base64-value)
