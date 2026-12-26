@@ -23,14 +23,14 @@ A 4-byte exact-ASCII prefix prefilter was tried in `m5_rx_scan_buffer` for the 1
 
 ## Next step
 
-Continue from `upcase-region` (item 17). Items 1–16 now have six measured shapes each: compared 96 / 138; at or below GNU 4; fixed 0; left 42. `count-matches` is a GNU alias for `how-many`; its six rows were measured independently with the actual alias call. For each next operation, inspect GNU source and runtime owner, then apply the measured fix or record a concrete design and move on.
+Continue from `zap-to-char` (item 18). Items 1–17 now have six measured shapes each: compared 102 / 138; at or below GNU 4; fixed 0; left 36. `count-matches` is a GNU alias for `how-many`; its six rows were measured independently with the actual alias call. For each next operation, inspect GNU source and runtime owner, then apply the measured fix or record a concrete design and move on.
 
 Finish the census from item 3 (`query-replace` without regexp), continuing all six shapes with GNU/runtime instruction counts. Rank measured ratios; fix any owner with a focused instruction profile, comparison row, and per-item commit/push. Then update the compared/equal/fixed/left counts.
 
 
 ## Occur measurement
 
-`occur` measured 2.09–2.12x GNU on 10-line buffers and 4.42–4.99x on 10,000 lines. Runtime top symbols are dispatch and regexp scan helpers. GNU source was read at `lisp/replace.el:1821`; the runtime has a separate `emacs-occur` engine in `packages/emacs-lib-core/src/emacs-replace.el`, but standard `occur` does not use that engine. Next item is `upcase-region`.
+`occur` measured 2.09–2.12x GNU on 10-line buffers and 4.42–4.99x on 10,000 lines. Runtime top symbols are dispatch and regexp scan helpers. GNU source was read at `lisp/replace.el:1821`; the runtime has a separate `emacs-occur` engine in `packages/emacs-lib-core/src/emacs-replace.el`, but standard `occur` does not use that engine. Next item is `zap-to-char`.
 
 `count-matches` (GNU alias of `how-many`) measured 5.62x, 4.13x, and 5.93x on the small shapes; 0.87x, 16.98x, and 4.89x on 10,000 lines. The long-pattern scan is the large outlier. Runtime ownership is `how-many` in the standalone prelude; GNU source is `lisp/replace.el:996` (alias) and `1268–1318` (implementation). It shares the `re-search-forward` scan path already measured under `how-many`; no safe count-only shortcut was found.
 
@@ -49,3 +49,5 @@ Finish the census from item 3 (`query-replace` without regexp), continuing all s
 `align-regexp` measured 9.48–10.26x GNU on small buffers and 5.23–6.42x on 10,000 lines. GNU source is `lisp/align.el:892–961`, which builds an align rule and delegates to `align-region`; the runtime has no direct owner in the searched Lisp/native sources. Callgrind top three on a small aligned buffer are `nl_word_data`, `m5_fx_run_body`, and `nl_string_read64`. A native fast path needs to preserve arbitrary regexp/group/repeat/spacing behavior; design the common single-group whitespace alignment case to collect target columns and apply batched insertions, while declining all other shapes to GNU-compatible Lisp.
 
 `transpose-lines` measured 17.65–18.45x GNU on small buffers and 7.25–7.89x on 10,000 lines. GNU source is `lisp/simple.el:8820–8836`, a wrapper around `transpose-subr` with a Lisp movement lambda. Runtime top three are `m5_fx_run_body`, `m5_fx_call_subr_resolved`, and `nl_directcall_invoke_id`. A specialized native path for integer ARG must preserve zero/negative behavior and creation of missing newlines; generic transpose-subr remains the fallback. Small cases used 100 calls because the 10-call empty-subtracted result rounded to zero.
+
+`upcase-region` measured 15.71–17.35x GNU for short/long small input and 90.14x for multibyte; large ASCII ranges were 11.12–14.82x and large multibyte was 81.37x. Runtime top three on the ordinary shape are `m5_fx_run_body`, `m5_fx_call_subr_resolved`, and `m5_fx_primitive_run`. GNU exposes `upcase-region` as a native command; the runtime resolves it through its primitive bridge and iterates generic character transforms. Design: add a buffer-span case conversion primitive that maps characters in one pass with Unicode table semantics and one undo/change notification, preserving read-only and narrowing errors. Small cases required 100 calls because 10-call subtraction rounded to zero.
