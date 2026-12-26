@@ -10,18 +10,23 @@
     (signal 'error (list "Selecting deleted buffer" object)))
   object)
 
-(unless (fboundp 'barf-if-buffer-read-only)
-  (defun barf-if-buffer-read-only (&optional position)
-    "Signal a `buffer-read-only' error if the current buffer is read-only.
+(progn
+  (defun barf-if-buffer-read-only (&rest arguments)
+  "Signal a `buffer-read-only' error if the current buffer is read-only.
 If the text under POSITION (which defaults to point) has the
 `inhibit-read-only' text property set, the error will not be raised."
-    ;; buffer.c: a non-nil `inhibit-read-only' also suppresses the error.
+  (when (> (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'barf-if-buffer-read-only (length arguments))))
+  (let ((position (car arguments)))
+    (unless (or (null position) (fixnump position))
+      (signal 'wrong-type-argument (list 'fixnump position)))
     (let ((pos (or position (point))))
       (when (and buffer-read-only
                  (not (and (boundp 'inhibit-read-only) inhibit-read-only))
                  (not (get-char-property pos 'inhibit-read-only)))
         (signal 'buffer-read-only (list (current-buffer))))
-      nil)))
+      nil))))
 
 (defun buffer-last-name (&rest arguments)
   "Return the last name of BUFFER, or its current name."
