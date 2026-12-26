@@ -60,7 +60,6 @@ customize-rogue	3	Creating customization items ... 8%	Creating customization ite
 customize-themes	6	[ Save Theme Settings ]	 Note: Your custom settings take precedence over theme settings.
 cvs-checkout	2	Running cvs checkout ...	NAME cvs-checkout
 dbus-handle-event	1	NAME dbus-handle-event	DBus-Event nil
-dbx	9	MODE comint-mode	MODE gud-mode
 delimit-columns-customize	18	Parent groups: [Text] [Convenience]	Parent groups: [Convenience] [Text]
 describe-buffer-case-table	9	MATCH (73647 73647 #<buffer *Help*>)	MATCH (73651 73651 #<buffer *Help*>)
 describe-copying	681	MATCH (12 15)	MATCH (0 23 0 11 11 23)
@@ -213,7 +212,6 @@ fortran-mode	9	MATCH nil	MATCH (13 14)
 full-calc	9	MATCH (68 69 #<killed buffer>)	MATCH (1 6 #<buffer *Calculator*>)
 fullwidth-region	6	MARK 6	MARK 5
 fullwidth-word	2	"TEXT \\uff41\uff4c\uff50\uff48\uff41 beta"""	"TEXT \alpha beta"""
-gdb	9	MODE comint-mode	MODE gud-mode
 global-ede-mode	1	Global Ede mode enabled	NAME global-ede-mode
 global-highlight-changes-mode	10	MATCH (0 1)	MATCH (0 19 18 19)
 global-whitespace-toggle-options	3	"TEXT \alpha beta"""	"TEXT \\"""""
@@ -221,8 +219,6 @@ go-mod-ts-mode	1	NAME go-mod-ts-mode	Cloning repository
 go-ts-mode	1	NAME go-ts-mode	Cloning repository
 go-work-ts-mode	1	NAME go-work-ts-mode	Cloning repository
 gomoku	16	   .   .   .   .   .   .   O   .   .   .   .   .   .   .   .   .   .   .   .	   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
-gud-gdb	9	MODE comint-mode	MODE gud-mode
-guiler	9	MODE comint-mode	MODE gud-mode
 halfwidth-word	12	ERROR nil	"ERROR \Args out of range: #<buffer *command-sweep*>, #<marker at 1 in *command-sweep*>, 6\"""""
 handle-focus-in	12	"ERROR \handle-focus-in must be bound to an event with parameters\"""""	"ERROR \handle-focus-in should handle focus-in events\"""""
 handle-focus-out	12	"ERROR \handle-focus-out must be bound to an event with parameters\"""""	"ERROR \handle-focus-out should handle focus-out events\"""""
@@ -293,7 +289,6 @@ iswitchb-mode	1	Package iswitchb is deprecated	NAME iswitchb-mode
 iwconfig	9	MATCH nil	MATCH (6 8)
 japanese-zenkaku-region	6	MARK 6	MARK 5
 java-ts-mode	1	NAME java-ts-mode	Cloning repository
-jdb	9	MODE comint-mode	MODE gud-mode
 js-base-mode	9	MATCH nil	MATCH (0 7 0 3)
 js-ts-mode	1	NAME js-ts-mode	Cloning repository
 json-ts-mode	1	NAME json-ts-mode	Cloning repository
@@ -434,7 +429,6 @@ pcomplete-expand-and-complete	1	Hit space to flush	NAME pcomplete-expand-and-com
 pcomplete-help	1	"(file-missing \Searching for program\"" \""No such file or directory\"" \""man\"")"""	NAME pcomplete-help
 pcomplete-list	1	Hit space to flush	NAME pcomplete-list
 pcomplete-reverse	1	Hit space to flush	NAME pcomplete-reverse
-pdb	9	MODE comint-mode	MODE gud-mode
 php-ts-mode-run-php-webserver	10	MATCH nil	MATCH (0 7 0 3)
 picture-mode	11	MATCH (20 21 #<killed buffer>)	MATCH nil
 ping	11	"ERROR \Searching for program: No such file or directory, ping\"""""	ERROR nil
@@ -534,7 +528,6 @@ run-with-timer	1	Run after delay (seconds): NAME run-with-timer	NAME run-with-ti
 rust-ts-mode	1	NAME rust-ts-mode	Cloning repository
 savehist-mode	10	MATCH (0 0 0 0 0 0)	MATCH (0 19 18 19)
 scss-mode	9	MATCH nil	MATCH (0 0 0 0)
-sdb	9	MODE comint-mode	MODE gud-mode
 search-backward	1	Search backward: NAME search-backward	NAME search-backward
 search-backward-regexp	1	RE search backward: NAME search-backward-regexp	NAME search-backward-regexp
 search-emacs-glossary	2	"TEXT #(\File: emacs.info,  Node: Glossary,  Next: Acknowledgments,  Prev: Manifesto,  Up: Top"""	"TEXT \alpha beta"""
@@ -658,7 +651,6 @@ whois-reverse-lookup	1	Whois: NAME whois-reverse-lookup	NAME whois-reverse-looku
 wisent-grammar-mode	9	MATCH (0 9)	MATCH nil
 woman	5	\u0007NAME woman	NAME woman
 woman-dired-find-file	13	"ERROR \Symbol\u2019s function definition is void: dired-get-filename\"""""	"ERROR \No file on this line\"""""
-xdb	9	MODE comint-mode	MODE gud-mode
 xref-find-apropos	9	MATCH (1 6 5 6 #<buffer *command-sweep*>)	MATCH nil
 xref-find-definitions	9	MATCH (19 21)	MATCH nil
 xref-find-references	1	Searching /workspace/nelisp/...	NAME xref-find-references

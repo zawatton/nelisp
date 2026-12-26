@@ -660,3 +660,11 @@ mairix-use-saved-search	external process
 mairix-widget-search	external process
 mairix-widget-search-based-on-article	external process
 htmlfontify-copy-and-link-dir	file mutation
+dbx	external process (debugger)
+gdb	external process (debugger)
+gud-gdb	external process (debugger)
+guiler	external process (debugger)
+jdb	external process (debugger)
+pdb	external process (debugger)
+sdb	external process (debugger)
+xdb	external process (debugger)
