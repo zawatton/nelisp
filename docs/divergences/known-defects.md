@@ -109,3 +109,11 @@ After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t 
 ### insert-file-contents-cut-character
 
 `insert-file-contents` of a byte range that cuts a multibyte character detects a coding system for the fragment in GNU Emacs; NeLisp decodes it as UTF-8.
+
+### load-no-eager-macroexpansion
+
+`load` evaluates a definition without expanding the macros in its body. With `(defmacro m () (macroexp-file-name))` and `(defun f () (m))` in a loaded file, `(f)` answers the file name in GNU Emacs and nil in NeLisp. GNU's `ert-with-temp-file` inside a helper function then signals `(wrong-type-argument stringp nil)` (`test-kill-buffer-auto-save-*` in `buffer-tests.el`). Eager expansion needs `internal-macroexpand-for-load` in every load path, with GNU's cycle handling.
+
+### no-threads
+
+`(featurep 'threads)` is nil and `make-thread` is void: the runtime has no Lisp threads. GNU's `thread-tests.el` skips 36 tests that GNU runs.
