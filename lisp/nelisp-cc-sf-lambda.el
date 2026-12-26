@@ -133,8 +133,13 @@
                            (rest (nl_cons_cdr_word (nl_cons_cdr_word args)))
                            (doc (nl_sf_lambda_doc_slot_w marker value))
                            (tail (if (= rest 3) (nelisp_cons_construct_w 3 3 0) rest))
+                           ;; A nil value with no interactive form leaves no
+                           ;; docstring slot, as `make-interpreted-closure' does.
                            (normalized (nelisp_cons_construct_w (nl_cons_car_word args)
-                                         (nelisp_cons_construct_w doc tail 0) 0)))
+                                         (if (and (= value 3) (= (nl_closure_iform_p rest) 0))
+                                             tail
+                                           (nelisp_cons_construct_w doc tail 0))
+                                         0)))
                       (seq (ptr-write-u64 roots 0 normalized) normalized)))))))
           args)))
 
