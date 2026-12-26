@@ -535,9 +535,6 @@ returns the new process or nil on EAGAIN / error."
                     (emacs-process-events--get server 9) ; coding
                     sfd
                     id)))
-        (when (aref server 14)
-          (aset proc 14 (plist-put (copy-sequence (aref server 14))
-                                   :server nil)))
         (emacs-process-events--register proc)
         (let ((sent (emacs-process-events--get server 6)))
           (when (functionp sent)
@@ -886,9 +883,6 @@ handles (nil selects every call).  FUNCTION is called as
     (put 'process-contact 'emacs-process-events--base
          (symbol-function 'process-contact))
     (advice-add 'process-contact :around #'emacs-process-events--contact-around))
-  (emacs-process-events-register-handler
-   'process-contact #'emacs-process-events--tcp-process-p
-   #'emacs-process-events--tcp-process-contact)
   ;; The provider's own behavior is a handler of the core registry too.
   (when (fboundp 'nelisp-process-kind-register)
     (dolist (row emacs-process-events--owner-table)
