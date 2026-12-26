@@ -1,0 +1,99 @@
+anvil-server: parameter errors name the parameters of the tool
+
+From the shell (anvil-call) a wrong key, e.g. file-path= for file=, only
+answered "Missing required parameter: file" and advice about XML tags.
+
+diff -urN a/anvil-server.el b/anvil-server.el
+--- a/anvil-server.el	2026-12-26 10:27:16.586197216 +0000
++++ b/anvil-server.el	2026-12-26 10:27:16.602176453 +0000
+@@ -2094,12 +2094,18 @@
+                             (format
+                              (concat
+                               "Missing required parameter: %s. "
++                              "Parameters of this tool: %s; given: %s. "
+                               "Each parameter must be a separate field "
+                               "in the JSON input object — do not embed "
+                               "XML-style tags such as </%s> or "
+                               "<parameter name=\"%s\"> inside another "
+                               "parameter's string value.")
+-                             required required required)))))
++                             required
++                             (anvil-server--param-names
++                              (reverse expected-params))
++                             (anvil-server--param-names
++                              (reverse provided-params))
++                             required required)))))
+                       ;; Check for unexpected parameters.  `_'-prefixed
+                       ;; names are silently accepted even when not in
+                       ;; `expected-params' — a stale client that still has
+@@ -2112,8 +2118,11 @@
+                           (signal
+                            'anvil-server-invalid-params
+                            (list
+-                            (format "Unexpected parameter: %s"
+-                                    provided)))))
++                            (format
++                             "Unexpected parameter: %s.  Parameters of this tool: %s"
++                             provided
++                             (anvil-server--param-names
++                              (reverse expected-params)))))))
+                       ;; All validation passed, collect values and call handler.
+                       ;; `_'-prefixed args always receive nil (client can't send them).
+                       (dolist (param arglist)
+@@ -2526,6 +2535,12 @@
+         (string-as-multibyte string)
+       (decode-coding-string string 'utf-8 t))))
+ 
++(defun anvil-server--param-names (params)
++  "Return the parameter symbols PARAMS as one string for an error message."
++  (if params
++      (mapconcat #'symbol-name params ", ")
++    "none"))
++
+ (defun anvil-server-process-jsonrpc (json-string server-id)
+   "Process a JSON-RPC message JSON-STRING for SERVER-ID and return the response.
+ This is the main entry point for stdio transport in MCP.
+diff -urN a/test/anvil-server-param-error-test.el b/test/anvil-server-param-error-test.el
+--- a/test/anvil-server-param-error-test.el	1970-01-01 00:00:00.000000000 +0000
++++ b/test/anvil-server-param-error-test.el	2026-12-26 10:27:16.606672511 +0000
+@@ -0,0 +1,40 @@
++;;; anvil-server-param-error-test.el --- parameter errors name the parameters  -*- lexical-binding: t; -*-
++
++(require 'ert)
++(require 'anvil-server)
++
++(defun anvil-server-param-error-test--handler (file name)
++  "Read NAME from FILE.
++
++MCP Parameters:
++  file - a file
++  name - a name"
++  (concat file name))
++
++(defun anvil-server-param-error-test--call (arguments)
++  "Call the test tool with ARGUMENTS, an alist, and return the reply text."
++  (let ((anvil-server--running t))
++    (anvil-server-register-tool
++     #'anvil-server-param-error-test--handler
++     :id "param-error-test" :description "test" :server-id "param-error")
++    (unwind-protect
++        (anvil-server-process-jsonrpc
++         (json-serialize
++          `((jsonrpc . "2.0") (id . 1) (method . "tools/call")
++            (params . ((name . "param-error-test") (arguments . ,arguments)))))
++         "param-error")
++      (anvil-server-unregister-tool "param-error-test" "param-error"))))
++
++(ert-deftest anvil-server-param-error-test-missing ()
++  (should (string-match-p
++           "Missing required parameter: file\\. Parameters of this tool: file, name; given: file-path, name\\."
++           (anvil-server-param-error-test--call
++            '((file-path . "x") (name . "y"))))))
++
++(ert-deftest anvil-server-param-error-test-unexpected ()
++  (should (string-match-p
++           "Unexpected parameter: extra\\.  Parameters of this tool: file, name"
++           (anvil-server-param-error-test--call
++            '((file . "x") (name . "y") (extra . "z"))))))
++
++;;; anvil-server-param-error-test.el ends here
