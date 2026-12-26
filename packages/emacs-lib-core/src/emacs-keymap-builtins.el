@@ -1375,7 +1375,7 @@ the memoized value and keep the cache as a template only."
            (let* ((result
                    (cond
                     ((stringp item)
-                     (let ((key (easy-menu-intern item)))
+                     (let ((key (if (string-match-p "^-+$" item) nil (easy-menu-intern item))))
                        (cons key
                              (if (string-match-p "\\`-+\\'" item)
                                  menu-bar-separator
