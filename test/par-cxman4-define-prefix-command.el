@@ -1,0 +1,20 @@
+;;; par-cxman4-define-prefix-command.el --- prefix command parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(unwind-protect
+    (let ((normal 'cxman4-prefix-normal)
+          (edge 'cxman4-prefix-edge)
+          (storage 'cxman4-prefix-storage))
+      (prin1 (list
+              (let ((result (define-prefix-command normal)))
+                (and (eq result normal) (keymapp (symbol-function normal))
+                     (eq (symbol-function normal) (symbol-value normal))))
+              (let ((result (define-prefix-command edge storage "Edge")))
+                (and (eq result edge) (keymapp (symbol-function edge))
+                     (eq (symbol-function edge) (symbol-value storage))))
+              (cxman4-capture-call #'define-prefix-command 17)))
+      (terpri))
+  (dolist (symbol '(cxman4-prefix-normal cxman4-prefix-edge cxman4-prefix-storage))
+    (when (fboundp symbol) (fmakunbound symbol))
+    (when (boundp symbol) (makunbound symbol))))
