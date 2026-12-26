@@ -92,11 +92,14 @@
                                  '(:replay t)
                                (if macro (cons 'macro closure) closure)))
                        providers)))))))))
-  (with-temp-file (getenv "NELISP_BOOTSTRAP_FX_OUT")
-    (prin1 (list :version 1 :providers
-                 (sort providers (lambda (a b) (string< (symbol-name (car a))
-                                                       (symbol-name (car b)))))
-                 :owners owners :rejections rejections)
-           (current-buffer))
-    (terpri (current-buffer))))
+  ;; The catalogue holds raw bytes, so name the coding system: GNU would ask for
+  ;; one.  This also avoids `select-safe-coding-system' on a multi-megabyte string.
+  (let ((coding-system-for-write 'utf-8-emacs-unix))
+    (with-temp-file (getenv "NELISP_BOOTSTRAP_FX_OUT")
+      (prin1 (list :version 1 :providers
+                   (sort providers (lambda (a b) (string< (symbol-name (car a))
+							  (symbol-name (car b)))))
+                   :owners owners :rejections rejections)
+             (current-buffer))
+      (terpri (current-buffer)))))
 (kill-emacs 0)
