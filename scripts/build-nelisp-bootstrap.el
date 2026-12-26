@@ -2582,6 +2582,28 @@ strings or comments, and calls with any non-literal argument, are kept."
        '(cl-member)))
     (nelisp-bootstrap--write-bundle-1 files output)))
 
+(defun nelisp-bootstrap--binary-command (binary)
+  "Command (PROGRAM ARG...) that runs BINARY here: with qemu for a foreign
+AArch64 ELF, so that a runtime for that machine can be cross-baked."
+  (let ((head (and (file-readable-p binary)
+                   (with-temp-buffer
+                     (set-buffer-multibyte nil)
+                     (insert-file-contents-literally binary nil 0 20)
+                     (buffer-string)))))
+    (if (and head (>= (length head) 20)
+             (equal (substring head 0 4) "\177ELF")
+             (= (aref head 18) 183) (= (aref head 19) 0) ; EM_AARCH64
+             (not (string-match-p "\\`\\(?:aarch64\\|arm64\\)" system-configuration)))
+        (let* ((name (getenv "NELISP_STANDALONE_COLD_RUNNER"))
+               (qemu (if (member name '(nil ""))
+                         (or (executable-find "qemu-aarch64-static")
+                             (executable-find "qemu-aarch64"))
+                       (executable-find name))))
+          (unless qemu
+            (error "%s is AArch64 and no qemu-aarch64 was found" binary))
+          (list qemu binary))
+      (list binary))))
+
 (defun nelisp-bootstrap--harvest-fx-providers (files output)
   "Discover providers on the normal source replay before compiling FILES.
 The checkpoint baker caches this extra pass by its complete input hashes."
@@ -2604,9 +2626,13 @@ The checkpoint baker caches this extra pass by its complete input hashes."
     (with-temp-buffer
       (let ((process-environment (copy-sequence process-environment)))
         (setenv "NELISP_BOOTSTRAP_FX_OUT" catalogue)
-        (unless (eql 0 (call-process
-                        binary nil (current-buffer) nil "--cold-load-from" dump
-                        "--load" (expand-file-name "tools/ai/bootstrap-fx-providers.el" root)))
+        (unless (eql 0 (let ((command (nelisp-bootstrap--binary-command binary)))
+                         (apply #'call-process
+                                (car command) nil (current-buffer) nil
+                                (append (cdr command)
+                                        (list "--cold-load-from" dump "--load"
+                                              (expand-file-name "tools/ai/bootstrap-fx-providers.el"
+                                                                root))))))
           (error "FX provider catalogue failed: %s" (buffer-string)))))
     (let ((nelisp-bootstrap--source-provider-probe nil))
       (setenv "NELISP_BOOTSTRAP_FX_PROVIDERS" catalogue)
