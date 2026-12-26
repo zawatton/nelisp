@@ -241,3 +241,6 @@ Current status: 852 compared test files, 838 runnable, 157,235 expected outputs,
 
 
 `base64` row added: 31 outputs cover string and region encode/decode, padding, whitespace, empty data, binary/unibyte, multibyte rejection, invalid input and errors. `par-cxelisp1-base64` passes 31/31. The initial probe had a malformed `eval` case shape; corrected it to evaluate each form once, then regenerated GNU output. Counts now: 853 `par-*.el` files, 839 runnable rows, 157,266 expected/actual outputs, 157,261 equal, 5 left. `anvil-golden` was absent from the refreshed PATH, so generated the GNU golden directly with `LC_ALL=C.UTF-8 TZ=UTC emacs -Q --batch`; the other Anvil tools are present.
+
+
+`iso8601` row added: 12 guarded cases cover date/time validation, UTC and offset forms, fractional seconds, invalid dates, truncated/empty forms, nil and wrong type, plus parsing. `par-cxelisp1-iso8601` passes 12/12. Counts now: 854 `par-*.el` files, 840 runnable rows, 157,278 expected/actual outputs, 157,273 equal, 5 left.

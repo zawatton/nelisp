@@ -111,3 +111,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | Text-property search table | `text-property-search-forward`, `text-property-search-backward` | 23 | 23 | 0 | Match bounds, values, point movement, nil/equal/custom predicates, not-current, and no-match behavior match. |
 
 | base64 | encode/decode strings and regions | 31 | 31 | 0 | Covers empty, padding, whitespace, unibyte/binary, multibyte errors, invalid input and region mutation; GNU/runtime match. |
+
+| iso8601 | `iso8601-valid-p`, `iso8601-parse` | 12 | 12 | 0 | Covers date validity, time/offset/fraction syntax, invalid and truncated input, nil/wrong type; all match GNU. |

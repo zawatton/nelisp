@@ -1,0 +1,4 @@
+;;; -*- lexical-binding: t; -*-
+(require (quote iso8601))
+(let ((cases (quote ((valid-date (iso8601-valid-p "2024-02-29")) (invalid-date (iso8601-valid-p "2023-02-29")) (valid-time (iso8601-valid-p "2024-03-01T12:34:56Z")) (valid-offset (iso8601-valid-p "2024-03-01T12:34:56+05:30")) (date-parse (iso8601-parse "2024-03-01")) (time-parse (iso8601-parse "2024-03-01T12:34:56Z")) (empty (iso8601-valid-p "")) (nil (iso8601-valid-p nil)) (wrong (iso8601-valid-p 42)) (truncated (iso8601-valid-p "2024-03")) (fraction (iso8601-valid-p "2024-03-01T12:34:56.125Z")) (lower-z (iso8601-valid-p "2024-03-01T12:34:56z")))))) (dolist (case cases) (condition-case err (princ (format "%S %S\n" (car case) (eval (cadr case)))) (error (princ (format "%S (error %S %S)\n" (car case) (car err) (cdr err))))))
+)
