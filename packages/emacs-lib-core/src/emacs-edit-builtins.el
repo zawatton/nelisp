@@ -3567,39 +3567,39 @@ nil here: `region-indistinguishable-p' is not ported."))
 (unless (fboundp 'transpose-subr-1)
   (defun transpose-subr-1 (pos1 pos2)
     "Transpose the regions POS1 and POS2, each a cons of buffer positions."
-    (unless (and pos1 pos2)
-      (error "Don't have two things to transpose"))
-    (when (> (car pos1) (cdr pos1)) (setq pos1 (cons (cdr pos1) (car pos1))))
-    (when (> (car pos2) (cdr pos2)) (setq pos2 (cons (cdr pos2) (car pos2))))
-    (when (> (car pos1) (car pos2))
-      (let ((swap pos1)) (setq pos1 pos2 pos2 swap)))
-    (when (> (cdr pos1) (car pos2))
-      (error "Don't have two things to transpose"))
-    ;; GNU Emacs wraps the mutation below in `atomic-change-group', which is
-    ;; not ported here.  What that buys is a single undo unit and a rollback
-    ;; if the body signals.  Every check that can signal in this function runs
-    ;; ABOVE this point, before anything is mutated, so the rollback case is
-    ;; not reachable from here; the undo grouping is genuinely lost and this
-    ;; says so rather than implying otherwise.
-    (let* ((word (buffer-substring (car pos2) (cdr pos2)))
-           (len1 (- (cdr pos1) (car pos1)))
-           (len2 (length word))
-           (boundary (make-marker)))
-      (set-marker boundary (car pos2))
-      (goto-char (cdr pos1))
-      (insert-before-markers word)
-      (setq word (delete-and-extract-region (car pos1) (+ (car pos1) len1)))
-      (goto-char (marker-position boundary))
-      (insert word)
-      ;; GNU Emacs writes `(+ boundary len1)': there a marker satisfies
-      ;; `number-or-marker-p' and arithmetic reads its position.  Here a
-      ;; marker is a record and `+' rejects it, so the position is taken
-      ;; explicitly.  Same value either way -- `marker-position' is read at
-      ;; the same point in the sequence, after `insert' has moved the marker.
-      (goto-char (+ (marker-position boundary) len1))
-      (delete-region (point) (+ (point) len2))
-      (set-marker boundary nil))
-    nil))
+    (save-match-data
+      (unless (and pos1 pos2)
+        (error "Don't have two things to transpose"))
+      (when (> (car pos1) (cdr pos1)) (setq pos1 (cons (cdr pos1) (car pos1))))
+      (when (> (car pos2) (cdr pos2)) (setq pos2 (cons (cdr pos2) (car pos2))))
+      (when (> (car pos1) (car pos2))
+        (let ((swap pos1)) (setq pos1 pos2 pos2 swap)))
+      (when (> (cdr pos1) (car pos2))
+        (error "Don't have two things to transpose"))
+      ;; GNU Emacs wraps the mutation below in `atomic-change-group', which is
+      ;; not ported here.  What that buys is a single undo unit and a rollback
+      ;; if the body signals.  Every check that can signal in this function runs
+      ;; ABOVE this point, before anything is mutated, so the rollback case is
+      ;; not reachable from here; the undo grouping is genuinely lost and this
+      ;; says so rather than implying otherwise.
+      (let* ((word (buffer-substring (car pos2) (cdr pos2)))
+             (len1 (- (cdr pos1) (car pos1)))
+             (len2 (length word))
+             (boundary (make-marker)))
+        (set-marker boundary (car pos2))
+        (goto-char (cdr pos1))
+        (insert-before-markers word)
+        (setq word (delete-and-extract-region (car pos1) (+ (car pos1) len1)))
+        (goto-char (marker-position boundary))
+        (insert word)
+        ;; GNU Emacs writes `(+ boundary len1)': there a marker satisfies
+        ;; `number-or-marker-p' and arithmetic reads its position.  Here a
+        ;; marker is a record and `+' rejects it, so the position is taken
+        ;; explicitly.  Same value -- marker-position is read after insert.
+        (goto-char (+ (marker-position boundary) len1))
+        (delete-region (point) (+ (point) len2))
+        (set-marker boundary nil))
+      nil)))
 
 (unless (fboundp 'transpose-subr)
   (defun transpose-subr (mover arg &optional special)
