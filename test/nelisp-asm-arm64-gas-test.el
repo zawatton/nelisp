@@ -12,15 +12,17 @@
 ;; compared word by word.  Every emitter must have at least one case:
 ;; `nelisp-asm-arm64-gas-covers-every-emitter' fails when a new one has none.
 ;;
-;; Without an AArch64 `as' the comparison skips.  Set NELISP_REQUIRE_AARCH64=1
-;; to turn that skip into a failure.  On Debian and Ubuntu the assembler is in
-;; gcc-aarch64-linux-gnu.
+;; Without an AArch64 `as' the comparison skips; see nelisp-arm64-test-support.
 
 ;;; Code:
 
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-asm-arm64)
+(require 'nelisp-arm64-test-support
+         (expand-file-name "nelisp-arm64-test-support"
+                           (file-name-directory
+                            (or load-file-name buffer-file-name))))
 
 (defconst nelisp-asm-arm64-gas-test--gpr
   (append (cl-loop for i to 30 collect (intern (format "x%d" i))) '(xzr))
@@ -35,19 +37,6 @@
 
 (defconst nelisp-asm-arm64-gas-test--conds
   '(eq ne hs cs lo cc mi pl vs vc hi ls ge lt gt le))
-
-(defun nelisp-asm-arm64-gas-test--program ()
-  "Return the assembler named by the host, or nil."
-  (or (executable-find "aarch64-linux-gnu-as")
-      (and (string-prefix-p "aarch64" system-configuration)
-           (executable-find "as"))))
-
-(defun nelisp-asm-arm64-gas-test--require (program)
-  "Return PROGRAM, or skip; fail instead under NELISP_REQUIRE_AARCH64."
-  (or program
-      (if (getenv "NELISP_REQUIRE_AARCH64")
-          (ert-fail "no AArch64 GNU assembler")
-        (ert-skip "no AArch64 GNU assembler"))))
 
 (defun nelisp-asm-arm64-gas-test--w (reg)
   "Return the 32-bit name of REG."
@@ -226,11 +215,9 @@ that differ from it, so swapped fields can't cancel out."
 
 (defun nelisp-asm-arm64-gas-test--assemble (lines)
   "Assemble LINES with GNU as and return `.text' as a unibyte string."
-  (let* ((as (nelisp-asm-arm64-gas-test--require
-              (nelisp-asm-arm64-gas-test--program)))
-         (objcopy (executable-find
-                   (concat (substring (file-name-nondirectory as) 0 -2)
-                           "objcopy")))
+  (let* ((as (nelisp-arm64-test-need (nelisp-arm64-test-tool "as")
+                                     "AArch64 GNU assembler"))
+         (objcopy (nelisp-arm64-test-tool "objcopy"))
          (dir (make-temp-file "nelisp-arm64-gas" t))
          (src (expand-file-name "t.s" dir))
          (obj (expand-file-name "t.o" dir))
