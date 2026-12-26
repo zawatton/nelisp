@@ -132,6 +132,11 @@
  (let* ((done nil) (th (make-thread (lambda () (setq done t)))))
    (accept-process-output nil 0.05)
    (list done (thread-live-p th)))
+ ;; A thread that allocates enough for a collection, holding a binding.
+ (thread-join (make-thread (lambda ()
+                             (let ((keep (list (copy-sequence "k") 2)))
+                               (dotimes (i 20000) (make-list 1000 i))
+                               keep))))
  (let ((n 0))
    (dotimes (i 40) (thread-join (make-thread (lambda () (setq n (+ n i))))))
    n)

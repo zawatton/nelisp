@@ -15029,7 +15029,9 @@ REPL-facing module it feeds."
       ;; Timeout leaves the heap untouched and increments the missed counter.
       (if (= (heap-read-u64 (data-addr nl_thread_parallel_ctx) 16) 1)
           (nl_gc_collect_recorded_parked mode)
-        (if (= (heap-read-u64 (data-addr nl_gc_loop_ctx) 24) 1) 0
+        (if (if (= (heap-read-u64 (data-addr nl_gc_loop_ctx) 24) 1) 1
+              (nl_gc_on_worker_stack_p))
+            0
           (nl_seq2
            (ptr-write-u64 (data-addr nl_gc_loop_ctx) 24 1)
            (nl_seq2
@@ -15037,7 +15039,8 @@ REPL-facing module it feeds."
             (ptr-write-u64 (data-addr nl_gc_loop_ctx) 24 0))))))
     ;; Mid-form collections use recorded frames and the conservative scan.
     (defun nl_gc_midform_collect_now ()
-      (let ((before (ptr-read-u64 (data-addr nl_gc_stats) 24)))
+      (if (nl_gc_on_worker_stack_p) 0
+       (let ((before (ptr-read-u64 (data-addr nl_gc_stats) 24)))
         (seq
          (nl_gc_collect_from_recorded_roots 0)
          ;; Inhibit was cleared on return. Only a completed sweep has
@@ -15054,7 +15057,7 @@ REPL-facing module it feeds."
            0)
          (nl_gc_growth_rearm)
          (ptr-write-u64 (data-addr nl_gc_loop_ctx) 32
-                        (+ (ptr-read-u64 (data-addr nl_gc_loop_ctx) 32) 1)))))
+                        (+ (ptr-read-u64 (data-addr nl_gc_loop_ctx) 32) 1))))))
     (defun nl_gc_debt_gate_due ()
       (if (< (heap-read-u64 (data-addr nl_gc_stats) 24) 2)
           (if (< (nl_gc_debt_now) 67108864) 0 1)
@@ -15160,6 +15163,18 @@ REPL-facing module it feeds."
             (nl_thread_park_request_end)
             (nl_thread_park_collect_succeeded)))
         0))
+    ;; Outside a bounded section only the main thread may collect.  A worker
+    ;; (Lisp threads, emacs-cc-thread-1.el) runs on its own mapped stack: a
+    ;; conservative scan from there to STACK_TOP leaves the mapping, and the
+    ;; main thread's stack would not be scanned.  A main stack is within 1 GiB
+    ;; below STACK_TOP; the debt stays and the main thread collects.
+    (defun nl_gc_on_worker_stack_p ()
+      ;; `thread-spawn' workers are not in the registry, so ask the stack.
+      (let ((top (heap-read-u64 268436456 0))
+            (sp (aot-current-sp)))
+        (if (= top 0) 0
+          (if (> sp top) 1
+            (if (> (- top sp) 1073741824) 1 0)))))
     (defun nl_gc_collect (ctx result out pool src cursor bsym)
       ;; Doc 199 Tier 3b: while the bounded section is active, request a park,
       ;; wait (bounded) for every registered worker, run ordinary mark/sweep,
@@ -15170,7 +15185,9 @@ REPL-facing module it feeds."
         (if (= (heap-read-u64 (data-addr nl_thread_parallel_ctx) 16) 1)
             (nl_gc_collect_while_workers_parked
              ctx result out pool src cursor bsym)
-          (if (= (heap-read-u64 (data-addr nl_gc_loop_ctx) 24) 1) 0
+          (if (if (= (heap-read-u64 (data-addr nl_gc_loop_ctx) 24) 1) 1
+                (nl_gc_on_worker_stack_p))
+              0
             (seq
              (nl_aref_cache_clear)
              (if (= (nl_gc_index_mark_roots ctx result out pool src cursor bsym) 0)

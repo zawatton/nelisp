@@ -2920,8 +2920,10 @@ real) native call\"."
                   (nl_thread_join_finish_w
                    (nl_thread_join_wait
                     (wf_argval args 0) (wf_argval args 1) env
-                    (if (= (nl_word_tag64 (wf_arg_word args 2)) 2)
-                        (wf_argval args 2) 0))
+                    (if (= (wf_arg_word args 2) 0)
+                        0
+                      (if (= (nl_word_tag64 (wf_arg_word args 2)) 2)
+                          (wf_argval args 2) 0)))
                    0 0 0))
                forms))
       (should (tree-member-p
