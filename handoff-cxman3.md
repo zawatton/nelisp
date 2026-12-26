@@ -5,11 +5,11 @@
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
 - Current custom rows reference 137 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
-- Executable focused groups compared: 100; equal: 85; different: 15; fixed: 14; known differences left: 1 (buffer add-text-properties after text-properties-at).
+- Executable focused groups compared: 101; equal: 86; different: 15; fixed: 15; known differences left: 1 (buffer add-text-properties after text-properties-at).
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
-- Custom inventory: 57 `par-cxman3-*` rows; 56 pass and `par-cxman3-text-property-mutate` remains different.
+- Custom inventory: 58 `par-cxman3-*` rows; 57 pass and `par-cxman3-text-property-mutate` remains different.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
-- GNU baseline portability check: 56 earlier fixtures reproduced byte-for-byte; the new text-property fixture still needs portability verification.
+- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 58 fixtures reproduced byte-for-byte.
 - Gates passed: `unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-gate`, `ns-inventory`, and `tier-precheck`. `preflight.sh` and the complete required ERT set remain to run.
 
 ## Finished
@@ -68,6 +68,7 @@
 - `save-current-buffer` current-buffer restoration after normal/error bodies, return values, and empty body match in 1 group (`par-cxman3-save-current-buffer`).
 - `beginning-of-buffer` / `end-of-buffer` full and partial movement, point bounds, and invalid arguments match in 2 groups (`par-cxman3-buffer-ends`).
 - `forward-word` / `backward-word` Unicode movement, zero/negative counts, and invalid count types match in 2 groups (`par-cxman3-word-motion`).
+- `get-buffer` now normalizes wrong-arity error data from its standalone polyfill; buffer lookup, buffer predicate, generated name, and invalid calls match in 1 group (`par-cxman3-buffer-names`).
 - ASCII/Unicode `char-charset` and `charset-after` results, end-of-buffer, and invalid positions/types match in 1 group (`par-cxman3-charset`).
 - `case-fold-search`, `buffer-read-only`, and `inhibit-read-only` effects on search/editing and error data match in 2 groups (`par-cxman3-variables`).
 
@@ -77,4 +78,4 @@
 
 ## Next
 
-- Continue systematic per-name normal/edge/wrong-argument cases and executable manual examples, starting with the remaining common buffer/search names. Keep ranking differences by likely use in real Lisp.
+- Trace the open `add-text-properties` mismatch through the active dump-backed buffer mutation path; then continue per-name calls and executable manual examples across the remaining definitions. Rank by likely use in real Lisp.

@@ -4762,7 +4762,7 @@ do: not at all under `inhibit-modification-hooks', which they bind to t."
 
 (when (emacs-buffer-builtins--standalone-p)
   (dolist (function '(point point-min point-max bobp eobp bolp eolp
-                      following-char preceding-char current-column buffer-string))
+                      following-char preceding-char current-column buffer-string get-buffer))
     (when (fboundp function)
       (fset function
             (apply-partially #'emacs-buffer-builtins--checked-subr-arity
