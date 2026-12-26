@@ -1,0 +1,204 @@
+From 8c8ddbde5f4daf3ef50b646350ddce8c6c43a4ff Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sat, 26 Dec 2026 17:22:13 +0900
+Subject: [PATCH] Report definition winners by load order
+
+---
+ anvil-defs.el            | 128 ++++++++++++++++++++++++++++++++++++++-
+ anvil-manifest.el        |   2 +-
+ tests/anvil-defs-test.el |  23 +++++++
+ 3 files changed, 151 insertions(+), 2 deletions(-)
+
+diff --git a/anvil-defs.el b/anvil-defs.el
+index 131c74e..ceaaccc 100644
+--- a/anvil-defs.el
++++ b/anvil-defs.el
+@@ -1881,6 +1881,122 @@ Returns (:totals :hotspots :cluster-count :clusters)."
+          (string-to-number v))
+         (t default)))
+ 
++(defun anvil-defs--guard-summary-at (position)
++  "Return enclosing conditional forms at POSITION as short strings."
++  (let ((cursor position) (guards nil) (visited nil))
++    (while (let ((state (syntax-ppss cursor)))
++             (and (> (car state) 0) (nth 1 state)
++                  (not (memq (nth 1 state) visited))))
++      (let* ((state (syntax-ppss cursor))
++             (open (nth 1 state))
++             (operator nil)
++             (condition nil))
++        (push open visited)
++        (save-excursion
++          (goto-char (1+ open))
++          (skip-chars-forward " \t\n")
++          (setq operator (ignore-errors (read (current-buffer))))
++          (when (memq operator
++                      '(when unless if cond and or condition-case
++                        eval-and-compile eval-when-compile with-eval-after-load))
++            (setq condition (ignore-errors (read (current-buffer)))))
++          (when condition
++            (push (truncate-string-to-width
++                   (format "(%s %S)" operator condition) 180 nil nil "…")
++                  guards)))
++        (setq cursor open)))
++    (nreverse guards)))
++
++(defun anvil-defs--named-assignment-rows (file name)
++  "Find FILE's fset and defalias forms for NAME, with enclosing guards."
++  (let ((rows nil))
++    (with-temp-buffer
++      (emacs-lisp-mode)
++      (insert-file-contents file)
++      (goto-char (point-min))
++      (while (re-search-forward
++              "^[ \t]*(\\(fset\\|defalias\\)[ \t]+\\(?:'\\|\\(?:quote[ \t]+\\)\\)\\(\\(?:\\sw\\|\\s_\\)+\\)"
++              nil t)
++        (let ((operator (match-string-no-properties 1))
++              (target (match-string-no-properties 2))
++              (position (match-beginning 0))
++              (resume (point)))
++          (unless (or (nth 3 (syntax-ppss position))
++                      (nth 4 (syntax-ppss position)))
++            (when (equal target name)
++              (push (list :kind operator :name target :file file
++                          :line (line-number-at-pos position)
++                          :guard (anvil-defs--guard-summary-at position))
++                    rows)))
++          (goto-char resume))))
++    (nreverse rows)))
++
++(defun anvil-defs--definition-order (name files)
++  "Return NAME definitions in FILES load order, including fset/defalias."
++  (let ((indexed (anvil-defs-search name :limit 10000))
++        (ordered nil))
++    (dolist (file files)
++      (let ((path (expand-file-name file)) (in-file nil))
++        (dolist (row indexed)
++          (when (and (equal (expand-file-name (plist-get row :file)) path)
++                     (not (equal (plist-get row :kind) "defalias")))
++            (let ((copy (copy-sequence row)))
++              (with-temp-buffer
++                (emacs-lisp-mode)
++                (insert-file-contents path)
++                (goto-char (point-min))
++                (forward-line (1- (plist-get row :line)))
++                (setq copy (plist-put copy :guard
++                                      (anvil-defs--guard-summary-at (point)))))
++              (push copy in-file))))
++        (setq in-file
++              (append in-file (anvil-defs--named-assignment-rows path name)))
++        (setq in-file (seq-sort-by (lambda (row) (plist-get row :line)) #'< in-file))
++        (setq ordered (append ordered in-file))))
++    ordered))
++
++(defun anvil-defs--tool-definition-order (name &optional files load_order limit)
++  "List NAME definitions in explicit load order and identify the winner.
++
++MCP Parameters:
++  name       - Symbol name to inspect.
++  files      - Optional comma-separated ordered file paths.
++  load_order - Optional file containing one path per line; relative paths
++               are resolved beside that file. Use files or load_order.
++  limit      - Maximum result rows, default 8; the winner is always shown."
++  (anvil-server-with-error-handling
++   (when (and files load_order)
++     (error "Pass files or load_order, not both"))
++   (let* ((paths (cond
++                  ((and (stringp files) (not (string-empty-p files)))
++                   (mapcar #'string-trim (split-string files "," t)))
++                  ((and (stringp load_order) (not (string-empty-p load_order)))
++                   (with-temp-buffer
++                     (insert-file-contents load_order)
++                     (split-string
++                      (buffer-string) "\n" t)))
++                  (t (error "Pass ordered files or a load_order file"))))
++          (ordered-paths nil)
++          (order-base (and load_order
++                           (file-name-directory (expand-file-name load_order))))
++          (cap (max 1 (min 50 (anvil-defs--coerce-int limit 8)))))
++     (when load_order
++       (setq paths (mapcar (lambda (path)
++                             (if (file-name-absolute-p path) path
++                               (expand-file-name path order-base))) paths)))
++     (dolist (path paths)
++       (unless (file-readable-p path) (error "File is not readable: %s" path))
++       (push (expand-file-name path) ordered-paths))
++     (setq ordered-paths (nreverse ordered-paths))
++     (let* ((definitions (anvil-defs--definition-order name ordered-paths))
++            (winner (car (last definitions)))
++            (visible (if (<= (length definitions) cap)
++                         definitions
++                       (append (seq-take definitions (max 0 (1- cap)))
++                               (list winner)))))
++       (list :name name :definitions visible :winner winner
++             :total (length definitions)
++             :omitted (max 0 (- (length definitions) (length visible))))))))
+ (defun anvil-defs--tool-search (name &optional kind fuzzy limit)
+   "List indexed definitions matching NAME.  Rows include :quoted when a
+   definition is found inside a quoted form.
+@@ -2109,7 +2225,17 @@ MCP Parameters: (none)"
+    :layer 'core
+    :server-id anvil-defs--server-id
+    :description
+-   "Search indexed top-level definitions. Definitions inside quoted or generated forms may be absent; use nested-defun-read or nested-defun-list to inspect them. Exact match by default; pass fuzzy=t for substring matching. Restrict by kind with a comma-separated list."
++   "Search indexed definitions, including quoted forms marked with :quoted. Exact match by default; pass fuzzy=t for substring matching. Restrict by kind with a comma-separated list."
++   :read-only t)
++
++  (anvil-server-register-tool
++   #'anvil-defs--tool-definition-order
++   :id "defs-winner"
++   :intent '(elisp-read)
++   :layer 'core
++   :server-id anvil-defs--server-id
++   :description
++   "List definitions in file load order, including fset and defalias assignments. Shows the last definition and enclosing guard forms."
+    :read-only t)
+ 
+   (anvil-server-register-tool
+diff --git a/anvil-manifest.el b/anvil-manifest.el
+index 41f4f79..29cbb89 100644
+--- a/anvil-manifest.el
++++ b/anvil-manifest.el
+@@ -267,7 +267,7 @@ Keep this list tight (~15); items here dominate every system prompt.")
+             "buffer-save"
+             "bisect-test" "bisect-cancel" "bisect-last-result"
+             "git-commit-message" "git-pr-body"
+-            "defs-index-rebuild"
++            "defs-index-rebuild" "defs-winner"
+             "diagnostics"
+             "bench-profile-expr"
+             "http-cache-clear"
+diff --git a/tests/anvil-defs-test.el b/tests/anvil-defs-test.el
+index 7e9e38d..bacc529 100644
+--- a/tests/anvil-defs-test.el
++++ b/tests/anvil-defs-test.el
+@@ -1002,3 +1002,26 @@ call fa1 -> fb1 (a1.el -> b1.el) joins them."
+        (should (plist-get quoted :quoted))
+        (should normal)
+        (should-not (plist-get normal :quoted))))))
++(ert-deftest anvil-defs-test-winner-order-includes-fset-alias-and-guards ()
++  (anvil-defs-test--with-fixture
++   (lambda (dir _fixture)
++     (let ((first (expand-file-name "first.el" dir))
++           (second (expand-file-name "second.el" dir))
++           (order (expand-file-name "load-order.txt" dir)))
++       (with-temp-file first
++         (insert "(when (featurep 'anvil-test-flag)\n  (defun order-target () 'guarded))\n"
++                 "(defalias 'order-target (symbol-function 'fx-greet))\n"))
++       (with-temp-file second
++         (insert "(fset 'order-target (symbol-function 'fx-greet))\n"))
++       (with-temp-file order
++         (insert "second.el\nfirst.el\n"))
++       (anvil-defs-index-rebuild (list dir))
++       (let* ((result (anvil-defs--tool-definition-order
++                       "order-target" (format "%s,%s" first second)))
++              (rows (plist-get result :definitions)))
++         (should (= (plist-get result :total) 3))
++         (should (equal (plist-get (plist-get result :winner) :kind) "fset"))
++         (should (member "(when (featurep 'anvil-test-flag))"
++                         (plist-get (car rows) :guard))))
++       (let ((result (anvil-defs--tool-definition-order "order-target" nil order)))
++         (should (equal (plist-get (plist-get result :winner) :kind) "defalias")))))))
+-- 
+2.56.1
+
