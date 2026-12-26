@@ -393,6 +393,13 @@ encoded values according to `locale-coding-system'."
           (setq input (syscall-direct 32 master 0 0 0 0 0))
           (when (< input 0)
             (error "Cannot duplicate PTY master"))
+          ;; Echo goes off before the parent can send anything; the child
+          ;; sets the same modes, but maybe only after the first input.  An
+          ;; ioctl on the master acts on the slave's line discipline.
+          (when (= (syscall-direct 16 master #x5401 word 0 0 0) 0)
+            (ptr-write-u64 word 8 (logand (ptr-read-u64 word 8)
+                                          (lognot #x800000000)))
+            (syscall-direct 16 master #x5402 word 0 0 0))
           (setq pid (syscall-direct 57 0 0 0 0 0 0))
           (cond
            ((< pid 0)
