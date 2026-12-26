@@ -176,7 +176,12 @@
 #       deliberate wrappers around the existing native/definition
 # 2026-12-26 (r188): 719 -> 722.  user-uid, user-real-uid and group-gid in emacs-subr-extras.el replace, on the standalone
 #   only, stubs that answered 1000 for every user; on a host they stay behind (not (fboundp ...)).
-shared-shadowing 722
+# 722 -> 733 (r189 merge of the intake1 lanes): eight coding.c functions
+# (emacs-cc-coding-5/6), inotify add/rm/valid-p, module-load, time-to-seconds and
+# verify-visited-file-modtime are real definitions that must replace the
+# standalone's stubs or partial ones, so an `unless (fboundp ...)' guard would
+# keep the stub.  set-frame-width/height, frame-parent and frame-position left.
+shared-shadowing 733
 # 270 -> 269 on 2026-11-05 (cl-gnu P3): the native prelude `pcase' is deleted.
 
 # 269 -> 270 on 2026-11-02: `signal' in scripts/nelisp-stdlib-prelude.el.
