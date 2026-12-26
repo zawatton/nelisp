@@ -392,18 +392,24 @@ primitive to distinguish standalone execution from host Emacs."
     matches))
 
 (defun emacs-minibuffer-builtins--hash-completions (string collection predicate)
-  "Collect matching hash keys, passing keys and values to PREDICATE."
-  (let (matches)
-    (maphash
-     (lambda (key value)
-       (let ((name (cond ((stringp key) key)
-                         ((symbolp key) (symbol-name key)))))
-         (when (and name
-                    (emacs-minibuffer-builtins--completion-match-p string name)
-                    (or (null predicate) (funcall predicate key value)))
-           (setq matches (cons name matches)))))
-     collection)
-    (nreverse matches)))
+  "Collect matching hash keys, passing keys and values to PREDICATE.
+
+With no predicate, use the native key extraction and list completion paths."
+  (if predicate
+      (let (matches)
+        (maphash
+         (lambda (key value)
+           (let ((name (cond ((stringp key) key)
+                             ((symbolp key) (symbol-name key)))))
+             (when (and name
+                        (emacs-minibuffer-builtins--completion-match-p string name)
+                        (funcall predicate key value))
+               (setq matches (cons name matches)))))
+         collection)
+        (nreverse matches))
+    (emacs-minibuffer-builtins--plain-list-completions
+     string (mapcar (lambda (key) (if (consp key) 0 key))
+             (hash-table-keys collection)) nil)))
 
 (defun emacs-minibuffer-builtins--completion-result (string matches)
   "Return GNU's common prefix or unique exact-match result for MATCHES."

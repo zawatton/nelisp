@@ -2,9 +2,11 @@
 
 ## Progress
 
-- Speed census: 0 measured, 0 equal, 0 fixed, 40 operation groups left. The groups are 24 combinations of all-completions/try-completion/test-completion across lists, alists, obarrays, and hash tables at 100 and 20,000 entries; 5 completion styles; 3 completing-read table shapes; minibuffer-complete; completion-at-point; dabbrev-expand; hippie-expand; abbrev-expand; sort by length; sort by history; read-file-name-internal. Required short/long/multibyte and buffer-size shapes are also outstanding.
-- Correctness comparisons: 20 rows / 944 data rows compared; 18 rows match. Two rows differ: `par-sort-predicate` (2/137 outputs) and `par-file-names2` (5/419 outputs). The other 18 rows all match.
-- Fixes: 0. `par-sort-predicate` differences occur in compiled-predicate outputs; test source includes multibyte strings and `string<`/`string>` cases. `par-file-names2` differences include `~user` substitution and host-dependent `system-users`/`system-groups` and auto-save path outputs. These are observed compatibility mismatches, not measured speed differences, and remain unfixed.
+- Census: measured 8 of 40 operation/table/size groups: `all-completions` on list, alist, obarray, and hash table at 100 and 20,000 entries, using short prefix `item-0`. Long and multibyte prefixes remain for these groups.
+- Speed change: 1 function fixed. For no-predicate hash completion, the helper now uses `hash-table-keys` plus the existing list completion path; predicate calls retain the old callback behavior. The paired source-loaded Callgrind comparison fell from 4,154,037.3 to 1,720,819.2 instructions at 100 entries and from 596,917,479 to 153,790,457 at 20,000. GNU counts are 45,925.6 and 8,392,998, so ratios remain 37.46x and 18.33x.
+- Comparison: new `par-cxspeed5-hash-completions` row passed 12/12 outputs, covering both sizes, short/long/multibyte prefixes, raw hash result order, predicate behavior, and errors. Four related rows also passed (24/24 outputs).
+- Prior sweep: 20 rows / 944 outputs; 18 rows matched. `par-sort-predicate` differs in 2/137 outputs; `par-file-names2` differs in 5/419 outputs. No fixes yet for those mismatches.
+- Left: 32 of the 40 operation/table/size groups are unmeasured, plus long/multibyte prefix variants for the 8 measured groups. The remaining completion styles, commands, and sort operations are also open. No other speed fixes yet.
 
 ## Blocker and next step
 
@@ -12,4 +14,4 @@
 
 Anvil initially failed because batch Emacs tried to create `/home/agent/.emacs.d` on a read-only filesystem. Setting `HOME=/tmp/cxspeed5-home` fixes it. `defs-index-rebuild` succeeded (1,547 files, 33,684 definitions).
 
-Owner decision required before further speed work: provide `perf` or `valgrind` in the task guest (or authorize an equivalent instruction-count backend). No such backend is installed and this guest has no permitted package-install path. After that decision, resume census item 1 with empty-loop-subtracted profiles and GNU/runtime results. Profile the largest measured ratio, read the GNU source and runtime owner, make one evidence-backed performance change, add all-shape/error comparison coverage, run its selfgate row, commit and push, then repeat. Investigate the two observed correctness mismatches separately after measurement tooling is available.
+Profiler access is now available; the setup `memcheck` banner is unrelated, and Callgrind profiles work. Next: profile the long and multibyte all-completions shapes, starting with the 20,000-entry obarray row (151.41x in the current census table), then fix the largest evidenced gap. Revisit the two observed correctness mismatches after the speed census.
