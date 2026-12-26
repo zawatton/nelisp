@@ -90,7 +90,8 @@ being applied, but still respect file-local ones."))
 ;; reads it before expanding an abbrev.
 (unless (boundp 'abbrev-mode)
   (defvar abbrev-mode nil
-    "Non-nil if Abbrev mode is enabled (parity fallback).")
+    "Non-nil if Abbrev mode is enabled.
+Use the command `abbrev-mode' to change the value of this variable in\nthe current buffer.  Customize this variable to non-nil to enable Abbrev\nmode by default in all buffers.")
   (make-variable-buffer-local 'abbrev-mode))
 
 ;;;; --- syntax.c: syntax-propertize--done -----------------------------
