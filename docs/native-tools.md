@@ -27,7 +27,8 @@ no symbol and are summed as "runtime-generated code".
 
 Two runs differ by a few thousand instructions, so raise `-n` for cheap forms.
 Counts are local evidence only; the owner's machine decides about speed.  The
-`perf` path samples (`instructions:u`) and was only tested against a stand-in.
+`perf` path samples (`instructions:u`) and has never been run or tested: `perf`
+was not installed where the tool was written.
 
 Test: `python3 test/native-profile-test.py`.
 
