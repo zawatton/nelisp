@@ -171,7 +171,6 @@ emacs-cc-editfns-2--transpose-regions
 emacs-cc-print-1--call-with-overrides
 emacs-cc-print-1--prin1-to-string-overridden
 emacs-cc-process-1--inet-number
-emacs-cc-process-1--ipv4
 emacs-cc-process-1--ipv6
 emacs-cc-process-1--ipv6-groups
 emacs-command-loop--ascii-event
@@ -200,7 +199,6 @@ emacs-command-loop--sequence-position
 emacs-command-loop--undefined-binding-p
 emacs-command-loop--unshifted-key
 emacs-keymap-builtins--lookup-key-1
-emacs-keymap-builtins--lookup-menu-key
 emacs-keymap-builtins--menu-key-symbols
 emacs-line-builtins--checked-line-motion
 emacs-minibuffer--read-stdin

@@ -10,6 +10,7 @@
           (let ((form (read (current-buffer))))
             (when (and (eq (car-safe form) 'defun)
                        (memq (nth 1 form) '(compall-gen--read-forms
+                                           compall-gen--retired-ok-p
                                            compall-gen--retired-names
                                            compall-gen--require-previous-rows)))
               (eval form t))))
@@ -54,3 +55,24 @@
       (fmakunbound 'compall-t-builtin)
       (delete-file table)
       (delete-file list))))
+
+(ert-deftest compall-retention-byte-row-needs-byte-code ()
+  (let ((list (make-temp-file "compall-retired")))
+    (unwind-protect
+        (progn
+          (with-temp-file list
+            (insert "compall-t-byte byte reason\ncompall-t-gone - reason\n"))
+          (fset 'compall-t-byte (byte-compile (lambda (x) x)))
+          (fmakunbound 'compall-t-gone)
+          (should (equal (compall-gen--retired-names list)
+                         '(compall-t-gone compall-t-byte)))
+          ;; A closure fails, and the error names every contradicted entry.
+          (fset 'compall-t-byte (eval '(lambda (x) x) t))
+          (fset 'compall-t-gone (symbol-function 'car))
+          (let ((text (cadr (should-error (compall-gen--retired-names list)))))
+            (should (string-match-p "compall-t-byte is not byte code" text))
+            (should (string-match-p "compall-t-gone is not void" text))))
+      (fmakunbound 'compall-t-byte)
+      (fmakunbound 'compall-t-gone)
+      (delete-file list))))
+
