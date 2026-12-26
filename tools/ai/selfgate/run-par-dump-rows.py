@@ -101,7 +101,7 @@ for test in files:
     with stdout_path.open('wb') as stdout, stderr_path.open('wb') as stderr:
         proc = subprocess.run(['timeout', '--kill-after=5', f'{deadline}s', 'taskset', '-c', os.environ.get('SELFGATE_CPUS', '0-3'), *cmd],
                               cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                              stdout=stdout, stderr=stderr)
+                              stdout=stdout, stderr=stdout)
     elapsed = time.monotonic() - started
     out_lines = stdout_path.read_bytes().splitlines()
     source_unchanged = hashlib.sha256(test.read_bytes()).hexdigest() == source_sha256
