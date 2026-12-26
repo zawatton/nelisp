@@ -146,3 +146,5 @@ Branch: `cloud/cxspeed4` from `origin/lane/cloud-base-r188d`. GNU is Emacs 31.1.
 ### Post-census source probe
 
 The ASCII fast path in `emacs-cc-case--region` reduced local wall time from 0.052 s to 0.049 s across eight 10,000-byte `upcase-region` calls on the same runtime. This is a timing observation, not an instruction-count replacement for the census row: Callgrind was unavailable in the refreshed environment. See `handoff-cxspeed4.md` for the exact tool failures and comparison coverage.
+
+A second post-census probe changed `emacs-query-replace--search` to search the accessible buffer directly. For 100 matches across 10,000 lines, local wall time fell from 0.008 s to 0.003 s. The existing census still records the before instructions because Callgrind is unavailable; the runtime has an equality row for literal and regexp cases in `test/par-query-replace-search.el`.
