@@ -225,7 +225,9 @@ executable after the writable segment is mapped."
 
 (ert-deftest nelisp-arm64-linux-segments-suit-every-page-size ()
   "Code and data share no 64 KiB page, the largest page of an arm64 kernel.
-With 4 KiB alignment such a kernel maps the writable segment over the code."
+With 4 KiB alignment such a kernel maps the writable segment over the code.
+The addresses decide this test: qemu 8.2 ran the old layout too, under each
+page size below, so those runs only show that the new one loads."
   (nelisp-arm64-exec-test--with-dir dir
     (let ((file (expand-file-name "p" dir)) (loads nil))
       (nelisp-arm64-exec-test--data-program file)
