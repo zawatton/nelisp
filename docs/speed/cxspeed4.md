@@ -171,3 +171,8 @@ The same replacement loop now saves the final match data once after the loop ins
 ### Transpose-lines follow-up
 
 Added `test/par-transpose-lines-fast.el` with 9 GNU comparison rows for three text widths, small and 10,000-line buffers, and no-previous/too-far/read-only errors. All 9 match GNU. `transpose-subr-1` was inspected in GNU `lisp/simple.el`. A `transpose-regions` fast path had different marker boundary results in six rows; guarding it with a runtime marker-table probe fell back to GNU's original edit sequence in the measured 10,000-line case. The guarded candidate measured 3,857,785 instructions/op versus baseline 3,256,714 on the same setup (18.4% slower), so it was removed. Revisit with a marker-aware native transpose design; do not add the probe by itself.
+
+
+### String ordering probe
+
+Added `test/par-string-less-fast.el` with 15 ordered, multibyte, prefix, empty, property, and invalid-argument comparisons; all match GNU. Reading `string<` showed its package definition is only a fallback under `unless (fboundp 'string<)`. Callgrind on direct calls was 3,378 instructions/op before and 3,376 after loading the fallback definition, within noise; the candidate was removed. The large `sort-lines` gap therefore needs work in its active sort-lines/sort owner, not this fallback.

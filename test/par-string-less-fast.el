@@ -1,0 +1,10 @@
+;;; par-string-less-fast.el --- string< comparison rows -*- lexical-binding: t; -*-
+(defun par-string-less-fast--one (a b)
+  (condition-case err (string< a b) (error (cons (car err) (cdr err)))))
+(dolist (pair '(("a" "b") ("b" "a") ("a" "a") ("ab" "a") ("a" "ab")
+                ("é" "中") ("中" "é") ("éclair" "école")
+                ("a" "a") ("a" 1) (nil "a") ("a" nil)
+                (#("é" 0 1 (face bold)) "ê")
+                ("" "a") ("a" "")))
+  (prin1 (list (par-string-less-fast--one (car pair) (cadr pair))))
+  (terpri))
