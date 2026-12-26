@@ -7,7 +7,7 @@
               (let ((standard-output out)) (setq value (eval form)))
             (error (setq err e)))
           (replace-regexp-in-string "\n" "\\n" (prin1-to-string (list name label (if err 'error 'ok)
-                (and err (car err)) (and err (prin1-to-string (cdr err))) value
+                (and err (car err)) (and err (prin1-to-string (if (eq (car err) (quote wrong-number-of-arguments)) (cddr err) (cdr err)))) value
                 (with-current-buffer out (buffer-string)))) t t))
       (kill-buffer out))))
 (prin1 (string-to-list (cxm1-capture 'stringp 'normal '(stringp nil)))) (terpri)
