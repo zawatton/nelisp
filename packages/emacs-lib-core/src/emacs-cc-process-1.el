@@ -147,26 +147,6 @@ nil, `ipv4' or `ipv6'."
     (ignore full)
     nil))
 
-(unless (fboundp 'network-lookup-address-info)
-  (defun network-lookup-address-info (name &optional family hint)
-    "Look up Internet Protocol address info of NAME.
-FAMILY is nil, `ipv4' or `ipv6'; HINT supports `numeric'."
-    (unless (stringp name) (signal 'wrong-type-argument (list 'stringp name)))
-    (when (and family (not (memq family '(ipv4 ipv6))))
-      (error "Invalid address family: %s" family))
-    (when (and hint (not (eq hint 'numeric)))
-      (error "Invalid lookup hint: %s" hint))
-    (when (and (eq hint 'numeric) (fboundp 'string-to-number))
-      (condition-case nil
-          (let ((addr (and (fboundp 'make-network-process)
-                           (make-network-process :name "cc-process-probe"
-                                                 :family (or family 'ipv4)
-                                                 :host name :service 0
-                                                 :nowait t))))
-            (when addr (delete-process addr)))
-        (error nil)))
-    nil))
-
 (unless (fboundp 'process-datagram-address)
   (defun process-datagram-address (process)
     "Get the current datagram address associated with PROCESS."

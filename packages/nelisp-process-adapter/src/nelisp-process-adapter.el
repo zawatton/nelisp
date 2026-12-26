@@ -767,6 +767,228 @@ non-`network-process' object always answers nil, matching Emacs's own
      ((and key (not (eq key t))) (process-get process key))
      (t (list (process-get process :host) (process-get process :service))))))
 
+;;; Network processes (GNU process.c) ---------------------------------------
+;; Sockets go through `syscall-direct' (Linux x86-64), name lookup through
+;; libc's getaddrinfo(3), resolved with dlsym.  A network process is the
+;; vector [network-process NAME STATUS FD PROPS], STATUS being the symbol
+;; `process-status' answers: open, listen, connect, closed, failed or stop.
+
+(defconst nelisp-net--errno-symbols
+  '((2 . file-missing) (13 . permission-denied) (17 . file-already-exists))
+  "Errno values GNU reports with a more specific condition than `file-error'.")
+
+(defvar nelisp-net--processes nil
+  "Network processes GNU would list in `process-list', newest first.")
+
+(defvar nelisp-net--connect-counter 0
+  "Number of accepted connections, GNU's `connect_counter'.")
+
+(defvar nelisp-net--libc nil
+  "Cons (PID . TABLE) of resolved libc addresses, valid in this process only.")
+
+(defconst nelisp-net--keys
+  '(:filter :sentinel :buffer :log :contact :noquery :decoding :encoding
+            :mark :pending :server :plist :carry :code :eof :nowait)
+  "Property keys a network process stores for itself in slot 4.")
+
+(defun nelisp-net--get (proc key)
+  (cdr (assq key (aref proc 4))))
+
+(defun nelisp-net--set (proc key value)
+  (let ((cell (assq key (aref proc 4))))
+    (if cell
+        (setcdr cell value)
+      (aset proc 4 (cons (cons key value) (aref proc 4)))))
+  value)
+
+(defun nelisp-net--libc (name)
+  "Return the address of libc function NAME."
+  (unless (and nelisp-net--libc (eql (car nelisp-net--libc) (emacs-pid)))
+    (setq nelisp-net--libc (cons (emacs-pid) nil)))
+  (or (cdr (assoc name (cdr nelisp-net--libc)))
+      (let* ((handle (nelisp-net--with-cstring
+                      "libc.so.6"
+                      (lambda (p) (nl-ffi-call "dlopen" p 2))))
+             (address (nelisp-net--with-cstring
+                       name
+                       (lambda (p) (nl-ffi-call "dlsym" handle p)))))
+        (when (or (not (integerp address)) (= address 0))
+          (error "Network support: libc has no %s" name))
+        (setcdr nelisp-net--libc (cons (cons name address)
+                                       (cdr nelisp-net--libc)))
+        address)))
+
+(defmacro nelisp-net--with-memory (spec &rest body)
+  "Bind (VAR SIZE) to SIZE zeroed bytes while running BODY."
+  (declare (indent 1))
+  `(let ((,(car spec) (nl-ffi-malloc ,(cadr spec))))
+     (unwind-protect (progn ,@body)
+       (nl-ffi-free ,(car spec)))))
+
+(defun nelisp-net--with-cstring (string function)
+  (let ((n (string-bytes string)))
+    (nelisp-net--with-memory (p (1+ n))
+      (when (> n 0) (nl-ffi-write-bytes p string))
+      (ptr-write-u8 p n 0)
+      (funcall function p))))
+
+(defun nelisp-net--write-octets (ptr octets)
+  (let ((i 0))
+    (dolist (b octets)
+      (ptr-write-u8 ptr i b)
+      (setq i (1+ i)))))
+
+(defun nelisp-net--read-octets (ptr n)
+  (let ((i n) (out nil))
+    (while (> i 0)
+      (setq i (1- i))
+      (setq out (cons (ptr-read-u8 ptr i) out)))
+    out))
+
+(defun nelisp-net--c-string (ptr)
+  (let ((i 0))
+    (while (/= (ptr-read-u8 ptr i) 0) (setq i (1+ i)))
+    (decode-coding-string (ptr-read-bytes ptr i) 'utf-8 t)))
+
+(defun nelisp-net--strerror (errno)
+  (nelisp-net--c-string
+   (ptr-call (nelisp-net--libc "strerror") errno 0 0 0 0 0)))
+
+;;; Socket addresses
+
+(defun nelisp-net--sockaddr-to-lisp (octets)
+  "Return the Lisp form of the socket address OCTETS (conv_sockaddr_to_lisp)."
+  (if (< (length octets) 2)
+      ""
+    (let ((family (+ (nth 0 octets) (* 256 (nth 1 octets))))
+          (v (vconcat octets)))
+      (cond
+       ((= family 2)
+        (vector (aref v 4) (aref v 5) (aref v 6) (aref v 7)
+                (+ (* 256 (aref v 2)) (aref v 3))))
+       ((= family 10)
+        (let ((out (make-vector 9 0)) (i 0))
+          (while (< i 8)
+            (aset out i (+ (* 256 (aref v (+ 8 (* 2 i))))
+                           (aref v (+ 9 (* 2 i)))))
+            (setq i (1+ i)))
+          (aset out 8 (+ (* 256 (aref v 2)) (aref v 3)))
+          out))
+       ((= family 1)
+        (let ((path (cdr (cdr octets))) (out nil))
+          (if (and path (/= (car path) 0))
+              (while (and path (/= (car path) 0))
+                (setq out (cons (car path) out) path (cdr path)))
+            (setq out (reverse path) path nil))
+          (apply #'unibyte-string (nreverse out))))
+       (t (cons family (vconcat (cdr (cdr octets)))))))))
+
+(defun nelisp-net--bytes-p (x)
+  (and (integerp x) (>= x 0) (< x 256)))
+
+(defun nelisp-net--lisp-to-sockaddr (address)
+  "Return (FAMILY . OCTETS) for the Lisp socket ADDRESS, or nil if malformed."
+  (cond
+   ((stringp address)
+    (let ((path (append (encode-coding-string address 'utf-8 t) nil)))
+      (and (< (length path) 108)
+           (cons 1 (append (list 1 0) path
+                           (make-list (- 108 (length path)) 0))))))
+   ((and (vectorp address) (= (length address) 5))
+    (let ((port (aref address 4)) (ip (append address nil)))
+      (and (integerp port) (>= port 0) (< port 65536)
+           (nelisp-net--bytes-p (nth 0 ip)) (nelisp-net--bytes-p (nth 1 ip))
+           (nelisp-net--bytes-p (nth 2 ip)) (nelisp-net--bytes-p (nth 3 ip))
+           (cons 2 (list 2 0 (ash port -8) (logand port 255)
+                         (nth 0 ip) (nth 1 ip) (nth 2 ip) (nth 3 ip)
+                         0 0 0 0 0 0 0 0)))))
+   ((and (vectorp address) (= (length address) 9))
+    (let ((port (aref address 8)) (octets nil) (i 0) (ok t))
+      (while (< i 8)
+        (let ((g (aref address i)))
+          (if (and (integerp g) (>= g 0) (< g 65536))
+              (setq octets (cons (logand g 255) (cons (ash g -8) octets)))
+            (setq ok nil)))
+        (setq i (1+ i)))
+      (and ok (integerp port) (>= port 0) (< port 65536)
+           (cons 10 (append (list 10 0 (ash port -8) (logand port 255) 0 0 0 0)
+                            (nreverse octets)
+                            (list 0 0 0 0))))))
+   (t nil)))
+
+;;; Name lookup
+
+(defun nelisp-net--getaddrinfo (host service family socktype flags)
+  "Call getaddrinfo(3).
+Return (ok (PROTOCOL . ADDRESS)...) or (error . MESSAGE)."
+  (nelisp-net--with-memory (hints 48)
+    (ptr-write-u32 hints 0 flags)
+    (ptr-write-u32 hints 4 family)
+    (ptr-write-u32 hints 8 socktype)
+    (nelisp-net--with-memory (result 8)
+      (let* ((call
+              (lambda (h s)
+                (ptr-call (nelisp-net--libc "getaddrinfo")
+                          h s hints result 0 0)))
+             (rc (nelisp-net--with-cstring
+                  host
+                  (lambda (h)
+                    (if service
+                        (nelisp-net--with-cstring
+                         service (lambda (s) (funcall call h s)))
+                      (funcall call h 0))))))
+        ;; The C int comes back in the low half of the register.
+        (setq rc (logand rc #xffffffff))
+        (if (/= rc 0)
+            (cons 'error
+                  (nelisp-net--c-string
+                   (ptr-call (nelisp-net--libc "gai_strerror")
+                             (if (>= rc #x80000000) (- rc #x100000000) rc)
+                             0 0 0 0 0)))
+          (let ((head (ptr-read-u64 result 0))
+                (out nil))
+            (let ((ai head))
+              (while (/= ai 0)
+                (let ((len (ptr-read-u32 ai 16))
+                      (addr (ptr-read-u64 ai 24)))
+                  (when (memq (ptr-read-u32 ai 4) '(2 10))
+                    (setq out
+                          (cons (cons (ptr-read-u32 ai 12)
+                                      (nelisp-net--sockaddr-to-lisp
+                                       (nelisp-net--read-octets addr len)))
+                                out))))
+                (setq ai (ptr-read-u64 ai 40))))
+            (ptr-call (nelisp-net--libc "freeaddrinfo") head 0 0 0 0 0)
+            (cons 'ok (nreverse out))))))))
+
+(defun nelisp-net--lookup-message (host service message)
+  (format "%s/%s %s" host (or service "0") message))
+
+(defun nelisp-net--check-ascii (host)
+  (unless (= (string-bytes host) (length host))
+    (error "Non-ASCII hostname %s detected, please use `puny-encode-domain'"
+           host)))
+
+(when (fboundp 'nl-ffi-call)
+  (defun network-lookup-address-info (name &optional family hints)
+    "Look up Internet Protocol (IP) address info of NAME.
+FAMILY nil means IPv4 and IPv6, `ipv4' or `ipv6' only that one.
+HINTS `numeric' treats NAME as a numeric address.  Return a list of
+address vectors, or nil if the lookup failed (the message is logged)."
+    (unless (stringp name) (signal 'wrong-type-argument (list 'stringp name)))
+    (let ((af (cond ((null family) 0) ((eq family 'ipv4) 2)
+                    ((eq family 'ipv6) 10)
+                    (t (error "Unsupported family"))))
+          (flags (cond ((null hints) 0) ((eq hints 'numeric) 4)
+                       (t (error "Unsupported hints value")))))
+      (nelisp-net--check-ascii name)
+      (let ((res (nelisp-net--getaddrinfo name nil af 2 flags)))
+        (if (eq (car res) 'error)
+            (progn
+              (message "%s" (nelisp-net--lookup-message name nil (cdr res)))
+              nil)
+          (mapcar #'cdr (cdr res)))))))
+
 ;;; Host resolution (Doc 194 S3.2) -----------------------------------------
 ;; Phase A (feat/socket-primitives-p1, unchanged): literal `localhost' and
 ;; IPv4 dotted-decimal, handled entirely inside `nelisp-socket-connect'/
