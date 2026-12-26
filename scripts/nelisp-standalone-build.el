@@ -49287,7 +49287,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                          (if (and (or (= kind 4) (= kind 16))
                                   (= (logand (heap-read-u64 frame 16) 65280) 0)
                                   (> function 4096) (= (logand function 1) 0)
-                                  (/= (nl_k23_name (nl_word_canon function)) 0))
+                                  (or (= (nl_val_tag function) 18) (/= (nl_k23_name (nl_word_canon function)) 0)))
                              (cons-set-car (nl_exit_val_w) op)
                            (if (and (> function 4096) (= (logand function 1) 0)
                                     (or (= (nl_val_tag function) 7)
@@ -62400,6 +62400,7 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
     ;; The providers above redefine some GNU primitive names in Lisp; mark
     ;; them too (see `nelisp--mark-lisp-primitives' in the prelude).
     (insert "\n(when (fboundp 'nelisp--mark-lisp-primitives) (nelisp--mark-lisp-primitives))\n")
+    (insert "\n(when (fboundp 'nelisp-subr-arity-finalize-trusted-providers) (nelisp-subr-arity-finalize-trusted-providers))\n")
     (nelisp-boot-image-expand-composed-prelude (buffer-string))))
 
 (defun nelisp-standalone--prelude-subr-arity-metadata ()
