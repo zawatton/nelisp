@@ -62,7 +62,7 @@
 (defun par-n3--clean (value)
   (cond ((and (integerp value) (rassq value par-n3--ports)) 'PORT)
         ((stringp value)
-         (replace-regexp-in-string "\\(:\\|%3A\\)[0-9]\\{4,5\\}\\b" "\\1PORT" value))
+         (replace-regexp-in-string "\\(:\\|%3A\\)[0-9]\\{4,5\\}" "\\1PORT" value))
         ((processp value) 'process)
         ;; The status of the peer names a certificate that is new each time.
         ((eq (car-safe value) :peer)
