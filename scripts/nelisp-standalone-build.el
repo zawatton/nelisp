@@ -63472,10 +63472,6 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
     (insert (format "(defvar nelisp-native-cache--build-source-identity %S)\n"
                     (setq nelisp-standalone--native-cache-source-receipt
                           (nelisp-standalone--native-cache-source-identity))))
-    ;; GNU's macro comes before the prelude, which calls `expand-file-name' with a
-    ;; tilde while it boots.
-    (insert (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el"
-                                       'save-match-data))
     (insert (nelisp-standalone--prelude-source-with-list-accessors))
     (goto-char (point-max))
     (insert (nelisp-standalone--load-path-src t t))
@@ -63504,6 +63500,7 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
             "(when (fboundp 'nelisp--re-search-backward-words)\n  (fset 're-search-backward (symbol-function 'nelisp--re-search-backward-words)))\n"
             "(when (fboundp 'nelisp--search-forward-words)\n  (fset 'search-forward (symbol-function 'nelisp--search-forward-words)))\n"
             "(when (fboundp 'nelisp--search-backward-words)\n  (fset 'search-backward (symbol-function 'nelisp--search-backward-words)))\n"
+            (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
             (nelisp-standalone--regexp-split-replace-src)
             ;; fix/small-primitives-parity: `current-time' derived from the
             ;; already-working `float-time' (a plain IEEE double of epoch
