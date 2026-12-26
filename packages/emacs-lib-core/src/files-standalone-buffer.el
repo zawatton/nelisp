@@ -1892,7 +1892,11 @@ that buffer's.  A nil START, the whole buffer, reaches them as nil:
         (setq buffer-file-name
               (files--expand-file-name (if (stringp visit) visit filename)))
         (when (fboundp 'set-visited-file-modtime)
-          (set-visited-file-modtime))
+          ;; The time is the written file's, also when VISIT names another.
+          (if (stringp visit)
+              (set-visited-file-modtime
+               (file-attribute-modification-time (file-attributes filename)))
+            (set-visited-file-modtime)))
         (set-buffer-modified-p nil))
       (when (bound-and-true-p write-region-post-annotation-function)
         (with-current-buffer (if (buffer-live-p used) used original)
@@ -1927,7 +1931,10 @@ that buffer's.  A nil START, the whole buffer, reaches them as nil:
               (funcall unlock-handler 'unlock-file lockname))))))
     (when (or (eq visit t) (stringp visit))
       (setq buffer-file-name visit-file)
-      (set-visited-file-modtime)
+      (if (stringp visit)
+          (set-visited-file-modtime
+           (file-attribute-modification-time (file-attributes filename)))
+        (set-visited-file-modtime))
       (set-buffer-modified-p nil))
     nil))
 
