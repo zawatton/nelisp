@@ -703,7 +703,17 @@ or after FROM (default 0), or nil if there is no match.
 
 Empty NEEDLE returns FROM (matching host Emacs / Rust `str::find').
 NEEDLE longer than HAYSTACK returns nil."
-  (let* ((nlen (length needle))
+  (let* ((needle
+          (if (and (multibyte-string-p haystack)
+                   (not (multibyte-string-p needle)))
+              (apply #'string
+                     (mapcar (lambda (char)
+                               (if (and (>= char 128) (<= char 255))
+                                   (+ 4194048 char)
+                                 char))
+                             (string-to-list needle)))
+            needle))
+         (nlen (length needle))
          (hlen (length haystack))
          (start (or from 0)))
     (cond
