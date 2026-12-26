@@ -5,7 +5,7 @@
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across the eight requested chapters.
 - Current inventory: 169 `par-cxman3-*` rows. Latest full parallel source-loaded sweep: 166 compared, 165 equal, 1 different (`get-byte`); `string-as-unibyte` passed a focused GNU comparison.
 - GNU portability: the 15 rows added since the previous full sweep reproduce byte-for-byte from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
-- The rows mention 285 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks (150 result marks) were run in GNU and NeLisp; 68 blocks matched. Six remain: five tree-sitter grammar/node setups and one buffer-list block tied to manual session state.
+- The rows mention 286 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks (150 result marks) were run in GNU and NeLisp; 68 blocks matched. Six remain: five tree-sitter grammar/node setups and one buffer-list block tied to manual session state.
 - Difference groups fixed to date: 61. One focused mismatch remains (`get-byte`): expected `wholenump`/`stringp`, actual `fixnump`/`arrayp`. The dynamic build succeeded; two dump bakes failed in GNU bootstrap loading because `emacs-buffer-builtins` did not provide its feature.
 - Window-system-dependent commands are excluded. Tree-sitter examples that need a grammar or node setup remain uncovered.
 - Before the last push, run touched-file ERT, the required make gates, `tools/ai/preflight.sh`, and tier-precheck.
