@@ -2935,8 +2935,8 @@ SPEC is the body of `(interactive ...)':
 - nil           → no args
 - string        → parse a small subset of interactive codes:
                   P (raw prefix), p (numeric prefix), N (number),
-                  s (string via read-string), n (number via
-                  read-number).  Other codes signal.
+                  s (string via read-string), n (number via read-number), and file-name codes f/F/G.
+                  Other codes signal.
 - list / form   → eval and return its result as the args list."
   (cond
    ((null spec) nil)
@@ -2993,6 +2993,8 @@ SPEC is the body of `(interactive ...)':
               (push (read-file-name prompt nil nil 'lambda) args))
              ((and (eq code ?F) (fboundp 'read-file-name))
               (push (read-file-name prompt) args))
+             ((and (eq code ?G) (fboundp 'read-file-name))
+              (push (read-file-name prompt nil "" nil) args))
              ((and (eq code ?D) (fboundp 'read-directory-name))
               (push (read-directory-name prompt nil default-directory 'lambda)
                     args))

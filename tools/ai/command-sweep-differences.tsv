@@ -13,7 +13,6 @@ activate-transient-input-method	9	MATCH nil	MATCH (0 19 18 19)
 add-change-log-entry	2	"TEXT \2026-12-26    <agent@859c476279d7>"""	"TEXT \2026-12-26    <agent@debian>"""
 add-file-local-variable	13	"MESSAGES (#(\For this change to take effect use M-x normal-mode\"" 35 50 (font-lock-face help-key-binding face help-key-binding)))"""	"MESSAGES (#(\For this change to take effect use M-x normal-mode\"" 35 39 (font-lock-face help-key-binding face help-key-binding) 39 50 (font-lock-face help-key-binding face help-key-binding)))"""
 add-file-local-variable-prop-line	10	"MESSAGES (#(\For this change to take effect use M-x normal-mode\"" 35 50 (font-lock-face help-key-binding face help-key-binding)))"""	"MESSAGES (#(\For this change to take effect use M-x normal-mode\"" 35 39 (font-lock-face help-key-binding face help-key-binding) 39 50 (font-lock-face help-key-binding face help-key-binding)))"""
-add-name-to-file	12	"ERROR \Adding new name: No such file or directory, /tmp/cxcmd-file, /tmp/cxcmd-file\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 71\"""""
 allout-outlinify-sticky	15	MATCH (0 0)	MATCH nil
 analyze-text-conversion	12	"ERROR \Symbol\u2019s value as variable is void: text-conversion-edits\"""""	ERROR nil
 antlr-show-makefile-rules	9	MATCH (21 22 #<killed buffer>)	MATCH nil
