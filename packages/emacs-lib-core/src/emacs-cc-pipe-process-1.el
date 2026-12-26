@@ -115,6 +115,10 @@ The core file is loaded from the runtime, so its constructor is wrapped."
   (when (plist-member args :name)
     (unless (stringp (plist-get args :name))
       (signal 'error (list ":name value not a string"))))
+  ;; GNU `make_process': a taken name becomes NAME<1>, NAME<2> ...
+  (when (and (plist-get args :name) (fboundp 'emacs-process--unique-name))
+    (setq args (plist-put (copy-sequence args) :name
+                          (emacs-process--unique-name (plist-get args :name)))))
   (let ((process (apply original args)))
     ;; GNU creates a pipe process stopped when :stop is non-nil.
     (when (plist-get args :stop) (aset process 2 'stop))

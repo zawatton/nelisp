@@ -381,10 +381,13 @@ buffer and name live on the core plist, never in this layer's metadata."
 
 (defun emacs-process--unique-name (name)
   "Return NAME, or NAME<N> when a live process already has it (GNU)."
-  (if (not (and (stringp name) (fboundp 'get-process)))
+  (if (not (and (stringp name) (fboundp 'process-list)))
       name
-    (let ((candidate name) (n 0))
-      (while (get-process candidate)
+    ;; List the names once: `get-process' for every candidate rebuilds the
+    ;; process list each time, which is cubic over many connections.
+    (let ((taken (mapcar #'process-name (process-list)))
+          (candidate name) (n 0))
+      (while (member candidate taken)
         (setq n (1+ n) candidate (format "%s<%d>" name n)))
       candidate)))
 

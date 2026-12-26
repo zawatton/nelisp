@@ -164,16 +164,8 @@ is noticed promptly; coarse enough to cost effectively nothing at rest.")
 ;; The native exit-status encoding (`nl_bi_process_decode_status',
 ;; scripts/nelisp-standalone-build.el) mirrors POSIX wait-status: a
 ;; normal exit is the plain 0-127 code; a signal-terminated process is
-;; 128+SIGNUM.  Verified against host Emacs 30.1 (`signal-process' +
-;; `process-sentinel', this doc's own working notes): SIGTERM(15) ->
-;; "terminated\n", SIGKILL(9) -> "killed\n".  This substrate's
-;; `delete-process'/`kill-process' send SIGTERM (native
-;; `nl_bi_process_delete_object' hardcodes signal 15, out of this
-;; adapter's scope to change), so a process killed through this API
-;; honestly reports "terminated\n", not "killed\n" -- the fix this file
-;; ships is READING THE REAL STATUS at all (S1.3's defect: every exit,
-;; regardless of cause, was reported as the literal string "finished\n"),
-;; not hardcoding a different single wrong string in its place.
+;; 128+SIGNUM.  As in GNU, SIGTERM(15) reads "terminated\n" and SIGKILL(9),
+;; which `delete-process' sends, reads "killed\n".
 
 (defun nelisp-process-adapter--signal-name (code)
   "Return the lowercase Emacs-style name for signal (CODE - 128).
@@ -235,7 +227,6 @@ still live, append \"\\nProcess NAME STATUS\" at its end.  Measured
 against host Emacs 31.1 (2026-09-20), byte for byte:
   exit 0                 -> \"\\nProcess e finished\\n\"
   exit 3 (nonzero)        -> \"\\nProcess e exited abnormally with code 3\\n\"
-  killed by SIGTERM(15)   -> \"\\nProcess e terminated\\n\"
   killed by SIGKILL(9)    -> \"\\nProcess e killed\\n\"
 A dead or absent `:buffer' means there is nothing to insert into, same
 as a live process whose buffer was killed out from under it on a
@@ -1982,11 +1973,16 @@ are zero, or those of :remote in CONTACT, until a datagram arrives."
 ;;; Process objects
 
 (defun nelisp-net--unique-name (name)
-  (let ((candidate name) (i 0))
-    (while (and (fboundp 'get-process) (get-process candidate))
-      (setq i (1+ i))
-      (setq candidate (format "%s<%d>" name i)))
-    candidate))
+  "Return NAME, or NAME<N> when a live process already has it (GNU)."
+  (if (not (and (fboundp 'process-list)))
+      name
+    ;; List the names once: `get-process' for every candidate rebuilds the
+    ;; process list each time, which is cubic over many connections.
+    (let ((taken (mapcar #'process-name (process-list)))
+          (candidate name) (i 0))
+      (while (member candidate taken)
+        (setq i (1+ i) candidate (format "%s<%d>" name i)))
+      candidate)))
 
 (defun nelisp-net--register (proc)
   (setq nelisp-net--processes (cons proc nelisp-net--processes))
@@ -2924,11 +2920,7 @@ status string (trailing newline embedded, not stripped) -- measured
 directly against host Emacs 31.1 for both a `delete-process'-killed
 child (\"Process cat2 not running: killed\\n\") and one that had
 already exited on its own (\"Process cat2c not running: finished\\n\").
-Reuses `nelisp-process-adapter--sentinel-message' (above) for STATUS,
-so this runtime's own pre-existing, documented divergence there (Doc
-184: `delete-process' hardcodes SIGTERM, so a locally killed PROCESS
-honestly reads \"terminated\\n\" rather than Emacs's SIGKILL-derived
-\"killed\\n\") surfaces here unchanged rather than being duplicated."
+Reuses `nelisp-process-adapter--sentinel-message' (above) for STATUS."
   (signal 'error
           (list (format "Process %s not running: %s"
                         (nelisp-process-adapter--name process)

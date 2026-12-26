@@ -412,7 +412,7 @@
 # 2026-12-26 r189: 8608 + 3, the fill2-s merge.
 unsafe-call 8611
 # 2026-12-26 (merge of r188d into cloud/native1-s): 8591, both sets of calls above.
-unsafe-call 8591
+# 2026-12-26 (net3 merge of native1): 8583 + 8 = 8591, both reviewed above.
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -720,6 +720,7 @@ pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 103
 # 2026-12-26 r189: 7219 + 3, the fill2-s merge.
 pinned-kernel-call scripts/nelisp-standalone-build.el 7222
 # 2026-12-26 (merge of r188d into cloud/native1-s): 7218, both changes.
+# 2026-12-26 (net3 merge of native1): 7210 + 8 = 7218.
 pinned-kernel-call scripts/nelisp-standalone-build.el 7218
 # 2026-12-25 (r185): new, reviewed.  The word entry of the variable lookup reads back the out word it reserved
 # in its own frame, only when the shared lookup reported success.

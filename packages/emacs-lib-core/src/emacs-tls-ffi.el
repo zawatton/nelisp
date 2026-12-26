@@ -669,10 +669,28 @@ Signal an error if there is no session with an accepted peer."
     (when session
       (emacs-tls-ffi-scope
        (lambda ()
-         (let ((buffer (emacs-tls-ffi-allocate max)) (code -52))
+         (let ((buffer (emacs-tls-ffi-allocate max))
+               (code (or (emacs-tls-ffi-get process 'deferred) -52))
+               (total 0))
+           (emacs-tls-ffi-put process 'deferred nil)
            (while (eql code -52)
              (setq code (emacs-tls-ffi-int "gnutls_record_recv"
                                             session buffer max)))
+           ;; As GNU's `emacs_gnutls_read', take the records that have
+           ;; arrived too: one record a wakeup is slow.  GnuTLS does not
+           ;; repeat an error or the end met here, so keep it for the next
+           ;; read.
+           (when (> code 0)
+             (setq total code code 1)
+             (while (and (> code 0) (< total max))
+               (setq code (emacs-tls-ffi-int "gnutls_record_recv" session
+                                              (+ buffer total) (- max total)))
+               (if (> code 0)
+                   (setq total (+ total code))
+                 (cond ((eql code -52) (setq code 1))
+                       ((not (eql code -28))
+                        (emacs-tls-ffi-put process 'deferred code)))))
+             (setq code total))
            (cond ((>= code 0) (ptr-read-bytes buffer code))
                  ((eql code -9)         ; the peer closed the connection
                   (emacs-tls-ffi-put process 'last-error code) "")
@@ -707,10 +725,11 @@ Signal an error if there is no session with an accepted peer."
 
 (defun emacs-tls-ffi-pending (process)
   "Return the number of decrypted bytes waiting for PROCESS."
-  (if (emacs-tls-ffi-get process 'verified)
-      (emacs-tls-ffi-call "gnutls_record_check_pending"
-                           (emacs-tls-ffi-get process 'session))
-    0))
+  (cond ((not (emacs-tls-ffi-get process 'verified)) 0)
+        ;; A code kept by `emacs-tls-ffi-read' is also still to be read.
+        ((emacs-tls-ffi-get process 'deferred) 1)
+        (t (emacs-tls-ffi-call "gnutls_record_check_pending"
+                               (emacs-tls-ffi-get process 'session)))))
 
 (defun emacs-tls-ffi-close (process)
   "Send a close-notify if PROCESS can take it, and free its TLS state.

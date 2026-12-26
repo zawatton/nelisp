@@ -332,6 +332,8 @@
         (emacs-process--native-process-metadata nil)
         ;; Use the native six-slot process shape; this fake backend uses pipes.
         (process-connection-type nil)
+        ;; No `default-directory', so no cwd wrapper around the command.
+        (default-directory nil)
         (native (vector 'native-process 4242 -1 0 0 -1))
         (captured nil)
         (status-code 0)
@@ -359,7 +361,7 @@
                      [0 0 -1]
                    [1 1 0])))
               ((symbol-function 'nelisp-process-read-output)
-               (lambda (_process _limit)
+               (lambda (_process _limit &optional _raw)
                  (prog1 output
                    (setq output nil))))
               ((symbol-function 'nelisp-process-write)
@@ -623,7 +625,9 @@
       (dolist (sym '(call-process call-process-region process-file start-process
                      make-process processp process-list process-status
                      process-exit-status process-buffer process-name
-                     process-command process-live-p process-id process-mark
+                     ;; Not `process-live-p': that is GNU subr.el's Lisp,
+                     ;; loaded as is, so there is nothing to override.
+                     process-command process-id process-mark
                      set-process-filter set-process-sentinel
                      accept-process-output signal-process kill-process
                      process-send-string process-send-eof delete-process
@@ -779,13 +783,15 @@
   ;; the infile and stderr wrappers.  (A batch `default-directory' is an
   ;; abbreviated "~/..." name, which the cwd helper now expands.)
   (let ((captured nil)
-        (default-directory nil))
+        (default-directory nil)
+        ;; A real file: as callproc.c, INFILE is opened before the fork.
+        (input (make-temp-file "call-process-infile")))
     (cl-letf (((symbol-function 'nelisp-process-start)
                (lambda (&rest command) (setq captured command) 'p))
               ((symbol-function 'nelisp-process-read-output) (lambda (_p _n &optional _raw) nil))
               ((symbol-function 'nelisp-process-wait) (lambda (_p) 0)))
       (should (eq (emacs-process--standalone-call-process
-                   "/bin/cat" "/tmp/input.txt" nil '("--flag"))
+                   "/bin/cat" input nil '("--flag"))
                   0))
       (should (equal captured
                      (list emacs-process-shell-file-name
@@ -793,9 +799,10 @@
                            "exec 2>\"$1\"; shift; exec <\"$1\"; shift; exec \"$@\""
                            "emacs-process-call-process"
                            "/dev/null"
-                           "/tmp/input.txt"
+                           input
                            "/bin/cat"
-                           "--flag"))))))
+                           "--flag"))))
+    (delete-file input)))
 
 (ert-deftest emacs-process-builtins-test/process-file-local-uses-call-process ()
   "Local process-file dispatches through the call-process substrate."
