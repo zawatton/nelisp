@@ -157,15 +157,21 @@ nil, use point and move point to the result."
     (max 0 (- (max (buffer-size) 20) (buffer-size)))))
 
 (unless (fboundp 'get-pos-property)
-  (defun get-pos-property (position prop &optional object)
-    "Return POSITION's property PROP, observing text-property stickiness."
-    (unless (integerp position) (signal 'wrong-type-argument (list 'integer-or-marker-p position)))
+  (defun get-pos-property (&rest args)
+  "Return POSITION's property PROP, observing text-property stickiness."
+  (unless (<= 2 (length args) 3)
+    (signal 'wrong-number-of-arguments (list 'get-pos-property (length args))))
+  (let ((position (nth 0 args))
+        (prop (nth 1 args))
+        (object (nth 2 args)))
+    (unless (integerp position)
+      (signal 'wrong-type-argument (list 'integer-or-marker-p position)))
     (if (bufferp object)
         (with-current-buffer object
           (if (> position (point-min)) (get-text-property (1- position) prop) nil))
       (if (> position (with-current-buffer (or object (current-buffer)) (point-min)))
           (get-text-property (1- position) prop object)
-        nil))))
+        nil)))))
 
 (defun emacs-cc-editfns-1--group-line (text start end gid search)
   "Return the group name on TEXT's START..END line when its GID matches.

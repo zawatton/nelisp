@@ -127,3 +127,5 @@
 - `get-byte` wrong-argument behavior remains different in the native entry. The prescribed dynamic rebuild completed, but a matching dump bake was attempted twice and both failed in GNU bootstrap loading because `emacs-buffer-builtins` did not provide its feature. Continue by repairing the bootstrap bundle or finding a compatible cold image, then test the native owner fix.
 
 - Current focused totals: 171 rows; full source-loaded sweep 171 compared, 170 equal, 1 different; 17 newly added GNU outputs portable; 64 mismatch groups fixed, `get-byte` remains.
+
+- Added a `get-pos-property` probe; GNU source in `src/editfns.c` confirms it is a native primitive (validates position with `CHECK_FIXNUM_COERCE_MARKER`). The Lisp owner source now has explicit named arity validation, but the prebuilt native dispatch still supplies range-form wrong-arity data.
