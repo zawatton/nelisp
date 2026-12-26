@@ -341,10 +341,13 @@ or is not an attribute alist, such as an unrealized face name)."
 (defun emacs-tui-backend--emit (string)
   "Write STRING to the configured output sink.
 Honors `emacs-tui-backend-output-fn' (function of one string) or
-falls back to `princ' on `standard-output' for terminal use."
+falls back to `princ' on the process's standard output.  The caller's
+`standard-output' does not apply: redisplay can run while a command has
+it bound to a buffer, as `with-temp-buffer-window' does while it asks."
   (if emacs-tui-backend-output-fn
       (funcall emacs-tui-backend-output-fn string)
-    (princ string)))
+    (let ((standard-output t))
+      (princ string))))
 
 ;;;###autoload
 (defun emacs-tui-backend-emit (string)

@@ -1996,7 +1996,10 @@ that buffer's.  A nil START, the whole buffer, reaches them as nil:
                (file-attribute-modification-time (file-attributes filename)))
             (set-visited-file-modtime)))
         (set-buffer-modified-p nil)
-        (files--note-saved-size))
+        (files--note-saved-size)
+        ;; fileio.c `write_region' reports the write.
+        (unless noninteractive
+          (message "Wrote %s" buffer-file-name)))
       (when (bound-and-true-p write-region-post-annotation-function)
         (with-current-buffer (if (buffer-live-p used) used original)
           (funcall write-region-post-annotation-function)))

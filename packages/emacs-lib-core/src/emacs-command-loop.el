@@ -2613,14 +2613,22 @@ non-menu mirror)."
                (and (boundp 'emacs-cc-inotify-1-watches)
                     emacs-cc-inotify-1-watches))
            (emacs-command-loop-wait (or seconds 0) 'read))))
-  (let ((ev (if (emacs-command-loop-pending-p)
-                (emacs-command-loop--pop-event)
-              ;; Internal readers use this condition to finish timed reads
-              ;; or signal EOF.  Public bridges translate timeouts to nil.
-              (signal 'emacs-command-loop-no-input nil))))
+  (let* ((reread (or (and (boundp 'unread-post-input-method-events)
+                          unread-post-input-method-events)
+                     (and (null emacs-command-loop--unread-events)
+                          (boundp 'unread-command-events)
+                          (symbol-value 'unread-command-events))))
+         (ev (if (emacs-command-loop-pending-p)
+                 (emacs-command-loop--pop-event)
+               ;; Internal readers use this condition to finish timed reads
+               ;; or signal EOF.  Public bridges translate timeouts to nil.
+               (signal 'emacs-command-loop-no-input nil))))
     (when (and ev (fboundp 'emacs-timer-reset-idle)) (emacs-timer-reset-idle))
     ;; Input that no keyboard macro replays counts towards auto-saving.
+    ;; Like keyboard.c, an event given back through `unread-command-events'
+    ;; or returned by the input method was counted when it first arrived.
     (when (and (boundp 'num-nonmacro-input-events)
+               (not reread)
                (not (bound-and-true-p executing-kbd-macro)))
       (setq num-nonmacro-input-events (1+ num-nonmacro-input-events)))
     ;; keyboard.c read_char records the last input event only; the last
@@ -2878,15 +2886,17 @@ keyboard.c stretches TIMEOUT logarithmically with the size."
             pages (- pages (ash pages -2))))
     (/ (* (max level 4) timeout) 4)))
 
-(defun emacs-command-loop--maybe-auto-save ()
-  "Auto-save as keyboard.c's read_char does before the command loop reads.
-That is after `auto-save-interval' input events, or once `auto-save-timeout'
-idle seconds pass."
-  (when (and (not noninteractive)
-             emacs-command-loop-input-poll-function
-             (not (emacs-command-loop-pending-p))
-             (fboundp 'do-auto-save)
-             (boundp 'emacs-cc-fileio-1-last-auto-save))
+(defun emacs-command-loop--auto-save-ready-p ()
+  "Return non-nil in a live session that can auto-save."
+  (and (not noninteractive)
+       emacs-command-loop-input-poll-function
+       (fboundp 'do-auto-save)
+       (boundp 'emacs-cc-fileio-1-last-auto-save)))
+
+(defun emacs-command-loop-auto-save-interval-check ()
+  "Auto-save once `auto-save-interval' input events have arrived.
+keyboard.c's read_char does this before it reads the next event."
+  (when (emacs-command-loop--auto-save-ready-p)
     ;; startup.el names the session's list file; recover-session reads it.
     (unless (bound-and-true-p auto-save-list-file-name)
       (when (bound-and-true-p auto-save-list-file-prefix)
@@ -2897,15 +2907,32 @@ idle seconds pass."
     (when (and (> auto-save-interval 0)
                (> (- num-nonmacro-input-events emacs-cc-fileio-1-last-auto-save)
                   (max auto-save-interval 20)))
-      (do-auto-save auto-save-no-message))
-    (when (and (> num-nonmacro-input-events emacs-cc-fileio-1-last-auto-save)
-               (integerp auto-save-timeout)
-               (> auto-save-timeout 0))
-      (unless (car (emacs-command-loop-wait
-                    (emacs-command-loop--auto-save-delay (buffer-size)
-                                                         auto-save-timeout)
-                    'peek))
-        (do-auto-save auto-save-no-message)))))
+      (do-auto-save auto-save-no-message))))
+
+(defun emacs-command-loop--auto-save-idle-delay ()
+  "Return the idle seconds after which an auto-save is due, or nil."
+  (when (and (emacs-command-loop--auto-save-ready-p)
+             (> num-nonmacro-input-events emacs-cc-fileio-1-last-auto-save)
+             (integerp auto-save-timeout)
+             (> auto-save-timeout 0))
+    (emacs-command-loop--auto-save-delay (buffer-size) auto-save-timeout)))
+
+(defun emacs-command-loop-auto-save-idle-check (idle)
+  "Auto-save when IDLE seconds reach `auto-save-timeout'.
+Return non-nil when it did."
+  (let ((delay (emacs-command-loop--auto-save-idle-delay)))
+    (when (and delay (>= idle delay))
+      (do-auto-save auto-save-no-message)
+      t)))
+
+(defun emacs-command-loop--maybe-auto-save ()
+  "Auto-save as keyboard.c's read_char does before the command loop reads."
+  (unless (emacs-command-loop-pending-p)
+    (emacs-command-loop-auto-save-interval-check)
+    (let ((delay (emacs-command-loop--auto-save-idle-delay)))
+      (when delay
+        (unless (car (emacs-command-loop-wait delay 'peek))
+          (do-auto-save auto-save-no-message))))))
 
 (defun emacs-command-loop--read-keys-vec (prompt)
   "Read one complete key sequence as a vector of events.

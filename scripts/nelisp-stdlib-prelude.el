@@ -10945,6 +10945,13 @@ A lock of a dead process on this host is removed."
                    (<= (abs (- boot (nelisp--lock-boot-time))) 1)))
           user)
          (t (nelisp--syscall-path 87 lfname) nil)))))))
+(defun nelisp--lock-attacker (lfname owner)
+  "Return the description of LFNAME's holder, or OWNER when unreadable."
+  (let ((info (nelisp--syscall-readlink lfname)))
+    (if (and info (string-match
+                   "\\`\\(.*@[^@]*\\)\\.\\([0-9]+\\)\\(?::-?[0-9]+\\)?\\'" info))
+        (concat (match-string 1 info) " (pid " (match-string 2 info) ")")
+      owner)))
 (unless (fboundp 'lock-file)
   (defun lock-file (filename)
     "Lock FILENAME against editing by others, when `create-lockfiles' is non-nil."
@@ -10968,7 +10975,10 @@ A lock of a dead process on this host is removed."
              ;; Errors such as a missing directory are ignored, as in GNU.
              ((null owner) (nelisp--syscall-path2 88 info lfname))
              ((stringp owner)
-              (when (ask-user-about-lock (expand-file-name filename) owner)
+              ;; filelock.c asks with "USER@HOST (pid N)", not the bare
+              ;; user that `file-locked-p' answers.
+              (when (ask-user-about-lock (expand-file-name filename)
+                                         (nelisp--lock-attacker lfname owner))
                 (nelisp--syscall-path 87 lfname)
                 (nelisp--syscall-path2 88 info lfname)))))))
       nil)))

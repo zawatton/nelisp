@@ -1374,6 +1374,58 @@ abstraction's resize, which expects an `emacs-frame')."
                  (message "nemacs: SIGWINCH resize failed: %S" err))))))))
     changed))
 
+(defvar nemacs-main--hangup-fd nil
+  "Descriptor that reports SIGHUP, or nil when the signal keeps its default.")
+
+(defvar emacs-process-posix--blocked-signals)
+
+(defun nemacs-main--watch-hangup ()
+  "Read SIGHUP from a descriptor, so that the session can end as GNU does."
+  (when (and (null nemacs-main--hangup-fd)
+             (eq system-type 'gnu/linux)
+             (fboundp 'syscall-direct)
+             (fboundp 'alloc-bytes))
+    (let* ((arm (string-prefix-p "aarch64" system-configuration))
+           (sigprocmask (if arm 135 14))
+           (set (alloc-bytes 8 8))
+           (fd nil))
+      (ptr-write-u64 set 0 1)             ; bit 0 is SIGHUP
+      (when (= (syscall-direct sigprocmask 0 set 0 8 0 0) 0)
+        ;; signalfd4 with SFD_NONBLOCK and SFD_CLOEXEC.
+        (setq fd (syscall-direct (if arm 74 289) -1 set 8 #x80800 0 0))
+        (if (< fd 0)
+            (syscall-direct sigprocmask 1 set 0 8 0 0)
+          (setq nemacs-main--hangup-fd (cons fd (alloc-bytes 128 8))
+                emacs-process-posix--blocked-signals (cons sigprocmask set)))))))
+
+(defun nemacs-main--handle-hangup ()
+  "After SIGHUP, auto-save, unlock the files and end the session.
+emacs.c `shut_down_emacs' does the first two before it dies of the signal."
+  (when (and nemacs-main--hangup-fd
+             (= (syscall-direct (if (string-prefix-p "aarch64"
+                                                     system-configuration)
+                                    63 0)
+                                (car nemacs-main--hangup-fd)
+                                (cdr nemacs-main--hangup-fd) 128 0 0 0)
+                128))
+    (when (fboundp 'do-auto-save)
+      ;; fileio.c does not create the session list's directory while
+      ;; Emacs is shutting down.
+      (let ((auto-save-list-file-name
+             (and (bound-and-true-p auto-save-list-file-name)
+                  (file-directory-p
+                   (file-name-directory
+                    (expand-file-name auto-save-list-file-name)))
+                  auto-save-list-file-name)))
+        (do-auto-save t)))
+    (dolist (buffer (buffer-list))
+      (with-current-buffer buffer
+        (when (and (buffer-file-name) (buffer-modified-p)
+                   (fboundp 'unlock-buffer))
+          (unlock-buffer))))
+    (setq nemacs-main--quit-flag t)
+    t))
+
 (defun nemacs-main--handle-sigcont ()
   "Doc 51 Track Q — react to a SIGCONT (= just-resumed-from-suspend).
 The TSTP handler dropped raw mode before suspending; on resume we
@@ -1998,6 +2050,8 @@ in-process queue for any test-injected events.  Without this,
 stdin under the nelisp driver was never consumed — bytes piled
 up in the kernel buffer until program exit."
   (let ((ev nil))
+    (when (fboundp 'emacs-command-loop-auto-save-interval-check)
+      (emacs-command-loop-auto-save-interval-check))
     ;; 1) stdin → key events via the tui-event handle.
     (when (and nemacs-main--event-handle
                (fboundp 'emacs-tui-event-poll-printable-byte))
@@ -2015,6 +2069,9 @@ up in the kernel buffer until program exit."
       ;; Use 0 timeout so we don't double-wait — the tui-event poll
       ;; above already waited the budget when its queue was empty.
       (setq ev (emacs-tui-backend-event-poll nemacs-main--backend 0)))
+    ;; These events bypass `read-event', which counts the others.
+    (when (and ev (boundp 'num-nonmacro-input-events))
+      (setq num-nonmacro-input-events (1+ num-nonmacro-input-events)))
     (cond
      ((null ev) nil)
      ;; tui-event key plist (= raw stdin byte translated to a key).
@@ -2171,6 +2228,7 @@ not typing."
       (setq activity t))
     (when (nemacs-main--handle-winsize)
       (setq activity t))
+    (nemacs-main--handle-hangup)
     (when (nemacs-main--drain-input-burst budget-ms)
       (setq activity t))
     ;; Doc 06 B2: fire due regular timers every tick.
@@ -2189,7 +2247,12 @@ not typing."
       (when (and (fboundp 'emacs-timer-run-idle) (fboundp 'float-time))
         (let ((now (float-time)))
           (unless nemacs-main--idle-since (setq nemacs-main--idle-since now))
-          (emacs-timer-run-idle (- now nemacs-main--idle-since)))))
+          (emacs-timer-run-idle (- now nemacs-main--idle-since))))
+      (when (and nemacs-main--idle-since
+                 (fboundp 'emacs-command-loop-auto-save-idle-check)
+                 (emacs-command-loop-auto-save-idle-check
+                  (- (float-time) nemacs-main--idle-since)))
+        (nemacs-main--repaint-tui)))
     activity))
 
 (defun nemacs-main--event-loop ()
@@ -2212,6 +2275,7 @@ pre-set it to t (= early-out before the first poll)."
                (boundp 'emacs-tui-event-input-fn)
                (null emacs-tui-event-input-fn))
       (setq emacs-tui-event-input-fn 'nemacs-main--stdin-byte-fn))
+    (nemacs-main--watch-hangup)
     (let ((budget-ms 50))
       (while (not nemacs-main--quit-flag)
         ;; GNU's command loop turns a `quit' (C-g, `keyboard-quit') into a

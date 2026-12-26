@@ -76,9 +76,17 @@ or environment string separately.  The dynamic owner list bounds lifetime."
        (emacs-process-posix--cstring
         directory (or file-name-coding-system default-file-name-coding-system))))
 
+(defvar emacs-process-posix--blocked-signals nil
+  "(SIGPROCMASK-SYSCALL . SIGSET) the parent blocks, or nil.")
+
 (defun emacs-process-posix--child-chdir (directory)
   ;; GNU callproc.c's child_setup exits with EXIT_CANCELED if chdir fails
   ;; after the directory has been checked in the parent.
+  ;; The terminal session blocks SIGHUP to read it from a descriptor;
+  ;; children must receive it (rt_sigprocmask SIG_UNBLOCK).
+  (when (bound-and-true-p emacs-process-posix--blocked-signals)
+    (syscall-direct (car emacs-process-posix--blocked-signals)
+                    1 (cdr emacs-process-posix--blocked-signals) 0 8 0 0))
   (when (and directory (< (syscall-direct 80 directory 0 0 0 0 0) 0))
     (syscall-direct 60 125 0 0 0 0 0)))
 
