@@ -26319,7 +26319,12 @@ DATA, when given, names another invalid syntax ending at INDEX."
            ((= char 9) (setq column (+ column (- tab (% column tab)))))
            (t (setq column (+ column (char-width char))))))
         (setq i (1+ i)))
-      (list (or data (if (= (aref text index) 41) ")" "]")) line column))))
+      ;; lread.c makes the string anew for each error.
+      (list (cond ((stringp data) (copy-sequence data))
+                  (data)
+                  ((= (aref text index) 41) (copy-sequence ")"))
+                  (t (copy-sequence "]")))
+            line column))))
 
 (defun nelisp--read-dispatch (stream)
   "Resolve STREAM for `read', every shape but a plain string."
