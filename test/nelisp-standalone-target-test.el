@@ -3402,7 +3402,7 @@ A name that the headers lack gives nil."
   (skip-unless (and (executable-find "gcc")
                     (executable-find "aarch64-linux-gnu-gcc")
                     (string-prefix-p "x86_64" system-configuration)))
-  (let ((names '("write" "open" "close" "lseek" "mmap" "munmap" "ioctl" "pwrite64" "getpid" "clone" "fork" "exit"
+  (let ((names '("write" "open" "close" "lseek" "mmap" "munmap" "ioctl" "pwrite64" "getpid" "clone" "clone" "fork" "exit"
                  "pivot_root" "mount" "gettid" "exit_group" "unshare")))
     (should (equal (mapcar #'car nelisp-standalone--linux-aarch64-syscall-table)
                    (nelisp-standalone-target-test--syscall-numbers "gcc" names)))
