@@ -7,7 +7,7 @@ NeLisp uses two naming styles on purpose. The style tells the reader which layer
 Lisp-visible functions, variables, macros, features and files use kebab-case, as in Emacs Lisp:
 
 - Package prefix `nelisp-` (docs/03-architecture.org, "Package / namespace").
-- Private names use a double hyphen: `nelisp--fx-compile`, `emacs-syntax-table--skip-syntaxes`.
+- Private names use a double hyphen: `nelisp--fx-compile`, `emacs-syntax-table--check`.
 - Compiler source providers use the owner module's `nelisp-cc-*` prefix (docs/compiler-source-providers.md).
 - File names are kebab-case: `lisp/nelisp-cc-frame-stack-find.el`, `tools/dev/nl-build.sh`, `test/par-nested-env.el`.
 
