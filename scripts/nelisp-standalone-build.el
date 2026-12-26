@@ -2627,6 +2627,9 @@ standalone units can call each other."
 
 (defconst nelisp-standalone--inline-boundaries
   '(nl_apply_function nl_apply_function_w
+    ;; Its first argument must stay a call argument: inlined, it would be a
+    ;; slot of the frame that parent and child share after clone.
+    nl_thread_spawn_after_clone
     ;; This literal-only resolver must return before a handler can collect.
     ;; Its uninitialized temporary frame is safe only across this boundary.
     nl_apply_builtin_name_key
@@ -4053,6 +4056,15 @@ twice appears twice; readers keep the last occurrence of each unit."
           (let ((coding-system-for-write 'utf-8-unix))
             (write-region (point-min) (point-max) file t 'silent)))))))
 
+(defun nelisp-standalone--acquire-load (address &optional offset)
+  "Return a form that loads the u64 at ADDRESS plus OFFSET, before later loads.
+Another thread writes its result, then this word.  x86-64 loads are never
+reordered with later loads, so a plain one will do; on arm64 the result could
+be read first.  Reading by adding 0 costs a write, which polling can afford."
+  (if (memq (nelisp-standalone-arena-rewrite-target) '(linux-aarch64))
+      `(atomic-fetch-add ,(if offset `(+ ,address ,offset) address) 0)
+    `(heap-read-u64 ,address ,(or offset 0))))
+
 ;; Many helpers are shared by every target and spell a Linux system call with
 ;; its x86-64 number.  arm64 Linux numbers the calls differently, and it has no
 ;; fork.  A row has a shape where the number may also occur with its arm64
@@ -4067,7 +4079,11 @@ twice appears twice; readers keep the last occurrence of each unit."
     (16 nil 29)                         ; ioctl
     (18 nil 68)                         ; pwrite64
     (39 (0 0 0 0 0 0) 172)              ; getpid
-    (56 (768) 220)                      ; clone (thread; no tid pointers)
+    ;; clone for a thread: qemu-user refuses anything but the flags of the C
+    ;; library, CLONE_VM|FS|FILES|SIGHAND|THREAD|SYSVSEM (its other three only
+    ;; say where to put the thread pointer and the tids).
+    (56 (768) 220 :flags 331520)
+    (56 (1792) 220 :flags 331520)
     (57 (0 0 0 0 0 0) 220 :args (17 0 0 0 0 0)) ; fork = clone (SIGCHLD)
     (60 nil 93)                         ; exit
     (155 nil 41)                        ; pivot_root
@@ -4075,9 +4091,9 @@ twice appears twice; readers keep the last occurrence of each unit."
     (186 (0 0 0 0 0 0) 178)             ; gettid
     (231 nil 94)                        ; exit_group
     (272 nil 97))                       ; unshare
-  "Rows (X86-NUMBER SHAPE ARM64-NUMBER [:args ARGS] [:before ARGS]).
+  "Rows (X86-NUMBER SHAPE ARM64-NUMBER [:args ARGS] [:before ARGS] [:flags N]).
 SHAPE is a list that the call's first arguments must equal, or nil.
-:args replaces the arguments; :before goes in front of them, and as many
+:args replaces the arguments; :flags N replaces the first one; :before goes in front of them, and as many
 unused ones at the end are dropped.")
 
 (defun nelisp-standalone--linux-aarch64-syscalls (source)
@@ -4090,17 +4106,22 @@ walk keeps its own stack, as `nelisp-standalone--n5-syscall-dispatch' does."
            (work (list (list source result nil))))
       (while work
         (let* ((task (pop work)) (node (car task)) (parent (cadr task))
-               (row (and (eq (car-safe node) 'syscall-direct)
-                         (integerp (car-safe (cdr node)))
-                         (assq (cadr node)
-                               nelisp-standalone--linux-aarch64-syscall-table)))
-               (args (and row (cddr node))))
-          (when (and row
-                     (equal (nth 1 row)
-                            (cl-subseq args 0 (length (nth 1 row)))))
+               (args (and (eq (car-safe node) 'syscall-direct)
+                          (integerp (car-safe (cdr node)))
+                          (cddr node)))
+               (row (and args
+                         (cl-find-if
+                          (lambda (row)
+                            (and (eq (car row) (cadr node))
+                                 (equal (nth 1 row)
+                                        (cl-subseq args 0 (length (nth 1 row))))))
+                          nelisp-standalone--linux-aarch64-syscall-table))))
+          (when row
             (setq node `(syscall-direct
                          ,(nth 2 row)
                          ,@(or (plist-get (nthcdr 3 row) :args)
+                               (let ((flags (plist-get (nthcdr 3 row) :flags)))
+                                 (and flags (cons flags (cdr args))))
                                (let ((before (plist-get (nthcdr 3 row) :before)))
                                  (append before (butlast args (length before))))))))
           (let ((value (if (consp node) (cons nil nil) node)))
@@ -49887,7 +49908,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (syscall-direct 60 0 0 0 0 0 0))))
     ;; spin (COMPILED, iterative) until *ADDR == 0 — the spawn handshake wait.
     (defun nl_spin_zero (addr)
-      (while (> (heap-read-u64 addr 0) 0) 0))
+      (while (> ,(nelisp-standalone--acquire-load 'addr) 0) 0))
     (defun nl_thread_spawn_rollback (child-env stack)
       ;; Called only before a child exists. Never erase another ADD's owner.
       (if (= (nl_thread_registry_rollback_startup child-env) 0)
@@ -49897,16 +49918,22 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (bf_signal_memory_full) 0)
         (seq (bf_signal_memory_full) 0)))
     (defun nl_thread_spawn_dispatch (child-env stack)
-      (let* ((box (ptr-read-u64 child-env 168)))
-        (seq
-         (ptr-write-u64 268435688 0 box)
-         (let* ((tid (syscall-direct 56 768 (+ stack 67108864) 0 0 0 0)))
-           (if (= tid 0) (nl_thread_run box)
-             (if (< tid 0)
-                 (seq (ptr-write-u64 268435688 0 0)
-                      (nl_thread_spawn_rollback child-env stack))
-               ;; Ownership transferred: delayed ACK cannot release child roots.
-               (seq (nl_spin_zero 268435688) (nl_imm_int 1))))))))
+      (seq
+       (ptr-write-u64 268435688 0 (ptr-read-u64 child-env 168))
+       ;; The child runs on with this frame pointer.  A local bound to the
+       ;; clone result would be one stack slot that both tasks write: when the
+       ;; child's 0 came between the parent's write and its test, the parent
+       ;; ran the thread's form as well.  As the first argument the result
+       ;; goes from a register to each task's own stack.
+       (nl_thread_spawn_after_clone
+        (syscall-direct 56 768 (+ stack 67108864) 0 0 0 0) child-env stack)))
+    (defun nl_thread_spawn_after_clone (tid child-env stack)
+      (if (= tid 0) (nl_thread_run (ptr-read-u64 child-env 168))
+        (if (< tid 0)
+            (seq (ptr-write-u64 268435688 0 0)
+                 (nl_thread_spawn_rollback child-env stack))
+          ;; Ownership transferred: delayed ACK cannot release child roots.
+          (seq (nl_spin_zero 268435688) (nl_imm_int 1)))))
     (defun nl_thread_spawn_start (child-env)
       (if (< child-env 4096) 0
         (let* ((stack (syscall-direct 9 0 67108864 3 34 -1 0)))
@@ -49933,7 +49960,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; overflows the native stack on a long spin — so the parent joins N
     ;; concurrent threads in O(1) stack.
     (defun nl_spin_until (addr target)
-      (while (< (heap-read-u64 addr 0) target) 0))
+      (while (< ,(nelisp-standalone--acquire-load 'addr) target) 0))
     ;; Doc 215 builtin word ABI: bf_thread_join_w returns the result WORD (0 = signal stashed).
     (defun bf_thread_join_w (args env _pad)
       (seq (nl_spin_until (wf_argval args 0) (wf_argval args 1))
@@ -68110,10 +68137,11 @@ belongs to the caller, just as `nelisp-tls-connect' does not open it."
 
 (defun nelisp-standalone--thread-forms ()
   "Return Doc 199 Tier-2/Tier-3a native worker units for the current target.
-Only `linux-x86_64' receives raw mmap/clone/exit syscalls.  Every other target
+Only Linux receives raw mmap/clone/exit syscalls.  Every other target
 gets no native definitions and is gated by
 `nelisp-standalone--thread-dispatch-arms', matching the socket precedent."
-  (if (not (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64))
+  (if (not (memq (nelisp-standalone-arena-rewrite-target)
+                 '(linux-x86_64 linux-aarch64)))
       nil
     (list
      ;; GC-free registry worker ID 1.  Recursion consumes only the private
@@ -68232,8 +68260,8 @@ gets no native definitions and is gated by
           (heap-read-u64 launch 24)
           (heap-read-u64 launch 40))
          (syscall-direct 60 0 0 0 0 0 0)))
-     '(defun nl_thread_spawn_wait_ack (launch)
-        (while (< (heap-read-u64 launch 32) 1) 0))
+     `(defun nl_thread_spawn_wait_ack (launch)
+        (while (< ,(nelisp-standalone--acquire-load 'launch 32) 1) 0))
      ;; The clone result must not be bound by `let*': the compiler stores a
      ;; runtime let in the caller's rbp-relative frame, which clone shares,
      ;; and the child's 0 would race the parent's tid in that one slot.  Used
@@ -68264,9 +68292,9 @@ gets no native definitions and is gated by
                                          (wf_argval args 1)))))
       '(defun nl_thread_atomic_add_impl (args out) (nl_abi_word_to_rc (nl_thread_atomic_add_impl_w args 0) out))
      ;; Join polling is intentionally a plain aligned u64 load on x86_64.
-     '(defun nl_thread_atomic_read_impl_w (args _pad)
+     `(defun nl_thread_atomic_read_impl_w (args _pad)
         (seq
-         (wf_write_int_w 0 (heap-read-u64 (wf_argval args 0) 0))))
+         (wf_write_int_w 0 ,(nelisp-standalone--acquire-load '(wf_argval args 0)))))
       '(defun nl_thread_atomic_read_impl (args out) (nl_abi_word_to_rc (nl_thread_atomic_read_impl_w args 0) out))
      ;; WORKER-ID STACK-TOP A0 A1 A2.  STACK-TOP=0 asks this primitive to
      ;; mmap its own stack (64 KiB for Tier 2, 64 MiB for Tier 3a); a nonzero top
@@ -68323,11 +68351,11 @@ gets no native definitions and is gated by
      ;; parks a registered worker while a request is live.  COUNTER/EXPECTED/
      ;; ENV are helper ARGS, never runtime let locals across that call; `status'
      ;; remains the sole across-call local, matching the shipped while loop.
-     '(defun nl_thread_join_wait (counter expected env _pad)
+     `(defun nl_thread_join_wait (counter expected env _pad)
         (let ((status 0))
           (seq
            (while (= status 0)
-             (if (>= (heap-read-u64 counter 0) expected)
+             (if (>= ,(nelisp-standalone--acquire-load 'counter) expected)
                  (setq status 1)
                (nl_thread_park_safepoint env)))
            (heap-read-u64 counter 0))))
@@ -68401,7 +68429,7 @@ gets no native definitions and is gated by
 
 (defun nelisp-standalone--thread-dispatch-arms ()
   "Return the Doc 199 `nelisp-thread-*' apply-function dispatch arms.
-The raw native units are linked only for `linux-x86_64'.  On every other
+The raw native units are linked only for Linux.  On every other
 target the same installed names signal catchable
 `nelisp-unsupported-primitive', exactly like the socket family."
   (let ((names '("nelisp-thread-shared-alloc"
@@ -68410,7 +68438,8 @@ target the same installed names signal catchable
                  "nelisp-thread-spawn"
                  "nelisp-thread-join"
                  "nelisp-thread-gc-inhibit")))
-    (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+    (if (memq (nelisp-standalone-arena-rewrite-target)
+              '(linux-x86_64 linux-aarch64))
         (list
          `((:lit "nelisp-thread-shared-alloc") :word .
            (nl_thread_shared_alloc_impl_w args 0))

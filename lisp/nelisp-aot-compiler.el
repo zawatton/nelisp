@@ -2654,6 +2654,7 @@ Compiler-made bindings are not marked: they consume their value at once."
     (aot-root-scope . 92)
     (atomic-compare-exchange . 2)
     (atomic-fetch-add . 3)
+    (code-sync . 109)
     (bits-to-f64 . 4)
     (call . 5)
     (cell-make . 6)
@@ -14135,6 +14136,18 @@ functions `((NAME . ARITY) ...)'."
                 (nth 1 sexp) env fenv defuns)
           :delta (nelisp-aot-compiler--parse-value
                   (nth 2 sexp) env fenv defuns)))
+   ;; `(code-sync PTR LEN)' — call between writing LEN bytes of machine code
+   ;; at PTR and running them.  x86 keeps its caches coherent: only the
+   ;; operands are evaluated there.
+   ((and (consp sexp) (eq (car sexp) 'code-sync))
+    (unless (= (length sexp) 3)
+      (signal 'nelisp-aot-compiler-error (list :code-sync-arity sexp)))
+    (if (eq nelisp-aot-compiler--arch 'aarch64)
+        (nelisp-aot-compiler--make-ir 'code-sync
+              :ptr (nelisp-aot-compiler--parse-value (nth 1 sexp) env fenv defuns)
+              :len (nelisp-aot-compiler--parse-value (nth 2 sexp) env fenv defuns))
+      (nelisp-aot-compiler--parse-value
+       `(seq ,(nth 1 sexp) ,(nth 2 sexp) 0) env fenv defuns)))
    ;; `(atomic-compare-exchange PTR EXPECTED NEW)' — SeqCst CAS on
    ;; the `*mut i64' slot at PTR.  Returns 1 on success / 0 on
    ;; mismatch.  Substrate gate for Doc 123 Bacon-Rajan promote.
@@ -17713,9 +17726,11 @@ the node's class to consume the result correctly."
          (nelisp-aot-compiler--emit-ptr-read-u64-arm64 node buf))
         ((= tag 45)             ; ptr-write-u64 — aarch64 STR x3,[x1,x2]
          (nelisp-aot-compiler--emit-ptr-write-u64-arm64 node buf))
-        ((= tag 3)              ; atomic-fetch-add — aarch64 LDADDAL
+        ((= tag 109)            ; code-sync — aarch64 cache maintenance
+         (nelisp-aot-compiler--emit-code-sync-arm64 node buf))
+        ((= tag 3)              ; atomic-fetch-add — aarch64
          (nelisp-aot-compiler--emit-atomic-fetch-add-arm64 node buf))
-        ((= tag 2)              ; atomic-compare-exchange — aarch64 CASAL
+        ((= tag 2)              ; atomic-compare-exchange — aarch64
          (nelisp-aot-compiler--emit-atomic-compare-exchange-arm64 node buf))
         ((= tag 86)             ; while — aarch64 loop (cmp/b.eq/b)
          (nelisp-aot-compiler--emit-while node buf))
@@ -24729,24 +24744,37 @@ helper, and return the original handle in x0 (matches the x86_64 ABI)."
   (nelisp-asm-arm64-bl buf helper-sym)
   (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x0))         ; x0 = handle (return)
 
+(defun nelisp-aot-compiler--arm64-lse-p ()
+  "Non-nil when every machine of the target has the ARMv8.1 atomics (LSE).
+Apple Silicon has them.  Linux also runs on ARMv8.0 (Cortex-A53, A72), where
+LDADDAL and CASAL are undefined instructions."
+  (eq nelisp-aot-compiler--os 'darwin))
+
 (defun nelisp-aot-compiler--emit-atomic-fetch-add-arm64 (node buf)
-  "Emit `atomic-fetch-add' for aarch64 — inline `LDADDAL x2, x0, [x1]'.
-ptr → x1, delta → x2; returns the pre-add value in x0 (SeqCst RMW)."
+  "Emit `atomic-fetch-add' for aarch64.
+ptr -> x1, delta -> x2; returns the pre-add value in x0.  Without LSE this is
+a load/store-exclusive loop, and the DMB makes it the full barrier that the
+x86_64 LOCK prefix is: the shared runtime was written against that."
   (nelisp-aot-compiler--emit-value
    (nelisp-aot-compiler--ir-get node :ptr) buf)
   (nelisp-asm-arm64-str-pre-sp-16 buf 'x0)           ; push ptr
   (nelisp-aot-compiler--emit-value
    (nelisp-aot-compiler--ir-get node :delta) buf)
-  (nelisp-asm-arm64-mov-reg-reg buf 'x2 'x0)         ; x2 = delta (Xs)
-  (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x1)          ; x1 = ptr (Xn)
-  (nelisp-asm-arm64-ldaddal buf 'x2 'x0 'x1))        ; x0 = old [x1]
+  (nelisp-asm-arm64-mov-reg-reg buf 'x2 'x0)         ; x2 = delta
+  (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x1)          ; x1 = ptr
+  (if (nelisp-aot-compiler--arm64-lse-p)
+      (nelisp-asm-arm64-ldaddal buf 'x2 'x0 'x1)     ; x0 = old [x1]
+    (nelisp-asm-arm64-ldaxr buf 'x0 'x1)             ; x0 = old [x1]
+    (nelisp-asm-arm64-add-reg-reg buf 'x3 'x0 'x2)
+    (nelisp-asm-arm64-stlxr buf 'x4 'x3 'x1)
+    (nelisp-asm-arm64-cbnz-w-rel buf 'x4 -3)         ; lost the line: again
+    (nelisp-asm-arm64-dmb-ish buf)))
 
 (defun nelisp-aot-compiler--emit-atomic-compare-exchange-arm64 (node buf)
-  "Emit `atomic-compare-exchange' for aarch64 — inline `CASAL'.
-ptr → x1, expected → x2, new-val → x3.  `CASAL x2,x3,[x1]' overwrites
-x2 with the old memory value; comparing that old value with EXPECTED
-materialises x0 = 1 on success, 0 on failure, matching the x86_64
-`LOCK CMPXCHG' contract."
+  "Emit `atomic-compare-exchange' for aarch64.
+ptr -> x1, expected -> x2, new-val -> x3; x0 = 1 on success, 0 on failure,
+matching the x86_64 `LOCK CMPXCHG' contract.  `CASAL x2,x3,[x1]' overwrites
+x2 with the old memory value.  Without LSE see `--emit-atomic-fetch-add-arm64'."
   (nelisp-aot-compiler--emit-value
    (nelisp-aot-compiler--ir-get node :ptr) buf)
   (nelisp-asm-arm64-str-pre-sp-16 buf 'x0)           ; push ptr
@@ -24756,12 +24784,50 @@ materialises x0 = 1 on success, 0 on failure, matching the x86_64
   (nelisp-aot-compiler--emit-value
    (nelisp-aot-compiler--ir-get node :new-val) buf)
   (nelisp-asm-arm64-mov-reg-reg buf 'x3 'x0)         ; x3 = new value (Rt)
-  (nelisp-heap-accessors-arm64-ldr-imm buf 'x9 'sp 0)           ; x9 = expected snapshot
-  (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x2)          ; x2 = expected / old (Rs)
-  (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x1)          ; x1 = ptr (Rn)
-  (nelisp-asm-arm64-casal buf 'x2 'x3 'x1)           ; x2 = old [x1]
-  (nelisp-asm-arm64-cmp-reg-reg buf 'x2 'x9)
+  (if (nelisp-aot-compiler--arm64-lse-p)
+      (progn
+        (nelisp-heap-accessors-arm64-ldr-imm buf 'x9 'sp 0)     ; x9 = expected snapshot
+        (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x2)    ; x2 = expected / old (Rs)
+        (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x1)    ; x1 = ptr (Rn)
+        (nelisp-asm-arm64-casal buf 'x2 'x3 'x1)     ; x2 = old [x1]
+        (nelisp-asm-arm64-cmp-reg-reg buf 'x2 'x9))
+    (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x2)        ; x2 = expected
+    (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x1)        ; x1 = ptr
+    (nelisp-asm-arm64-ldaxr buf 'x9 'x1)             ; x9 = old [x1]
+    (nelisp-asm-arm64-cmp-reg-reg buf 'x9 'x2)
+    (nelisp-asm-arm64-b-cond-rel buf 'ne 3)          ; differs: to the DMB
+    (nelisp-asm-arm64-stlxr buf 'x4 'x3 'x1)
+    (nelisp-asm-arm64-cbnz-w-rel buf 'x4 -4)         ; lost the line: again
+    (nelisp-asm-arm64-dmb-ish buf))                  ; the flags survive
   (nelisp-asm-arm64-cset buf 'x0 'eq))
+
+(defun nelisp-aot-compiler--emit-code-sync-arm64 (node buf)
+  "Emit `code-sync' for aarch64: make bytes just written visible as code.
+Data and instruction caches are not coherent, so each line is cleaned, then
+invalidated, with the barriers of the architecture manual between them.  The
+step of 16 bytes is the smallest line the architecture allows."
+  (nelisp-aot-compiler--emit-value
+   (nelisp-aot-compiler--ir-get node :ptr) buf)
+  (nelisp-asm-arm64-str-pre-sp-16 buf 'x0)
+  (nelisp-aot-compiler--emit-value
+   (nelisp-aot-compiler--ir-get node :len) buf)
+  (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x1)
+  (nelisp-asm-arm64-add-reg-reg buf 'x2 'x1 'x0)     ; x2 = end
+  (nelisp-asm-arm64-mov-imm-z buf 'x3 15)
+  (nelisp-asm-arm64-and-reg-reg buf 'x3 'x1 'x3)
+  (nelisp-asm-arm64-sub-reg-reg buf 'x1 'x1 'x3)     ; x1 = first line
+  (nelisp-asm-arm64-mov-reg-reg buf 'x3 'x1)
+  (nelisp-asm-arm64-cmp-imm buf 'x0 0)
+  (nelisp-asm-arm64-b-cond-rel buf 'le 12)           ; nothing written
+  (dolist (line '(x1 x3))
+    (if (eq line 'x1) (nelisp-asm-arm64-dc-cvau buf line)
+      (nelisp-asm-arm64-ic-ivau buf line))
+    (nelisp-asm-arm64-add-imm buf line line 16)
+    (nelisp-asm-arm64-cmp-reg-reg buf line 'x2)
+    (nelisp-asm-arm64-b-cond-rel buf 'lo -3)
+    (nelisp-asm-arm64-dsb-ish buf))
+  (nelisp-asm-arm64-isb buf)
+  (nelisp-asm-arm64-mov-imm-z buf 'x0 0))
 
 (defun nelisp-aot-compiler--emit-alloc-bytes-arm64 (node buf)
   "Emit `alloc-bytes' for aarch64 — call `nl_alloc_bytes(size, align)'.

@@ -1107,6 +1107,66 @@ Silicon)."
     (nelisp-asm-arm64--emit-word
      buf (logior #xC8E0FC00 (ash s-reg 16) (ash n-reg 5) t-reg))))
 
+;; ---- load-exclusive / store-exclusive, barriers, cache maintenance ----
+
+(defun nelisp-asm-arm64-ldaxr (buf rt rn)
+  "Emit `LDAXR Xt, [Xn]' (= load-acquire exclusive).  Base ARMv8.0."
+  (let ((t-reg (nelisp-asm-arm64--zr-num rt))
+        (n-reg (nelisp-asm-arm64--sp-num rn)))
+    (nelisp-asm-arm64--emit-word buf (logior #xC85FFC00 (ash n-reg 5) t-reg))))
+
+(defun nelisp-asm-arm64-stlxr (buf rs rt rn)
+  "Emit `STLXR Ws, Xt, [Xn]' (= store-release exclusive).
+Ws, named by its X register, becomes 0 when the store happened.  RS must
+differ from RT and RN: the architecture leaves the result unpredictable."
+  (let ((s-reg (nelisp-asm-arm64--zr-num rs))
+        (t-reg (nelisp-asm-arm64--zr-num rt))
+        (n-reg (nelisp-asm-arm64--sp-num rn)))
+    (when (or (= s-reg t-reg) (and (= s-reg n-reg) (/= s-reg 31)))
+      (signal 'nelisp-asm-arm64-error (list :stlxr-status-overlap rs rt rn)))
+    (nelisp-asm-arm64--emit-word
+     buf (logior #xC800FC00 (ash s-reg 16) (ash n-reg 5) t-reg))))
+
+(defun nelisp-asm-arm64--imm19-words (words)
+  "Return WORDS, a signed branch distance in instructions, as an imm19 field."
+  (unless (and (integerp words) (<= -262144 words 262143))
+    (signal 'nelisp-asm-arm64-error (list :branch-out-of-range words)))
+  (ash (logand words #x7FFFF) 5))
+
+(defun nelisp-asm-arm64-cbnz-w-rel (buf rt words)
+  "Emit `CBNZ Wt, . + 4*WORDS': a short branch inside one emitted sequence."
+  (nelisp-asm-arm64--emit-word
+   buf (logior #x35000000 (nelisp-asm-arm64--imm19-words words)
+               (nelisp-asm-arm64--zr-num rt))))
+
+(defun nelisp-asm-arm64-b-cond-rel (buf cond-sym words)
+  "Emit `B.COND-SYM . + 4*WORDS': a short branch inside one emitted sequence."
+  (nelisp-asm-arm64--emit-word
+   buf (logior #x54000000 (nelisp-asm-arm64--imm19-words words)
+               (nelisp-asm-arm64--cond-num cond-sym))))
+
+(defun nelisp-asm-arm64-dmb-ish (buf)
+  "Emit `DMB ISH' (= full data memory barrier between the processors)."
+  (nelisp-asm-arm64--emit-word buf #xD5033BBF))
+
+(defun nelisp-asm-arm64-dsb-ish (buf)
+  "Emit `DSB ISH' (= wait until earlier memory and cache operations are done)."
+  (nelisp-asm-arm64--emit-word buf #xD5033B9F))
+
+(defun nelisp-asm-arm64-isb (buf)
+  "Emit `ISB' (= refetch the instructions that follow)."
+  (nelisp-asm-arm64--emit-word buf #xD5033FDF))
+
+(defun nelisp-asm-arm64-dc-cvau (buf rt)
+  "Emit `DC CVAU, Xt' (= clean the data cache line holding address Xt)."
+  (nelisp-asm-arm64--emit-word
+   buf (logior #xD50B7B20 (nelisp-asm-arm64--zr-num rt))))
+
+(defun nelisp-asm-arm64-ic-ivau (buf rt)
+  "Emit `IC IVAU, Xt' (= drop the instruction cache line holding address Xt)."
+  (nelisp-asm-arm64--emit-word
+   buf (logior #xD50B7520 (nelisp-asm-arm64--zr-num rt))))
+
 ;; ---- §101.B-arm64 immediate-offset load/store (Sexp field access) ----
 ;;
 ;; Unsigned-offset forms used by the Sexp slot ops (tag byte at +0,
