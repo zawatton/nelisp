@@ -548,10 +548,12 @@ With PAGE, AMOUNT stands for that many rows of the default height."
            (frame (if (window-valid-p target)
                       (window-frame target)
                     (emacs-window-builtins--frame target))))
-      (or (and (emacs-frame-p frame)
-               (cdr (assq 'selected-window (emacs-frame-parameters frame))))
-          (if (eq frame (selected-frame))
-              (emacs-window-selected-window)
+      ;; The selected frame's window is the selected one; the parameter
+      ;; records the window a frame had when another frame took over.
+      (if (eq frame (emacs-window-builtins--frame nil))
+          (emacs-window-selected-window)
+        (or (and (emacs-frame-p frame)
+                 (cdr (assq 'selected-window (emacs-frame-parameters frame))))
             (frame-first-window frame))))))
 
 (when (emacs-window-builtins--install-function-p 'window-list)
