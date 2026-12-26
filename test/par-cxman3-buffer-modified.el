@@ -1,0 +1,15 @@
+(defun cxman3-buffer-modified-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (erase-buffer)
+  (prin1 (list
+          (buffer-modified-p)
+          (set-buffer-modified-p t)
+          (buffer-modified-p)
+          (set-buffer-modified-p nil)
+          (buffer-modified-p)
+          (cxman3-buffer-modified-capture (lambda () (buffer-modified-p 9)))
+          (cxman3-buffer-modified-capture (lambda () (buffer-modified-p nil t)))
+          (cxman3-buffer-modified-capture (lambda () (set-buffer-modified-p)))))
+  (terpri))
