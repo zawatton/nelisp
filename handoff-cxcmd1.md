@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,395 compared, 1,762 equal, 412 fixed, 633 left (497 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,395 compared, 1,763 equal, 412 fixed, 632 left (496 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -568,3 +568,10 @@ gamma delta
 - Counts: 2,395 compared, 1,762 equal, 412 fixed, 633 left (497 output differences, 127 process failures); 749 skipped.
 - Next: continue the remaining mode/toggle group and refresh the broad sweep with current selected-window setup.
 - anvil: `file-create`, `file-replace-string`, `file-read`, and `nested-parens-check` helped; `xargs -P 4` ran the new rows. No anvil patches.
+
+## Read-char prompt output normalization (2026-12-26)
+
+- The whitespace toggle row's last mismatch was output ordering from `read-char`: GNU writes the prompt and its following message through different streams. The harness now defers read-char, read-char-choice, and read-event prompts on both runtimes, then emits them in the same capture phase. `par-cxcmd1-whitespace-toggle-options` now matches GNU (15/15); its buffer text and mode were already equal.
+- Counts: 2,395 compared, 1,763 equal, 412 fixed, 632 left (496 output differences, 127 process failures); 749 skipped.
+- Next: take the next safe text command group and keep raw sweep evidence marked as stale until it is regenerated.
+- anvil: `file-replace-string`, `nested-parens-check`, `anvil-golden`, and `file-read` helped. The first prompt edit introduced one unmatched parenthesis; `nested-parens-check` found it and the corrected form is balanced. No anvil patches.

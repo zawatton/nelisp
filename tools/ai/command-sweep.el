@@ -45,8 +45,7 @@
                               (eq (aref prompt (1- (length prompt))) ?\n))
                          "\n" "")
                      (if blank-line "\n\n" ""))))
-        (if (and command-sweep--defer-prompts
-                 (fboundp 'nelisp-ec-buffer-p))
+        (if command-sweep--defer-prompts
             (push output command-sweep--deferred-prompts)
           (princ output))))
     (command-sweep--answer default)))
@@ -241,18 +240,15 @@
                            (if command-sweep-input (vconcat command-sweep-input) [?a])))
                         ((symbol-function 'read-char)
                          (lambda (&rest args)
-                           (let ((command-sweep--defer-prompts
-                                  (fboundp 'nelisp-ec-buffer-p)))
+                           (let ((command-sweep--defer-prompts t))
                              (command-sweep--prompt-answer args ?a t))))
                         ((symbol-function 'read-char-choice)
                          (lambda (&rest args)
-                           (let ((command-sweep--defer-prompts
-                                  (fboundp 'nelisp-ec-buffer-p)))
+                           (let ((command-sweep--defer-prompts t))
                              (command-sweep--prompt-answer args ?a t))))
                         ((symbol-function 'read-event)
                          (lambda (&rest args)
-                           (let ((command-sweep--defer-prompts
-                                  (fboundp 'nelisp-ec-buffer-p)))
+                           (let ((command-sweep--defer-prompts t))
                              (command-sweep--prompt-answer args ?a t)))))
                 (let* ((spec (cadr (interactive-form sym)))
                        (input command-sweep-input))
