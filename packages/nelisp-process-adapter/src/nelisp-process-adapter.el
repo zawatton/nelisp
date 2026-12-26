@@ -125,6 +125,19 @@
 (declare-function process-put "ext:nelisp-stdlib-prelude" (process key value))
 (declare-function process-status "ext:nelisp-stdlib-prelude" (process))
 (declare-function process-live-p "ext:nelisp-stdlib-prelude" (process))
+;; Raw memory, system calls and the FFI allocation shim of network processes.
+(declare-function syscall-direct "ext:nelisp-runtime" (nr a b c d e f))
+(declare-function ptr-call "ext:nelisp-runtime" (address a1 a2 a3 a4 a5 a6))
+(declare-function ptr-read-u8 "ext:nelisp-runtime" (address offset))
+(declare-function ptr-read-u32 "ext:nelisp-runtime" (address offset))
+(declare-function ptr-read-u64 "ext:nelisp-runtime" (address offset))
+(declare-function ptr-write-u8 "ext:nelisp-runtime" (address offset value))
+(declare-function ptr-write-u32 "ext:nelisp-runtime" (address offset value))
+(declare-function ptr-read-bytes "ext:nelisp-runtime" (address count))
+(declare-function nl-ffi-call "ext:emacs-network-syscall-shim" (library function signature &rest args))
+(declare-function nl-ffi-malloc "ext:emacs-network-syscall-shim" (size))
+(declare-function nl-ffi-free "ext:emacs-network-syscall-shim" (address))
+(declare-function nl-ffi-write-bytes "ext:emacs-network-syscall-shim" (address string))
 
 ;;; Poll-set registry ---------------------------------------------------
 
