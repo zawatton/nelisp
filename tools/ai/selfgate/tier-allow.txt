@@ -135,3 +135,4 @@ emacs-cc-census-buffer-w204--skip-syntax	deleted; it was the inert guarded copy 
 emacs-syntax-table--skip-fastmap	deleted; skip-syntax-forward and -backward are builtins (nl_skip_syntax_w)
 emacs-syntax-table--skip-prop-entry	deleted; skip-syntax-forward and -backward are builtins (nl_skip_syntax_w)
 emacs-syntax-table--skip-syntaxes	deleted; skip-syntax-forward and -backward are builtins, and nelisp--skip-syntaxes answers what they decline
+emacs-cc-census-process-w301--check-mutex	deleted with the inert thread stubs; emacs-cc-thread-1.el implements threads and checks mutexes itself

@@ -867,7 +867,11 @@ ns-collision-divergent 729
 # 2026-12-26 (editmerge1): 2418 -> 2423 (+5).  The hook runner references and their aliases in the prelude, and the
 # files--undo-auto-* variables which emacs-buffer-builtins.el and emacs-edit-builtins.el declare before
 # files-standalone-buffer.el, their owner, is loaded.
-ns-prefix-violation 2433
+# 2026-12-26 cloud/modules1: ns-prefix-violation 2433 -> 2448 is GNU names that
+# must keep their GNU spelling (threads in emacs-cc-thread-1.el, `module-load',
+# `time-to-seconds') and three `dbus--' names left in emacs-cc-census-process-w301
+# after the thread stubs moved out, which changed that file's inferred prefix.
+ns-prefix-violation 2448
 # 328 -> 329 on 2026-10-20 (prim-alias): the same GNU public built-in
 # variable is intentionally initialized in the buffer-local provider.
 # 322 -> 328 on 2026-09-21 (segment F): +6, from the `rx'/`rx-to-string'/
@@ -1117,7 +1121,11 @@ ns-prefix-violation 2433
 # state of files-standalone-buffer.el; the build names them in its tables.
 # 2026-12-26 (editmerge1): 4673 -> 4683 (+10).  The regenerated native rows of the editing lane name the private
 # builtins and helpers which their functions call.
-ns-private-escape 4692
+# 2026-12-26 cloud/modules1: ns-private-escape 4692 -> 4703 is the dynamic module
+# and thread implementation crossing files: the prelude and the thread scheduler
+# call `nelisp-module--' and `emacs-cc-thread-1--' helpers of the files that
+# own them; the module code uses the backtrace, pipe-process and loader helpers.
+ns-private-escape 4703
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
