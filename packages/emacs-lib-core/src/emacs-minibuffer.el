@@ -1766,8 +1766,12 @@ object before returning (matches Emacs precedent)."
           (saved-confirm minibuffer-completion-confirm))
       (setq emacs-minibuffer-default default)
       (unwind-protect
-          (emacs-minibuffer--with-frame
-           prompt initial
+          (let ((minibuffer-history-variable
+                 (cond ((consp hist) (car hist))
+                       (hist hist)
+                       (t 'minibuffer-history))))
+            (emacs-minibuffer--with-frame
+             prompt initial
            (lambda ()
              (when (keymapp keymap)
                (use-local-map keymap))
@@ -1778,7 +1782,7 @@ object before returning (matches Emacs precedent)."
                              default-str)
                             (t line))))
                (emacs-minibuffer--push-history hist value)
-               (if read (read value) value))))
+               (if read (read value) value)))))
         (setq minibuffer-completion-table saved-table
               minibuffer-completion-confirm saved-confirm)))))
 
