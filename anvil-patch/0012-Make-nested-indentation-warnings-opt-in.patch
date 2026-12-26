@@ -1,0 +1,61 @@
+From b3722033a645ec5f012c79253813cbad55ce2815 Mon Sep 17 00:00:00 2001
+From: Takahiro FUJISAWA <kurozawawo@gmail.com>
+Date: Sat, 26 Dec 2026 22:44:22 +0900
+Subject: [PATCH] Make nested indentation warnings opt in
+
+---
+ anvil-sexp.el                    |  7 ++++---
+ tests/anvil-nested-check-test.el | 13 +++++++++++++
+ 2 files changed, 17 insertions(+), 3 deletions(-)
+ create mode 100644 tests/anvil-nested-check-test.el
+
+diff --git a/anvil-sexp.el b/anvil-sexp.el
+index 8141fcc..926fb4f 100644
+--- a/anvil-sexp.el
++++ b/anvil-sexp.el
+@@ -1388,11 +1388,12 @@ NAME@LINE chooses the definition that starts on LINE."
+                                 (string-join (sort found #'string<) " ")))
+             (t (car found))))))
+ 
+-(defun anvil-sexp--tool-nested-check (file)
++(defun anvil-sexp--tool-nested-check (file &optional indentation)
+   "Name the definitions of FILE whose parentheses don't fit their indentation.
+ 
+ MCP Parameters:
+-  file - Absolute path of the .el file."
++  file - Absolute path of the .el file.
++  indentation - Non-empty string to include balanced-file indentation warnings."
+   (anvil-server-with-error-handling
+    (anvil-sexp--with-nested-file file
+      (let ((defs nil) (bad nil))
+@@ -1424,7 +1425,7 @@ MCP Parameters:
+                              (line-number-at-pos whole)
+                              (1+ (save-excursion (goto-char whole) (current-column)))
+                              (if owner (nth 2 owner) "the quoted unit")) bad)))
+-           (cond ((and (eq whole t) (null bad)) "balanced")
++           (cond ((and (eq whole t) (or (null bad) (not (anvil-sexp--truthy indentation)))) "balanced")
+ 		 ((null bad) "unbalanced, but no definition looks wrong")
+ 		 (t (concat (if (eq whole t) "balanced as a whole; unusual indentation or a misplaced parenthesis:\n"
+                               "unbalanced:\n")
+diff --git a/tests/anvil-nested-check-test.el b/tests/anvil-nested-check-test.el
+new file mode 100644
+index 0000000..b044f81
+--- /dev/null
++++ b/tests/anvil-nested-check-test.el
+@@ -0,0 +1,13 @@
++(require 'ert)
++(require 'anvil-sexp)
++
++(ert-deftest nested-parens-check-hides-balanced-indentation-warnings-by-default ()
++  (let ((file (make-temp-file "anvil-indent-check-" nil ".el")))
++    (unwind-protect
++        (progn
++          (with-temp-file file
++            (insert "(defun outer ()\n  (defun inner () 1)\n(defun next () 2))\n"))
++          (should (equal "balanced" (anvil-sexp--tool-nested-check file)))
++          (should (string-match-p "unusual indentation"
++                                  (anvil-sexp--tool-nested-check file "t"))))
++      (delete-file file))))
+-- 
+2.56.1
+

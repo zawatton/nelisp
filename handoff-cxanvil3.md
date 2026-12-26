@@ -67,3 +67,8 @@ Next: item 4, anvil-ert-one with GNU/runtime selection and a maximum 40-line tra
 Counts: compared 9 targeted cases/runs, equal 9, fixed 4, left 4. Item 4 patch: `anvil-patch/0011-Add-one-test-ERT-runner-with-runtime-option.patch` (develop commit 96cb278). Added executable `bin/anvil-ert-one FILE TEST [--runtime COMMAND]`, default GNU Emacs, and bounded failure output starting at the first backtrace line (max 40 lines). Runtime selection and failure cap tests: 2/2 passed; real GNU Emacs run: 1/1 passed. Call-list: 51/51 passed.
 Anvil section: `anvil-call --list` initially reflected the staged Cloud copy under `/tmp/nelisp-cloud/anvil.el`, not `/tmp/nelisp-cloud/bin`; syncing the actual source copy made the force schema visible. `anvil-ert-one` runner succeeded with GNU and fake runtime commands.
 Next: item 5, make indentation warnings opt-in for nested-parens-check.
+
+### Item 5 complete
+
+Counts: compared 10 targeted cases/runs, equal 10, fixed 5, left 3. Item 5 patch: `anvil-patch/0012-Make-nested-indentation-warnings-opt-in.patch` (develop commit b372203). `nested-parens-check` now returns `balanced` by default for balanced files and reports indentation warnings only with `indentation=t`. ERT all new feature files: 7/7 passed; ERT-one Python tests: 2/2 passed; call-list: 51/51 passed.
+Next: item 6, HOME-independent anvil-call, explain no-answer cause, retry once.
