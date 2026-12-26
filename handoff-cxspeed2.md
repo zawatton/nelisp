@@ -17,3 +17,5 @@
 - Next: `buffer-substring` and `buffer-substring-no-properties`. For `insert-char`, a repeated-character insertion path is a design candidate; do not implement without instruction evidence.
 - Substring status: `buffer-substring` and `buffer-substring-no-properties` now have a 5/5 semantic comparison, but no timing. A minimal byte-compiled timing driver failed twice parsing (`bs-run-one` form and final `bs-run` form); no further retry of that harness. Next: census `make-marker` and marker setters using a fresh small driver.
 - Totals: 17 committed rows / 377 matched outputs; fixed 2 functions; 8 additional requested functions semantically covered or censused; 18 requested functions still lack a committed timing row.
+- Marker census: 9 shape timings for `make-marker`, `set-marker`, `copy-marker`; semantic comparison matched 5/5. Totals: 18 committed rows / 382 matched outputs; fixed 2 functions; 11 requested functions now have census or semantic coverage; 17 requested functions still lack a timing row.
+- Next: census `make-overlay`, `move-overlay`, and `overlays-at` with a new compact driver. Marker ratios are noisy and no profile-based fix is supported here.

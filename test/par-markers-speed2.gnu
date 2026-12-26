@@ -1,0 +1,5 @@
+short ascii (3 #<killed buffer> nil)
+long ascii (1025 t 1025)
+multibyte (3 #<marker in no buffer> 4)
+unset marker (nil #<marker in no buffer> nil)
+type error (ERR wrong-type-argument (markerp 3))

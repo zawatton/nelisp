@@ -95,3 +95,21 @@ Byte-compiled loops, 2K calls/sample, three samples, empty-loop subtraction. Ins
 ## Substring census status
 
 The semantic comparison passes 5/5 rows. The GNU implementation is `Fbuffer_substring` / `Fbuffer_substring_no_properties` in `src/editfns.c`; the runtime routes `buffer-substring` through its stub/native boundary and has a Lisp definition for `buffer-substring-no-properties`. The byte-compiled timing driver failed twice with EOF during parsing (`bs-run-one` did not close before `bs-run`, then `bs-run` did not close before EOF); the measurement is left for a corrected harness rather than guessed.
+
+## Marker census
+
+Byte-compiled loops, 10K calls per sample, three samples, empty-loop subtraction. `make-marker` allocates markers; `set-marker` and `copy-marker` use a midpoint position in the selected buffer.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `make-marker` | short ASCII | 0.0001 | 0.0009 | 9.0x | Runtime marker allocation and object setup. |
+| `make-marker` | long ASCII | 0.0005 | 0.0077 | 15.4x | Same allocation plus buffer position bookkeeping. |
+| `make-marker` | multibyte | 0.0006 | 0.0075 | 12.5x | Same allocation and char/byte position bookkeeping. |
+| `set-marker` | short ASCII | 0.0002 | 0.0248 | 124.0x | Runtime marker validation and buffer position update. |
+| `set-marker` | long ASCII | 0.0008 | 0.0481 | 60.1x | Same update path. |
+| `set-marker` | multibyte | 0.0008 | 0.0352 | 44.0x | Same update plus char/byte mapping. |
+| `copy-marker` | short ASCII | 0.0006 | 0.0217 | 36.2x | Marker allocation and source marker/position conversion. |
+| `copy-marker` | long ASCII | 0.0116 | 0.0189 | 1.6x | Allocation and buffer bookkeeping. |
+| `copy-marker` | multibyte | 0.0116 | 0.0296 | 2.6x | Allocation and char/byte mapping. |
+
+GNU source is `src/marker.c` (`Fset_marker`, `Fcopy_marker`; `make-marker` is in the same marker subsystem). `par-markers-speed2` matched GNU on 5/5 semantic/error rows. The very shape-sensitive local timings need instruction profiles before a marker change.
