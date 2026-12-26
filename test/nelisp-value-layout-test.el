@@ -37,9 +37,9 @@
                    '(extern-call nl_sexp_clone_into w s)))
     (should-error (nelisp-value-layout-word-address :symbol 'w))
     (should-error (nelisp-value-layout-reference-word :symbol 'p))
-    (should-error (nelisp-value-layout-require-runtime-v1)))
+    (should-error (nelisp-value-layout-require-runtime)))
   (let ((nelisp-value-layout-profile 'v1))
-    (should-not (nelisp-value-layout-require-runtime-v1))))
+    (should-not (nelisp-value-layout-require-runtime))))
 
 (defun nelisp-value-layout-test--source ()
   "Build a self-contained native unit from the selected profile."
@@ -103,6 +103,7 @@ Only the emitted DSL is selected by the generator profile.")
   (let ((dir (make-temp-file "value-layout-" t)))
     (unwind-protect
         (dolist (case '((v1 3 7 1 2 6 1) (doc252 0 48 2 3 5 0)
+                        (swap 3 7 1 6 2 1) (swap-wide 3 7 1 6 2 1)
                         ;; A v1 generator cannot pass the Doc 252 oracle.
                         (v1 0 48 2 3 5 0)))
           (let* ((nelisp-value-layout-profile (car case))
@@ -120,5 +121,64 @@ Only the emitted DSL is selected by the generator profile.")
                   (should (and (integerp rc) (/= rc 0)))
                 (should (= rc 0))))))
       (delete-directory dir t))))
+
+(defun nelisp-value-layout-test--eval (form word)
+  "Evaluate the lowered arithmetic FORM with W bound to WORD; 1 is true."
+  (pcase form
+    ('w word)
+    ((pred symbolp) (error "Unknown operand %S" form))
+    ((pred integerp) form)
+    (`(let* ((,name ,value)) ,body)
+     (nelisp-value-layout-test--eval
+      (cl-subst (nelisp-value-layout-test--eval value word) name body) word))
+    (`(if ,test ,then ,else)
+     (nelisp-value-layout-test--eval
+      (if (/= 0 (nelisp-value-layout-test--eval test word)) then else) word))
+    (`(,op . ,args)
+     (let ((v (mapcar (lambda (a) (nelisp-value-layout-test--eval a word)) args)))
+       (pcase op
+         ('= (if (= (car v) (cadr v)) 1 0)) ('/= (if (/= (car v) (cadr v)) 1 0))
+         ('+ (apply #'+ v)) ('- (apply #'- v)) ('* (apply #'* v))
+         ('logand (apply #'logand v)) ('logior (apply #'logior v))
+         ('shl (ash (car v) (cadr v)))
+         (_ (error "Unknown operator %S" op)))))))
+
+(ert-deftest nelisp-value-layout/word-forms-round-trip ()
+  "Every form agrees with the profile's own constants, in each profile."
+  (dolist (nelisp-value-layout-profile '(v1 swap swap-wide))
+    (let* ((run (lambda (form word)
+                  (nelisp-value-layout-test--eval (nelisp-value-layout-lower form) word)))
+           (base 65536)
+           (words (append
+                   (mapcar (lambda (c) (cons c (funcall run `(vw-ref ,c w) base)))
+                           '(cons string vectorlike))
+                   (list (cons 'fixnum (funcall run '(vw-fixnum 5) 0))
+                         (cons 'nil (funcall run '(vw-nil) 0))
+                         (cons 't (funcall run '(vw-t) 0))))))
+      (should (= (length words) (length (delete-dups (mapcar #'cdr words)))))
+      (dolist (class '(cons string vectorlike fixnum nil t))
+        (dolist (entry words)
+          (let ((same (if (eq class (car entry)) 1 0)) (w (cdr entry)))
+            (should (= same (funcall run `(vw-is ,class w) w)))
+            (should (= (- 1 same) (funcall run `(vw-isnt ,class w) w))))))
+      (dolist (entry words)
+        (let ((immediate (if (memq (car entry) '(fixnum nil t)) 1 0)))
+          (should (= immediate (funcall run '(vw-is immediate w) (cdr entry))))
+          (should (= (- 1 immediate) (funcall run '(vw-is heap w) (cdr entry))))
+          ;; A compound operand is evaluated in either shape of the test.
+          (should (= immediate (funcall run '(vw-is immediate (+ w 0)) (cdr entry))))
+          (should (= (- 1 immediate) (funcall run '(vw-isnt immediate w) (cdr entry))))))
+      (dolist (class '(cons string vectorlike))
+        (let ((w (cdr (assq class words))))
+          (should (= base (funcall run `(vw-addr ,class w) w)))
+          (should (= (+ base 8) (+ w (funcall run `(vw-off ,class 8) w))))
+          (should (= (funcall run '(vw-bits w) w) (funcall run `(vw-tag ,class) 0)))
+          (should (= (cdr (assq 'string words))
+                     (funcall run `(vw-retag ,class string w) w))))))))
+
+(ert-deftest nelisp-value-layout/word-forms-refuse-an-unknown-class ()
+  (should-error (nelisp-value-layout-lower '(seq (vw-is flota w))))
+  (let ((source '(seq (defun f (w) (+ w 1)))))
+    (should (eq source (nelisp-value-layout-lower source)))))
 
 (provide 'nelisp-value-layout-test)

@@ -130,10 +130,10 @@
      ;;   new owner, no leak, no double-free; the original rc invariant
      ;;   (and its Step-12 neutraliser removal) is preserved, and the
      ;;   Step-8 scratch-overwrite leak is additionally eliminated.
-     (let ((ht-slot (alloc-bytes 32 8))
-           (buckets-slot (alloc-bytes 32 8))
-           (backing-slot (alloc-bytes 32 8))
-           (cells-slot (alloc-bytes 32 8)))
+     (let ((ht-slot (alloc-bytes (vw-slot) 8))
+           (buckets-slot (alloc-bytes (vw-slot) 8))
+           (backing-slot (alloc-bytes (vw-slot) 8))
+           (cells-slot (alloc-bytes (vw-slot) 8)))
        (and
         ;; Step 1: allocate fresh fast-hash-table record (4 slots; slot 3
         ;; holds the symbol cells, Doc 221 M02).

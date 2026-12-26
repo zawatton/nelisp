@@ -151,7 +151,7 @@
       (nelisp_meta_dispatch_loop_emit_step_inner
        c
        emit-vec
-       (alloc-bytes 32 8)
+       (alloc-bytes (vw-slot) 8)
        (logand
         dirty-val
         (logxor

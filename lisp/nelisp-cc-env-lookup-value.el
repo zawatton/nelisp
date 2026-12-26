@@ -84,15 +84,15 @@
       ;; switches on sym->u.s.redirect: an alias holds its target (a symbol)
       ;; in the value cell, a LOCALIZED variable its redirect vector (8).
       (if (if (= (nl_so_p rec) 1) (if (= k 4) 1 (= k 5)) 0)
-          (let* ((r (logand (sar (heap-read-u64 (- rec 6) 0) 8) 3)))
+          (let* ((r (logand (sar (heap-read-u64 (vw-addr vectorlike rec) 0) 8) 3)))
             (if (= k 4)
-                (if (= r 1) (nl_val_tag (heap-read-u64 (- rec 6) 16)) 0)
+                (if (= r 1) (nl_val_tag (heap-read-u64 (vw-addr vectorlike rec) 16)) 0)
               (if (= r 2) 8 0)))
         (let* ((w (nl_ent_w rec k)))
-          (if (= w 3) 0
-            (if (= (logand w 1) 0)
+          (if (vw-is nil w) 0
+            (if (vw-is heap w)
                 (sexp-tag w)
-              (if (= (logand w 3) 1) 2 1))))))
+              (if (vw-is fixnum w) 2 1))))))
 
     (defun nelisp_env_alias_slot_candidate (entry-ptr _pad)
       ;; Allocation-free classification for ordinary value reads/writes.
@@ -100,7 +100,7 @@
       ;; A symbol object is an alias exactly when its redirect says so
       ;; (VARALIAS, data.c:1619), and then its target is a symbol.
       (if (= (nl_so_p entry-ptr) 1)
-          (if (= (logand (sar (heap-read-u64 (- entry-ptr 6) 0) 8) 3) 1) 0 3)
+          (if (= (logand (sar (heap-read-u64 (vw-addr vectorlike entry-ptr) 0) 8) 3) 1) 0 3)
         (if (= (nl_ent_p entry-ptr) 0)
             1
           (if (<= (nl_ent_n entry-ptr) 4)
@@ -141,7 +141,7 @@
                                            mirror-ptr entry-ptr name-ptr 0)))
                             (if (= terminal 0)
                                 (let ((tag (heap-read-u64 (data-addr nl_exit_values) 0)))
-                                  (if (and (= (logand tag 7) 0) (> tag 4095)
+                                  (if (and (vw-is view tag) (> tag 4095)
                                            (= (sexp-name-eq tag "cyclic-variable-indirection") 1))
                                       2 1))
                               (seq (ptr-write-u64 result-address-ptr 0 terminal) 0)))

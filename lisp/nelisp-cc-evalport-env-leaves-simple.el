@@ -58,48 +58,48 @@
         (seq
          ;; Probe only the newest lexical frame. A miss or any declaration,
          ;; legacy shape, or pair-backed Cell retains the full lookup below.
-         (if (= (logand name_ptr 7) 6)
+         (if (vw-is vectorlike name_ptr)
              (let* ((rec (ptr-read-u64 env 40))
                     (depth (sar (ptr-read-u64 rec 24) 2))
                     (backing (ptr-read-u64 rec 16)))
-               (if (if (> depth 0) (= (logand backing 7) 6) 0)
-                   (let* ((frame (ptr-read-u64 (+ backing 2) (* (- depth 1) 8))))
-                     (if (= (logand frame 7) 6)
-                         (let* ((hdr (ptr-read-u64 (- frame 6) 0)))
+               (if (if (> depth 0) (vw-is vectorlike backing) 0)
+                   (let* ((frame (ptr-read-u64 (+ backing (vw-off vectorlike 8)) (* (- depth 1) 8))))
+                     (if (vw-is vectorlike frame)
+                         (let* ((hdr (ptr-read-u64 (vw-addr vectorlike frame) 0)))
                            (if (if (= (logand hdr 63) 12)
-                                   (if (>= hdr 512) (= (logand (ptr-read-u64 frame 18) 1) 1) 1)
+                                   (if (>= hdr 512) (= (logand (ptr-read-u64 frame (vw-off vectorlike 24)) 1) 1) 1)
                                  0)
-                               (let* ((cur (ptr-read-u64 frame 10)) (st 1))
-                                 (while (= (logand cur 7) 2)
-                                   (let* ((pair (ptr-read-u64 (- cur 2) 0)))
+                               (let* ((cur (ptr-read-u64 frame (vw-off vectorlike 16))) (st 1))
+                                 (while (vw-is cons cur)
+                                   (let* ((pair (ptr-read-u64 (vw-addr cons cur) 0)))
                                      (seq
-                                      (setq cur (ptr-read-u64 cur 6))
-                                      (if (= (logand pair 7) 2)
-                                          (let* ((key (ptr-read-u64 (- pair 2) 0)))
+                                      (setq cur (ptr-read-u64 cur (vw-off cons 8)))
+                                      (if (vw-is cons pair)
+                                          (let* ((key (ptr-read-u64 (vw-addr cons pair) 0)))
                                             (if (= key name_ptr)
-                                                (let* ((v (ptr-read-u64 pair 6)))
+                                                (let* ((v (ptr-read-u64 pair (vw-off cons 8))))
                                                   (seq
                                                    (setq st 2)
                                                    (setq cur 3)
                                                    (setq first
-                                                         (if (= (logand v 1) 1) v
-                                                           (if (= (logand v 7) 2) v
-                                                             (if (= (logand v 7) 6)
-                                                                 (let* ((vh (ptr-read-u64 (- v 6) 0)))
+                                                         (if (vw-is immediate v) v
+                                                           (if (vw-is cons v) v
+                                                             (if (vw-is vectorlike v)
+                                                                 (let* ((vh (ptr-read-u64 (vw-addr vectorlike v) 0)))
                                                                    (if (= (logand vh 63) 11)
                                                                        (if (= (logand vh 256) 0)
-                                                                           (ptr-read-u64 v 2) -1)
+                                                                           (ptr-read-u64 v (vw-off vectorlike 8)) -1)
                                                                      v))
                                                                -1))))))
-                                              (if (= (logand key 7) 6) 0 (seq (setq st 2) (setq cur 3)))))
+                                              (if (vw-is vectorlike key) 0 (seq (setq st 2) (setq cur 3)))))
                                         0))))
                                  ;; interp2: the newest frame ended properly with no
                                  ;; binding of NAME and is no scope boundary (slot 2 of a
                                  ;; frame with one is nil unless it marks one): the
                                  ;; general walk starts below it.
                                  (if (if (= st 1)
-                                         (if (= cur 3)
-                                             (if (>= hdr 768) (= (ptr-read-u64 frame 26) 3) 1)
+                                         (if (vw-is nil cur)
+                                             (if (>= hdr 768) (= (ptr-read-u64 frame (vw-off vectorlike 32)) 3) 1)
                                            0)
                                        0)
                                      (setq skip 1)
@@ -128,9 +128,9 @@
         (let* ((w (ptr-read-u64 outw 0)))
           (if (if (< w 8) 0
                 (let* ((tag (logand w 7)))
-                  (if (= tag 0) 1
-                    (if (= tag 6)
-                        (= (logand (ptr-read-u64 (- w 6) 0) 63) 16) 0))))
+                  (if (= tag (vw-tag view)) 1
+                    (if (= tag (vw-tag vectorlike))
+                        (= (logand (ptr-read-u64 (vw-addr vectorlike w) 0) 63) 16) 0))))
               (if (= (extern-call nl_uninterned_symbol_equal w (+ env 64)) 1) 2 0)
             0))))
     ;; W is the looked-up value WORD (or 0 / 2 from the lookup); answers 2
@@ -140,9 +140,9 @@
       ;; other values already have the type available without a view.
       (if (if (< w 8) 0
             (let* ((tag (logand w 7)))
-              (if (= tag 0) 1
-                (if (= tag 6)
-                    (= (logand (ptr-read-u64 (- w 6) 0) 63) 16) 0))))
+              (if (= tag (vw-tag view)) 1
+                (if (= tag (vw-tag vectorlike))
+                    (= (logand (ptr-read-u64 (vw-addr vectorlike w) 0) 63) 16) 0))))
           (if (= (extern-call nl_uninterned_symbol_equal w (+ env 64)) 1) 2 w)
         w))
     ;; An entry can exist solely for its function cell.  Its value is still

@@ -219,7 +219,7 @@
        (nelisp_meta_walk_outer
         srcs
         outs
-        (alloc-bytes 32 8)
+        (alloc-bytes (vw-slot) 8)
         result-slot)
        0)))
   "AOT source for the Wave A26 manifest walker

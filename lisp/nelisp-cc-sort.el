@@ -27,10 +27,10 @@
         (if (if (>= def 4096) (= (nl_autoload_cell_p def) 1) (or (= def 2) (= def 3)))
             function def)))
     (defun m5_sort_mode (fn env)
-      (let* ((builtin (if (if (= (logand fn 7) 6)
+      (let* ((builtin (if (if (vw-is vectorlike fn)
                                (if (>= fn 4096)
-                                   (= (logand (ptr-read-u64 (- fn 6) 0) 63) 20) 0) 0)
-                          (ptr-read-u64 (- fn 6) 8) fn))
+                                   (= (logand (ptr-read-u64 (vw-addr vectorlike fn) 0) 63) 20) 0) 0)
+                          (ptr-read-u64 (vw-addr vectorlike fn) 8) fn))
              (name (nl_eic_builtin_name builtin)))
         (if (= name 0)
             (let* ((mode (wf_callback_string_mode fn env)))
@@ -42,10 +42,10 @@
                 (t 0)))))
     ;; 1 when the resolved KEY is the builtin `car', 2 for `cdr', else 0.
     (defun m5_sort_key_kind (fn)
-      (let* ((builtin (if (if (= (logand fn 7) 6)
+      (let* ((builtin (if (if (vw-is vectorlike fn)
                                (if (>= fn 4096)
-                                   (= (logand (ptr-read-u64 (- fn 6) 0) 63) 20) 0) 0)
-                          (ptr-read-u64 (- fn 6) 8) fn))
+                                   (= (logand (ptr-read-u64 (vw-addr vectorlike fn) 0) 63) 20) 0) 0)
+                          (ptr-read-u64 (vw-addr vectorlike fn) 8) fn))
              (name (nl_eic_builtin_name builtin)))
         (if (= name 0) 0
           (if (= (sexp-name-eq name "car") 1) 1
@@ -63,7 +63,7 @@
     (defun m5_sort_value_error (a b env)
       (seq (bf_signal_w
             (nelisp_cons_construct_w (m5_sort_symbol env 5)
-             (nelisp_cons_construct_w (nelisp_cons_construct_w a (nelisp_cons_construct_w b 3 0) 0) 3 0) 0) 0) 3))
+             (nelisp_cons_construct_w (nelisp_cons_construct_w a (nelisp_cons_construct_w b (vw-nil) 0) 0) (vw-nil) 0) 0) 0) 3))
     (defun m5_sort_value_order (a b depth env)
       ;; 2 delegates opaque types, circular lists and depth errors to the
       ;; retained policy; 3 propagates an already stashed condition.
@@ -106,15 +106,15 @@
         (seq
          (cond
           ((and (or (= mode 1) (= mode 2)) (and (= ta 2) (= tb 2)))
-           (setq r (if (= mode 1) (if (< (nl_word_payload a) (nl_word_payload b)) 7 3)
-                     (if (> (nl_word_payload a) (nl_word_payload b)) 7 3))))
+           (setq r (if (= mode 1) (if (< (nl_word_payload a) (nl_word_payload b)) (vw-t) (vw-nil))
+                     (if (> (nl_word_payload a) (nl_word_payload b)) (vw-t) (vw-nil)))))
           ((and (or (= mode 3) (= mode 4))
                 (and (= (m5_string_tag_p ta) 1) (= (m5_string_tag_p tb) 1)))
-           (setq r (if (< (if (= mode 3) (m5_sort_string_order a b) (m5_sort_string_order b a)) 0) 7 3)))
+           (setq r (if (< (if (= mode 3) (m5_sort_string_order a b) (m5_sort_string_order b a)) 0) (vw-t) (vw-nil))))
           ((and (or (= mode 1) (= mode 2))
                 (and (= (wf_num_tag_ok ta) 1) (= (wf_num_tag_ok tb) 1)))
            (let* ((order (nl_number_order_words a b)))
-             (setq r (if (if (= mode 1) (= order -1) (= order 1)) 7 3))))
+             (setq r (if (if (= mode 1) (= order -1) (= order 1)) (vw-t) (vw-nil)))))
           ((or (= mode 3) (= mode 4))
            (let* ((mark (nl_root_mark env)) (sa a) (sb b) (ok 1))
              (seq
@@ -129,15 +129,15 @@
                            (if (< tb 2) (nl_symbol_name_immediate env tb sb) (nl_symbol_name_value env b sb)))
                     (seq (bf_wrong_type_stringp (wf_word_view b)) (setq ok 0))) 0)
               (setq r (if (= ok 0) 0
-                        (if (< (if (= mode 3) (m5_sort_string_order sa sb) (m5_sort_string_order sb sa)) 0) 7 3)))
+                        (if (< (if (= mode 3) (m5_sort_string_order sa sb) (m5_sort_string_order sb sa)) 0) (vw-t) (vw-nil))))
               (nl_root_release env mark))))
           ((or (= mode 1) (= mode 2))
            (setq r (wf_numeric_marker_compare_w
-                    (nelisp_cons_construct_w a (nelisp_cons_construct_w b 3 0) 0)
+                    (nelisp_cons_construct_w a (nelisp_cons_construct_w b (vw-nil) 0) 0)
                     env mode 0)))
           ((= mode 5)
            (let* ((order (m5_sort_value_order a b 0 env)))
-             (if (/= order 2) (setq r (if (= order 3) 0 (if (< order 0) 7 3))) 0)))
+             (if (/= order 2) (setq r (if (= order 3) 0 (if (< order 0) (vw-t) (vw-nil)))) 0)))
           (t 0))
          (if (/= r -1) r
            (seq (ptr-write-u64 callargs 0 a) (ptr-write-u64 callargs 8 b)
@@ -181,17 +181,17 @@
       ;; The length of a nil-terminated chain of direct cons WORDs, else -2.
       (let* ((cur sequence) (mark sequence) (n 0) (power 1) (lam 0) (go 1))
         (seq
-         (while (and (= go 1) (= (logand cur 7) 2))
-           (seq (setq cur (ptr-read-u64 (- cur 2) 8))
+         (while (and (= go 1) (vw-is cons cur))
+           (seq (setq cur (ptr-read-u64 (vw-addr cons cur) 8))
                 (setq n (+ n 1))
                 (setq lam (+ lam 1))
                 (if (= cur mark) (setq go 0)
                   (if (= lam power)
                       (seq (setq mark cur) (setq power (* power 2)) (setq lam 0))
                     0))))
-         (if (and (= go 1) (= cur 3)) n -2))))
+         (if (and (= go 1) (vw-is nil cur)) n -2))))
     (defun m5_sort_size (sequence)
-      (let ((direct (if (= (logand sequence 7) 2) (m5_sort_direct_size sequence) -2)))
+      (let ((direct (if (vw-is cons sequence) (m5_sort_direct_size sequence) -2)))
        (if (>= direct 0) direct
       (if (= (nl_val_tag sequence) 8) (vector-len sequence)
         (if (= (nl_val_tag sequence) 0) 0
@@ -313,7 +313,7 @@
                         (nelisp_cons_construct_w (m5_sort_symbol env 3)
                          (nelisp_cons_construct_w
                           (nelisp_cons_construct_w (m5_sort_symbol env 4)
-                           (nelisp_cons_construct_w 1 3 0) 0) 3 0) 0) 0)
+                           (nelisp_cons_construct_w 1 (vw-nil) 0) 0) (vw-nil) 0) 0) 0)
                      (m5_sort_dispatch args env))))
         (seq (nl_root_release env mark) word))))
   "Native WORD sorting interface and short-run path.")

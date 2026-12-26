@@ -127,11 +127,11 @@
             (if (= (nelisp_symbol_key_equal (heap-read-u64 pending 8) name) 1)
                 (setq kind 1) 0)
             (setq pending (heap-read-u64 pending 0))))
-        (+ (* kind 4) 1)))
+        (vw-fixnum kind)))
     (defun nl_pa_entry (env name)
       (let ((entry (nelisp_mirror_lookup_entry env name)))
         (if (/= entry 0) entry
-          (let ((scratch (alloc-bytes 32 8)))
+          (let ((scratch (alloc-bytes (vw-slot) 8)))
             (seq (nl_env_build_scratch (+ env 64) (+ env 64) scratch)
                  (nelisp_mirror_set_value_or_insert env name scratch 0)
                  (nelisp_mirror_lookup_entry env name))))))
@@ -139,7 +139,7 @@
       ;; A private Symbol key for the constant's mirror entry. The ordinary
       ;; symbol allocator canonicalizes these names to nil/t, which are
       ;; immediate WORDs and cannot be used as symbol-entry addresses.
-      (let ((bytes (alloc-bytes 8 1)) (symbol (alloc-bytes 32 8)))
+      (let ((bytes (alloc-bytes 8 1)) (symbol (alloc-bytes (vw-slot) 8)))
         (seq (ptr-write-u64 bytes 0 (if (= (nl_val_tag value) 0) 7104878 116))
              (nl_alloc_symbol_plain bytes (if (= (nl_val_tag value) 0) 3 1) symbol)
              symbol)))
@@ -155,7 +155,7 @@
       (if (= (nl_thread_mirror_mutation_guard env name) 1) 0
         (let ((old (nl_pa_entry env name)))
           (if (> (nl_ent_n old) 5) old
-            (let ((entry (alloc-bytes 32 8)) (scratch (alloc-bytes 32 8)) (i 0))
+            (let ((entry (alloc-bytes (vw-slot) 8)) (scratch (alloc-bytes (vw-slot) 8)) (i 0))
               (seq
                (record-make (nl_record_type_word old) 9 entry)
                (while (< i (record-slot-count old))
@@ -168,7 +168,7 @@
                ;; Do not allocate N4 state for unrelated local creation.
                (let ((state (heap-read-u64 env 176)))
                  (if (and (/= state 0)
-                          (= (heap-read-u64 state 32) (+ (nl_word_payload old) 6)))
+                          (= (heap-read-u64 state 32) (vw-ref vectorlike (nl_word_payload old))))
                      (ptr-write-u64 state 32 0) 0))
                entry))))))))
     (defun nl_n3_defvaralias_raw_w (alias base env _pad)
@@ -285,7 +285,7 @@
                 (setq result
                       (nelisp_cons_construct_w
                        (nelisp_cons_construct_w
-                        (+ c 6) (nl_pa_public_name (nl_ent_w (+ c 6) 4) 0) 0)
+                        (vw-ref vectorlike c) (nl_pa_public_name (nl_ent_w (vw-ref vectorlike c) 4) 0) 0)
                        result 0))
               0)
             (setq i (+ i 1)))
@@ -313,7 +313,7 @@
                         (if (= entry 0) 2 (nl_ent_w entry 0))))
                  (void (if (= old 2) 1 (wf_bytecode_w_unbound_p env old))))
             (if (= (sexp-name-eq op "variable-default-boundp") 1)
-                (if (= void 1) 3 7)
+                (if (= void 1) (vw-nil) (vw-t))
               (if (= (sexp-name-eq op "variable-set-default") 1)
                   (if (= (nelisp_mirror_is_constant env canonical) 1)
                       (seq (bf_setting_constant name) 0)
@@ -363,9 +363,9 @@
         (if (= (sexp-name-eq op "variable-aliases") 1) (nl_pa_alias_pairs_w env 0)
         ;; Doc 226 D5: GNU Fdefvaralias refuses a FORWARDED new alias.
         (if (= (sexp-name-eq op "variable-forwarded-p") 1)
-            (if (= (extern-call nl_sym_forwarded_p env name) 1) 7 3)
+            (if (= (extern-call nl_sym_forwarded_p env name) 1) (vw-t) (vw-nil))
         (if (= (sexp-name-eq op "variable-special-p") 1)
-            (if (= (extern-call bf_declared_special_p env name) 1) 7 3)
+            (if (= (extern-call bf_declared_special_p env name) 1) (vw-t) (vw-nil))
         ;; GNU eval.c:889 internal--define-uninitialized-variable sets the
         ;; declared_special bit; internal-make-var-non-special clears it.
         (if (= (sexp-name-eq op "variable-declare-special") 1)
@@ -392,7 +392,7 @@
             ;; The list accessor answers a view, so K is read as an Int.
             (let* ((canonical (nl_pa_canonical env name))
                    (kv (nl_apply_list_nth args 2))
-                   (k (if (= (logand kv 3) 1) (sar kv 2) (heap-read-u64 kv 8))))
+                   (k (if (vw-is fixnum kv) (sar kv 2) (heap-read-u64 kv 8))))
               (if (= canonical 0) 0
                 (let ((entry (if (= (sexp-name-eq op "variable-entry-slot") 1)
                                  (nelisp_mirror_lookup_entry env canonical)
@@ -426,7 +426,7 @@
                                  (nl_pa_canonical env name) name)))
               (if (= canonical 0) 0
                 (if (= (sexp-name-eq op "constant-variable-p") 1)
-                    (if (= (nelisp_mirror_is_constant env canonical) 1) 7 3)
+                    (if (= (nelisp_mirror_is_constant env canonical) 1) (vw-t) (vw-nil))
               (nl_pa_public_name canonical 0)))))))))))))))))))
   "WORD-only variable alias operations; no additional public native entry.")
 

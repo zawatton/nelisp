@@ -60,7 +60,7 @@
       ;; A symbol object keeps trapped_write in bits 10-11 of its flags word
       ;; (NOWRITE is a constant, data.c set_internal); t, else nil.
       (if (= (nl_so_p entry-ptr) 1)
-          (if (= (logand (sar (heap-read-u64 (- entry-ptr 6) 0) 10) 3) 1) 7 3)
+          (if (= (logand (sar (heap-read-u64 (vw-addr vectorlike entry-ptr) 0) 10) 3) 1) (vw-t) (vw-nil))
         (nl_ent_w entry-ptr 3)))
     (defun nelisp_mirror_is_constant_check (entry-ptr _mirror-ptr _sym-ptr _pad)
       (if (= entry-ptr 0)

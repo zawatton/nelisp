@@ -77,12 +77,12 @@
       ;; GNU Fsetq stores through the binding (Fsetcdr, eval.c:496-501): a Cell WORD that
       ;; holds a plain value (header bit 8 clear: not a binding pair's) takes a canonical
       ;; value WORD (the low three bits not zero: no legacy view) in one store.
-      (if (if (= (logand cell-ptr 7) 6)
-              (if (= (logand (shr (ptr-read-u64 (- cell-ptr 6) 0) 8) 1) 0)
-                  (/= (logand val-ptr 7) 0)
+      (if (if (vw-is vectorlike cell-ptr)
+              (if (= (logand (shr (ptr-read-u64 (vw-addr vectorlike cell-ptr) 0) 8) 1) 0)
+                  (vw-isnt view val-ptr)
                 0)
             0)
-          (seq (ptr-write-u64 (+ cell-ptr 2) 0 val-ptr) 0)
+          (seq (ptr-write-u64 (+ cell-ptr (vw-off vectorlike 8)) 0 val-ptr) 0)
         (and (nl_cell_set_w cell-ptr val-ptr) 0)))
 
     ;; nelisp_env_setv_mirror
@@ -120,7 +120,7 @@
       ;; Keep the same worker mutation guard on both update and insert.
       (let ((entry (extern-call nelisp_mirror_lookup_entry mirror-ptr name-ptr)))
         (if (= entry 0)
-            (let ((scratch (alloc-bytes 32 8)))
+            (let ((scratch (alloc-bytes (vw-slot) 8)))
               (and (extern-call nl_env_build_scratch val-ptr unbound-ptr scratch)
                    (nelisp_env_setv_mirror mirror-ptr name-ptr scratch 0)))
           (if (= (extern-call nl_thread_mirror_mutation_guard mirror-ptr name-ptr) 1)
@@ -142,7 +142,7 @@
                   (let* ((buffer (extern-call nelisp_env_lookup_value_w
                                    mirror frames (nl_vector_slot_word redirect 0) 0)))
                     (if (= (extern-call nl_sb_default_bound_here frames name buffer) 1) 0
-                      (let* ((out (alloc-bytes 32 8)))
+                      (let* ((out (alloc-bytes (vw-slot) 8)))
                         (extern-call bf_apply_named_1 (- frames 32)
                           (nl_vector_slot_word redirect 2) name out))))
                 0))
@@ -176,7 +176,7 @@
                         (nelisp_env_variable_canonicalize
                          mirror-ptr frames-ptr entry name-ptr canonical-address 0))
                   (if (= status 0)
-                      (let* ((canonical-ptr (alloc-bytes 32 8))
+                      (let* ((canonical-ptr (alloc-bytes (vw-slot) 8))
                              (copied (nl_sexp_clone_into
                                       (heap-read-u64 canonical-address 0) canonical-ptr))
                              (auto-rc (nelisp_env_setv_automatic_local
@@ -236,34 +236,34 @@
           (seq
            ;; Same first-frame guard as the lexical reader. Only an actual
            ;; Cell is writable here; hybrid bindings keep their promotion path.
-           (if (= (logand name-ptr 7) 6)
-               (let* ((rec (if (= (logand frames-ptr 7) 6) (- frames-ptr 6)
+           (if (vw-is vectorlike name-ptr)
+               (let* ((rec (if (vw-is vectorlike frames-ptr) (vw-addr vectorlike frames-ptr)
                              (ptr-read-u64 frames-ptr 8)))
                       (depth (sar (ptr-read-u64 rec 24) 2))
                       (backing (ptr-read-u64 rec 16)))
-                 (if (if (> depth 0) (= (logand backing 7) 6) 0)
-                     (let* ((frame (ptr-read-u64 (+ backing 2) (* (- depth 1) 8))))
-                       (if (= (logand frame 7) 6)
-                           (let* ((hdr (ptr-read-u64 (- frame 6) 0)))
+                 (if (if (> depth 0) (vw-is vectorlike backing) 0)
+                     (let* ((frame (ptr-read-u64 (+ backing (vw-off vectorlike 8)) (* (- depth 1) 8))))
+                       (if (vw-is vectorlike frame)
+                           (let* ((hdr (ptr-read-u64 (vw-addr vectorlike frame) 0)))
                              (if (if (= (logand hdr 63) 12)
-                                     (if (>= hdr 512) (= (logand (ptr-read-u64 frame 18) 1) 1) 1)
+                                     (if (>= hdr 512) (= (logand (ptr-read-u64 frame (vw-off vectorlike 24)) 1) 1) 1)
                                    0)
-                                 (let* ((cur (ptr-read-u64 frame 10)))
-                                   (while (= (logand cur 7) 2)
-                                     (let* ((pair (ptr-read-u64 (- cur 2) 0)))
+                                 (let* ((cur (ptr-read-u64 frame (vw-off vectorlike 16))))
+                                   (while (vw-is cons cur)
+                                     (let* ((pair (ptr-read-u64 (vw-addr cons cur) 0)))
                                        (seq
-                                        (setq cur (ptr-read-u64 cur 6))
-                                        (if (= (logand pair 7) 2)
-                                            (let* ((key (ptr-read-u64 (- pair 2) 0)))
+                                        (setq cur (ptr-read-u64 cur (vw-off cons 8)))
+                                        (if (vw-is cons pair)
+                                            (let* ((key (ptr-read-u64 (vw-addr cons pair) 0)))
                                               (if (= key name-ptr)
-                                                  (let* ((v (ptr-read-u64 pair 6)))
+                                                  (let* ((v (ptr-read-u64 pair (vw-off cons 8))))
                                                     (seq
                                                      (setq cur 3)
-                                                     (if (= (logand v 7) 6)
-                                                         (if (= (logand (ptr-read-u64 (- v 6) 0) 63) 11)
+                                                     (if (vw-is vectorlike v)
+                                                         (if (= (logand (ptr-read-u64 (vw-addr vectorlike v) 0) 63) 11)
                                                              (setq first v) 0)
                                                        0)))
-                                                (if (= (logand key 7) 6) 0 (setq cur 3))))
+                                                (if (vw-is vectorlike key) 0 (setq cur 3))))
                                           0)))))
                                0))
                          0))
@@ -290,7 +290,7 @@
                   (let* ((entry (extern-call nelisp_mirror_lookup_entry_owned mirror-ptr name-ptr)))
               (if (if (= entry 0) 0
                     (if (= (nl_so_p entry) 1)
-                        (= (logand (sar (heap-read-u64 (- entry 6) 0) 10) 3) 1)
+                        (= (logand (sar (heap-read-u64 (vw-addr vectorlike entry) 0) 10) 3) 1)
                       (= (nl_val_tag (nl_ent_w entry 3)) 1)))
                   ;; set_internal (data.c) on a NOWRITE symbol: setting-constant.
                   (bf_setting_constant name-ptr)
@@ -355,9 +355,9 @@
     (defun nelisp_env_set_value_name_ok (name-ptr)
       ;; Doc 226 D9: a symbol object's WORD (class 110, kind 4 or 16) lives
       ;; in a symbol_block cell outside the chunks; its header is the check.
-      (if (= (logand name-ptr 7) 6)
-          (if (or (= (logand (heap-read-u64 (- name-ptr 6) 0) 63) 4)
-                  (= (logand (heap-read-u64 (- name-ptr 6) 0) 63) 16)) 1 0)
+      (if (vw-is vectorlike name-ptr)
+          (if (or (= (logand (heap-read-u64 (vw-addr vectorlike name-ptr) 0) 63) 4)
+                  (= (logand (heap-read-u64 (vw-addr vectorlike name-ptr) 0) 63) 16)) 1 0)
       (if (= (extern-call nl_gc_in_arena name-ptr) 0)
           0
         (if (or (= (sexp-tag name-ptr) 4) (= (sexp-tag name-ptr) 16))
@@ -379,7 +379,7 @@
                   (let* ((entry (extern-call nelisp_mirror_lookup_entry_owned mirror-ptr name-ptr)))
               (if (if (= entry 0) 0
                     (if (= (nl_so_p entry) 1)
-                        (= (logand (sar (heap-read-u64 (- entry 6) 0) 10) 3) 1)
+                        (= (logand (sar (heap-read-u64 (vw-addr vectorlike entry) 0) 10) 3) 1)
                       (= (nl_val_tag (nl_ent_w entry 3)) 1)))
                   ;; set_internal (data.c) on a NOWRITE symbol: setting-constant.
                   (bf_setting_constant name-ptr)

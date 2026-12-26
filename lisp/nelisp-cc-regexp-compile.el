@@ -839,7 +839,7 @@
     (defun nl_rxc_canon (x c)
       (let* ((v (nl_char_table_get_raw_w
                  (ptr-read-u64 x (- (nl_rxc_arena_bytes (nl_rxc_g x 8)) 8)) c 0)))
-        (if (= (logand v 3) 1) (sar v 2) c)))
+        (if (vw-is fixnum v) (sar v 2) c)))
     ;; 1 when the character M does not fit in a byte (GNU CHAR_TO_BYTE_SAFE).
     (defun nl_rxc_wide_image (m) (if (>= m 128) (< m 4194176) 0))
     ;; The operand of opcode 34.  A multibyte pattern (FLAGS bit 4 clear)
@@ -1438,7 +1438,7 @@
            0)))
     (defun nl_rxc_word (out i v)
       (seq (ptr-write-u8 out (* i 4) (logand v 255))
-           (ptr-write-u8 out (+ (* i 4) 1) (logand (sar v 8) 255))
+           (ptr-write-u8 out (vw-fixnum i) (logand (sar v 8) 255))
            (ptr-write-u8 out (+ (* i 4) 2) (logand (sar v 16) 255))
            (ptr-write-u8 out (+ (* i 4) 3) (logand (sar v 24) 255))))
     ;; A pattern of plain ASCII literals (`nlre--nat-literal-program').

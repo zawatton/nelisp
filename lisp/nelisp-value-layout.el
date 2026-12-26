@@ -15,10 +15,21 @@
 (defconst nelisp-value-layout--profiles
   '((v1 :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
         :view 0 :cons 2 :string 4 :vectorlike 6 :symbol 6 :float 0
-        :exit 0 :decline 2)
+        :exit 0 :decline 2 :runtime t :immediate-bit t)
+    ;; Trials of the shared accessors.  `swap' exchanges the classes Doc 252
+    ;; changes, cons and vectorlike, inside the three aligned classes that are
+    ;; possible while views are WORDs: a place that still spells the v1 tag
+    ;; reads a wrong object.  `swap-wide' also drops the property that bit 0
+    ;; tells an immediate, which Doc 252 does not keep.
+    (swap :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
+          :view 0 :cons 6 :string 4 :vectorlike 2 :symbol 2 :float 0
+          :exit 0 :decline 2 :runtime t :immediate-bit t)
+    (swap-wide :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
+               :view 0 :cons 6 :string 4 :vectorlike 2 :symbol 2 :float 0
+               :exit 0 :decline 2 :runtime t :immediate-bit nil)
     (doc252 :nil 0 :t 48 :fixnum-mask 3 :fixnum-tag 2 :fixnum-shift 2
             :view nil :cons 3 :string 4 :vectorlike 5 :symbol 0 :float 7
-            :exit 1 :decline 9))
+            :exit 1 :decline 9 :runtime nil :immediate-bit nil))
   "Emit-time WORD profiles.  A physical slot is never a WORD class.
 The two Doc 252 non-value results have reserved low bits 001.  The v1
 sentinels describe the existing mixed-result ABI, not a completed step 0.")
@@ -36,9 +47,10 @@ These numbers do not change when a WORD class changes.")
 (defvar nelisp-value-layout-profile
   (let ((switch (getenv "NELISP_VALUE_LAYOUT_SCRATCH")))
     (cond ((or (null switch) (equal switch "")) 'v1)
-          ((equal switch "doc252") 'doc252)
+          ((member switch '("swap" "swap-wide" "doc252")) (intern switch))
           (t (error "Unknown NELISP_VALUE_LAYOUT_SCRATCH: %s" switch))))
-  "Build-time selection, default v1.  doc252 is for isolated generators only.
+  "Build-time selection, default v1.  doc252 is for isolated generators only;
+swap and swap-wide build a complete runtime for measurements.
 Bind this before generating source, not after a source constant was loaded.")
 
 (defun nelisp-value-layout-constant (key)
@@ -122,7 +134,7 @@ The caller owns type validation and nil/error handling."
 
 (defun nelisp-value-layout-word-kind (word)
   "Emit the semantic kind of a validated WORD, distinct from its low bits."
-  (if (eq nelisp-value-layout-profile 'v1)
+  (if (nelisp-value-layout-constant :view)
       ;; Keep the v1 expression's branch order and instruction shape.
       `(if ,(nelisp-value-layout-word-test :view word)
            ,(nelisp-value-layout-slot-tag word)
@@ -147,10 +159,99 @@ The caller owns type validation and nil/error handling."
                      (logand (heap-read-u8 ,(nelisp-value-layout-word-address :vectorlike word) 0) 63)
                    ,(nelisp-value-layout-kind 'float))))))))))
 
-(defun nelisp-value-layout-require-runtime-v1 ()
-  "Refuse a switched runtime until the status and collector migrations land."
-  (unless (eq nelisp-value-layout-profile 'v1)
-    (error "Doc 252 scratch runtime needs step 0 and step B; generators only")))
+;;;; Value-word forms
+
+;; Native sources spell the WORD layout with these forms and nothing else.
+;; `nelisp-value-layout-lower' replaces them where a unit enters the compiler,
+;; so the published encoding is written once, in `nelisp-value-layout--profiles'
+;; and here.  tools/value-layout/word-forms.py finds and refuses direct uses.
+
+(defconst nelisp-value-layout-slot-bytes 32
+  "Bytes of a physical compatibility slot (a view, an OUT slot, a box).")
+
+(defun nelisp-value-layout--class-key (class)
+  "Return the profile key of the symbol CLASS."
+  (or (cdr (assq class '((view . :view) (cons . :cons) (string . :string)
+                         (vectorlike . :vectorlike) (fixnum . :fixnum))))
+      (error "Unknown value-word class: %S" class)))
+
+(defun nelisp-value-layout--test (operator class word)
+  "Emit OPERATOR, `=' or `/=', on the class bits of WORD for CLASS."
+  (pcase class
+    ;; An immediate is a fixnum, nil or t; every other WORD is an address.
+    ((and (or 'immediate 'heap)
+          (guard (not (nelisp-value-layout-constant :immediate-bit))))
+     (let* ((w (if (symbolp word) word (make-symbol "word")))
+            (yes (if (eq (eq operator '=) (eq class 'immediate)) 1 0))
+            (test `(if ,(nelisp-value-layout--test '= 'fixnum w) ,yes
+                     (if ,(nelisp-value-layout--test '= 'nil w) ,yes
+                       (if ,(nelisp-value-layout--test '= 't w) ,yes ,(- 1 yes))))))
+       (if (eq w word) test `(let* ((,w ,word)) ,test))))
+    ('immediate `(,operator (logand ,word 1) 1))
+    ('heap `(,operator (logand ,word 1) 0))
+    ('nil `(,operator ,word ,(nelisp-value-layout-constant :nil)))
+    ('t `(,operator ,word ,(nelisp-value-layout-constant :t)))
+    ('fixnum `(,operator (logand ,word ,(nelisp-value-layout-constant :fixnum-mask))
+                         ,(nelisp-value-layout-constant :fixnum-tag)))
+    (_ `(,operator (logand ,word 7)
+                   ,(or (nelisp-value-layout-constant (nelisp-value-layout--class-key class))
+                        (error "No WORD of class %S in %S" class
+                               nelisp-value-layout-profile))))))
+
+(defun nelisp-value-layout--lower-form (form)
+  "Return the primitive form of the value-word FORM, operands already lowered."
+  (pcase form
+    (`(vw-is ,class ,word) (nelisp-value-layout--test '= class word))
+    (`(vw-isnt ,class ,word) (nelisp-value-layout--test '/= class word))
+    (`(vw-tag ,class) (nelisp-value-layout-constant (nelisp-value-layout--class-key class)))
+    (`(vw-bits ,word) `(logand ,word 6))
+    (`(vw-addr ,class ,word)
+     `(- ,word ,(nelisp-value-layout-constant (nelisp-value-layout--class-key class))))
+    (`(vw-ref ,class ,address)
+     `(+ ,address ,(nelisp-value-layout-constant (nelisp-value-layout--class-key class))))
+    (`(vw-retag ,from ,to ,word)
+     `(+ ,word ,(- (nelisp-value-layout-constant (nelisp-value-layout--class-key to))
+                   (nelisp-value-layout-constant (nelisp-value-layout--class-key from)))))
+    (`(vw-off ,class ,(and field (pred integerp)))
+     (- field (nelisp-value-layout-constant (nelisp-value-layout--class-key class))))
+    (`(vw-fixnum ,number) (nelisp-value-layout-fixnum number))
+    ;; The same WORD with a shift: the emitted instruction differs.
+    (`(vw-fixnum-shl ,number)
+     `(+ (shl ,number ,(nelisp-value-layout-constant :fixnum-shift))
+         ,(nelisp-value-layout-constant :fixnum-tag)))
+    (`(vw-slot) nelisp-value-layout-slot-bytes)
+    (`(vw-nil) (nelisp-value-layout-constant :nil))
+    (`(vw-t) (nelisp-value-layout-constant :t))
+    (_ (error "Malformed value-word form: %S" form))))
+
+(defconst nelisp-value-layout-forms
+  '(vw-is vw-isnt vw-tag vw-bits vw-addr vw-ref vw-retag vw-off vw-fixnum vw-fixnum-shl
+    vw-slot vw-nil vw-t)
+  "Heads of the value-word forms.")
+
+(defun nelisp-value-layout-lower (source)
+  "Return SOURCE with every value-word form replaced by primitive forms.
+Quoted data stays as it is, and an unchanged subtree is returned `eq'."
+  (if (or (not (consp source)) (memq (car source) '(quote function)))
+      source
+    (let ((tail source) (new nil) (changed nil))
+      ;; Walk the spine in a loop: a unit is a list of thousands of forms.
+      (while (consp tail)
+        (let* ((old (car tail)) (item (nelisp-value-layout-lower old)))
+          (unless (eq old item) (setq changed t))
+          (push item new))
+        (setq tail (cdr tail)))
+      (let ((form (if changed (nconc (nreverse new) tail) source)))
+        (if (memq (car form) nelisp-value-layout-forms)
+            (nelisp-value-layout--lower-form form)
+          form)))))
+
+(defun nelisp-value-layout-require-runtime ()
+  "Refuse a profile no complete runtime can use, such as doc252 today.
+It needs the status and collector migrations (step 0 and step B)."
+  (unless (nelisp-value-layout-constant :runtime)
+    (error "Value layout %S needs step 0 and step B; generators only"
+           nelisp-value-layout-profile)))
 
 (provide 'nelisp-value-layout)
 ;;; nelisp-value-layout.el ends here

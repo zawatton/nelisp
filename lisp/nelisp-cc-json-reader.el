@@ -9,9 +9,9 @@
           (ptr-read-u8 data (if (< pos gap) pos (+ pos skip)))
         -1))
     (defun nl_json_source_data (source)
-      (if (= (logand source 7) 4)
+      (if (vw-is string source)
           (nl_bi_strptr source)
-        (ptr-read-u64 (- (ptr-read-u64 (- source 6) 24) 4) 24)))
+        (ptr-read-u64 (vw-addr string (ptr-read-u64 (vw-addr vectorlike source) 24)) 24)))
 
     ;; The input is indexed in bytes across a possible gap. The context
     ;; holds only raw counters and borrowed addresses. Its root frame owns
@@ -77,7 +77,7 @@
            (ptr-write-u64 p 64 (nl_json_read_source_address p)))
         0))
     (defun nl_json_read_slots (p)
-      (+ (ptr-read-u64 (ptr-read-u64 p 0) 8) 2))
+      (+ (ptr-read-u64 (ptr-read-u64 p 0) 8) (vw-off vectorlike 8)))
     (defun nl_json_read_push (p value)
       (let* ((roots (ptr-read-u64 p 0))
              (count (ptr-read-u64 p 48))
@@ -89,7 +89,7 @@
                             (* cap 2)))
                     (old (nl_json_read_slots p)) (box (nl_alloc_vector next)))
                (seq (if (> count 0) (nl_gb_mcopy old (+ box 8) (* count 8)) 0)
-                    (ptr-write-u64 roots 8 (+ box 6))
+                    (ptr-write-u64 roots 8 (vw-ref vectorlike box))
                     (ptr-write-u64 p 56 next)))
            0)
          (ptr-write-u64 (nl_json_read_slots p) (* count 8) value)
@@ -231,7 +231,7 @@
     (defun nl_json_read_bad_obarray (p env ob)
       ;; lread.c restores the initial obarray before signaling this error.
       (let* ((initial (nl_env_lookup_val_w 'nelisp--initial-obarray env 0))
-             (args (wf_bytecode_w_cons2 'obarray (wf_bytecode_w_cons2 initial 3))))
+             (args (wf_bytecode_w_cons2 'obarray (wf_bytecode_w_cons2 initial (vw-nil)))))
         (seq
          (ptr-write-u64 (ptr-read-u64 p 0) 24 ob)
          (bf_set_w args env 0)
@@ -255,7 +255,7 @@
           (let* ((ob (wf_intern_default_obarray env)))
             (if (= (nl_json_read_custom_obarray_p ob) 0)
                 (nl_json_read_bad_obarray p env ob)
-              (let* ((result (wf_intern_ob_raw_w (wf_bytecode_w_cons2 text 3) env)))
+              (let* ((result (wf_intern_ob_raw_w (wf_bytecode_w_cons2 text (vw-nil)) env)))
                 (seq
                  (if (= result 0) (nl_json_read_error p -1) 0)
                  (ptr-write-u64 p 64 (nl_json_read_source_address p))
@@ -285,7 +285,7 @@
     ;; obarray cannot change.  Entries are made for the initial obarray only,
     ;; and only for keys that lie wholly before the gap.
     (defun nl_json_read_cache_make (p)
-      (let* ((v (+ (nl_alloc_vector 192) 6)))
+      (let* ((v (vw-ref vectorlike (nl_alloc_vector 192))))
         (seq (ptr-write-u64 (ptr-read-u64 p 0) 48 v) v)))
 
     (defun nl_json_read_cache_match (p entry start n)
@@ -321,9 +321,9 @@
                (word (logand (ptr-read-u64 data start) mask))
                (held (ptr-read-u64 (ptr-read-u64 p 0) 48))
                (cache (if (= held 3) (nl_json_read_cache_make p) held))
-               (entry (+ (+ cache 2)
+               (entry (+ (+ cache (vw-off vectorlike 8))
                          (* (logand (+ (shr (* word 2654435761) 24) n) 63) 24))))
-          (if (if (= (ptr-read-u64 entry 8) (+ (shl n 2) 1))
+          (if (if (= (ptr-read-u64 entry 8) (vw-fixnum-shl n))
                   (if (<= n 8)
                       (= (logand (ptr-read-u64 data (sar (ptr-read-u64 entry 0) 2)) mask)
                          word)
@@ -334,8 +334,8 @@
               (seq
                (if (and (/= symbol 0) (= (ptr-read-u64 p 40) 0)
                         (= (nl_json_read_boot_obarray p) 1))
-                   (seq (ptr-write-u64 entry 0 (+ (shl start 2) 1))
-                        (ptr-write-u64 entry 8 (+ (shl n 2) 1))
+                   (seq (ptr-write-u64 entry 0 (vw-fixnum-shl start))
+                        (ptr-write-u64 entry 8 (vw-fixnum-shl n))
                         (wf_dirty_escape)
                         (ptr-write-u64 entry 16 symbol))
                  0)
@@ -360,7 +360,7 @@
             (if (= text 0) (nl_json_read_error p 8)
               (let* ((data (nl_bi_strptr text)))
                 (seq
-                 (ptr-write-u64 (- text 4) 0 (+ nchars colon))
+                 (ptr-write-u64 (vw-addr string text) 0 (+ nchars colon))
                  (if (/= bytes 0) (nl_gb_mcopy bytes data n)
                    (nl_json_read_copy_name p start end used colon data))
                  (if (= mode 0) text (nl_json_read_intern p text)))))))))
@@ -368,7 +368,7 @@
       (let* ((gap (ptr-read-u64 p 16)) (n (- end start))
              (text (nl_string_new 0 n 0)))
         (if (= text 0) (nl_json_read_error p 8)
-          (let* ((out (ptr-read-u64 (- text 4) 24)))
+          (let* ((out (ptr-read-u64 (vw-addr string text) 24)))
             (seq
              (if (or (<= end gap) (>= start gap))
                  (nl_gb_mcopy (+ (ptr-read-u64 p 64)
@@ -664,7 +664,7 @@
            (if (or (= ok 0) (< (logand (- c 48) 255) 10)) 0
              (if (= floatp 0)
                  (seq (ptr-write-u64 p 32 pos)
-                      (+ (shl (if (= neg 1) (- 0 mant) mant) 2) 1))
+                      (vw-fixnum-shl (if (= neg 1) (- 0 mant) mant)))
                (let* ((result (frame-alloc-or-heap 32)))
                  (if (= (extern-call nlf_fast mant
                                      (+ net (if (= eneg 1) (- 0 exp) exp))
@@ -712,7 +712,7 @@
               0)
             (if (/= (ptr-read-u64 p 40) 0) 0
               (if (or (= big 1) (= floatp 1)) (nl_json_read_number_fast p start floatp)
-                (+ (shl (if (= neg 1) (- 0 value) value) 2) 1))))))))
+                (vw-fixnum-shl (if (= neg 1) (- 0 value) value)))))))))
     (defun nl_json_read_literal (p text n value)
       (let* ((i 0) (ok 1))
         (seq
@@ -826,39 +826,39 @@
          (while (< i capacity)
            (seq (ptr-write-u64 hashes (+ 8 (* i 8)) -3)
                 (ptr-write-u64 next (+ 8 (* i 8))
-                               (if (< (+ i 1) capacity) (+ (shl (+ i 1) 2) 1) -3))
+                               (if (< (+ i 1) capacity) (vw-fixnum-shl (+ i 1)) -3))
                 (setq i (+ i 1))))
          (ptr-write-u64 meta 8 (nl_json_read_table_marker p))
          (ptr-write-u64 meta 16 1)
          (ptr-write-u64 meta 24 equal)
-         (ptr-write-u64 meta 32 (+ (shl capacity 2) 1))
+         (ptr-write-u64 meta 32 (vw-fixnum-shl capacity))
          (ptr-write-u64 meta 40 3)
          (ptr-write-u64 meta 48 -403)
-         (ptr-write-u64 meta 56 (+ (shl (heap-read-u64 268436376 0) 2) 1))
-         (ptr-write-u64 meta 64 (+ (shl meta 2) 1))
+         (ptr-write-u64 meta 56 (vw-fixnum-shl (heap-read-u64 268436376 0)))
+         (ptr-write-u64 meta 64 (vw-fixnum-shl meta))
          (ptr-write-u64 meta 72 3)
          (ptr-write-u64 meta 80 3)
          (ptr-write-u64 meta 88 1)
-         (ptr-write-u64 meta 96 (+ pairs 6))
-         (ptr-write-u64 meta 104 (+ hashes 6))
+         (ptr-write-u64 meta 96 (vw-ref vectorlike pairs))
+         (ptr-write-u64 meta 104 (vw-ref vectorlike hashes))
          (ptr-write-u64 meta 112 (if (= capacity 0) -3 1))
-         (ptr-write-u64 meta 120 (+ next 6))
+         (ptr-write-u64 meta 120 (vw-ref vectorlike next))
          (ptr-write-u64 obj 0 278)
-         (ptr-write-u64 obj 8 (+ meta 6))
-         (ptr-write-u64 obj 16 (+ index 6))
-         (+ obj 6))))
+         (ptr-write-u64 obj 8 (vw-ref vectorlike meta))
+         (ptr-write-u64 obj 16 (vw-ref vectorlike index))
+         (vw-ref vectorlike obj))))
     ;; The table is fresh and already has its final size, so fill its pairs,
     ;; hashes, chains and index here as `puthash' on each pair in turn would:
     ;; entries in order of first appearance, the last value of a key wins.
     (defun nl_json_read_table (p off n equal)
       (let* ((capacity (/ n 2))
              (table (nl_json_read_table_make p capacity equal))
-             (meta (- (ptr-read-u64 (- table 6) 8) 6))
-             (index (ptr-read-u64 (- table 6) 16))
-             (buckets (sar (ptr-read-u64 (- index 6) 0) 8))
-             (pairs (+ (ptr-read-u64 meta 96) 2))
-             (hashes (+ (ptr-read-u64 meta 104) 2))
-             (next (+ (ptr-read-u64 meta 120) 2))
+             (meta (vw-addr vectorlike (ptr-read-u64 (vw-addr vectorlike table) 8)))
+             (index (ptr-read-u64 (vw-addr vectorlike table) 16))
+             (buckets (sar (ptr-read-u64 (vw-addr vectorlike index) 0) 8))
+             (pairs (+ (ptr-read-u64 meta 96) (vw-off vectorlike 8)))
+             (hashes (+ (ptr-read-u64 meta 104) (vw-off vectorlike 8)))
+             (next (+ (ptr-read-u64 meta 120) (vw-off vectorlike 8)))
              (slots (+ (nl_json_read_slots p) (* off 8)))
              (i 0) (used 0))
         (seq
@@ -879,14 +879,14 @@
               (if (< found 0)
                   (seq (nl_val_clone_into key (+ pairs (* used 16)))
                        (nl_val_clone_into value (+ pairs (+ 8 (* used 16))))
-                       (ptr-write-u64 hashes (* 8 used) (+ (* hash 4) 1))
+                       (ptr-write-u64 hashes (* 8 used) (vw-fixnum hash))
                        (ptr-write-u64 next (* 8 used) head)
-                       (ptr-write-u64 (+ index 2) bucket (+ (* used 4) 1))
+                       (ptr-write-u64 (+ index 2) bucket (vw-fixnum used))
                        (setq used (+ used 1)))
                 (nl_val_clone_into value (+ pairs (+ 8 (* found 16)))))
               (setq i (+ i 2)))))
-         (ptr-write-u64 meta 16 (+ (* used 4) 1))
-         (ptr-write-u64 meta 112 (if (< used capacity) (+ (* used 4) 1) -3))
+         (ptr-write-u64 meta 16 (vw-fixnum used))
+         (ptr-write-u64 meta 112 (if (< used capacity) (vw-fixnum used) -3))
          (nl_alloc_vector_fill pairs (* used 2) n)
          table)))
     ;; Link the N conses of one list or alist in a single carved run.  The
@@ -898,7 +898,7 @@
          (while (< i n)
            (let* ((w (ptr-read-u64 slots (* i 8))))
              (seq
-              (if (= (logand w 7) 0)
+              (if (vw-is view w)
                   (ptr-write-u64 slots (* i 8) (nl_word_canon w)) 0)
               (setq i (+ i 1)))))
          (setq run (nl_cons_alloc_run n))
@@ -909,8 +909,8 @@
                 (while (< i n)
                   (let* ((cell (+ run (* i 16))))
                     (seq
-                     (ptr-write-u64 cell 0 (+ cell 18))
-                     (ptr-write-u64 cell 8 (if (< (+ i 2) n) (+ cell 34) 3))
+                     (ptr-write-u64 cell 0 (+ cell (vw-off vectorlike 24)))
+                     (ptr-write-u64 cell 8 (if (< (+ i 2) n) (+ cell (vw-off vectorlike 40)) 3))
                      (ptr-write-u64 cell 16 (ptr-read-u64 slots (* i 8)))
                      (ptr-write-u64 cell 24 (ptr-read-u64 slots (* (+ i 1) 8)))
                      (setq i (+ i 2)))))
@@ -918,7 +918,7 @@
                 (let* ((cell (+ run (* i 16))))
                   (seq
                    (ptr-write-u64 cell 0 (ptr-read-u64 slots (* i 8)))
-                   (ptr-write-u64 cell 8 (if (< (+ i 1) n) (+ cell 18) 3))
+                   (ptr-write-u64 cell 8 (if (< (+ i 1) n) (+ cell (vw-off vectorlike 24)) 3))
                    (setq i (+ i 1))))))
             (+ run 2))))))
     (defun nl_json_read_close (p off n kind equal)
@@ -928,7 +928,7 @@
           (let* ((vec (if (= n 0) (nl_alloc_vector 0) (nl_alloc_vector_uninit n))))
             (seq
              (if (> n 0) (nl_gb_mcopy (+ slots (* off 8)) (+ vec 8) (* n 8)) 0)
-             (+ vec 6))))
+             (vw-ref vectorlike vec))))
          ((= kind 2) (nl_json_read_table p off n equal))
          (t
           (seq
@@ -1020,7 +1020,7 @@
                 0))))
          (ptr-read-u64 roots 24))))
     (defun nl_json_read_buffer_position (p bytes)
-      (let* ((record (- (ptr-read-u64 (ptr-read-u64 p 0) 0) 6))
+      (let* ((record (vw-addr vectorlike (ptr-read-u64 (ptr-read-u64 p 0) 0)))
              (data (- (ptr-read-u64 p 64) (ptr-read-u64 p 88))))
         (nl_gb_b2c record data (+ (ptr-read-u64 p 96) bytes))))
     (defun nl_json_read_diagnostic (p multibyte)
@@ -1035,13 +1035,13 @@
               (if (or (= multibyte 0) (= (nl_json_read_cont_p c) 0))
                   (setq pos (+ pos 1)) 0)
               (setq i (+ i 1)))))
-         (ptr-write-u64 v 8 (+ (shl (ptr-read-u64 p 40) 2) 1))
-         (ptr-write-u64 v 16 (+ (shl line 2) 1))
+         (ptr-write-u64 v 8 (vw-fixnum-shl (ptr-read-u64 p 40)))
+         (ptr-write-u64 v 16 (vw-fixnum-shl line))
          (ptr-write-u64 v 24
-                        (+ (shl (if (< (ptr-read-u64 p 104) 0) pos
+                        (vw-fixnum-shl (if (< (ptr-read-u64 p 104) 0) pos
                                   (- (nl_json_read_buffer_position p end)
-                                     (ptr-read-u64 p 104))) 2) 1))
-         (+ v 6))))
+                                     (ptr-read-u64 p 104)))))
+         (vw-ref vectorlike v))))
     (defun nl_json_read_run (p roots opts equal whole multibyte)
       (let* ((value (nl_json_read_value p opts equal)))
         (seq
@@ -1054,9 +1054,8 @@
            0)
          (if (= (ptr-read-u64 p 40) 0)
              (wf_bytecode_w_cons2 value
-                                  (+ (shl (if (= whole 1) (ptr-read-u64 p 32)
-                                            (+ (nl_json_read_buffer_position p (ptr-read-u64 p 32)) 1))
-                                          2) 1))
+                                  (vw-fixnum-shl (if (= whole 1) (ptr-read-u64 p 32)
+                                            (+ (nl_json_read_buffer_position p (ptr-read-u64 p 32)) 1))))
            ;; A bound obarray can itself signal from the runtime's intern
            ;; operation. Its condition has already been installed.
            (if (< (ptr-read-u64 p 40) 0) 0
@@ -1070,22 +1069,22 @@
          (ptr-write-u64 p 88 0)
          (ptr-write-u64 p 96 0)
          (ptr-write-u64 p 104 -1)
-         (if (= (logand source 7) 4)
-             (if (< (ptr-read-u64 (- source 4) 8) 0) 0 1)
+         (if (vw-is string source)
+             (if (< (ptr-read-u64 (vw-addr string source) 8) 0) 0 1)
            (- 1 (m5_observably_unibyte_p source))))))
     (defun nl_json_read_buffer_source (p source)
       (let* ((buffer (nl_gb_record source)))
         (if (= buffer 0) -1
-          (let* ((record (- buffer 6))
+          (let* ((record (vw-addr vectorlike buffer))
                  (h (nl_gb_ok record))
                  (pend (ptr-read-u64 record 104))
                  (narrow (ptr-read-u64 record 72))
                  (length (sar (ptr-read-u64 record 120) 2))
-                 (from (if (= pend 3) (sar (ptr-read-u64 record 112) 2)
+                 (from (if (vw-is nil pend) (sar (ptr-read-u64 record 112) 2)
                          (- (sar pend 2) 1)))
-                 (to (if (= narrow 3) length (- (sar narrow 2) 1))))
-            (if (or (= h 0) (and (/= pend 3) (/= (logand pend 3) 1))
-                    (and (/= narrow 3) (/= (logand narrow 3) 1))
+                 (to (if (vw-is nil narrow) length (- (sar narrow 2) 1))))
+            (if (or (= h 0) (and (vw-isnt nil pend) (vw-isnt fixnum pend))
+                    (and (vw-isnt nil narrow) (vw-isnt fixnum narrow))
                     (< from 0) (< to from) (> to length))
                 -1
               (let* ((data (ptr-read-u64 h 24))

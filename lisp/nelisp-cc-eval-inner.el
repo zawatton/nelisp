@@ -84,14 +84,14 @@
     ;; epoch bump.  `env' is unused (matches `nl_cons_stash_void_function',
     ;; which also takes an unused `env' for signature symmetry).
     (defun nl_stash_void_variable (env name_ptr)
-      (let* ((sig-tag (alloc-bytes 32 8))
-             (sig-val (alloc-bytes 32 8))
+      (let* ((sig-tag (alloc-bytes (vw-slot) 8))
+             (sig-val (alloc-bytes (vw-slot) 8))
              (tag_buf (alloc-bytes 16 1))
-             (tag_slot (alloc-bytes 32 8))
-             (clone_slot (alloc-bytes 32 8))
-             (nil_slot (alloc-bytes 32 8))
-             (pair_slot (alloc-bytes 32 8))
-             (signal_slot (alloc-bytes 32 8)))
+             (tag_slot (alloc-bytes (vw-slot) 8))
+             (clone_slot (alloc-bytes (vw-slot) 8))
+             (nil_slot (alloc-bytes (vw-slot) 8))
+             (pair_slot (alloc-bytes (vw-slot) 8))
+             (signal_slot (alloc-bytes (vw-slot) 8)))
         (seq
          (seq (ptr-write-u64 tag_buf 0 8241998730394955638)
               (ptr-write-u64 (+ tag_buf 8) 0 435610083689)

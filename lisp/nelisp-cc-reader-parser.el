@@ -220,7 +220,7 @@
          (nelisp_reader_p_zero_slots pool parse-cap (+ parse-cap 1))
          0)))
     (defun nelisp_reader_p_stash_excessive_nesting (max-depth _pad)
-      (let* ((sig-tag (alloc-bytes 32 8)) (sig-val (alloc-bytes 32 8)) (tag-buf (alloc-bytes 24 1)))
+      (let* ((sig-tag (alloc-bytes (vw-slot) 8)) (sig-val (alloc-bytes (vw-slot) 8)) (tag-buf (alloc-bytes 24 1)))
         (seq
          ;; "excessive-lisp-nesting" (22 bytes) -- the same condition
          ;; symbol the eval-side guard raises, so both land in one
@@ -244,7 +244,7 @@
         (seq (bf_read_syntax_error str-ptr) 0)))
 
     (defun nelisp_reader_p_stash_raw_byte_unrepresentable ()
-      (let* ((sig-tag (alloc-bytes 32 8)) (sig-val (alloc-bytes 32 8)) (tag-buf (alloc-bytes 32 1)))
+      (let* ((sig-tag (alloc-bytes (vw-slot) 8)) (sig-val (alloc-bytes (vw-slot) 8)) (tag-buf (alloc-bytes 32 1)))
         (seq
          ;; "nelisp-raw-byte-unrepresentable" (31 bytes), the same condition
          ;; used by concat/format/string-to-multibyte in the runtime.
@@ -331,7 +331,7 @@
                              (if (= unibyte 1) bytes
                                (nl_string_char_count (ptr-read-u64 header 24) bytes)))
               (ptr-write-u64 header 8 (if (= unibyte 1) -1 bytes))
-              (nl_string_store_view (+ header 4) name) 1)
+              (nl_string_store_view (vw-ref string header) name) 1)
           (if (= unibyte 1) (ptr-write-u8 name 0 14)
             (seq (ptr-write-u8 name 0 5)
                  (ptr-write-u64 name 8
@@ -753,7 +753,7 @@
       (cond
        ((= kind 20) (nl_read_int_or_bignum_w payload-slot 0))
        ((= kind 22)
-        (let ((object (alloc-bytes 32 8)))
+        (let ((object (alloc-bytes (vw-slot) 8)))
           (seq (nelisp_reader_p_copy_str object payload-slot) object)))
        ((= kind 23)
         (cond ((= (nelisp_reader_p_is_nil_name payload-slot) 1) 3)
@@ -771,7 +771,7 @@
               (nl_abi_fail -1 0)
             (nelisp_reader_p_radix_value_w payload-slot sig))))
        ((= kind 21)
-        (let ((object (alloc-bytes 32 8)))
+        (let ((object (alloc-bytes (vw-slot) 8)))
           (if (= (extern-call nl_str_to_float
                               (heap-read-u64 payload-slot 16)
                               (heap-read-u64 payload-slot 24) object) 1)
@@ -923,7 +923,7 @@
     (defun nelisp_reader_p_parse_label_def_w (str-ptr cursor-slot _pad pool depth)
       (let* ((label (nl_imm_int (heap-read-u64 (nelisp_reader_p_slot pool 1) 8)))
              (header (nelisp_reader_p_slot pool 3))
-             (placeholder (nelisp_cons_construct_w 3 3 0)))
+             (placeholder (nelisp_cons_construct_w (vw-nil) (vw-nil) 0)))
         (seq
          (nelisp_reader_p_label_put header label placeholder)
          (let* ((table (heap-read-u64 header 8))
@@ -1098,7 +1098,7 @@
    ((= kind 27) (nelisp_reader_p_parse_label_ref_w 0 slot-pool depth))
    ((= kind 28) (heap-read-u64 (nelisp_reader_p_slot slot-pool (nelisp_reader_p_pool_cap)) 0))
    ((= kind 29)
-    (let* ((object (alloc-bytes 32 8)))
+    (let* ((object (alloc-bytes (vw-slot) 8)))
       (nelisp_reader_p_symbol_name_kind str-ptr (nelisp_reader_p_slot slot-pool 1))
       (if (= (nelisp_reader_p_make_uninterned_symbol object (nelisp_reader_p_slot slot-pool 1)) 1)
           object (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0))))
@@ -1206,9 +1206,9 @@
     (defun nelisp_reader_p_wrap_w (str-ptr cursor-slot _pad slot-pool depth tag-byte)
   (let* ((inner (nelisp_reader_p_parse_at_w str-ptr cursor-slot 0 slot-pool (+ depth 1))))
     (if (or (= inner 0) (= inner 2)) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
-      (let* ((head (alloc-bytes 32 8)))
+      (let* ((head (alloc-bytes (vw-slot) 8)))
         (if (= (nelisp_reader_p_build_head_symbol head (nelisp_reader_p_slot slot-pool 0) tag-byte) 1)
-            (nelisp_cons_construct_w head (nelisp_cons_construct_w inner 3 0) 0)
+            (nelisp_cons_construct_w head (nelisp_cons_construct_w inner (vw-nil) 0) 0)
           (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0))))))
 
     ;; ===========================================================
@@ -1310,7 +1310,7 @@
       (let* ((item (nelisp_reader_p_dispatch_w str-ptr cursor-slot 0 slot-pool (+ depth 1)
                                                (- km (if (>= km 200) 300 100)))))
         (if (or (= item 0) (= item 2)) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
-          (let* ((node (nelisp_cons_construct_w item 3 0)))
+          (let* ((node (nelisp_cons_construct_w item (vw-nil) 0)))
             (if (= (sexp-tag head-slot) 3)
                 (nelisp_reader_p_word_slot_set head-slot node)
               (cons-set-cdr (heap-read-u64 tail-slot 0) node))
@@ -1467,7 +1467,7 @@
              0
            (let* ((object (extern-call nl_ht_make_w 0)))
              (seq
-              (if (= test 0) 0 (vector-slot-set (ptr-read-u64 (- object 6) 8) 2 test))
+              (if (= test 0) 0 (vector-slot-set (ptr-read-u64 (vw-addr vectorlike object) 8) 2 test))
               (if (and (/= labels 0) (> (sar (heap-read-u64 labels 24) 32) 0))
                   (ptr-write-u64 labels 16 (logior (heap-read-u64 labels 16) 2)) 0)
               (if (= data 0) 0
@@ -1517,7 +1517,7 @@
       (let* ((tag (nl_cons_car_word body)) (slots (nl_cons_cdr_word body))
              (count (nelisp_reader_p_record_count slots 0)))
         (if (and (= (nelisp_reader_p_record_tag_p tag) 1) (>= count 0))
-            (let* ((object (alloc-bytes 32 8)))
+            (let* ((object (alloc-bytes (vw-slot) 8)))
               (seq (record-make tag count object)
                    (nelisp_reader_p_record_fill slots 0 object) object))
           (nl_abi_fail -1 0)))
@@ -1648,7 +1648,7 @@
                 (let* ((slots (nelisp_reader_p_chartab_slots_w
                                raw 2 size level base span brand)))
                   (if (= slots 0) 0
-                    (let* ((node (alloc-bytes 32 8)))
+                    (let* ((node (alloc-bytes (vw-slot) 8)))
                       (seq
                        (record-make brand 1 node)
                        (record-slot-set node 0 slots)
@@ -1686,7 +1686,7 @@
          (nl_alloc_symbol_w buf 19 0))))
 
     (defun nelisp_reader_p_chartab_owner_tag_w ()
-      (let* ((buf (alloc-bytes 32 8)))
+      (let* ((buf (alloc-bytes (vw-slot) 8)))
         (seq
          (ptr-write-u64 buf 0 7521905776250678629)
          (ptr-write-u64 buf 8 7308324466015957601)
@@ -1695,7 +1695,7 @@
          (nl_alloc_symbol_w buf 29 0))))
 
     (defun nelisp_reader_p_chartab_stale_w ()
-      (let* ((buf (alloc-bytes 32 8)))
+      (let* ((buf (alloc-bytes (vw-slot) 8)))
         (seq
          (ptr-write-u64 buf 0 7521905776250678629)
          (ptr-write-u64 buf 8 7308324466015957601)
@@ -1717,7 +1717,7 @@
                             1 brand))
                    (extra (nl_w_vector_make (- (vector-len raw) 68) 0))
                    (table (nl_w_vector_make 8 0))
-                   (owner (alloc-bytes 32 8))
+                   (owner (alloc-bytes (vw-slot) 8))
                    (index 0))
               (seq
                (while (< index 128)
@@ -1813,7 +1813,7 @@
                 (let* ((value
                         (if (= sub 1)
                             (if (< (vector-len raw) 2) 0
-                              (let* ((node (alloc-bytes 32 8)))
+                              (let* ((node (alloc-bytes (vw-slot) 8)))
                                 (seq (record-make brand 2 node)
                                      (record-slot-set node 0 raw)
                                      (record-slot-set node 1 3)
@@ -1877,7 +1877,7 @@
   (let* ((vec (nelisp_reader_p_parse_vector_w str-ptr cursor-slot 0 slot-pool depth 0)))
     (if (and (and (/= vec 0) (/= vec 2)) (= (nelisp_reader_p_byte_code_valid_p vec slot-pool) 1))
         (let* ((body (nl_alloc_record_uninit (nl_vector_slot_word vec 0) (vector-len vec)))
-               (object (+ body 6)))
+               (object (vw-ref vectorlike body)))
           (seq (nelisp_reader_p_fill_byte_code vec object 0 (vector-len vec))
                (ptr-write-u64 body 0 (+ 17 (* (vector-len vec) 256)))
                object))
@@ -1907,7 +1907,7 @@
       ;; The physical compatibility entry owns a copy, including boxed atoms.
       ;; It can outlive CONTEXT-SLOT when #$ becomes a container child. The
       ;; recursive reader has no evaluation/collection safepoint.
-      (let* ((context-word (if (= context-slot 0) 3 (alloc-bytes 32 8))))
+      (let* ((context-word (if (= context-slot 0) 3 (alloc-bytes (vw-slot) 8))))
         (seq
          (if (/= context-slot 0) (nl_sexp_clone_into context-slot context-word) 0)
          (let* ((w (nelisp_reader_parse_one_with_context_w

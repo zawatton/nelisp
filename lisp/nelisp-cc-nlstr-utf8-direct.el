@@ -94,8 +94,8 @@
     ;; str_ptr: *const Sexp — any string-y variant (Str/Symbol/MutStr).
     ;; Returns: codepoint count; 0 for non-string variant.
     (defun nl_str_char_count (str-ptr)
-      (if (= (logand str-ptr 7) 4)
-          (logand (heap-read-u64 (- str-ptr 4) 0) 9223372036854775807)
+      (if (vw-is string str-ptr)
+          (logand (heap-read-u64 (vw-addr string str-ptr) 0) 9223372036854775807)
         (seq
       (if (= (sexp-tag str-ptr) 15)
           ;; UnibyteMutStr: character count is its boxed byte length.

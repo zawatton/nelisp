@@ -72,18 +72,18 @@
       ;; immediate bucket keys before it can read their payload.
       (if (= word 0)
           0
-        (if (= (logand word 1) 1)
+        (if (vw-is immediate word)
           0
           ;; A canonical String is already a name. Other names retain
           ;; their existing aligned Symbol/String-view representation.
           ;; Doc 226 D9: a symbol object's WORD (class 110, kind 4 or 16) is
           ;; a name too; the header is the check.
-          (if (= (logand word 7) 4) 1
-            (if (= (logand word 7) 0)
+          (if (vw-is string word) 1
+            (if (vw-is view word)
                 (let* ((tag (heap-read-u8 word 0)))
                   (if (or (= tag 4) (= tag 16) (= tag 5) (= tag 14)) 1 0))
-              (if (= (logand word 7) 6)
-                  (let* ((kind (logand (heap-read-u8 (- word 6) 0) 63)))
+              (if (vw-is vectorlike word)
+                  (let* ((kind (logand (heap-read-u8 (vw-addr vectorlike word) 0) 63)))
                     (if (or (= kind 4) (= kind 16)) 1 0))
                 0))))))
 
@@ -98,7 +98,7 @@
       (let* ((x (nl_cons_cdr_word pair)))
         (if (= (nl_val_tag x) 11)
             x
-          (let* ((cell (+ (nl_alloc_cell_init (alloc-bytes 16 8) x) 6)))
+          (let* ((cell (vw-ref vectorlike (nl_alloc_cell_init (alloc-bytes 16 8) x))))
             (seq (ptr-write-u64 (+ (nl_word_payload pair) 8) 0 cell)
                  cell)))))
     ;; RAW 0 answers a binding's Cell (a hybrid binding gets one, see above);
@@ -130,8 +130,8 @@
                     ;; compare (GNU compares the symbols with eq, eval.c Fassq).
                     (let* ((hit (if (= key-word name-ptr) 1
                                   (if (= (nelisp_frame_stack_find_word_name_p key-word) 0) -1
-                                    (if (if (= (logand key-word 7) 6)
-                                            (if (= (logand name-ptr 7) 6)
+                                    (if (if (vw-is vectorlike key-word)
+                                            (if (vw-is vectorlike name-ptr)
                                                 (if (or (= (sexp-tag key-word) 4) (= (sexp-tag key-word) 16))
                                                     (if (or (= (sexp-tag name-ptr) 4) (= (sexp-tag name-ptr) 16)) 1 0)
                                                   0)
@@ -172,7 +172,7 @@
                     0
                   (let* ((count-word (nl_record_slot_word ht-word 0))
                          (buckets-word (nl_record_slot_word ht-word 1)))
-                    (if (/= (logand count-word 3) 1)
+                    (if (vw-isnt fixnum count-word)
                         0
                       (let* ((bucket-count (sar count-word 2)))
                         (if (<= bucket-count 0)
@@ -232,9 +232,9 @@
       ;; binding to begin with.
       ;; Doc 226 D9: a symbol object's WORD (class 110, kind 4 or 16) lives
       ;; in a symbol_block cell outside the chunks; its header is the check.
-      (if (= (logand name-ptr 7) 6)
-          (if (or (= (logand (heap-read-u64 (- name-ptr 6) 0) 63) 4)
-                  (= (logand (heap-read-u64 (- name-ptr 6) 0) 63) 16)) 1 0)
+      (if (vw-is vectorlike name-ptr)
+          (if (or (= (logand (heap-read-u64 (vw-addr vectorlike name-ptr) 0) 63) 4)
+                  (= (logand (heap-read-u64 (vw-addr vectorlike name-ptr) 0) 63) 16)) 1 0)
       (if (and (= (extern-call nl_gc_in_arena name-ptr) 0)
                (= (extern-call nl_root_pin_slot_active name-ptr) 0)
                (= (extern-call nl_rootstack_slot_active name-ptr) 0))
@@ -310,33 +310,33 @@
                 saved 0)) 0))
     (defun nl_capture_filter_contains (filter-ptr name-ptr)
       (let* ((tail filter-ptr) (hit 0)
-             (name-kind (if (= (logand name-ptr 7) 6)
-                            (logand (ptr-read-u8 (- name-ptr 6) 0) 63) 0))
+             (name-kind (if (vw-is vectorlike name-ptr)
+                            (logand (ptr-read-u8 (vw-addr vectorlike name-ptr) 0) 63) 0))
              (canonical-name (or (= name-kind 4) (= name-kind 16))))
         (seq
          ;; Skip immediate run markers. Two symbol objects compare by
          ;; identity. Legacy names and carriers use the checked walk below.
-         (while (if (= hit 0) (= (logand tail 7) 2) 0)
-           (let* ((item (ptr-read-u64 (- tail 2) 0)))
-             (if (= (logand item 1) 1)
-                 (setq tail (ptr-read-u64 tail 6))
-               (if (if (and (= canonical-name 1) (= (logand item 7) 6))
-                       (let* ((kind (logand (ptr-read-u8 (- item 6) 0) 63)))
+         (while (if (= hit 0) (vw-is cons tail) 0)
+           (let* ((item (ptr-read-u64 (vw-addr cons tail) 0)))
+             (if (vw-is immediate item)
+                 (setq tail (ptr-read-u64 tail (vw-off cons 8)))
+               (if (if (and (= canonical-name 1) (vw-is vectorlike item))
+                       (let* ((kind (logand (ptr-read-u8 (vw-addr vectorlike item) 0) 63)))
                          (or (= kind 4) (= kind 16)))
                      0)
-                   (if (= item name-ptr) (setq hit 1) (setq tail (ptr-read-u64 tail 6)))
+                   (if (= item name-ptr) (setq hit 1) (setq tail (ptr-read-u64 tail (vw-off cons 8))))
                  (setq hit 2)))))
          (if (= hit 1) 1
-           (if (= (logand tail 1) 1) 0
+           (if (vw-is immediate tail) 0
              (if (= (nl_val_tag tail) 7)
                  (let* ((item (nl_cons_car_word tail))
-                        (saved (if (= (logand item 7) 2)
+                        (saved (if (vw-is cons item)
                                    (nl_sb_migrated_default_vector item) 0))
                         (key (if (= saved 0) item (nl_vector_slot_word saved 0))))
                    ;; Slot 3 can also contain a closure-env sentinel. A
                    ;; direct cons which was not a carrier isn't a name.
-                   (if (if (= (logand key 1) 0)
-                           (if (= (logand key 7) 2) 0
+                   (if (if (vw-is heap key)
+                           (if (vw-is cons key) 0
                              (= (extern-call nelisp_symbol_key_equal key name-ptr) 1))
                          0)
                        1
@@ -453,7 +453,7 @@
                            (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))))
               (seq
                (if (= status 2)
-                   (let* ((scratch (alloc-bytes 32 8)))
+                   (let* ((scratch (alloc-bytes (vw-slot) 8)))
                      (nelisp_frame_chain_wrap_cells alist scratch 0 0))
                  0)
                (record-slot-set frame 0 alist)
@@ -467,26 +467,26 @@
       (let* ((tail al) (count n) (status 1))
         (seq
          (while (if (/= status 0)
-                    (if (= (logand tail 7) 2) 1
+                    (if (vw-is cons tail) 1
                       (= (nelisp_frame_stack_find_word_tag_p tail 7) 1))
                   0)
-           (let* ((direct (= (logand tail 7) 2))
-                  (pair (if direct (ptr-read-u64 (- tail 2) 0) (nl_cons_car_word tail))))
+           (let* ((direct (vw-is cons tail))
+                  (pair (if direct (ptr-read-u64 (vw-addr cons tail) 0) (nl_cons_car_word tail))))
              (seq
-              (setq tail (if direct (ptr-read-u64 tail 6) (nl_cons_cdr_word tail)))
-              (if (if (= (logand pair 7) 2) 1
+              (setq tail (if direct (ptr-read-u64 tail (vw-off cons 8)) (nl_cons_cdr_word tail)))
+              (if (if (vw-is cons pair) 1
                     (= (nelisp_frame_stack_find_word_tag_p pair 7) 1))
                   (if (>= count 8) (setq status 0)
-                    (let* ((name (if (= (logand pair 7) 2)
-                                     (ptr-read-u64 (- pair 2) 0) (nl_cons_car_word pair))))
+                    (let* ((name (if (vw-is cons pair)
+                                     (ptr-read-u64 (vw-addr cons pair) 0) (nl_cons_car_word pair))))
                       (if (if (= (nelisp_frame_stack_find_word_name_p name) 0) 1
                             (= (nelisp_frame_chain_has_name tail name) 1))
                           (setq status 0)
                         (seq
                          (setq count (+ count 1))
                          (if (= status 1)
-                             (let* ((value (if (= (logand pair 7) 2)
-                                              (ptr-read-u64 pair 6) (nl_cons_cdr_word pair))))
+                             (let* ((value (if (vw-is cons pair)
+                                              (ptr-read-u64 pair (vw-off cons 8)) (nl_cons_cdr_word pair))))
                                (if (= (nelisp_frame_stack_find_word_tag_p value 11) 1) 0
                                  (setq status 2)))
                            0)))))
@@ -521,24 +521,24 @@
 
     (defun nelisp_frame_chain_has_name (al name)
       (let* ((tail al) (hit 0)
-             (name-kind (if (= (logand name 7) 6)
-                            (logand (ptr-read-u8 (- name 6) 0) 63) 0)))
+             (name-kind (if (vw-is vectorlike name)
+                            (logand (ptr-read-u8 (vw-addr vectorlike name) 0) 63) 0)))
         (seq
-         (while (if (= hit 0) (= (logand tail 7) 2) 0)
-           (let* ((pair (ptr-read-u64 (- tail 2) 0)))
-             (if (= (logand pair 7) 2)
-                 (let* ((key (ptr-read-u64 (- pair 2) 0))
-                        (kind (if (= (logand key 7) 6)
-                                  (logand (ptr-read-u8 (- key 6) 0) 63) 0)))
-                   (seq (setq tail (ptr-read-u64 tail 6))
+         (while (if (= hit 0) (vw-is cons tail) 0)
+           (let* ((pair (ptr-read-u64 (vw-addr cons tail) 0)))
+             (if (vw-is cons pair)
+                 (let* ((key (ptr-read-u64 (vw-addr cons pair) 0))
+                        (kind (if (vw-is vectorlike key)
+                                  (logand (ptr-read-u8 (vw-addr vectorlike key) 0) 63) 0)))
+                   (seq (setq tail (ptr-read-u64 tail (vw-off cons 8)))
                         (if (if (if (= kind 4) 1 (= kind 16))
                                 (if (= name-kind 4) 1 (= name-kind 16)) 0)
                             (setq hit (= key name))
                           (setq hit (extern-call nelisp_symbol_key_equal key name)))))
-               (if (= (logand pair 1) 1) (setq tail (ptr-read-u64 tail 6))
+               (if (vw-is immediate pair) (setq tail (ptr-read-u64 tail (vw-off cons 8)))
                  (setq hit 2)))))
          (if (= hit 1) 1
-           (if (= (logand tail 1) 1) 0
+           (if (vw-is immediate tail) 0
              (if (= (nelisp_frame_stack_find_word_tag_p tail 7) 0)
                  0
                (let* ((pair (nl_cons_car_word tail)))
@@ -569,19 +569,19 @@
             0)
         (let* ((tail al) (skip 0))
           (seq
-           (while (if (= (logand tail 7) 2) 1
+           (while (if (vw-is cons tail) 1
                     (= (nelisp_frame_stack_find_word_tag_p tail 7) 1))
-             (let* ((direct (= (logand tail 7) 2))
-                    (item (if direct (ptr-read-u64 (- tail 2) 0) (nl_cons_car_word tail)))
+             (let* ((direct (vw-is cons tail))
+                    (item (if direct (ptr-read-u64 (vw-addr cons tail) 0) (nl_cons_car_word tail)))
                     (rep (logand item 7)))
                (seq
-                (setq tail (if direct (ptr-read-u64 tail 6) (nl_cons_cdr_word tail)))
+                (setq tail (if direct (ptr-read-u64 tail (vw-off cons 8)) (nl_cons_cdr_word tail)))
                 ;; Lexical pairs and immediate markers install no declaration.
-                (if (if (= rep 2) 1 (= (logand item 1) 1)) 0
-                  (let* ((header (if (= rep 6) (ptr-read-u64 (- item 6) 0) 0))
-                         (tag (if (= rep 6) (logand header 63) (sexp-tag item))))
+                (if (if (= rep (vw-tag cons)) 1 (vw-is immediate item)) 0
+                  (let* ((header (if (= rep (vw-tag vectorlike)) (ptr-read-u64 (vw-addr vectorlike item) 0) 0))
+                         (tag (if (= rep (vw-tag vectorlike)) (logand header 63) (sexp-tag item))))
                     (if (if (= tag 4)
-                            (if (= rep 6) (/= (logand header 16384) 0)
+                            (if (= rep (vw-tag vectorlike)) (/= (logand header 16384) 0)
                               (= (extern-call bf_declared_special_p (- frames 32) item) 1))
                           0)
                         (setq skip 1)
@@ -604,7 +604,7 @@
     (defun nelisp_frame_local_prepend_fresh (frame name)
       (if (> (record-slot-count frame) 3)
           (let* ((names (record-slot-ref-ptr frame 3))
-                 (new-names (alloc-bytes 32 8)))
+                 (new-names (alloc-bytes (vw-slot) 8)))
             (seq (cons-make-with-clone name names new-names)
                  (record-slot-set frame 3 new-names) 0))
         1))
@@ -625,16 +625,16 @@
           (let* ((names (nl_record_slot_word frame 3))
                  (head (if (= (nl_val_tag names) 7) (nl_cons_car_word names) 0))
                  (kind (if (= (nl_val_tag names) 7)
-                           (if (= (logand head 3) 1)
+                           (if (vw-is fixnum head)
                                (let* ((c2 (nl_cons_cdr_word names)))
                                  (if (= (nl_val_tag c2) 7)
                                      (let* ((x (nl_cons_car_word c2)))
-                                       (if (= (logand x 1) 0)
-                                           (if (= (logand x 7) 2) 0
+                                       (if (vw-is heap x)
+                                           (if (vw-is cons x) 0
                                              (if (= (extern-call nelisp_symbol_key_equal x name) 1) 1 0))
                                          0))
                                    0))
-                             (if (= (logand head 7) 2) 0
+                             (if (vw-is cons head) 0
                                (if (= (extern-call nelisp_symbol_key_equal head name) 1) 2 0)))
                          0)))
             (if (= kind 1)
@@ -644,7 +644,7 @@
                   (let* ((nw (nelisp_cons_construct_w 5 names 0)))
                     (seq (record-slot-set frame 3 nw) 0))
                 (let* ((old (record-slot-ref-ptr frame 3))
-                       (new-names (alloc-bytes 32 8)))
+                       (new-names (alloc-bytes (vw-slot) 8)))
                   (seq (cons-make-with-clone name old new-names)
                        (record-slot-set frame 3 new-names) 0)))))
         1))
@@ -700,7 +700,7 @@
                  (nl_capture_local_names_w names word roots (- lmode 4))))
       (if (= (nl_val_tag names) 7)
           (let* ((item (nl_cons_car_word names)))
-            (if (if (= (logand item 3) 1) (if (= lmode 1) 0 (if (= lmode 2) 0 1)) 0)
+            (if (if (vw-is fixnum item) (if (= lmode 1) 0 (if (= lmode 2) 0 1)) 0)
                 ;; Run marker K: expand K extra copies of the next element.
                 (nl_capture_local_names_w (nl_cons_cdr_word names) acc roots
                                           (+ lmode (* 4 (sar item 2))))
@@ -709,7 +709,7 @@
                   (nl_capture_local_names_w (nl_cons_cdr_word names) acc roots 2))
               (if (= lmode 1)
                   (let* ((rest (nl_capture_local_names_w (nl_cons_cdr_word names) acc roots 1)))
-                    (if (if (= (logand item 1) 1) 0
+                    (if (if (vw-is immediate item) 0
                           (if (= (sexp-tag item) 4) 1
                             (if (or (= (nelisp_frame_stack_find_word_name_p item) 1)
                                     (= (sexp-tag item) 6)
@@ -750,7 +750,7 @@
           1)))
 
     (defun nelisp_frame_scope_push (frames)
-      (let* ((scratch (alloc-bytes 32 8)))
+      (let* ((scratch (alloc-bytes (vw-slot) 8)))
         (seq (nelisp_frame_push_direct frames (nl_frame_push_sym0_ptr)
                                        (nl_frame_push_sym1_ptr) scratch)
              (nelisp_frame_scope_mark frames))))
@@ -777,22 +777,22 @@
     ;; NAME and no scope boundary, passes 4 + MODE (one function: the F1 prelink closure
     ;; holds exactly 352 functions, its bound).
     (defun nl_lex_walk (frames name mode)
-      (if (/= (logand name 7) 6)
+      (if (vw-isnt vectorlike name)
           -1
         ;; FRAMES is a record WORD or the env's persistent record view.
         ;; Keep this entire probe call-free; uncommon Cell decoding and
         ;; hybrid-to-Cell promotion belong to the existing general descent.
-        (let* ((rec (if (= (logand frames 7) 6) (- frames 6)
+        (let* ((rec (if (vw-is vectorlike frames) (vw-addr vectorlike frames)
                       (ptr-read-u64 frames 8)))
                (backing (ptr-read-u64 (+ rec 16) 0))
                (i (- (- (sar (ptr-read-u64 (+ rec 24) 0) 2) 1) (shr mode 2))))
-          (if (/= (logand backing 7) 6)
+          (if (vw-isnt vectorlike backing)
               -1
-            (let* ((bp (- backing 6)) (hit 0) (cur 0))
+            (let* ((bp (vw-addr vectorlike backing)) (hit 0) (cur 0))
               (seq
                (while (>= i 0)
                  (let* ((f (ptr-read-u64 (+ bp (+ 8 (* i 8))) 0)))
-                   (if (/= (logand f 7) 6)
+                   (if (vw-isnt vectorlike f)
                        (seq (setq hit -1) (setq i -1))
                      (let* ((hdr (ptr-read-u64 (+ f -6) 0)))
                        (if (/= (logand hdr 63) 12)
@@ -800,35 +800,35 @@
                          (seq
                           ;; Slot 1 of a frame with one is a fixnum; the count is HDR >> 8.
                           (if (>= hdr 512)
-                              (if (/= (logand (ptr-read-u64 (+ f 18) 0) 1) 1) (setq hit -1) 0)
+                              (if (/= (logand (ptr-read-u64 (+ f (vw-off vectorlike 24)) 0) 1) 1) (setq hit -1) 0)
                             0)
-                          (setq cur (ptr-read-u64 (+ f 10) 0))
+                          (setq cur (ptr-read-u64 (+ f (vw-off vectorlike 16)) 0))
                           (if (= hit 0)
-                              (while (= (logand cur 7) 2)
+                              (while (vw-is cons cur)
                                 (let* ((pair (ptr-read-u64 (+ cur -2) 0)))
                                   (seq
-                                   (setq cur (ptr-read-u64 (+ cur 6) 0))
-                                   (if (= (logand pair 7) 2)
+                                   (setq cur (ptr-read-u64 (vw-ref vectorlike cur) 0))
+                                   (if (vw-is cons pair)
                                        (let* ((key (ptr-read-u64 (+ pair -2) 0)))
                                          (if (= key name)
                                              (seq (setq hit pair) (setq cur 3))
-                                           (if (= (logand key 7) 6)
+                                           (if (vw-is vectorlike key)
                                                0
                                              (seq (setq hit -1) (setq cur 3)))))
                                      0))))
                             0)
                           (if (/= hit 0)
                               (setq i -1)
-                            (if (/= cur 3)
+                            (if (vw-isnt nil cur)
                                 (seq (setq hit -1) (setq i -1))
                               (seq
                                (setq i (- i 1))
                                ;; Slot 2 of a frame with one marks a scope boundary.
                                (if (>= hdr 768)
-                                   (if (/= (ptr-read-u64 (+ f 26) 0) 3) (setq i -1) 0)
+                                   (if (/= (ptr-read-u64 (+ f (vw-off vectorlike 32)) 0) 3) (setq i -1) 0)
                                  0))))))))))
                (if (> hit 0)
-                   (let* ((v (ptr-read-u64 (- hit 2) 8)))
+                   (let* ((v (ptr-read-u64 (vw-addr cons hit) 8)))
                      (if (= (logand mode 3) 2)
                          ;; The binding's cdr decodes to its value (`nl_cell_get_value_w'): an
                          ;; immediate or a direct cons is the value, and so is a vectorlike
@@ -836,20 +836,20 @@
                          ;; call, and a Cell holding a plain value is read in line (header
                          ;; bit 8, N3's pair-backed flag, clear: the value WORD is the
                          ;; object's second word).
-                         (if (= (logand v 1) 1)
+                         (if (vw-is immediate v)
                              v
-                           (if (= (logand v 7) 2)
+                           (if (vw-is cons v)
                                v
-                             (if (= (logand v 7) 6)
-                                 (let* ((vh (ptr-read-u64 (- v 6) 0)))
+                             (if (vw-is vectorlike v)
+                                 (let* ((vh (ptr-read-u64 (vw-addr vectorlike v) 0)))
                                    (if (= (logand vh 63) 11)
                                        (if (= (logand (shr vh 8) 1) 0)
-                                           (ptr-read-u64 (+ v 2) 0)
+                                           (ptr-read-u64 (+ v (vw-off vectorlike 8)) 0)
                                          -1)
                                      v))
                                -1)))
-                       (if (= (logand v 7) 6)
-                           (if (= (logand (ptr-read-u64 (- v 6) 0) 63) 11)
+                       (if (vw-is vectorlike v)
+                           (if (= (logand (ptr-read-u64 (vw-addr vectorlike v) 0) 63) 11)
                                v
                              (if (= (logand mode 3) 1) v -1))
                          (if (= (logand mode 3) 1) v -1))))
@@ -857,22 +857,22 @@
     ;; Read-mode status entry: 0 publishes OUTW, 2 misses, 3 declines.
     ;; Traversal sentinels are pointers/metadata, never payload WORDs.
     (defun nl_lex_walk_s (frames name mode outw)
-      (if (/= (logand name 7) 6)
+      (if (vw-isnt vectorlike name)
           3
         ;; FRAMES is a record WORD or the env's persistent record view.
         ;; Keep this entire probe call-free; uncommon Cell decoding and
         ;; hybrid-to-Cell promotion belong to the existing general descent.
-        (let* ((rec (if (= (logand frames 7) 6) (- frames 6)
+        (let* ((rec (if (vw-is vectorlike frames) (vw-addr vectorlike frames)
                       (ptr-read-u64 frames 8)))
                (backing (ptr-read-u64 (+ rec 16) 0))
                (i (- (- (sar (ptr-read-u64 (+ rec 24) 0) 2) 1) (shr mode 2))))
-          (if (/= (logand backing 7) 6)
+          (if (vw-isnt vectorlike backing)
               3
-            (let* ((bp (- backing 6)) (hit 0) (cur 0))
+            (let* ((bp (vw-addr vectorlike backing)) (hit 0) (cur 0))
               (seq
                (while (>= i 0)
                  (let* ((f (ptr-read-u64 (+ bp (+ 8 (* i 8))) 0)))
-                   (if (/= (logand f 7) 6)
+                   (if (vw-isnt vectorlike f)
                        (seq (setq hit -1) (setq i -1))
                      (let* ((hdr (ptr-read-u64 (+ f -6) 0)))
                        (if (/= (logand hdr 63) 12)
@@ -880,35 +880,35 @@
                          (seq
                           ;; Slot 1 of a frame with one is a fixnum; the count is HDR >> 8.
                           (if (>= hdr 512)
-                              (if (/= (logand (ptr-read-u64 (+ f 18) 0) 1) 1) (setq hit -1) 0)
+                              (if (/= (logand (ptr-read-u64 (+ f (vw-off vectorlike 24)) 0) 1) 1) (setq hit -1) 0)
                             0)
-                          (setq cur (ptr-read-u64 (+ f 10) 0))
+                          (setq cur (ptr-read-u64 (+ f (vw-off vectorlike 16)) 0))
                           (if (= hit 0)
-                              (while (= (logand cur 7) 2)
+                              (while (vw-is cons cur)
                                 (let* ((pair (ptr-read-u64 (+ cur -2) 0)))
                                   (seq
-                                   (setq cur (ptr-read-u64 (+ cur 6) 0))
-                                   (if (= (logand pair 7) 2)
+                                   (setq cur (ptr-read-u64 (vw-ref vectorlike cur) 0))
+                                   (if (vw-is cons pair)
                                        (let* ((key (ptr-read-u64 (+ pair -2) 0)))
                                          (if (= key name)
                                              (seq (setq hit pair) (setq cur 3))
-                                           (if (= (logand key 7) 6)
+                                           (if (vw-is vectorlike key)
                                                0
                                              (seq (setq hit -1) (setq cur 3)))))
                                      0))))
                             0)
                           (if (/= hit 0)
                               (setq i -1)
-                            (if (/= cur 3)
+                            (if (vw-isnt nil cur)
                                 (seq (setq hit -1) (setq i -1))
                               (seq
                                (setq i (- i 1))
                                ;; Slot 2 of a frame with one marks a scope boundary.
                                (if (>= hdr 768)
-                                   (if (/= (ptr-read-u64 (+ f 26) 0) 3) (setq i -1) 0)
+                                   (if (/= (ptr-read-u64 (+ f (vw-off vectorlike 32)) 0) 3) (setq i -1) 0)
                                  0))))))))))
                (if (> hit 0)
-                   (let* ((v (ptr-read-u64 (- hit 2) 8)))
+                   (let* ((v (ptr-read-u64 (vw-addr cons hit) 8)))
                      (if (= (logand mode 3) 2)
                          ;; The binding's cdr decodes to its value (`nl_cell_get_value_w'): an
                          ;; immediate or a direct cons is the value, and so is a vectorlike
@@ -916,20 +916,20 @@
                          ;; call, and a Cell holding a plain value is read in line (header
                          ;; bit 8, N3's pair-backed flag, clear: the value WORD is the
                          ;; object's second word).
-                         (if (= (logand v 1) 1)
+                         (if (vw-is immediate v)
                              (seq (ptr-write-u64 outw 0 v) 0)
-                           (if (= (logand v 7) 2)
+                           (if (vw-is cons v)
                                (seq (ptr-write-u64 outw 0 v) 0)
-                             (if (= (logand v 7) 6)
-                                 (let* ((vh (ptr-read-u64 (- v 6) 0)))
+                             (if (vw-is vectorlike v)
+                                 (let* ((vh (ptr-read-u64 (vw-addr vectorlike v) 0)))
                                    (if (= (logand vh 63) 11)
                                        (if (= (logand (shr vh 8) 1) 0)
-                                           (seq (ptr-write-u64 outw 0 (ptr-read-u64 (+ v 2) 0)) 0)
+                                           (seq (ptr-write-u64 outw 0 (ptr-read-u64 (+ v (vw-off vectorlike 8)) 0)) 0)
                                          3)
                                      (seq (ptr-write-u64 outw 0 v) 0)))
                                (if (= v 0) (seq (ptr-write-u64 outw 0 v) 0) 3))))
-                       (if (= (logand v 7) 6)
-                           (if (= (logand (ptr-read-u64 (- v 6) 0) 63) 11)
+                       (if (vw-is vectorlike v)
+                           (if (= (logand (ptr-read-u64 (vw-addr vectorlike v) 0) 63) 11)
                                (seq (ptr-write-u64 outw 0 v) 0)
                              (if (= (logand mode 3) 1) (seq (ptr-write-u64 outw 0 v) 0) 3))
                          (if (= (logand mode 3) 1) (seq (ptr-write-u64 outw 0 v) 0) 3))))
@@ -943,18 +943,18 @@
       ;; word that cannot be the unbound marker (a vectorlike of another kind, a String
       ;; word) is answered without the `wf_bytecode_w_unbound_p' call: the marker is a
       ;; kind-16 vectorlike, and `nl_val_tag' of a String word is 5 or 14.
-      (if (= (logand sym 7) 6)
-          (let* ((hdr (ptr-read-u64 (- sym 6) 0)))
+      (if (vw-is vectorlike sym)
+          (let* ((hdr (ptr-read-u64 (vw-addr vectorlike sym) 0)))
             (if (= (logand hdr 831) 4)
                 (if (= (logior (ptr-read-u64 env 168)
                                (ptr-read-u64 (data-addr nl_thread_registry) 0)) 0)
                     (if (/= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)
-                        (let* ((v (ptr-read-u64 (- sym 6) 16)))
-                          (if (= (logand v 1) 1) v
-                            (if (= (logand v 7) 2) v
-                              (if (= (logand v 7) 4) v
-                                (if (= (logand v 7) 6)
-                                    (if (= (logand (ptr-read-u8 (- v 6) 0) 63) 16)
+                        (let* ((v (ptr-read-u64 (vw-addr vectorlike sym) 16)))
+                          (if (vw-is immediate v) v
+                            (if (vw-is cons v) v
+                              (if (vw-is string v) v
+                                (if (vw-is vectorlike v)
+                                    (if (= (logand (ptr-read-u8 (vw-addr vectorlike v) 0) 63) 16)
                                         (if (= (extern-call wf_bytecode_w_unbound_p env v) 1) 2 v)
                                       v)
                                   (if (= (extern-call wf_bytecode_w_unbound_p env v) 1) 2 v))))))
@@ -970,18 +970,18 @@
       ;; word that cannot be the unbound marker (a vectorlike of another kind, a String
       ;; word) is answered without the `wf_bytecode_w_unbound_p' call: the marker is a
       ;; kind-16 vectorlike, and `nl_val_tag' of a String word is 5 or 14.
-      (if (= (logand sym 7) 6)
-          (let* ((hdr (ptr-read-u64 (- sym 6) 0)))
+      (if (vw-is vectorlike sym)
+          (let* ((hdr (ptr-read-u64 (vw-addr vectorlike sym) 0)))
             (if (= (logand hdr 831) 4)
                 (if (= (logior (ptr-read-u64 env 168)
                                (ptr-read-u64 (data-addr nl_thread_registry) 0)) 0)
                     (if (/= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)
-                        (let* ((v (ptr-read-u64 (- sym 6) 16)))
-                          (if (= (logand v 1) 1) (seq (ptr-write-u64 outw 0 v) 0)
-                            (if (= (logand v 7) 2) (seq (ptr-write-u64 outw 0 v) 0)
-                              (if (= (logand v 7) 4) (seq (ptr-write-u64 outw 0 v) 0)
-                                (if (= (logand v 7) 6)
-                                    (if (= (logand (ptr-read-u8 (- v 6) 0) 63) 16)
+                        (let* ((v (ptr-read-u64 (vw-addr vectorlike sym) 16)))
+                          (if (vw-is immediate v) (seq (ptr-write-u64 outw 0 v) 0)
+                            (if (vw-is cons v) (seq (ptr-write-u64 outw 0 v) 0)
+                              (if (vw-is string v) (seq (ptr-write-u64 outw 0 v) 0)
+                                (if (vw-is vectorlike v)
+                                    (if (= (logand (ptr-read-u8 (vw-addr vectorlike v) 0) 63) 16)
                                         (if (= (extern-call wf_bytecode_w_unbound_p env v) 1) 2 (seq (ptr-write-u64 outw 0 v) 0))
                                       (seq (ptr-write-u64 outw 0 v) 0))
                                   (if (= v 0) (seq (ptr-write-u64 outw 0 v) 0)
@@ -1133,7 +1133,7 @@
       ;; Doc 216 S6.2: ROOTS is a native 4-slot vector whose WORD sits in one
       ;; WORD root.
       (let* ((mark (nl_root_mark env)) (root (nl_root_word env))
-             (roots (+ (nl_alloc_vector 4) 6)))
+             (roots (vw-ref vectorlike (nl_alloc_vector 4))))
         (seq
          (ptr-write-u64 root 0 roots)
          (nl_capture_root_set_word roots 2 filter)
@@ -1145,7 +1145,7 @@
       (let* ((depth (nl_word_payload (nl_vector_slot_word in-vec 1))))
         (if (= depth 0) 3
           (let* ((stack (nl_vector_slot_word in-vec 0))
-                 (roots (alloc-bytes 32 8)))
+                 (roots (alloc-bytes (vw-slot) 8)))
             ;; The host bridge owns and roots IN-VEC for the whole native call.
             (nl_capture_root_set_word in-vec 2 roots)
             (vector-make 4 roots)

@@ -36,7 +36,7 @@
   '((defun nl_aot_leaf_arg (value)
       ;; Native entry points can supply a legacy immediate view. Read it
       ;; without allocating or taking ownership of the caller's value.
-      (if (if (= (logand value 7) 0)
+      (if (if (vw-is view value)
               (if (> value 4096) (= (ptr-read-u8 value 0) 2) 0) 0)
           (let* ((fix (m5_fx_fix (ptr-read-u64 value 8))))
             (if (= fix -1) value fix))
@@ -46,13 +46,13 @@
      ;; arguments. Read the live Subr cell before copying any operands.
      (if (if (< argc 0) 1 (> argc 3)) 2
        (let* ((name (nl_word_canon fn)) (cls (logand name 7))
-              (subr (if (= cls 6)
+              (subr (if (= cls (vw-tag vectorlike))
                         (if (< name 4096) name
-                          (let* ((kind (logand (ptr-read-u8 (- name 6) 0) 63)))
+                          (let* ((kind (logand (ptr-read-u8 (vw-addr vectorlike name) 0) 63)))
                             (if (or (= kind 4) (= kind 16))
-                                (ptr-read-u64 (- name 6) 24)
+                                (ptr-read-u64 (vw-addr vectorlike name) 24)
                               name)))
-                      (if (if (= cls 0) (> name 4096) 0)
+                      (if (if (= cls (vw-tag view)) (> name 4096) 0)
                           (let* ((tag (ptr-read-u8 name 0)))
                             (if (or (= tag 4) (= tag 16))
                                 (bf_function_cell_w name env)

@@ -185,10 +185,10 @@
       ;; clones it in.  `sexp-write-str' KEY and `sexp-int-make' count are
       ;; consumed (cloned) by `cons-set-car' / `record-slot-set'
       ;; respectively, identical to before.  No new owner, no leak.
-      (let ((key-slot (alloc-bytes 32 8))
-            (pair-slot (alloc-bytes 32 8))
-            (outer-slot (alloc-bytes 32 8))
-            (count-slot (alloc-bytes 32 8)))
+      (let ((key-slot (alloc-bytes (vw-slot) 8))
+            (pair-slot (alloc-bytes (vw-slot) 8))
+            (outer-slot (alloc-bytes (vw-slot) 8))
+            (count-slot (alloc-bytes (vw-slot) 8)))
         (and
          ;; Symbol names already have an owner. GNU data.c:set_internal
          ;; retains the Symbol, rather than copying its name to a String.

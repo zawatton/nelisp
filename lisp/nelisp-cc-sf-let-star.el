@@ -92,7 +92,7 @@
 
     ;; Doc 216 S6.2: ONE is a WORD root slot holding the singleton list.
     (defun nl_sf_let_star_one_rooted (binding env mark one)
-      (let* ((list (nelisp_cons_construct_w binding 3 0)))
+      (let* ((list (nelisp_cons_construct_w binding (vw-nil) 0)))
         (seq
          (ptr-write-u64 one 0 list)
          (nl_sf_let_star_one_done

@@ -107,7 +107,7 @@
       (and (vector-slot-set (record-slot-ref-ptr frames-ptr 0)
                             new-depth
                             3)
-           (record-slot-set frames-ptr 1 (+ (* new-depth 4) 1))
+           (record-slot-set frames-ptr 1 (vw-fixnum new-depth))
            1)))
     (defun nelisp_frame_pop (frames-ptr scratch-slot)
       ;; frames-ptr:   *const Sexp pointing at Env::frames_record (=

@@ -112,15 +112,15 @@
                  ;; Case folding belongs to the current Lisp case table,
                  ;; including user changes to ASCII mappings.
                  (if (/= (nl_val_tag fold) 0) 2
-                   (if (= mode 2) (if (= (m5_streq a b) 1) 7 3)
+                   (if (= mode 2) (if (= (m5_streq a b) 1) (vw-t) (vw-nil))
                      (if (and (= mode 4) (> la lb)) 3
                        (let* ((r (if (= mode 0) (m5_string_order_words a b)
                                    (if (= mode 1) (m5_string_order_words b a)
                                      (m5_string_compare_range a sa ea b sb
                                        (if (= mode 4) la eb) 1)))))
-                         (if (= mode 3) (if (= r 0) 7 (+ (shl r 2) 1))
-                           (if (= mode 4) (if (= r 0) 7 3)
-                             (if (< r 0) 7 3))))))))))
+                         (if (= mode 3) (if (= r 0) 7 (vw-fixnum-shl r))
+                           (if (= mode 4) (if (= r 0) (vw-t) (vw-nil))
+                             (if (< r 0) (vw-t) (vw-nil)))))))))))
           2))))
   "WORD-only compiler lowering for canonical string comparison definitions.")
 

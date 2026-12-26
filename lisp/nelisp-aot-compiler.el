@@ -1820,7 +1820,8 @@ boxes an immediate there."
         (nelisp-aot-compiler--parse-value
          `(let ((,x (nelisp-aot--parsed-ir ,node)))
             (if (= (sar (shl ,x 2) 2) ,x)
-                (logior (shl ,x 2) 1)
+                (logior (shl ,x ,(nelisp-value-layout-constant :fixnum-shift))
+                        ,(nelisp-value-layout-constant :fixnum-tag))
               (let ((,slot (alloc-bytes 32 8)))
                 (seq (sexp-int-make ,slot ,x) ,slot))))
          env fenv defuns)
@@ -1848,9 +1849,9 @@ boxes an immediate there."
          (if (= (logand ,w 1) 0)
              ,w
            (let ((,slot (alloc-bytes 32 8)))
-             (seq (if (= (logand ,w 3) 1)
+             (seq (if ,(nelisp-value-layout-word-test :fixnum w)
                       (sexp-int-make ,slot (sar ,w 2))
-                    (ptr-write-u64 ,slot 0 (sar (- ,w 3) 2)))
+                    (ptr-write-u64 ,slot 0 (sar (- ,w ,(nelisp-value-layout-constant :nil)) 2)))
                   ,slot))))
       env fenv defuns)
      :repr 'sexp-ptr)))
@@ -1955,7 +1956,9 @@ again."
                            (nelisp-aot--raw-op / ,result ,a) ,b))
                    t))
            ,(if word
-                `(nelisp-aot--raw-as-word (logior (shl ,result 2) 1))
+                `(nelisp-aot--raw-as-word
+                  (logior (shl ,result ,(nelisp-value-layout-constant :fixnum-shift))
+                          ,(nelisp-value-layout-constant :fixnum-tag)))
               result)
          ,fallback))))
 
@@ -2020,7 +2023,8 @@ through `wf_dirty'), char-after needs the gap-buffer validation.")
            (y (nelisp-aot-compiler--gensym "buf-y"))
            (generic `(nelisp-aot--generic-call ,name))
            (rd (lambda (off) `(nelisp-aot--word-bits (ptr-read-u64 ,r ,off))))
-           (fix (lambda (v) `(nelisp-aot--raw-op = (nelisp-aot--raw-op logand ,v 3) 1)))
+           (fix (lambda (v) `(nelisp-aot--raw-op = (nelisp-aot--raw-op logand ,v ,(nelisp-value-layout-constant :fixnum-mask))
+                                               ,(nelisp-value-layout-constant :fixnum-tag))))
            ;; X is the slot (pend / narrow-start / narrow-end); Y the word
            ;; added to when X is nil: (offset-of-Y . delta) as in the leaf.
            (spec (pcase name
@@ -2037,7 +2041,7 @@ through `wf_dirty'), char-after needs the gap-buffer validation.")
       `(let ((,r (nelisp-aot--rec-extern)))
          (let ((,w (if (nelisp-aot--raw-op /= ,r 0)
                        (let ((,x ,(funcall rd off)))
-                         (if (nelisp-aot--raw-op = ,x 3)
+                         (if (nelisp-aot--raw-op = ,x ,(nelisp-value-layout-constant :nil))
                              ,nil-arm
                            (if ,(funcall fix x) ,x 0)))
                      0)))
@@ -2066,7 +2070,7 @@ evaluated once and the effect happens once."
                            (nelisp-aot--raw-as-word ,w)
                          ,generic)))))
         (if (null args)
-            (funcall run 3)
+            (funcall run (nelisp-value-layout-constant :nil))
           `(let ((,ta (nelisp-aot--as-word ,(car args))))
              (if ,(nelisp-aot-compiler--lisp-word-fixnum-form ta)
                  ,(funcall run `(nelisp-aot--word-bits ,ta))
@@ -2086,7 +2090,7 @@ GNU's FIXNUMP on a tagged word is one mask and compare (lisp.h
 `FIXNUMP'; the fxir-native templates use the same test).  A word that
 is a slot, nil or t fails it and takes the generic function, which
 answers a boxed fixnum, a float, a marker and a wrong type as GNU does."
-  `(= (logand (nelisp-aot--word-bits ,var) 3) 1))
+  (nelisp-value-layout-word-test :fixnum `(nelisp-aot--word-bits ,var)))
 
 (defun nelisp-aot-compiler--lisp-numeric-op (op a b env fenv defuns)
   "Return Lisp OP on parsed A and B with type and fixnum overflow guards.
@@ -2336,7 +2340,8 @@ user `let' binding keeps its value as a GNU Lisp_Object does."
                    ((= (sexp-tag ,value) ,nelisp-sexp--tag-int)
                     (let ((,number (sexp-int-unwrap ,value)))
                       (if (= (sar (shl ,number 2) 2) ,number)
-                          (logior (shl ,number 2) 1)
+                          (logior (shl ,number ,(nelisp-value-layout-constant :fixnum-shift))
+                                  ,(nelisp-value-layout-constant :fixnum-tag))
                         0)))
                    ((= (sexp-tag ,value) ,nelisp-sexp--tag-nil) 3)
                    ((= (sexp-tag ,value) ,nelisp-sexp--tag-t) 7)
@@ -7238,7 +7243,7 @@ argument.  Fixed growth limits are four clones and 512 source cons cells."
 
 (defun nelisp-aot-compiler--prepare-source (sexp)
   "Apply Doc 129.1 compile-time macro handling to SEXP."
-  (let* ((sexp (nelisp-heap-accessors-lower sexp))
+  (let* ((sexp (nelisp-heap-accessors-lower (nelisp-value-layout-lower sexp)))
          (extracted (nelisp-aot-compiler--extract-defmacros sexp))
          (source (plist-get extracted :source))
          (defs (plist-get extracted :defmacros))
@@ -18994,7 +18999,8 @@ canonical scale-4, low-bits-01 immediate WORD construction."
                      ;; A canonical fixnum WORD is 4*N+1.  Keep its
                      ;; existing lowering, including explicit SHL spelling.
                      (not (and (null base) (= (nth 2 plan) 4)
-                               (= (logand (nth 3 plan) 3) 1)))
+                               (= (logand (nth 3 plan) (nelisp-value-layout-constant :fixnum-mask))
+                                  (nelisp-value-layout-constant :fixnum-tag))))
                      (or (< (1+ loads) (1+ operations))
                          (and (> (nth 2 plan) 1)
                               (<= (1+ loads) (1+ operations)))))
@@ -19685,12 +19691,13 @@ Header content stays dynamic and its original guarded read stays here."
                (= 0 (logand (nelisp-aot-compiler--ir-get x :value) 1)))
       (let* ((word (logand (nelisp-aot-compiler--ir-get x :value) #xffffffffffffffff))
              (bits (logand word 7)))
-        (if (= bits 2)
+        (if (= bits (nelisp-value-layout-constant :cons))
             ;; Direct cons WORDs have tag7 and no header byte, even at WORD2.
             (when (eq (= k nelisp-sexp--tag-cons) want-equal)
               (nelisp-asm-x86_64-jmp-rel32 buf label))
           ;; The compile-time010/110 tests precede every pointer WORD load.
-          (let* ((base (if (= bits 6) (- word 6) word))
+          (let* ((base (let ((tag (nelisp-value-layout-constant :vectorlike)))
+                         (if (= bits tag) (- word tag) word)))
                  (signed (if (>= base #x8000000000000000) (- base #x10000000000000000) base)))
             (nelisp-aot-compiler--emit-imm-to-reg signed 'rdi buf)
             (nelisp-asm-x86_64-movzx-reg-byte-mem buf 'rax 'rdi)
@@ -19727,7 +19734,7 @@ Header content stays dynamic and its original guarded read stays here."
              (on-differ (if want-equal skip label)))
         (when (= k 0)
           ;; nil is the immediate word 3.
-          (nelisp-aot-compiler--x86-alu-imm buf 'cmp (list :reg r) 3)
+          (nelisp-aot-compiler--x86-alu-imm buf 'cmp (list :reg r) (nelisp-value-layout-constant :nil))
           (nelisp-asm-x86_64-jcc-rel32 buf 'je on-equal))
         ;; Any other odd word is an immediate whose tag (t or Int) is not K.
         (nelisp-aot-compiler--x86-op buf t (unibyte-string #xF7) 0 (list :reg r)
@@ -19745,11 +19752,11 @@ Header content stays dynamic and its original guarded read stays here."
           (nelisp-asm-x86_64-and-reg-reg buf 'rax 'rdi)
           ;; Doc 216 S2.1, as `--emit-sexp-tag': a direct cons WORD
           ;; (payload | 2) is a Cons and has no tag byte to load.
-          (nelisp-asm-x86_64-cmp-imm32 buf 'rax 2)
+          (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :cons))
           (nelisp-asm-x86_64-jz-rel32 buf cons-lbl)
-          (nelisp-asm-x86_64-cmp-imm32 buf 'rax 6)
+          (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :vectorlike))
           (nelisp-asm-x86_64-jnz-rel32 buf legacy)
-          (nelisp-asm-x86_64-sub-imm32 buf 'rdi 6)
+          (nelisp-asm-x86_64-sub-imm32 buf 'rdi (nelisp-value-layout-constant :vectorlike))
           (nelisp-asm-x86_64-define-label buf legacy)
           (nelisp-heap-accessors-x86_64-movzx-reg-byte-mem buf 'rax 'rdi)
           (nelisp-aot-compiler--x86-alu-imm buf 'logand '(:reg rax) 63)
@@ -20142,7 +20149,8 @@ retain the existing spill path.  Affine RDI/RSI scratch is disabled."
                 (let ((info (nelisp-aot-compiler--x86-memory-tree-info arg))
                       (form (nelisp-aot-compiler--x86-affine-form arg)))
                   (when (and (car-safe form) (null (cdar form))
-                             (= (cdaar form) 4) (= (logand (cdr form) 3) 1))
+                             (= (cdaar form) 4) (= (logand (cdr form) (nelisp-value-layout-constant :fixnum-mask))
+                                  (nelisp-value-layout-constant :fixnum-tag)))
                     ;; Keep canonical 4*N+1 WORD-constructor call sites on
                     ;; the established CG5 byte layout, although computing
                     ;; the same bits directly would be semantically valid.
@@ -22071,22 +22079,22 @@ same branch and emit the same byte count."
         (progn
           (nelisp-asm-arm64-mov-imm64 buf 'x9 7)
           (nelisp-asm-arm64-and-reg-reg buf 'x9 base 'x9)
-          (nelisp-asm-arm64-cmp-imm buf 'x9 6)
+          (nelisp-asm-arm64-cmp-imm buf 'x9 (nelisp-value-layout-constant :vectorlike))
           (nelisp-asm-arm64-b-cond buf 'eq direct)
           (nelisp-heap-accessors-arm64-sexp-payload buf dst base)
           (nelisp-asm-arm64-b buf done)
           (nelisp-asm-arm64-define-label buf direct)
-          (nelisp-asm-arm64-sub-imm buf dst base 6)
+          (nelisp-asm-arm64-sub-imm buf dst base (nelisp-value-layout-constant :vectorlike))
           (nelisp-asm-arm64-define-label buf done))
       (nelisp-asm-x86_64-mov-imm32 buf 'r11 7)
       (nelisp-asm-x86_64-and-reg-reg buf 'r11 base)
-      (nelisp-asm-x86_64-cmp-imm32 buf 'r11 6)
+      (nelisp-asm-x86_64-cmp-imm32 buf 'r11 (nelisp-value-layout-constant :vectorlike))
       (nelisp-asm-x86_64-jz-rel32 buf direct)
       (nelisp-heap-accessors-x86_64-sexp-payload buf dst base)
       (nelisp-asm-x86_64-jmp-rel32 buf done)
       (nelisp-asm-x86_64-define-label buf direct)
       (nelisp-asm-x86_64-mov-reg-reg buf dst base)
-      (nelisp-asm-x86_64-sub-imm32 buf dst 6)
+      (nelisp-asm-x86_64-sub-imm32 buf dst (nelisp-value-layout-constant :vectorlike))
       (nelisp-asm-x86_64-define-label buf done))))
 
 (defun nelisp-aot-compiler--vectorlike-call-ir (name args)
@@ -22126,11 +22134,11 @@ byte-offset (unique per emit site within a function buffer)."
     (nelisp-asm-x86_64-and-reg-reg buf 'rax 'rdi)      ; rax = V & 1 (ZF set if 0)
     (nelisp-asm-x86_64-jz-rel32 buf slot-lbl)          ; low bit 0 -> slot ptr
     ;; immediate: rdi = V
-    (nelisp-asm-x86_64-mov-imm32 buf 'rax 3)
-    (nelisp-asm-x86_64-and-reg-reg buf 'rax 'rdi)      ; rax = V & 3
-    (nelisp-asm-x86_64-cmp-imm32 buf 'rax 1)
+    (nelisp-asm-x86_64-mov-imm32 buf 'rax (nelisp-value-layout-constant :fixnum-mask))
+    (nelisp-asm-x86_64-and-reg-reg buf 'rax 'rdi)      ; rax = V & mask
+    (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :fixnum-tag))
     (nelisp-asm-x86_64-jz-rel32 buf int-lbl)           ; (V&3)==1 -> Int
-    (nelisp-asm-x86_64-cmp-imm32 buf 'rdi 3)
+    (nelisp-asm-x86_64-cmp-imm32 buf 'rdi (nelisp-value-layout-constant :nil))
     (nelisp-asm-x86_64-jz-rel32 buf nil-lbl)           ; V==3 -> Nil
     (nelisp-asm-x86_64-mov-imm32 buf 'rax 1)           ; else V==7 -> T
     (nelisp-asm-x86_64-jmp-rel32 buf done-lbl)
@@ -22144,11 +22152,11 @@ byte-offset (unique per emit site within a function buffer)."
     (nelisp-asm-x86_64-mov-imm32 buf 'rax 7)
     (nelisp-asm-x86_64-and-reg-reg buf 'rax 'rdi)
     ;; Doc 216 S2.1: a direct cons WORD (payload | 2) is a Cons.
-    (nelisp-asm-x86_64-cmp-imm32 buf 'rax 2)
+    (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :cons))
     (nelisp-asm-x86_64-jz-rel32 buf cons-lbl)
-    (nelisp-asm-x86_64-cmp-imm32 buf 'rax 6)
+    (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-x86_64-jnz-rel32 buf legacy-lbl)
-    (nelisp-asm-x86_64-sub-imm32 buf 'rdi 6)
+    (nelisp-asm-x86_64-sub-imm32 buf 'rdi (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-x86_64-define-label buf legacy-lbl)
     (nelisp-heap-accessors-x86_64-movzx-reg-byte-mem buf 'rax 'rdi)
     (nelisp-asm-x86_64-mov-imm32 buf 'rdi 63)
@@ -22370,14 +22378,14 @@ Doc 216: immediates, direct conses (010) and vectorlikes (110) are never
 symbol or string views, so a raw tag-byte read must not see them."
   (nelisp-asm-x86_64-mov-imm32 buf tmp 7)
   (nelisp-asm-x86_64-and-reg-reg buf tmp reg)
-  (nelisp-asm-x86_64-cmp-imm32 buf tmp 0)
+  (nelisp-asm-x86_64-cmp-imm32 buf tmp (nelisp-value-layout-constant :view))
   (nelisp-asm-x86_64-jnz-rel32 buf label))
 
 (defun nelisp-aot-compiler--emit-unless-view-arm64 (buf reg tmp label)
   "Emit a branch to LABEL unless REG is a legacy view pointer (aarch64)."
   (nelisp-asm-arm64-mov-imm64 buf tmp 7)
   (nelisp-asm-arm64-and-reg-reg buf tmp reg tmp)
-  (nelisp-asm-arm64-cmp-imm buf tmp 0)
+  (nelisp-asm-arm64-cmp-imm buf tmp (nelisp-value-layout-constant :view))
   (nelisp-asm-arm64-b-cond buf 'ne label))
 
 (defun nelisp-aot-compiler--emit-cons-payload (buf dst src tmp)
@@ -22389,10 +22397,10 @@ payload at +8.  TMP is clobbered; DST may equal SRC."
          (done (intern (format "%s-done" id))))
     (nelisp-asm-x86_64-mov-imm32 buf tmp 7)
     (nelisp-asm-x86_64-and-reg-reg buf tmp src)
-    (nelisp-asm-x86_64-cmp-imm32 buf tmp 2)
+    (nelisp-asm-x86_64-cmp-imm32 buf tmp (nelisp-value-layout-constant :cons))
     (nelisp-asm-x86_64-jnz-rel32 buf view)
     (unless (eq dst src) (nelisp-asm-x86_64-mov-reg-reg buf dst src))
-    (nelisp-asm-x86_64-sub-imm32 buf dst 2)
+    (nelisp-asm-x86_64-sub-imm32 buf dst (nelisp-value-layout-constant :cons))
     (nelisp-asm-x86_64-jmp-rel32 buf done)
     (nelisp-asm-x86_64-define-label buf view)
     (nelisp-heap-accessors-x86_64-sexp-payload buf dst src)
@@ -22405,9 +22413,9 @@ payload at +8.  TMP is clobbered; DST may equal SRC."
          (done (intern (format "%s-done" id))))
     (nelisp-asm-arm64-mov-imm64 buf tmp 7)
     (nelisp-asm-arm64-and-reg-reg buf tmp src tmp)
-    (nelisp-asm-arm64-cmp-imm buf tmp 2)
+    (nelisp-asm-arm64-cmp-imm buf tmp (nelisp-value-layout-constant :cons))
     (nelisp-asm-arm64-b-cond buf 'ne view)
-    (nelisp-asm-arm64-sub-imm buf dst src 2)
+    (nelisp-asm-arm64-sub-imm buf dst src (nelisp-value-layout-constant :cons))
     (nelisp-asm-arm64-b buf done)
     (nelisp-asm-arm64-define-label buf view)
     (nelisp-heap-accessors-arm64-sexp-payload buf dst src)
@@ -22508,9 +22516,9 @@ values."
     ;; an 8-aligned 32B child Sexp box (check tag@+0).
     (nelisp-asm-x86_64-mov-imm32 buf 'rax 7)
     (nelisp-asm-x86_64-and-reg-reg buf 'rax 'r11)
-    (nelisp-asm-x86_64-cmp-imm32 buf 'rax 2)
+    (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :cons))
     (nelisp-asm-x86_64-jz-rel32 buf direct-lbl)
-    (nelisp-asm-x86_64-cmp-imm32 buf 'rax 6)
+    (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-x86_64-jz-rel32 buf nil-lbl)
     (nelisp-heap-accessors-x86_64-movzx-reg-byte-mem buf 'rax 'r11)
     (nelisp-asm-x86_64-cmp-imm32 buf 'rax nelisp-sexp--tag-cons)
@@ -22521,7 +22529,7 @@ values."
     (nelisp-asm-x86_64-jmp-rel32 buf end-lbl)
     (nelisp-asm-x86_64-define-label buf direct-lbl)
     (nelisp-asm-x86_64-mov-reg-reg buf 'rax 'r11)
-    (nelisp-asm-x86_64-sub-imm32 buf 'rax 2)
+    (nelisp-asm-x86_64-sub-imm32 buf 'rax (nelisp-value-layout-constant :cons))
     (nelisp-asm-x86_64-jmp-rel32 buf end-lbl)
     (nelisp-asm-x86_64-define-label buf nil-lbl)
     (nelisp-asm-x86_64-mov-imm32 buf 'rax 0)
@@ -22541,9 +22549,9 @@ safe to use as the loop seed in the length walker."
     (nelisp-asm-x86_64-mov-reg-reg buf 'rdi 'rax)
     (nelisp-asm-x86_64-mov-imm32 buf 'rax 7)
     (nelisp-asm-x86_64-and-reg-reg buf 'rax 'rdi)
-    (nelisp-asm-x86_64-cmp-imm32 buf 'rax 2)
+    (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :cons))
     (nelisp-asm-x86_64-jz-rel32 buf direct-lbl)
-    (nelisp-asm-x86_64-cmp-imm32 buf 'rax 6)
+    (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-x86_64-jz-rel32 buf zero-lbl)
     (nelisp-heap-accessors-x86_64-movzx-reg-byte-mem buf 'rax 'rdi)
     (nelisp-asm-x86_64-cmp-imm32 buf 'rax nelisp-sexp--tag-cons)
@@ -22553,7 +22561,7 @@ safe to use as the loop seed in the length walker."
     (nelisp-asm-x86_64-jmp-rel32 buf end-lbl)
     (nelisp-asm-x86_64-define-label buf direct-lbl)
     (nelisp-asm-x86_64-mov-reg-reg buf 'rax 'rdi)
-    (nelisp-asm-x86_64-sub-imm32 buf 'rax 2)
+    (nelisp-asm-x86_64-sub-imm32 buf 'rax (nelisp-value-layout-constant :cons))
     (nelisp-asm-x86_64-jmp-rel32 buf end-lbl)
     (nelisp-asm-x86_64-define-label buf zero-lbl)
     (nelisp-asm-x86_64-mov-imm32 buf 'rax 0)
@@ -22574,11 +22582,11 @@ deref.  Used by `nl_record_type_tag_ptr' to read NlRecord*."
     (nelisp-asm-x86_64-mov-reg-reg buf 'rdi 'rax)
     (nelisp-asm-x86_64-mov-imm32 buf 'rax 7)
     (nelisp-asm-x86_64-and-reg-reg buf 'rax 'rdi)
-    (nelisp-asm-x86_64-cmp-imm32 buf 'rax 2)   ; a direct cons is no record
+    (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :cons))   ; a direct cons is no record
     (nelisp-asm-x86_64-jz-rel32 buf zero-lbl)
-    (nelisp-asm-x86_64-cmp-imm32 buf 'rax 6)
+    (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-x86_64-jnz-rel32 buf legacy-lbl)
-    (nelisp-asm-x86_64-sub-imm32 buf 'rdi 6)
+    (nelisp-asm-x86_64-sub-imm32 buf 'rdi (nelisp-value-layout-constant :vectorlike))
     (nelisp-heap-accessors-x86_64-movzx-reg-byte-mem buf 'rax 'rdi)
     (nelisp-asm-x86_64-mov-imm32 buf 'r11 63)
     (nelisp-asm-x86_64-and-reg-reg buf 'rax 'r11)
@@ -23274,7 +23282,7 @@ Strategy (= inline word check, no extern call):
     (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8
      buf 'rax 'rdi nelisp-nlcell--offset-value)
     ;; Nil immediate WORD = 3 (Nil=3, T=7, Int=(n<<2)|1).
-    (nelisp-asm-x86_64-cmp-imm32 buf 'rax 3)
+    (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :nil))
     (nelisp-asm-x86_64-setcc-al buf 'sete)
     (nelisp-asm-x86_64-movzx-eax-al buf)))
 
@@ -23293,15 +23301,18 @@ clobbered when LEN is wanted."
   (when len
     (let* ((id (nelisp-aot-compiler--gensym "strw"))
            (done (intern (format "%s-done" id))))
-      (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8 buf len word 4)
+      (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8
+       buf len word (- 8 (nelisp-value-layout-constant :string)))
       (nelisp-asm-x86_64-cmp-imm32 buf len 0)
       (nelisp-asm-x86_64-jcc-rel32 buf 'jge done)
-      (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8 buf len word -4)
+      (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8
+       buf len word (- (nelisp-value-layout-constant :string)))
       (nelisp-asm-x86_64-mov-imm64 buf tmp #x7FFFFFFFFFFFFFFF)
       (nelisp-asm-x86_64-and-reg-reg buf len tmp)
       (nelisp-asm-x86_64-define-label buf done)))
   (when ptr
-    (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8 buf ptr word 20)))
+    (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8
+     buf ptr word (- 24 (nelisp-value-layout-constant :string)))))
 
 (defun nelisp-aot-compiler--emit-unless-string-word (buf reg tmp label)
   "Emit a jump to LABEL unless REG is a String WORD (low bits 100).
@@ -23309,7 +23320,7 @@ The pure predicate that
 `emit-unless-view' is for legacy views.  TMP is clobbered."
   (nelisp-asm-x86_64-mov-imm32 buf tmp 7)
   (nelisp-asm-x86_64-and-reg-reg buf tmp reg)
-  (nelisp-asm-x86_64-cmp-imm32 buf tmp 4)
+  (nelisp-asm-x86_64-cmp-imm32 buf tmp (nelisp-value-layout-constant :string))
   (nelisp-asm-x86_64-jnz-rel32 buf label))
 
 (defun nelisp-aot-compiler--emit-symbol-name-redirect (buf reg tmp)
@@ -23322,9 +23333,10 @@ legacy view).  Any other WORD is left alone.  TMP is clobbered."
          (done (intern (format "%s-done" id))))
     (nelisp-asm-x86_64-mov-imm32 buf tmp 7)
     (nelisp-asm-x86_64-and-reg-reg buf tmp reg)
-    (nelisp-asm-x86_64-cmp-imm32 buf tmp 6)
+    (nelisp-asm-x86_64-cmp-imm32 buf tmp (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-x86_64-jnz-rel32 buf done)
-    (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8 buf reg reg 2)
+    (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8
+     buf reg reg (- 8 (nelisp-value-layout-constant :vectorlike)))
     (nelisp-asm-x86_64-define-label buf done)))
 
 (defun nelisp-aot-compiler--emit-symbol-object-redirect (buf reg tmp &optional redirected-label)
@@ -23346,15 +23358,15 @@ TMP is clobbered."
          (take (intern (format "%s-take" id))))
     (nelisp-asm-x86_64-mov-imm32 buf tmp 7)
     (nelisp-asm-x86_64-and-reg-reg buf tmp reg)
-    (nelisp-asm-x86_64-cmp-imm32 buf tmp 6)
+    (nelisp-asm-x86_64-cmp-imm32 buf tmp (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-x86_64-jnz-rel32 buf done)
-    (nelisp-asm-x86_64-sub-imm32 buf reg 6)
+    (nelisp-asm-x86_64-sub-imm32 buf reg (nelisp-value-layout-constant :vectorlike))
     (nelisp-heap-accessors-x86_64-movzx-reg-byte-mem buf tmp reg)
     (nelisp-asm-x86_64-cmp-imm32 buf tmp 4)
     (nelisp-asm-x86_64-jz-rel32 buf take)
     (nelisp-asm-x86_64-cmp-imm32 buf tmp 16)
     (nelisp-asm-x86_64-jz-rel32 buf take)
-    (nelisp-asm-x86_64-add-imm32 buf reg 6)
+    (nelisp-asm-x86_64-add-imm32 buf reg (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-x86_64-jmp-rel32 buf done)
     (nelisp-asm-x86_64-define-label buf take)
     (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8 buf reg reg 8)
@@ -23615,7 +23627,7 @@ differs (adds one cmp+jnz for the Str arm and the String WORD arm)."
     ;; legacy view is not equal.
     (nelisp-asm-x86_64-mov-imm32 buf 'rax 7)
     (nelisp-asm-x86_64-and-reg-reg buf 'rax 'rdi)
-    (nelisp-asm-x86_64-cmp-imm32 buf 'rax 4)
+    (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :string))
     (nelisp-asm-x86_64-jz-rel32 buf string-lbl)
     (nelisp-aot-compiler--emit-unless-view buf 'rdi 'rax false-lbl)
     ;; Tag check: byte [rdi] == 4 (Symbol) → bytes_check
@@ -23677,11 +23689,11 @@ differs (adds one cmp+jnz for the Str arm and the String WORD arm)."
     (nelisp-asm-x86_64-mov-reg-reg buf 'rax 'rdi)
     (nelisp-asm-x86_64-mov-imm32 buf 'r10 7)
     (nelisp-asm-x86_64-and-reg-reg buf 'rax 'r10)
-    (nelisp-asm-x86_64-cmp-imm32 buf 'rax 6)
+    (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-x86_64-jz-rel32 buf object-lbl)
     (nelisp-asm-x86_64-mov-reg-reg buf 'rax 'rsi)
     (nelisp-asm-x86_64-and-reg-reg buf 'rax 'r10)
-    (nelisp-asm-x86_64-cmp-imm32 buf 'rax 6)
+    (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-x86_64-jz-rel32 buf object-lbl)
     (nelisp-aot-compiler--emit-unless-view buf 'rdi 'rax tag-false-lbl)
     (nelisp-aot-compiler--emit-unless-view buf 'rsi 'rax tag-false-lbl)
@@ -24889,9 +24901,9 @@ slot pointer in x0 (matches the `cons-make' ABI)."
      (nelisp-aot-compiler--ir-get node :ptr) buf)
     (nelisp-asm-arm64-mov-imm64 buf 'x9 7)
     (nelisp-asm-arm64-and-reg-reg buf 'x9 'x0 'x9)
-    (nelisp-asm-arm64-cmp-imm buf 'x9 2)
+    (nelisp-asm-arm64-cmp-imm buf 'x9 (nelisp-value-layout-constant :cons))
     (nelisp-asm-arm64-b-cond buf 'eq direct-lbl)
-    (nelisp-asm-arm64-cmp-imm buf 'x9 6)
+    (nelisp-asm-arm64-cmp-imm buf 'x9 (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-arm64-b-cond buf 'eq zero-lbl)
     (nelisp-heap-accessors-arm64-ldrb-imm buf 'x1 'x0 0)        ; tag byte
     (nelisp-asm-arm64-cmp-imm buf 'x1 nelisp-sexp--tag-cons)
@@ -24899,7 +24911,7 @@ slot pointer in x0 (matches the `cons-make' ABI)."
     (nelisp-heap-accessors-arm64-sexp-payload buf 'x0 'x0)
     (nelisp-asm-arm64-b buf end-lbl)
     (nelisp-asm-arm64-define-label buf direct-lbl)
-    (nelisp-asm-arm64-sub-imm buf 'x0 'x0 2)
+    (nelisp-asm-arm64-sub-imm buf 'x0 'x0 (nelisp-value-layout-constant :cons))
     (nelisp-asm-arm64-b buf end-lbl)
     (nelisp-asm-arm64-define-label buf zero-lbl)
     (nelisp-asm-arm64-mov-imm64 buf 'x0 0)
@@ -24942,9 +24954,9 @@ a 32B child Sexp box — if its tag is Cons, return the child's payload
     ;; an 8-aligned 32B child Sexp box (check tag@+0).
     (nelisp-asm-arm64-mov-imm64 buf 'x9 7)
     (nelisp-asm-arm64-and-reg-reg buf 'x9 'x1 'x9)
-    (nelisp-asm-arm64-cmp-imm buf 'x9 2)
+    (nelisp-asm-arm64-cmp-imm buf 'x9 (nelisp-value-layout-constant :cons))
     (nelisp-asm-arm64-b-cond buf 'eq direct-lbl)
-    (nelisp-asm-arm64-cmp-imm buf 'x9 6)
+    (nelisp-asm-arm64-cmp-imm buf 'x9 (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-arm64-b-cond buf 'eq nil-lbl)
     (nelisp-heap-accessors-arm64-sexp-tag buf 'x2 'x1)
     (nelisp-asm-arm64-cmp-imm buf 'x2 nelisp-sexp--tag-cons)
@@ -24953,7 +24965,7 @@ a 32B child Sexp box — if its tag is Cons, return the child's payload
     (nelisp-heap-accessors-arm64-sexp-payload buf 'x0 'x1)
     (nelisp-asm-arm64-b buf end-lbl)
     (nelisp-asm-arm64-define-label buf direct-lbl)
-    (nelisp-asm-arm64-sub-imm buf 'x0 'x1 2)
+    (nelisp-asm-arm64-sub-imm buf 'x0 'x1 (nelisp-value-layout-constant :cons))
     (nelisp-asm-arm64-b buf end-lbl)
     (nelisp-asm-arm64-define-label buf nil-lbl)
     (nelisp-asm-arm64-mov-imm64 buf 'x0 0)
@@ -24969,11 +24981,11 @@ a 32B child Sexp box — if its tag is Cons, return the child's payload
      (nelisp-aot-compiler--ir-get node :ptr) buf)
     (nelisp-asm-arm64-mov-imm64 buf 'x9 7)
     (nelisp-asm-arm64-and-reg-reg buf 'x9 'x0 'x9)
-    (nelisp-asm-arm64-cmp-imm buf 'x9 2)          ; a direct cons is no record
+    (nelisp-asm-arm64-cmp-imm buf 'x9 (nelisp-value-layout-constant :cons))          ; a direct cons is no record
     (nelisp-asm-arm64-b-cond buf 'eq zero-lbl)
-    (nelisp-asm-arm64-cmp-imm buf 'x9 6)
+    (nelisp-asm-arm64-cmp-imm buf 'x9 (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-arm64-b-cond buf 'ne legacy-lbl)
-    (nelisp-asm-arm64-sub-imm buf 'x0 'x0 6)
+    (nelisp-asm-arm64-sub-imm buf 'x0 'x0 (nelisp-value-layout-constant :vectorlike))
     (nelisp-heap-accessors-arm64-sexp-tag buf 'x1 'x0)
     (nelisp-asm-arm64-mov-imm64 buf 'x9 63)
     (nelisp-asm-arm64-and-reg-reg buf 'x1 'x1 'x9)
@@ -25232,7 +25244,7 @@ immediate WORD 3, so load the full word (not a tag byte) and compare to 3."
    (nelisp-aot-compiler--ir-get node :ptr) buf)
   (nelisp-heap-accessors-arm64-sexp-payload buf 'x0 'x0)
   (nelisp-heap-accessors-arm64-ldr-imm buf 'x1 'x0 nelisp-nlcell--offset-value)
-  (nelisp-asm-arm64-cmp-imm buf 'x1 3)
+  (nelisp-asm-arm64-cmp-imm buf 'x1 (nelisp-value-layout-constant :nil))
   (nelisp-asm-arm64-cset buf 'x0 'eq))
 
 (defun nelisp-aot-compiler--emit-sexp-tag-arm64 (node buf)
@@ -25249,11 +25261,11 @@ immediate WORD 3, so load the full word (not a tag byte) and compare to 3."
     (nelisp-asm-arm64-and-reg-reg buf 'x9 'x0 'x9)
     (nelisp-asm-arm64-cmp-imm buf 'x9 0)
     (nelisp-asm-arm64-b-cond buf 'eq pointer)
-    (nelisp-asm-arm64-mov-imm64 buf 'x9 3)
+    (nelisp-asm-arm64-mov-imm64 buf 'x9 (nelisp-value-layout-constant :fixnum-mask))
     (nelisp-asm-arm64-and-reg-reg buf 'x9 'x0 'x9)
-    (nelisp-asm-arm64-cmp-imm buf 'x9 1)
+    (nelisp-asm-arm64-cmp-imm buf 'x9 (nelisp-value-layout-constant :fixnum-tag))
     (nelisp-asm-arm64-b-cond buf 'eq integer)
-    (nelisp-asm-arm64-cmp-imm buf 'x0 3)
+    (nelisp-asm-arm64-cmp-imm buf 'x0 (nelisp-value-layout-constant :nil))
     (nelisp-asm-arm64-b-cond buf 'eq nil-value)
     (nelisp-asm-arm64-mov-imm64 buf 'x0 1)
     (nelisp-asm-arm64-b buf done)
@@ -25267,11 +25279,11 @@ immediate WORD 3, so load the full word (not a tag byte) and compare to 3."
     (nelisp-asm-arm64-mov-imm64 buf 'x9 7)
     (nelisp-asm-arm64-and-reg-reg buf 'x9 'x0 'x9)
     ;; Doc 216 S2.1: a direct cons WORD (payload | 2) is a Cons.
-    (nelisp-asm-arm64-cmp-imm buf 'x9 2)
+    (nelisp-asm-arm64-cmp-imm buf 'x9 (nelisp-value-layout-constant :cons))
     (nelisp-asm-arm64-b-cond buf 'eq cons-value)
-    (nelisp-asm-arm64-cmp-imm buf 'x9 6)
+    (nelisp-asm-arm64-cmp-imm buf 'x9 (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-arm64-b-cond buf 'ne legacy)
-    (nelisp-asm-arm64-sub-imm buf 'x0 'x0 6)
+    (nelisp-asm-arm64-sub-imm buf 'x0 'x0 (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-arm64-define-label buf legacy)
     (nelisp-heap-accessors-arm64-sexp-tag buf 'x0 'x0)
     (nelisp-asm-arm64-mov-imm64 buf 'x9 63)
@@ -25296,7 +25308,7 @@ The twin of the x86-64 `emit-string-word-fields': the header is at WORD - 4,
 without its top bit) and the data pointer at +24.  The scaled loads reach only
 multiples of 8, so HDR = WORD - 4 is formed first (LEN may be the register WORD
 is in).  LEN or PTR nil skips that register.  TMP and HDR are clobbered."
-  (nelisp-asm-arm64-sub-imm buf hdr word 4)
+  (nelisp-asm-arm64-sub-imm buf hdr word (nelisp-value-layout-constant :string))
   (when len
     (let* ((id (nelisp-aot-compiler--gensym "strw-a64"))
            (done (intern (format "%s-done" id))))
@@ -25314,7 +25326,7 @@ is in).  LEN or PTR nil skips that register.  TMP and HDR are clobbered."
   "Emit a branch to LABEL unless REG is a String WORD (low bits 100; aarch64)."
   (nelisp-asm-arm64-mov-imm64 buf tmp 7)
   (nelisp-asm-arm64-and-reg-reg buf tmp reg tmp)
-  (nelisp-asm-arm64-cmp-imm buf tmp 4)
+  (nelisp-asm-arm64-cmp-imm buf tmp (nelisp-value-layout-constant :string))
   (nelisp-asm-arm64-b-cond buf 'ne label))
 
 (defun nelisp-aot-compiler--emit-symbol-object-redirect-arm64 (buf reg tmp &optional redirected-label)
@@ -25333,15 +25345,15 @@ clobbered."
          (take (intern (format "%s-take" id))))
     (nelisp-asm-arm64-mov-imm64 buf tmp 7)
     (nelisp-asm-arm64-and-reg-reg buf tmp reg tmp)
-    (nelisp-asm-arm64-cmp-imm buf tmp 6)
+    (nelisp-asm-arm64-cmp-imm buf tmp (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-arm64-b-cond buf 'ne done)
-    (nelisp-asm-arm64-sub-imm buf reg reg 6)
+    (nelisp-asm-arm64-sub-imm buf reg reg (nelisp-value-layout-constant :vectorlike))
     (nelisp-heap-accessors-arm64-ldrb-imm buf tmp reg 0)
     (nelisp-asm-arm64-cmp-imm buf tmp 4)
     (nelisp-asm-arm64-b-cond buf 'eq take)
     (nelisp-asm-arm64-cmp-imm buf tmp 16)
     (nelisp-asm-arm64-b-cond buf 'eq take)
-    (nelisp-asm-arm64-add-imm buf reg reg 6)
+    (nelisp-asm-arm64-add-imm buf reg reg (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-arm64-b buf done)
     (nelisp-asm-arm64-define-label buf take)
     (nelisp-heap-accessors-arm64-ldr-imm buf reg reg 8)
@@ -25358,9 +25370,9 @@ The string accessors that follow read a String WORD through its header
          (done (intern (format "%s-done" id))))
     (nelisp-asm-arm64-mov-imm64 buf tmp 7)
     (nelisp-asm-arm64-and-reg-reg buf tmp reg tmp)
-    (nelisp-asm-arm64-cmp-imm buf tmp 6)
+    (nelisp-asm-arm64-cmp-imm buf tmp (nelisp-value-layout-constant :vectorlike))
     (nelisp-asm-arm64-b-cond buf 'ne done)
-    (nelisp-asm-arm64-sub-imm buf reg reg 6)
+    (nelisp-asm-arm64-sub-imm buf reg reg (nelisp-value-layout-constant :vectorlike))
     (nelisp-heap-accessors-arm64-ldr-imm buf reg reg 8)
     (nelisp-asm-arm64-define-label buf done)))
 
@@ -25545,7 +25557,7 @@ cell), the latter read through its header."
     ;; A String WORD compares by its header; what is neither it nor a legacy view is not equal.
     (nelisp-asm-arm64-mov-imm64 buf 'x9 7)
     (nelisp-asm-arm64-and-reg-reg buf 'x9 'x1 'x9)
-    (nelisp-asm-arm64-cmp-imm buf 'x9 4)
+    (nelisp-asm-arm64-cmp-imm buf 'x9 (nelisp-value-layout-constant :string))
     (nelisp-asm-arm64-b-cond buf 'eq string-lbl)
     (nelisp-aot-compiler--emit-unless-view-arm64 buf 'x1 'x9 false-lbl)
     (nelisp-heap-accessors-arm64-sexp-tag buf 'x0 'x1)
@@ -25612,11 +25624,11 @@ the full reader, whose units define the helper (possibly in another unit).")
     (unless nelisp-aot-compiler-arm64-no-symbol-word-eq
       (nelisp-asm-arm64-mov-imm64 buf 'x9 7)
       (nelisp-asm-arm64-and-reg-reg buf 'x9 'x1 'x9)
-      (nelisp-asm-arm64-cmp-imm buf 'x9 6)
+      (nelisp-asm-arm64-cmp-imm buf 'x9 (nelisp-value-layout-constant :vectorlike))
       (nelisp-asm-arm64-b-cond buf 'eq object-lbl)
       (nelisp-asm-arm64-mov-imm64 buf 'x9 7)
       (nelisp-asm-arm64-and-reg-reg buf 'x9 'x2 'x9)
-      (nelisp-asm-arm64-cmp-imm buf 'x9 6)
+      (nelisp-asm-arm64-cmp-imm buf 'x9 (nelisp-value-layout-constant :vectorlike))
       (nelisp-asm-arm64-b-cond buf 'eq object-lbl))
     (nelisp-aot-compiler--emit-unless-view-arm64 buf 'x1 'x9 tag-false-lbl)
     (nelisp-aot-compiler--emit-unless-view-arm64 buf 'x2 'x9 tag-false-lbl)

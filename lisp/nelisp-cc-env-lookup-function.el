@@ -54,23 +54,23 @@ The result is the raw function WORD, or 2 for the internal void marker."
          '(let* ((entry (nelisp_mirror_lookup_entry_owned mirror-ptr name-ptr)))
             (if (= entry 0) 2
               (let* ((w (nl_record_slot_word entry 1)))
-                (if (if (= (logand w 1) 1) 0
+                (if (if (vw-is immediate w) 0
                       (if (= (nl_val_tag w) 16)
                           (= (heap-sexp-payload w) (heap-sexp-payload unbound-ptr))
                         0))
                     2 w))))))
     (if (member (getenv "NELISP_SYMCELL_DISABLE") '("function" "all"))
         general
-      `(if (if (= (logand name-ptr 7) 6)
-               (let* ((kind (logand (ptr-read-u8 (- name-ptr 6) 0) 63)))
+      `(if (if (vw-is vectorlike name-ptr)
+               (let* ((kind (logand (ptr-read-u8 (vw-addr vectorlike name-ptr) 0) 63)))
                  (if (= kind 4) 1 (= kind 16)))
              0)
            ;; The owned symbol itself identifies the cell, including a
            ;; private-obarray symbol and one retained after uninterning.
            ;; Qunbound is a legacy tag-16 view with a small identity.
            ;; Direct symbol words carry their object address as identity.
-           (let* ((w (ptr-read-u64 name-ptr 18)))
-             (if (if (= (logand w 7) 0)
+           (let* ((w (ptr-read-u64 name-ptr (vw-off vectorlike 24))))
+             (if (if (vw-is view w)
                      (if (> w 4095)
                          (if (= (ptr-read-u8 w 0) 16)
                              (= (ptr-read-u64 w 8) (ptr-read-u64 unbound-ptr 8))
@@ -82,9 +82,9 @@ The result is the raw function WORD, or 2 for the internal void marker."
 
 (defun nelisp-cc-env-lookup-function--legacy-form (word)
   "Emit the public lookup representation for raw function WORD."
-  `(if (= (logand ,word 7) 6)
-       (if (= (logand (ptr-read-u8 (- ,word 6) 0) 63) 20)
-           (ptr-read-u64 (- ,word 6) 8) ,word)
+  `(if (vw-is vectorlike ,word)
+       (if (= (logand (ptr-read-u8 (vw-addr vectorlike ,word) 0) 63) 20)
+           (ptr-read-u64 (vw-addr vectorlike ,word) 8) ,word)
      ,word))
 
 (defun nelisp-cc-env-lookup-function--cell-status-form (outw)
@@ -100,7 +100,7 @@ The result is the raw function WORD, or 2 for the internal void marker."
            `(if ,(if (and (equal (nth 2 form) 2) (eq (nth 3 form) 'w)
                          ;; The direct-cell predicate already rejects tiny
                          ;; words before its first dereference (>4095).
-                         (not (equal (cadr (cadr form)) '(= (logand w 7) 0))))
+                         (not (equal (cadr (cadr form)) '(vw-is view w))))
                      `(if (< w 8) 0 ,(cadr form)) (cadr form))
                 ,(tail (nth 2 form)) ,(tail (nth 3 form))))
           ((memq (car-safe form) '(let let*))

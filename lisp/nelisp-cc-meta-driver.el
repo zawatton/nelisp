@@ -215,8 +215,8 @@
     (defun nelisp_meta_should_rebuild (src-path out-path result-slot)
       (nelisp_meta_zero2
        (nelisp_meta_should_rebuild_inner
-        (alloc-bytes 32 8)
-        (alloc-bytes 32 8)
+        (alloc-bytes (vw-slot) 8)
+        (alloc-bytes (vw-slot) 8)
         src-path
         out-path
         result-slot)

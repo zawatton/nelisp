@@ -15,10 +15,10 @@
     ;; Closure objects (heap kind 23): the first slot holds the
     ;; (closure ENV ARGS . BODY) cons WORD.
     (defun nl_cl_unwrap (w)
-      (if (= (logand w 7) 6)
+      (if (vw-is vectorlike w)
           (if (< w 4096) w
-            (if (= (logand (ptr-read-u8 (- w 6) 0) 63) 23) (ptr-read-u64 (- w 6) 8) w))
-        (if (= (logand w 7) 0)
+            (if (= (logand (ptr-read-u8 (vw-addr vectorlike w) 0) 63) 23) (ptr-read-u64 (vw-addr vectorlike w) 8) w))
+        (if (vw-is view w)
             (if (< w 4096) w
               (if (= (ptr-read-u8 w 0) 23) (ptr-read-u64 (ptr-read-u64 w 8) 8) w))
           w)))
@@ -30,7 +30,7 @@
              (ptr-write-u64 obj 16 3)
              (ptr-write-u64 obj 24 3)
              (ptr-write-u64 obj 32 3)
-             (+ obj 6))))
+             (vw-ref vectorlike obj))))
     ;; A Lisp primitive reports as a subr. It has the ordinary closure's
     ;; prepared-entry slots followed by its name.
     (defun nl_cl_prim_wrap (c name)
@@ -41,12 +41,12 @@
              (ptr-write-u64 obj 24 3)
              (ptr-write-u64 obj 32 3)
              (ptr-write-u64 obj 40 name)
-             (+ obj 6))))
+             (vw-ref vectorlike obj))))
     ;; The name WORD of a Lisp primitive (a WORD or a view), else 0.
     (defun nl_k23_name (w)
-      (let* ((box (if (= (logand w 7) 6)
-                      (if (< w 4096) 0 (- w 6))
-                    (if (= (logand w 7) 0)
+      (let* ((box (if (vw-is vectorlike w)
+                      (if (< w 4096) 0 (vw-addr vectorlike w))
+                    (if (vw-is view w)
                         (if (< w 4096) 0
                           (if (= (ptr-read-u8 w 0) 23) (ptr-read-u64 w 8) 0))
                       0))))
@@ -74,7 +74,7 @@
       (if sym-ok (nelisp_cons_construct_w sym tail 0) (nl_abi_fail 1 0)))
 
     (defun nl_sf_lambda_with_tail_w (tail roots)
-      (let* ((sym (alloc-bytes 32 8)))
+      (let* ((sym (alloc-bytes (vw-slot) 8)))
         (ptr-write-u64 roots 8 tail)
         (ptr-write-u64 roots 16 sym)
         (nl_sf_lambda_with_sym_w (nl_sf_lambda_alloc_sym sym 0) tail sym roots)))
@@ -84,7 +84,7 @@
         (seq
          (ptr-write-u64 roots 8 captured)
          ;; A nonempty lexical marker distinguishes (closure (t) ...).
-         (let* ((capture (if (= captured 3) (nelisp_cons_construct_w 7 3 0) captured)))
+         (let* ((capture (if (= captured 3) (nelisp_cons_construct_w (vw-t) (vw-nil) 0) captured)))
            (ptr-write-u64 roots 8 capture)
            (nl_sf_lambda_with_tail_w (nelisp_cons_construct_w capture args 0) roots)))))
 
@@ -101,14 +101,14 @@
     (defun nl_sf_lambda_doc_slot_w (marker value)
       (let* ((tag (nl_val_tag value)))
         (if (or (= tag 5) (= tag 6) (= tag 14) (= tag 15)) value
-          (let* ((quote-view (alloc-bytes 32 8)))
+          (let* ((quote-view (alloc-bytes (vw-slot) 8)))
             (seq
              (sexp-write-symbol-lit quote-view "quote")
              (nelisp_cons_construct_w marker
                (nelisp_cons_construct_w
                  (nelisp_cons_construct_w quote-view
-                   (nelisp_cons_construct_w value 3 0) 0)
-                 3 0) 0))))))
+                   (nelisp_cons_construct_w value (vw-nil) 0) 0)
+                 (vw-nil) 0) 0))))))
 
     ;; Recognize commands whose interactive form follows computed documentation.
     ;; Evaluate the documentation in the defining environment and store its
@@ -133,7 +133,7 @@
                     (let* ((args (ptr-read-u64 roots 0))
                            (rest (nl_cons_cdr_word (nl_cons_cdr_word args)))
                            (doc (nl_sf_lambda_doc_slot_w marker value))
-                           (tail (if (= rest 3) (nelisp_cons_construct_w 3 3 0) rest))
+                           (tail (if (= rest 3) (nelisp_cons_construct_w (vw-nil) (vw-nil) 0) rest))
                            (normalized (nelisp_cons_construct_w (nl_cons_car_word args)
                                          (nelisp_cons_construct_w doc tail 0) 0)))
                       (seq (ptr-write-u64 roots 0 normalized) normalized)))))))

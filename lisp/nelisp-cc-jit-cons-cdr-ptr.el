@@ -35,7 +35,7 @@
 
 (defconst nelisp-cc-jit-cons-cdr-ptr--source
   '(defun nl_cons_cdr_ptr (arg)
-      (let* ((box (if (= (logand arg 7) 2) (- arg 2)
+      (let* ((box (if (vw-is cons arg) (vw-addr cons arg)
                     (if (= (nl_val_tag arg) 7) (nl_word_payload arg) 0))))
         (if (/= box 0)
           (let ((word (heap-read-u64 box 8)))
@@ -47,12 +47,12 @@
             ;; native stack alone keeps alive, and the callers read a symbol
             ;; through the semantic accessors (`sexp-tag', `heap-sexp-data' ...).
             (if (= (logand word 5) 0) word
-              (if (= (logand word 7) 6)
-                  (if (or (= (logand (heap-read-u64 (- word 6) 0) 63) 4)
-                          (= (logand (heap-read-u64 (- word 6) 0) 63) 16))
+              (if (vw-is vectorlike word)
+                  (if (or (= (logand (heap-read-u64 (vw-addr vectorlike word) 0) 63) 4)
+                          (= (logand (heap-read-u64 (vw-addr vectorlike word) 0) 63) 16))
                       word
-                    (extern-call nl_sexp_clone_into word (alloc-bytes 32 8)))
-                (extern-call nl_sexp_clone_into word (alloc-bytes 32 8))))) 0)))
+                    (extern-call nl_sexp_clone_into word (alloc-bytes (vw-slot) 8)))
+                (extern-call nl_sexp_clone_into word (alloc-bytes (vw-slot) 8))))) 0)))
   "AOT source for `nl_cons_cdr_ptr' (Doc 147 Phase 3 materialiser).
 Doc 216 S2.1: a direct cons WORD (payload | 2) is returned as it is,
 like a legacy view; callers read it through the semantic accessors.

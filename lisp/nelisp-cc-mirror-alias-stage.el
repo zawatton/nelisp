@@ -25,7 +25,7 @@
     (defun nelisp_mirror_alias_stage_true_p (value-ptr)
       ;; Check the value, not merely a discriminant: flag storage is required
       ;; to contain canonical Sexp::T.
-      (let ((true-slot (alloc-bytes 32 8)))
+      (let ((true-slot (alloc-bytes (vw-slot) 8)))
         (sexp-write-t true-slot)
         (let ((is-true (= (bf_eq2 value-ptr true-slot) 1)))
           (dealloc-bytes true-slot 32 8)
@@ -80,11 +80,11 @@
     ;; Sexp form.  A pointer WORD's box is copied (what `wf_copy32' of the
     ;; old view did); an immediate is written as its storage form.
     (defun nl_mas_root_store_word (dst w)
-      (if (= (logand w 1) 0)
+      (if (vw-is heap w)
           (wf_copy32 dst w)
         (seq
-         (ptr-write-u64 dst 0 (if (= (logand w 3) 1) 2 (if (= w 3) 0 1)))
-         (ptr-write-u64 dst 8 (if (= (logand w 3) 1) (sar w 2) 0))
+         (ptr-write-u64 dst 0 (if (vw-is fixnum w) 2 (if (vw-is nil w) 0 1)))
+         (ptr-write-u64 dst 8 (if (vw-is fixnum w) (sar w 2) 0))
          (ptr-write-u64 dst 16 0)
          (ptr-write-u64 dst 24 0)
          dst)))

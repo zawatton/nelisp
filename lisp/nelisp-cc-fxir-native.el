@@ -319,8 +319,8 @@ semantics, so discard them rather than retaining property-value aliases."
            (equal (nth 4 nelisp-cc-fxir-native--condition-row)
                   nelisp-cc-fxir-native--condition-syntax)
            (stringp nelisp-cc-fxir-native--condition-hash))
-      `(/= ,v 3)
-    `(if (= ,v 3) 0 (if (/= (logand ,v 7) 0) 1 (nc_truthy_slow ,v)))))
+      `(vw-isnt nil ,v)
+    `(if (vw-is nil ,v) 0 (if (vw-isnt view ,v) 1 (nc_truthy_slow ,v)))))
 
 (defun nelisp-cc-fxir-native--frame-forms (argc)
   (setq nelisp-cc-fxir-native--maxargc (max nelisp-cc-fxir-native--maxargc argc))
@@ -405,21 +405,21 @@ equal ID.  `fset' to a closure, a symbol, another subr or an advice object
 changes the cell, so the test fails and the generic call runs.  SITE is the
 call cache vector (kind 8, symbol in slot 0) or the symbol itself."
   `(let* ((lgs ,site)
-          (lgsym (if (= (logand lgs 7) 6)
+          (lgsym (if (vw-is vectorlike lgs)
                      (if (< lgs 4096) 0
-                       (let* ((lgh (ptr-read-u64 (- lgs 6) 0)))
-                         (if (= (logand lgh 63) 8) (ptr-read-u64 (- lgs 6) 8)
+                       (let* ((lgh (ptr-read-u64 (vw-addr vectorlike lgs) 0)))
+                         (if (= (logand lgh 63) 8) (ptr-read-u64 (vw-addr vectorlike lgs) 8)
                            (if (= (logand lgh 63) 4) lgs 0))))
                    0))
-          (lgsy (if (= (logand lgsym 7) 6)
+          (lgsy (if (vw-is vectorlike lgsym)
                     (if (< lgsym 4096) 0
-                      (if (= (logand (ptr-read-u64 (- lgsym 6) 0) 63) 4) lgsym 0))
+                      (if (= (logand (ptr-read-u64 (vw-addr vectorlike lgsym) 0) 63) 4) lgsym 0))
                   0))
-          (lgfn (if (= lgsy 0) 0 (ptr-read-u64 (+ lgsy 18) 0))))
-     (if (= (logand lgfn 7) 6)
+          (lgfn (if (= lgsy 0) 0 (ptr-read-u64 (+ lgsy (vw-off vectorlike 24)) 0))))
+     (if (vw-is vectorlike lgfn)
          (if (< lgfn 4096) 0
-           (if (= (logand (ptr-read-u64 (- lgfn 6) 0) 63) 20)
-               (= (logand (shr (ptr-read-u64 (- lgfn 6) 0) 8) 255) ,id)
+           (if (= (logand (ptr-read-u64 (vw-addr vectorlike lgfn) 0) 63) 20)
+               (= (logand (shr (ptr-read-u64 (vw-addr vectorlike lgfn) 0) 8) 255) ,id)
              0))
        0)))
 
@@ -428,13 +428,13 @@ call cache vector (kind 8, symbol in slot 0) or the symbol itself."
 \(OP is `+' or `-', at least three VALS), or to -1 for the generic call.
 Same checks as the binary `:inline' arm: every word a fixnum (tag 01) and no
 partial result leaving the 62-bit range.  -1 never is a fixnum word."
-  (let* ((fix (let ((e `(= (logand ,(car (last vals)) 3) 1)))
+  (let* ((fix (let ((e `(vw-is fixnum ,(car (last vals)))))
                 (dolist (v (cdr (reverse vals)))
-                  (setq e `(if (= (logand ,v 3) 1) ,e 0)))
+                  (setq e `(if (vw-is fixnum ,v) ,e 0)))
                 e))
          (ok `(= (sar (shl ,r 2) 2) ,r))
          ;; Innermost: tag the final result.
-         (acc `(setq ,r (+ (shl ,r 2) 1))))
+         (acc `(setq ,r (vw-fixnum-shl ,r))))
     (dolist (v (reverse (nthcdr 2 vals)))
       (setq acc `(seq (setq ,r (,op ,r (sar ,v 2)))
                       (if ,ok ,acc (setq ,r -1)))))
@@ -451,14 +451,14 @@ partial result leaving the 62-bit range.  -1 never is a fixnum word."
          (write (memq name '(aset nelisp--raw-aset)))
          (access
           (if write
-              `(if ,(if raw `(/= (logand ,c 7) 0) 1)
+              `(if ,(if raw `(vw-isnt view ,c) 1)
                    (seq
                     (if (and (= array-kind 8) (= (logand array-header 192) 192))
                         (wf_dirty)
                       (atomic-fetch-add 268435544 1))
                     (ptr-write-u64 array-data array-offset
                                    ,(if raw c
-                                      `(if (and (= array-kind 12) (/= (logand ,c 3) 1))
+                                      `(if (and (= array-kind 12) (vw-isnt fixnum ,c))
                                            (nl_word_canon ,c) ,c)))
                     ,c)
                  0)
@@ -466,10 +466,10 @@ partial result leaving the 62-bit range.  -1 never is a fixnum word."
     `(let* ((array-word ,a)
             (index-word ,b)
             (result
-             (if (and (= (logand array-word 7) 6) (>= array-word 4096)
-                      (= (logand index-word 3) 1)
+             (if (and (vw-is vectorlike array-word) (>= array-word 4096)
+                      (vw-is fixnum index-word)
                       ,(if raw `(nc_raw_subr_p ,(or site 'site)) 1))
-                 (let* ((array-data (- array-word 6))
+                 (let* ((array-data (vw-addr vectorlike array-word))
                         (array-header (ptr-read-u64 array-data 0))
                         (array-kind (logand array-header 63))
                         (array-length (sar array-header 8))
@@ -512,7 +512,7 @@ form, needed by the guarded (redefinable) primitives."
     (pcase (cons name n)
       ;; `logand' has no GNU opcode: a function-cell guard, then the tagged
       ;; words' logand (tags 01 & 01 = 01 stays a fixnum word).
-      (`(logand . 2) `(if (if (= (logand ,a 3) 1) (= (logand ,b 3) 1) 0)
+      (`(logand . 2) `(if (if (vw-is fixnum ,a) (vw-is fixnum ,b) 0)
                           (if ,(nelisp-cc-fxir-native--subr-guard
                                 (or site 'site) nelisp-cc-fxir-native--logand-subr-hdr-id)
                               (logand ,a ,b) 0)
@@ -541,67 +541,67 @@ form, needed by the guarded (redefinable) primitives."
             (,(if (eq name 'fboundp) 'nc_fboundp_fast 'nc_boundp_fast) env ,a)
           0))
       ;; Bcar / Bcdr on a direct cons; nil gives nil.
-      (`(car . 1) `(if (= (logand ,a 7) 2) (ptr-read-u64 (- ,a 2) 0) (if (= ,a 3) 3 0)))
-      (`(cdr . 1) `(if (= (logand ,a 7) 2) (ptr-read-u64 (- ,a 2) 8) (if (= ,a 3) 3 0)))
+      (`(car . 1) `(if (vw-is cons ,a) (ptr-read-u64 (vw-addr cons ,a) 0) (if (vw-is nil ,a) 3 0)))
+      (`(cdr . 1) `(if (vw-is cons ,a) (ptr-read-u64 (vw-addr cons ,a) 8) (if (vw-is nil ,a) 3 0)))
       ((or `(car-safe . 1) `(cdr-safe . 1))
-       `(if (= (logand ,a 7) 2)
-            (ptr-read-u64 (- ,a 2) ,(if (eq name 'car-safe) 0 8))
-          (if (if (= (logand ,a 1) 1) 1 (= (logand ,a 7) 4)) 3 0)))
+       `(if (vw-is cons ,a)
+            (ptr-read-u64 (vw-addr cons ,a) ,(if (eq name 'car-safe) 0 8))
+          (if (if (vw-is immediate ,a) 1 (vw-is string ,a)) 3 0)))
       ;; Match the bytecode cons write, including its escape/dependency barrier.
       ((or `(setcar . 2) `(setcdr . 2))
        (let ((carp (eq name 'setcar)))
-         `(if (and (= (logand ,a 7) 2) (/= (logand ,b 7) 0)
+         `(if (and (vw-is cons ,a) (vw-isnt view ,b)
                    ,(nelisp-cc-fxir-native--subr-guard (or site 'site) (if carp 23 22)))
               (seq (,(if carp 'wf_dirty_fx_object 'wf_dirty_fx_cdr) ,a)
-                   (ptr-write-u64 (- ,a 2) ,(if carp 0 8) ,b)
+                   (ptr-write-u64 (vw-addr cons ,a) ,(if carp 0 8) ,b)
                    ,b)
             0)))
       ;; Bconsp ... Bintegerp (`wf_bytecode_predicate'): an immediate, a direct
       ;; cons (010) and a string (100) are decided by their class; an object
       ;; (110) by its header kind out of line (`nc_pred6'); a legacy view goes
       ;; out.  nc3: the string and object classes are decided here too.
-      (`(consp . 1) `(if (= (logand ,a 7) 2) 7 (if (= (logand ,a 1) 1) 3
-                                                (if (= (logand ,a 7) 4) 3
-                                                  (if (= (logand ,a 7) 6) (nc_pred6 58 ,a) 0)))))
+      (`(consp . 1) `(if (vw-is cons ,a) 7 (if (vw-is immediate ,a) 3
+                                                (if (vw-is string ,a) 3
+                                                  (if (vw-is vectorlike ,a) (nc_pred6 58 ,a) 0)))))
       ;; Bnot: nil is the word 3 (or a legacy view); every other direct word is not nil.
-      ((or `(null . 1) `(not . 1)) `(if (= ,a 3) 7 (if (/= (logand ,a 7) 0) 3 0)))
+      ((or `(null . 1) `(not . 1)) `(if (vw-is nil ,a) 7 (if (vw-isnt view ,a) 3 0)))
       ;; Beq: identical words, different immediates and different direct
       ;; conses are decided by identity. An immediate cannot be one of the
       ;; ordinary symbol objects (kinds 4 and 16). Keep positioned symbols
       ;; and legacy views in the word helper so their identity is preserved.
       (`(eq . 2)
        `(if (= ,a ,b) 7
-          (if (if (= (logand ,a 1) 1)
-                  (if (= (logand ,b 1) 1) 1
-                    (if (and (= (logand ,b 7) 6) (>= ,b 4096))
-                        (let* ((kind (logand (ptr-read-u8 (- ,b 6) 0) 63)))
+          (if (if (vw-is immediate ,a)
+                  (if (vw-is immediate ,b) 1
+                    (if (and (vw-is vectorlike ,b) (>= ,b 4096))
+                        (let* ((kind (logand (ptr-read-u8 (vw-addr vectorlike ,b) 0) 63)))
                           (or (= kind 4) (= kind 16)))
                       0))
-                (if (= (logand ,a 7) 2) (= (logand ,b 7) 2) 0))
-              3 (if (= (wf_bytecode_w_eqw ,a ,b) 1) 7 3))))
-      (`(integerp . 1) `(if (= (logand ,a 3) 1) 7 (if (= (logand ,a 1) 1) 3
-                                                    (if (= (logand ,a 7) 6) (nc_pred6 168 ,a)
-                                                      (if (= (logand ,a 7) 0) 0 3)))))
-      (`(numberp . 1) `(if (= (logand ,a 3) 1) 7 (if (= (logand ,a 1) 1) 3
-                                                   (if (= (logand ,a 7) 6) (nc_pred6 167 ,a)
-                                                     (if (= (logand ,a 7) 0) 0 3)))))
-      (`(symbolp . 1) `(if (= (logand ,a 1) 1) (if (= (logand ,a 3) 1) 3 7)
-                         (if (= (logand ,a 7) 6) (nc_pred6 57 ,a)
-                           (if (= (logand ,a 7) 0) 0 3))))
+                (if (vw-is cons ,a) (vw-is cons ,b) 0))
+              3 (if (= (wf_bytecode_w_eqw ,a ,b) 1) (vw-t) (vw-nil)))))
+      (`(integerp . 1) `(if (vw-is fixnum ,a) 7 (if (vw-is immediate ,a) 3
+                                                    (if (vw-is vectorlike ,a) (nc_pred6 168 ,a)
+                                                      (if (vw-is view ,a) 0 3)))))
+      (`(numberp . 1) `(if (vw-is fixnum ,a) 7 (if (vw-is immediate ,a) 3
+                                                   (if (vw-is vectorlike ,a) (nc_pred6 167 ,a)
+                                                     (if (vw-is view ,a) 0 3)))))
+      (`(symbolp . 1) `(if (vw-is immediate ,a) (if (vw-is fixnum ,a) (vw-nil) (vw-t))
+                         (if (vw-is vectorlike ,a) (nc_pred6 57 ,a)
+                           (if (vw-is view ,a) 0 3))))
       ((or `(recordp . 1) `(vectorp . 1))
        `(if ,(nelisp-cc-fxir-native--subr-guard
               (or site 'site) (+ 17 (if (eq name 'recordp) 126 92)))
             (let* ((tag (logand ,a 7)))
-              (if (= tag 6)
+              (if (= tag (vw-tag vectorlike))
                   (if (< ,a 4096) 0
-                    (if (= (logand (ptr-read-u8 (- ,a 6) 0) 63)
+                    (if (= (logand (ptr-read-u8 (vw-addr vectorlike ,a) 0) 63)
                            ,(if (eq name 'recordp) 12 8))
-                        7 3))
-                (if (= tag 0) 0 3)))
+                        (vw-t) (vw-nil)))
+                (if (= tag (vw-tag view)) 0 3)))
           0))
-      (`(stringp . 1) `(if (= (logand ,a 7) 4) 7
-                         (if (= (logand ,a 7) 6) (nc_pred6 59 ,a)
-                           (if (= (logand ,a 7) 0) 0 3))))
+      (`(stringp . 1) `(if (vw-is string ,a) 7
+                         (if (vw-is vectorlike ,a) (nc_pred6 59 ,a)
+                           (if (vw-is view ,a) 0 3))))
       ;; type-of predicates: header-kind tests of an object word (class 110),
       ;; guarded by the live function cell (directcall id + 17 as `recordp').
       ((or `(hash-table-p . 1) `(nelisp--native-hash-table-p . 1)
@@ -614,10 +614,10 @@ form, needed by the guarded (redefinable) primitives."
                      (_ '(140 . 23)))))
          `(if ,(nelisp-cc-fxir-native--subr-guard (or site 'site) (+ 17 (car spec)))
               (let* ((tag (logand ,a 7)))
-                (if (= tag 6)
+                (if (= tag (vw-tag vectorlike))
                     (if (< ,a 4096) 0
-                      (if (= (logand (ptr-read-u8 (- ,a 6) 0) 63) ,(cdr spec)) 7 3))
-                  (if (= tag 0) 0 3)))
+                      (if (= (logand (ptr-read-u8 (vw-addr vectorlike ,a) 0) 63) ,(cdr spec)) (vw-t) (vw-nil)))
+                  (if (= tag (vw-tag view)) 0 3)))
             0)))
       ;; type-of: the native kernel, guarded by the live function cell (id 141);
       ;; a decline (0) takes the generic call.
@@ -630,37 +630,37 @@ form, needed by the guarded (redefinable) primitives."
       (`(char-table-p . 1)
        `(if ,(nelisp-cc-fxir-native--subr-guard (or site 'site) (+ 17 136))
             (let* ((tag (logand ,a 7)))
-              (if (= tag 6)
+              (if (= tag (vw-tag vectorlike))
                   (if (< ,a 4096) 0
-                    (let* ((k (logand (ptr-read-u8 (- ,a 6) 0) 63)))
+                    (let* ((k (logand (ptr-read-u8 (vw-addr vectorlike ,a) 0) 63)))
                       (if (= k 9) 7 (if (= k 8) 0 (if (= k 12) 0 3)))))
-                (if (= tag 0) 0 3)))
+                (if (= tag (vw-tag view)) 0 3)))
           0))
       ;; A Lisp primitive: kind 23 with a name in the last slot (size 2 or 5).
       (`(nelisp--lisp-primitive-p . 1)
        `(if ,(nelisp-cc-fxir-native--subr-guard (or site 'site) (+ 17 139))
             (let* ((tag (logand ,a 7)))
-              (if (= tag 6)
+              (if (= tag (vw-tag vectorlike))
                   (if (< ,a 4096) 0
-                    (let* ((h (ptr-read-u64 (- ,a 6) 0)))
+                    (let* ((h (ptr-read-u64 (vw-addr vectorlike ,a) 0)))
                       (if (= (logand h 63) 23)
                           (let* ((size (sar h 8)))
                             (if (if (= size 2) 1 (= size 5))
-                                (if (= (ptr-read-u64 (- ,a 6) (* size 8)) 0) 3 7)
+                                (if (= (ptr-read-u64 (vw-addr vectorlike ,a) (* size 8)) 0) (vw-nil) (vw-t))
                               3))
                         3)))
-                (if (= tag 0) 0 3)))
+                (if (= tag (vw-tag view)) 0 3)))
           0))
-      (`(listp . 1) `(if (= ,a 3) 7 (if (= (logand ,a 7) 2) 7
-                                     (if (= (logand ,a 7) 6) (nc_pred6 60 ,a)
-                                       (if (= (logand ,a 7) 0) 0 3)))))
+      (`(listp . 1) `(if (vw-is nil ,a) 7 (if (vw-is cons ,a) 7
+                                     (if (vw-is vectorlike ,a) (nc_pred6 60 ,a)
+                                       (if (vw-is view ,a) 0 3)))))
       ;; Bleq / Bgeq on two fixnums (GNU arithcompare's fixnum case).
-      (`(<= . 2) `(if (if (= (logand ,a 3) 1) (= (logand ,b 3) 1) 0) (if (<= ,a ,b) 7 3) 0))
-      (`(>= . 2) `(if (if (= (logand ,a 3) 1) (= (logand ,b 3) 1) 0) (if (>= ,a ,b) 7 3) 0))
+      (`(<= . 2) `(if (if (vw-is fixnum ,a) (vw-is fixnum ,b) 0) (if (<= ,a ,b) (vw-t) (vw-nil)) 0))
+      (`(>= . 2) `(if (if (vw-is fixnum ,a) (vw-is fixnum ,b) 0) (if (>= ,a ,b) (vw-t) (vw-nil)) 0))
       ;; Bmult / Brem on fixnums: out of line (overflow and zero divisor go
       ;; to the generic call, which signals as GNU does).
-      (`(* . 2) `(if (if (= (logand ,a 3) 1) (= (logand ,b 3) 1) 0) (nc_mul_fast ,a ,b) 0))
-      (`(% . 2) `(if (if (= (logand ,a 3) 1) (if (= (logand ,b 3) 1) (/= ,b 1) 0) 0)
+      (`(* . 2) `(if (if (vw-is fixnum ,a) (vw-is fixnum ,b) 0) (nc_mul_fast ,a ,b) 0))
+      (`(% . 2) `(if (if (vw-is fixnum ,a) (if (vw-is fixnum ,b) (/= ,b 1) 0) 0)
                      (nc_rem_fast ,a ,b) 0))
       ;; Bequal: identical words, else `wf_eqd' (the public equal's own
       ;; decision; 2 -- records, cycles, deep nesting -- takes the generic call).
@@ -676,30 +676,30 @@ form, needed by the guarded (redefinable) primitives."
        `(let* ((value ,a)
                (tag (logand value 7)))
           (cond
-           ((= value 3) 1)
-           ((= tag 4)
-            (let* ((n (logand (ptr-read-u64 (- value 4) 0) 9223372036854775807)))
+           ((vw-is nil value) 1)
+           ((= tag (vw-tag string))
+            (let* ((n (logand (ptr-read-u64 (vw-addr string value) 0) 9223372036854775807)))
               (if (< n ,(nelisp-value-width-constant lp64 :fixnum-limit))
-                  (+ (shl n 2) 1) 0)))
-           ((= tag 2)
-            (if (and (= (logand (ptr-read-u64 (- value 2) 0) 7) 6)
+                  (vw-fixnum-shl n) 0)))
+           ((= tag (vw-tag cons))
+            (if (and (vw-is vectorlike (ptr-read-u64 (vw-addr cons value) 0))
                      (= (nl_closure_shape_p value) 1))
                 0
               (let* ((n 0) (cur value))
-                (seq (while (and (= (logand cur 7) 2) (<= n 65536))
-                       (seq (setq cur (ptr-read-u64 (- cur 2) 8))
+                (seq (while (and (vw-is cons cur) (<= n 65536))
+                       (seq (setq cur (ptr-read-u64 (vw-addr cons cur) 8))
                             (setq n (+ n 1))))
-                     (if (= cur 3) (+ (shl n 2) 1) 0)))))
-           ((= tag 6)
+                     (if (vw-is nil cur) (vw-fixnum-shl n) 0)))))
+           ((= tag (vw-tag vectorlike))
             (if (< value 4096) 0
-              (let* ((header (ptr-read-u64 (- value 6) 0))
+              (let* ((header (ptr-read-u64 (vw-addr vectorlike value) 0))
                      (n (sar header 8)))
                 (if (and (= (logand header 63) 8) (>= n 0) (/= n 7))
-                    (+ (shl n 2) 1) 0))))
+                    (vw-fixnum-shl n) 0))))
            (t (nc_bool_length value)))))
       ;; Bmax / Bmin on two fixnums: tagged fixnum words order as their values.
-      (`(max . 2) `(if (and (= (logand ,a 3) 1) (= (logand ,b 3) 1)) (if (< ,a ,b) ,b ,a) 0))
-      (`(min . 2) `(if (and (= (logand ,a 3) 1) (= (logand ,b 3) 1)) (if (> ,a ,b) ,b ,a) 0))
+      (`(max . 2) `(if (and (vw-is fixnum ,a) (vw-is fixnum ,b)) (if (< ,a ,b) ,b ,a) 0))
+      (`(min . 2) `(if (and (vw-is fixnum ,a) (vw-is fixnum ,b)) (if (> ,a ,b) ,b ,a) 0))
       ((or `(aref . 2) `(aset . 3)
            `(nelisp--raw-aref . 2) `(nelisp--raw-aset . 3))
        (nelisp-cc-fxir-native--array-fast name a b c site))
@@ -767,13 +767,13 @@ Answers (STMTS . RESULT-TEMP)."
   ;; WORD + 2 + 8K, a symbol's function cell at WORD + 18.
   ;; nc5: the guard inline in each nc_d_ID, as GNU's funcall_general is
   ;; inline in Ffuncall: no call on the path every direct call takes.
-  '(if (= (logand site 7) 6)
-       (let* ((gsym (ptr-read-u64 (+ site 2) 0)))
-         (if (if (= (logand gsym 7) 6) (>= gsym 4096) 0)
-             (let* ((cell (ptr-read-u64 (+ gsym 18) 0)))
-               (if (if (= cell 3) 0 (= cell (ptr-read-u64 (+ site 26) 0)))
-                   (let* ((grec (ptr-read-u64 (+ site 34) 0)))
-                     (if (if (= (logand grec 7) 6) (= (ptr-read-u64 (+ grec 58) 0) 3) 0)
+  '(if (vw-is vectorlike site)
+       (let* ((gsym (ptr-read-u64 (+ site (vw-off vectorlike 8)) 0)))
+         (if (if (vw-is vectorlike gsym) (>= gsym 4096) 0)
+             (let* ((cell (ptr-read-u64 (+ gsym (vw-off vectorlike 24)) 0)))
+               (if (if (= cell 3) 0 (= cell (ptr-read-u64 (+ site (vw-off vectorlike 32)) 0)))
+                   (let* ((grec (ptr-read-u64 (+ site (vw-off vectorlike 40)) 0)))
+                     (if (if (vw-is vectorlike grec) (= (ptr-read-u64 (+ grec (vw-off vectorlike 64)) 0) 3) 0)
                          (if (= (heap-read-u64 env 168) 0)
                              (if (= (logand (heap-read-u64 (+ env 112) 0) 2097152) 0)
                                  (if (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0) grec
@@ -814,10 +814,10 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
   ;; Raw loads (`ptr-read-u64'): the state, the record and the frames
   ;; vector's data are runtime memory, never a String WORD, so the String-aware
   ;; `heap-read-u64' (an `nl_string_read64' call at offsets 0-24) is not used.
-  '(let* ((bfn (ptr-read-u64 (+ site 2) 0))
+  '(let* ((bfn (ptr-read-u64 (+ site (vw-off vectorlike 8)) 0))
           (bstate (ptr-read-u64 env 176))
           (bdepth (if (= bstate 0) 32768 (ptr-read-u64 bstate 0))))
-     (if (if (>= bdepth 32768) 1 (= (logand bfn 7) 0))
+     (if (if (>= bdepth 32768) 1 (vw-is view bfn))
          (nl_n4_push_words_cold env bfn stk argc)
        (let* ((bfr (+ bstate (+ 64 (shl bdepth 6))))
               (bfd (ptr-read-u64 env 40))
@@ -828,7 +828,7 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
           (ptr-write-u64 bfr 16 (logior 257 (shl (logand (heap-read-u64 env 112) 2097152) 3)))
           (ptr-write-u64 bfr 24 (+ (* stk 65536) argc))
           (ptr-write-u64 bfr 32 (sar (ptr-read-u64 bfd 24) 2))
-          (ptr-write-u64 bfr 40 (+ bfd 6))
+          (ptr-write-u64 bfr 40 (vw-ref vectorlike bfd))
           (ptr-write-u64 bfr 56 (if (= link 0) 3 (nl_n4_cut_of_link link)))
           (ptr-write-u64 bstate 0 (+ bdepth 1))
           bfr))))
@@ -841,19 +841,19 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
          (nlw (1+ (* 4 (- -16 id))))
          (restbits (if (>= rest 0) (* 65536 (1+ rest)) 0)))
     `(defun ,(intern (format "nc_d_%d" id)) (env site stk argc resw oslot)
-       (let* ((symbol (if (and (>= site 4096) (= (logand site 7) 6))
-                          (ptr-read-u64 (+ site 2) 0) 3))
-              (cell (if (if (and (>= symbol 4096) (= (logand symbol 7) 6))
-                            (= (logand (ptr-read-u8 symbol -6) 63) 4)
+       (let* ((symbol (if (and (>= site 4096) (vw-is vectorlike site))
+                          (ptr-read-u64 (+ site (vw-off vectorlike 8)) 0) 3))
+              (cell (if (if (and (>= symbol 4096) (vw-is vectorlike symbol))
+                            (= (logand (ptr-read-u8 symbol (vw-off vectorlike 0)) 63) 4)
                           0)
-                        (ptr-read-u64 (+ symbol 18) 0) 3))
-              (box (if (and (>= cell 4096) (= (logand cell 7) 6))
+                        (ptr-read-u64 (+ symbol (vw-off vectorlike 24)) 0) 3))
+              (box (if (and (>= cell 4096) (vw-is vectorlike cell))
                        ;; Match m5_fx_prepared_box, including its optional name bit.
-                       (if (= (logand (ptr-read-u64 cell -6) -257) 1047) (- cell 6) 0)
+                       (if (= (logand (ptr-read-u64 cell (vw-off vectorlike 0)) -257) 1047) (vw-addr vectorlike cell) 0)
                      0))
               (rec ,(cl-subst nelisp-cc-fxir-native--legacy-site-rec-form
                               'LEGACY-SITE-RECORD nelisp-cc-fxir-native--site-rec-form)))
-         (if (if (= rec 0) 0 (= (ptr-read-u64 (+ rec 10) 0) ,nlw))
+         (if (if (= rec 0) 0 (= (ptr-read-u64 (+ rec (vw-off vectorlike 16)) 0) ,nlw))
              ;; `m5_fx_callout' then `m5_fx_call_words' minus the lookups the
              ;; guard replaced: the definition kept in the caller's XW word, the
              ;; backtrace record, the recursion budget (`m5_fx_run').
@@ -869,7 +869,7 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
                             depth-status
                           (seq (ptr-write-u64 (+ env 96) 0 next-depth)
                                (let* ((status
-                                       (,(intern (format "nc_%d" id)) (ptr-read-u64 (+ rec 2) 0) env
+                                       (,(intern (format "nc_%d" id)) (ptr-read-u64 (+ rec (vw-off vectorlike 8)) 0) env
                                         prepared-out 0
                                         (+ argc ,restbits) stk resw)))
                                  (ptr-write-u64 env 96 depth)
@@ -991,20 +991,20 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
          (vals (cdr args)) (a (nth 0 vals)) (b (or (nth 1 vals) 3))
          (op (if (and nelisp-cc-fxir-native--mutant (= op 6)) 14 op))
          (r (nelisp-cc-fxir-native--temp))
-         (both `(if (= (logand ,a 3) 1) (= (logand ,b 3) 1) 0))
+         (both `(if (vw-is fixnum ,a) (vw-is fixnum ,b) 0))
          (fast (pcase op
                  ;; Tagged fixnum words order as their values; 1+/1- stay in
                  ;; range below the largest / above the smallest fixnum word.
                  ((or 4 5) `(if ,both
                                 (seq (setq ,r (,(if (= op 4) '+ '-) (sar ,a 2) (sar ,b 2)))
-                                     (if (= (sar (shl ,r 2) 2) ,r) (setq ,r (+ (shl ,r 2) 1))
+                                     (if (= (sar (shl ,r 2) 2) ,r) (setq ,r (vw-fixnum-shl ,r))
                                        (setq ,r -1)))
                               (setq ,r -1)))
-                 (6 `(setq ,r (if ,both (if (< ,a ,b) 7 3) -1)))
-                 (13 `(setq ,r (if ,both (if (= ,a ,b) 7 3) -1)))
-                 (14 `(setq ,r (if ,both (if (> ,a ,b) 7 3) -1)))
-                 (7 `(setq ,r (if (if (= (logand ,a 3) 1) (< ,a 9223372036854775805) 0) (+ ,a 4) -1)))
-                 (15 `(setq ,r (if (if (= (logand ,a 3) 1) (> ,a -9223372036854775807) 0) (- ,a 4) -1))))))
+                 (6 `(setq ,r (if ,both (if (< ,a ,b) (vw-t) (vw-nil)) -1)))
+                 (13 `(setq ,r (if ,both (if (= ,a ,b) (vw-t) (vw-nil)) -1)))
+                 (14 `(setq ,r (if ,both (if (> ,a ,b) (vw-t) (vw-nil)) -1)))
+                 (7 `(setq ,r (if (if (vw-is fixnum ,a) (< ,a 9223372036854775805) 0) (+ ,a 4) -1)))
+                 (15 `(setq ,r (if (if (vw-is fixnum ,a) (> ,a -9223372036854775807) 0) (vw-addr string ,a) -1))))))
     (nelisp-cc-fxir-native--frame-forms (length vals))
     (cons (append (car args)
                   (list (cons nil fast)
@@ -1053,13 +1053,13 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
            (cons
             (list
              (cons t
-                   `(if (and (= (logand ,obj 7) 6) (>= ,obj 4096)
+                   `(if (and (vw-is vectorlike ,obj) (>= ,obj 4096)
                              (= ,(nelisp-cc-fxir-native--cv index) 1)
                              ,(nelisp-cc-fxir-native--subr-guard
                                (nelisp-cc-fxir-native--cv site) 143))
                         (setq ,r
-                              (if (= (logand (ptr-read-u8 (- ,obj 6) 0) 63) 12)
-                                  (let* ((actual (ptr-read-u64 (- ,obj 6) 8))
+                              (if (= (logand (ptr-read-u8 (vw-addr vectorlike ,obj) 0) 63) 12)
+                                  (let* ((actual (ptr-read-u64 (vw-addr vectorlike ,obj) 8))
                                          (expected ,(nelisp-cc-fxir-native--cv type)))
                                     ,(nelisp-cc-fxir-native--inline-fast 'eq '(actual expected)))
                                 3))
@@ -1099,7 +1099,7 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
          (setq nelisp-cc-fxir-native--ncatch (1+ nelisp-cc-fxir-native--ncatch))
          (cons (append (car lt)
                        (nelisp-cc-fxir-native--win)
-                       (list (cons (nelisp-cc-fxir-native--op-fallible-p :catch) `(seq (setq ,depth (+ (shl nb 2) 1))
+                       (list (cons (nelisp-cc-fxir-native--op-fallible-p :catch) `(seq (setq ,depth (vw-fixnum-shl nb))
                                            (nc_catch_push env ,node ,(cdr lt))
                                            ,(nelisp-cc-fxir-native--value-block lb r)
                                            (nc_catch_pop env ,node)
@@ -1128,7 +1128,7 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                            ,(if var `(setq ,var (m5_fx_exit_condition 0 0)) '(m5_fx_exit_condition 0 0))
                            ,(nelisp-cc-fxir-native--value-block (cdr h) r))
                     ,chain)))
-         (cons (list (cons (nelisp-cc-fxir-native--op-fallible-p :condition-case) `(seq (setq ,depth (+ (shl nb 2) 1))
+         (cons (list (cons (nelisp-cc-fxir-native--op-fallible-p :condition-case) `(seq (setq ,depth (vw-fixnum-shl nb))
                                    ,(nelisp-cc-fxir-native--value-block lb r)
                                    (if (= st 0)
                                        ,(if ls
@@ -1143,11 +1143,11 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
               (r (nelisp-cc-fxir-native--temp))
               (rc (nelisp-cc-fxir-native--temp)) (fl (nelisp-cc-fxir-native--temp))
               (tg (nelisp-cc-fxir-native--temp)) (vl (nelisp-cc-fxir-native--temp)))
-         (cons (list (cons (nelisp-cc-fxir-native--op-fallible-p :unwind-protect) `(seq (setq ,depth (+ (shl nb 2) 1))
+         (cons (list (cons (nelisp-cc-fxir-native--op-fallible-p :unwind-protect) `(seq (setq ,depth (vw-fixnum-shl nb))
                                    ,(nelisp-cc-fxir-native--value-block lb r)
                                    (if (> st 0)
-                                       (seq (setq ,rc (+ (shl st 2) 1))
-                                            (setq ,fl (+ (shl (heap-read-u64 268435472 0) 2) 1))
+                                       (seq (setq ,rc (vw-fixnum-shl st))
+                                            (setq ,fl (vw-fixnum-shl (heap-read-u64 268435472 0)))
                                             (setq ,tg (nl_exit_tag_w))
                                             (setq ,vl (nl_exit_val_w))
                                             (setq nb (nc_unbind_to env nb (sar ,depth 2)))
@@ -1208,12 +1208,12 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                                          (setq st (nc_late_varset env ,name ,v))
                                        ,(if (nth 4 n)
                                             `(seq (wf_dirty_fx_cdr ,slot)
-                                                  (ptr-write-u64 (- ,slot 2) 8 (nl_word_canon ,v)))
+                                                  (ptr-write-u64 (vw-addr cons ,slot) 8 (nl_word_canon ,v)))
                                           `(setq ,slot ,v))))))
              v)))
     (:late-special-p
      (let ((slot (nelisp-cc-fxir-native--local (nth 1 n))) (r (nelisp-cc-fxir-native--temp)))
-       (cons (list (cons nil `(setq ,r (if (= ,slot 2) 7 3)))) r)))
+       (cons (list (cons nil `(setq ,r (if (= ,slot 2) (vw-t) (vw-nil))))) r)))
     (:seq
      (let ((stmts nil) (val 3) (rest (cdr n)))
        (while rest
@@ -1267,7 +1267,7 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
             (nspec (nth 3 n))
             (depth (and (assq :late-bind bindings) (nelisp-cc-fxir-native--temp)))
             (stmts (when depth
-                     (list (cons nil `(setq ,depth (+ (shl nb 2) 1)))))))
+                     (list (cons nil `(setq ,depth (vw-fixnum-shl nb)))))))
        (dolist (it bindings)
          (let* ((l (nelisp-cc-fxir-native--lower (nth 2 it)))
                 (v (cdr l)))
@@ -1292,7 +1292,7 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                               ;; kinds such as 16) takes the shared test.  Kept small: the
                               ;; units have a size bound.
                               (list (cons (nelisp-cc-fxir-native--op-fallible-p :late-bind)
-                                          `(if (if (= (logand (if (= (logand ,name 7) 6) (ptr-read-u64 (- ,name 6) 0) 0) 16447) 4)
+                                          `(if (if (= (logand (if (vw-is vectorlike ,name) (ptr-read-u64 (vw-addr vectorlike ,name) 0) 0) 16447) 4)
                                                    1
                                                  (= (nc_late_special_p env ,name) 0))
                                                  (setq ,slot ,v)
@@ -1397,11 +1397,11 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
              ;; in WOUT. The prepared epoch protects the validated guard.
              (if (if (= out -1) 0
                    (let* ((ec (ptr-read-u64 base 8)))
-                     (if (= ec 3) 0
-                       (if (if (= (logand ec 7) 6)
-                               (let* ((ecell (ptr-read-u64 (+ ec 2) 0)))
-                                 (if (= (logand ecell 7) 6)
-                                     (= (ptr-read-u64 (+ ecell 2) 0) (ptr-read-u64 (+ ec 10) 0))
+                     (if (vw-is nil ec) 0
+                       (if (if (vw-is vectorlike ec)
+                               (let* ((ecell (ptr-read-u64 (+ ec (vw-off vectorlike 8)) 0)))
+                                 (if (vw-is vectorlike ecell)
+                                     (= (ptr-read-u64 (+ ecell (vw-off vectorlike 8)) 0) (ptr-read-u64 (+ ec (vw-off vectorlike 16)) 0))
                                    0))
                              0)
                            0
@@ -1495,8 +1495,8 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; for symbol objects so a defvar executed after harvest is still seen.
     ;; Views and old symbol records retain the evaluator's lookup.
     (defun nc_late_special_p (env name)
-      (if (= (logand name 7) 6)
-          (let* ((flags (ptr-read-u64 (- name 6) 0))
+      (if (vw-is vectorlike name)
+          (let* ((flags (ptr-read-u64 (vw-addr vectorlike name) 0))
                  (kind (logand flags 63)))
             (if (if (= kind 4) 1 (= kind 16))
                 (if (= (logand flags 16384) 0) 0 1)
@@ -1558,21 +1558,21 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; on the same rooted operand words. The generic resolver owns declines.
     (defun nc_call (env site stk argc resw oslot)
       (let* ((sym (nc_site_sym site))
-             (fn (if (= sym 0) 0 (ptr-read-u64 (- sym 6) 24)))
+             (fn (if (= sym 0) 0 (ptr-read-u64 (vw-addr vectorlike sym) 24)))
              (cls (logand fn 7))
-             (header (if (and (= cls 6) (>= fn 4096))
-                         (ptr-read-u64 (- fn 6) 0) 0))
+             (header (if (and (= cls (vw-tag vectorlike)) (>= fn 4096))
+                         (ptr-read-u64 (vw-addr vectorlike fn) 0) 0))
              (kind (logand header 63))
              (status
               (cond
                ((= kind 20)
                 (nc_boxed_subr_call env sym fn header stk argc resw))
-               ((= cls 2) (m5_fx_subr_direct env sym fn stk argc argc resw))
+               ((= cls (vw-tag cons)) (m5_fx_subr_direct env sym fn stk argc argc resw))
                ((= kind 4)
                 ;; Match the VM's one-hop Subr alias. The original symbol
                 ;; names the call in backtraces; other aliases use resolution.
-                (let* ((target (ptr-read-u64 fn 18)))
-                  (if (= (logand target 7) 2)
+                (let* ((target (ptr-read-u64 fn (vw-off vectorlike 24))))
+                  (if (vw-is cons target)
                       (m5_fx_subr_direct env sym target stk argc argc resw)
                     (m5_fx_call_subr_resolved env sym target stk argc resw))))
                ((and (or (= kind 23) (= kind 17))
@@ -1592,7 +1592,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                        (if (/= d 2) d
                          (if (= (nl_sb_worker_p env) 1) -5
                            (nc_desc_call env site sym fn stk argc resw oslot))))))
-                   ((and (= cls 2) (= (nl_sb_worker_p env) 0))
+                   ((and (= cls (vw-tag cons)) (= (nl_sb_worker_p env) 0))
                     (seq
                      (if (< (ptr-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
                      (nc_builtin_call env site sym fn stk argc resw oslot 0)))
@@ -1624,7 +1624,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
               (ptr-write-u64 slot 0 3)
               (while (= (nl_val_tag layout) 7)
                 (let* ((entry (nl_cons_car_word layout))
-                       (cell (if (= (logand entry 3) 1)
+                       (cell (if (vw-is fixnum entry)
                                  (ptr-read-u64 stk (* (+ 2 (sar entry 2)) 8))
                                entry)))
                   (seq
@@ -1638,21 +1638,21 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; The call site's symbol, from its cache [SYMBOL ...] or the site itself;
     ;; 0 unless it is an interned symbol object (whose function cell is +24).
     (defun nc_site_sym (site)
-      (let* ((s (if (= (logand site 7) 6)
+      (let* ((s (if (vw-is vectorlike site)
                     (if (< site 4096) 0
-                      (if (= (logand (ptr-read-u64 (- site 6) 0) 63) 8) (ptr-read-u64 (- site 6) 8) site))
+                      (if (= (logand (ptr-read-u64 (vw-addr vectorlike site) 0) 63) 8) (ptr-read-u64 (vw-addr vectorlike site) 8) site))
                   0)))
-        (if (= (logand s 7) 6)
-            (if (< s 4096) 0 (if (= (logand (ptr-read-u64 (- s 6) 0) 63) 4) s 0))
+        (if (vw-is vectorlike s)
+            (if (< s 4096) 0 (if (= (logand (ptr-read-u64 (vw-addr vectorlike s) 0) 63) 4) s 0))
           0)))
     ;; The raw accessors have no unique id in the Subr header. Verify the
     ;; builtin name stored in the live object before bypassing dispatch.
     (defun nc_raw_subr_p (site)
       (let* ((symbol (nc_site_sym site))
-             (fn (if (= symbol 0) 0 (ptr-read-u64 (+ symbol 18) 0))))
-        (if (and (= (logand fn 7) 6) (>= fn 4096)
-                 (= (logand (ptr-read-u8 (- fn 6) 0) 63) 20))
-            (let* ((name (nl_eic_builtin_name (ptr-read-u64 (- fn 6) 8))))
+             (fn (if (= symbol 0) 0 (ptr-read-u64 (+ symbol (vw-off vectorlike 24)) 0))))
+        (if (and (vw-is vectorlike fn) (>= fn 4096)
+                 (= (logand (ptr-read-u8 (vw-addr vectorlike fn) 0) 63) 20))
+            (let* ((name (nl_eic_builtin_name (ptr-read-u64 (vw-addr vectorlike fn) 8))))
               (if (= name 0) 0 (= (nl_sym_sid name) (nl_sym_sid symbol))))
           0)))
     ;; Guarded direct subr call: the inline guard at the call site proved the live
@@ -1665,12 +1665,12 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; SAME staged words, which owns the error and its backtrace.
     (defun nc_dsubr_call (env site stk argc resw oslot)
       (let* ((sym (nc_site_sym site))
-             (fn (if (= sym 0) 0 (ptr-read-u64 (- sym 6) 24))))
+             (fn (if (= sym 0) 0 (ptr-read-u64 (vw-addr vectorlike sym) 24))))
         (seq (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
              ;; Re-read the header and check arity, debug policy and depth.
              ;; The checked leaves can use the existing rooted arguments.
-             (let* ((hdr (if (= (logand fn 7) 6)
-                             (if (< fn 4096) 0 (ptr-read-u64 (- fn 6) 0))
+             (let* ((hdr (if (vw-is vectorlike fn)
+                             (if (< fn 4096) 0 (ptr-read-u64 (vw-addr vectorlike fn) 0))
                            0))
                     (desc (sar hdr 8))
                     (id (- (logand desc 255) 17))
@@ -1700,8 +1700,8 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; took when it was the cell itself (`nc_builtin_call'), with no
     ;; "builtin" name test: the object proves it.
     (defun nc_desc_call (env site sym fn stk argc resw oslot)
-      (let* ((p (shr (ptr-read-u64 (- fn 6) 0) 33))
-             (legacy (ptr-read-u64 (- fn 6) 8)))
+      (let* ((p (shr (ptr-read-u64 (vw-addr vectorlike fn) 0) 33))
+             (legacy (ptr-read-u64 (vw-addr vectorlike fn) 8)))
         (if (= p 0) (nc_builtin_call env site sym legacy stk argc resw oslot 1)
           (let* ((desc (logior (logand p 63) (shl (shr p 6) 8))))
             (if (= (nl_subr_arity_bad desc argc) 1) -5
@@ -1821,61 +1821,61 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; Baref fast path: a record or plain vector object and an in-range fixnum
     ;; index; 0 (never a WORD) leaves the case to the generic call.
     (defun nc_aref_fast (arr index)
-      (if (= (logand arr 7) 4)
+      (if (vw-is string arr)
           (if (< arr 4096) 0
-            (if (= (logand index 3) 1)
-                (let* ((hdr (- arr 4)) (i (sar index 2)))
+            (if (vw-is fixnum index)
+                (let* ((hdr (vw-addr string arr)) (i (sar index 2)))
                   (if (< i 0) 0
                     (if (< (ptr-read-u64 hdr 8) 0)
                         (if (>= i (logand (ptr-read-u64 hdr 0) 9223372036854775807)) 0
                           (let* ((data (ptr-read-u64 hdr 24)))
                             (if (< data 4096) 0
-                              (+ (* (ptr-read-u8 data i) 4) 1))))
+                              (vw-fixnum (ptr-read-u8 data i)))))
                       0)))
               0))
-      (if (= (logand arr 7) 6)
+      (if (vw-is vectorlike arr)
           (if (< arr 4096) 0
-            (if (= (logand index 3) 1)
-                (let* ((hdr (ptr-read-u64 (- arr 6) 0)) (k (logand hdr 63)) (i (sar index 2)))
+            (if (vw-is fixnum index)
+                (let* ((hdr (ptr-read-u64 (vw-addr vectorlike arr) 0)) (k (logand hdr 63)) (i (sar index 2)))
                   (if (= k 12)
                       (if (if (< i 1) 1 (> i (sar hdr 8))) 0
-                        (heap-read-u64 (- arr 6) (+ 16 (* (- i 1) 8))))
+                        (heap-read-u64 (vw-addr vectorlike arr) (+ 16 (* (- i 1) 8))))
                     (if (= k 8)
                         (if (= (bf_nemacs_char_table_owned_vector_p arr) 1) 0
                           (if (= (sar hdr 8) 7) 0
                             (if (if (< i 0) 1 (>= i (sar hdr 8))) 0
-                              (heap-read-u64 (- arr 6) (+ 8 (* i 8))))))
+                              (heap-read-u64 (vw-addr vectorlike arr) (+ 8 (* i 8))))))
                       0)))
               0))
         ;; Genuine BoolVector is a legacy tag-10 slot, not a vectorlike
         ;; header: its payload box owns N bits and low-bit-first bytes.
-        (if (= (logand arr 7) 0)
+        (if (vw-is view arr)
             (if (< arr 4096) 0
-              (if (= (logand index 3) 1)
+              (if (vw-is fixnum index)
                   (if (= (ptr-read-u8 arr 0) 10)
                       (let* ((box (ptr-read-u64 arr 8)) (i (sar index 2)))
-                        (if (if (< box 4096) 1 (/= (logand box 7) 0)) 0
+                        (if (if (< box 4096) 1 (vw-isnt view box)) 0
                           (if (if (< i 0) 1 (>= i (ptr-read-u64 box 0))) 0
                             (let* ((data (ptr-read-u64 box 8)))
                               (if (< data 4096) 0
                                 (if (= (logand (sar (ptr-read-u8 data (sar i 3))
                                                    (logand i 7)) 1) 0)
-                                    3 7))))))
+                                    (vw-nil) (vw-t)))))))
                     0)
                 0))
           0))))
     ;; Baset fast path on a record slot K > 0 or a plain vector element, as
     ;; `wf_bytecode_vector_primitive' installs it; 0 for the generic call.
     (defun nc_aset_fast (arr index value)
-      (if (= (logand arr 7) 6)
+      (if (vw-is vectorlike arr)
           (if (< arr 4096) 0
-            (if (= (logand index 3) 1)
-                (let* ((hdr (ptr-read-u64 (- arr 6) 0)) (k (logand hdr 63)) (i (sar index 2)))
+            (if (vw-is fixnum index)
+                (let* ((hdr (ptr-read-u64 (vw-addr vectorlike arr) 0)) (k (logand hdr 63)) (i (sar index 2)))
                   (if (= k 12)
                       (if (if (< i 1) 1 (> i (sar hdr 8))) 0
                         (seq (atomic-fetch-add 268435544 1)
-                             (ptr-write-u64 (+ (- arr 6) (+ 16 (* (- i 1) 8))) 0
-                                            (if (= (logand value 3) 1) value (nl_word_canon value)))
+                             (ptr-write-u64 (+ (vw-addr vectorlike arr) (+ 16 (* (- i 1) 8))) 0
+                                            (if (vw-is fixnum value) value (nl_word_canon value)))
                              value))
                     (if (= k 8)
                         (if (= (bf_nemacs_char_table_owned_vector_p arr) 1) 0
@@ -1883,7 +1883,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                             (if (if (< i 0) 1 (>= i (sar hdr 8))) 0
                               (seq (if (= (logand hdr 192) 192)
                                        (wf_dirty) (atomic-fetch-add 268435544 1))
-                                   (ptr-write-u64 (+ (- arr 6) (+ 8 (* i 8))) 0 value)
+                                   (ptr-write-u64 (+ (vw-addr vectorlike arr) (+ 8 (* i 8))) 0 value)
                                    value))))
                       0)))
               0))
@@ -1897,32 +1897,32 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; flag-dependent) goes out.
     (defun nc_pred6 (op a)
       (if (< a 4096) 0
-        (let* ((k (logand (ptr-read-u64 (- a 6) 0) 63)))
-          (if (= op 59) (if (if (= k 5) 1 (if (= k 6) 1 (if (= k 14) 1 (= k 15)))) 7 3)
-            (if (= op 168) (if (if (= k 2) 1 (= k 13)) 7 3)
-              (if (= op 167) (if (if (= k 2) 1 (if (= k 3) 1 (= k 13))) 7 3)
-                (if (= op 60) (if (if (= k 0) 1 (= k 7)) 7 3)
-                  (if (= op 58) (if (= k 7) 7 3)
+        (let* ((k (logand (ptr-read-u64 (vw-addr vectorlike a) 0) 63)))
+          (if (= op 59) (if (if (= k 5) 1 (if (= k 6) 1 (if (= k 14) 1 (= k 15)))) (vw-t) (vw-nil))
+            (if (= op 168) (if (if (= k 2) 1 (= k 13)) (vw-t) (vw-nil))
+              (if (= op 167) (if (if (= k 2) 1 (if (= k 3) 1 (= k 13))) (vw-t) (vw-nil))
+                (if (= op 60) (if (if (= k 0) 1 (= k 7)) (vw-t) (vw-nil))
+                  (if (= op 58) (if (= k 7) (vw-t) (vw-nil))
                     (if (= k 19) 0
-                      (if (if (= k 4) 1 (if (= k 16) 1 (if (= k 0) 1 (= k 1)))) 7 3))))))))))
+                      (if (if (= k 4) 1 (if (= k 16) 1 (if (= k 0) 1 (= k 1)))) (vw-t) (vw-nil)))))))))))
     ;; `fboundp' of an interned or other kind-4 symbol object, read from its
     ;; function cell (+24) as `bf_function_cell_w' does: 7, 3, or 0 to take the
     ;; generic call.  Words 0, 2, 3 and the unbound marker are nil.  A legacy
     ;; view (low bits 0) or a kind-0 object may itself be nil and declines.
     (defun nc_fboundp_fast (env sym)
-      (if (= (logand sym 7) 6)
+      (if (vw-is vectorlike sym)
           (if (< sym 4096) 0
-            (if (= (logand (ptr-read-u8 (- sym 6) 0) 63) 4)
-                (let* ((w (ptr-read-u64 (- sym 6) 24)))
+            (if (= (logand (ptr-read-u8 (vw-addr vectorlike sym) 0) 63) 4)
+                (let* ((w (ptr-read-u64 (vw-addr vectorlike sym) 24)))
                   (if (= w 0) 3
                     (if (= w 2) 3
-                      (if (= w 3) 3
-                        (if (= (logand w 7) 0) 0
-                          (if (= (logand w 7) 6)
-                              (let* ((k (logand (ptr-read-u8 (- w 6) 0) 63)))
+                      (if (vw-is nil w) 3
+                        (if (vw-is view w) 0
+                          (if (vw-is vectorlike w)
+                              (let* ((k (logand (ptr-read-u8 (vw-addr vectorlike w) 0) 63)))
                                 (if (= k 0) 0
                                   (if (= k 16)
-                                      (if (= (wf_bytecode_w_unbound_p env w) 1) 3 7)
+                                      (if (= (wf_bytecode_w_unbound_p env w) 1) (vw-nil) (vw-t))
                                     7)))
                             7))))))
               0))
@@ -1932,14 +1932,14 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; capture), so aliases, buffer-local, forwarded and thread values decline.
     ;; An unbound keyword is left to the primitive.
     (defun nc_boundp_fast (env sym)
-      (if (= (logand sym 7) 6)
+      (if (vw-is vectorlike sym)
           (if (< sym 4096) 0
-            (if (= (logand (ptr-read-u64 (- sym 6) 0) 831) 4)
+            (if (= (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 831) 4)
                 (if (= (logior (ptr-read-u64 env 168)
                                (ptr-read-u64 (data-addr nl_thread_registry) 0))
                        0)
                     (if (/= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)
-                        (let* ((v (ptr-read-u64 (- sym 6) 16)))
+                        (let* ((v (ptr-read-u64 (vw-addr vectorlike sym) 16)))
                           (if (= (logand v 1) 1) 7
                             (if (= (wf_bytecode_w_unbound_p env v) 1)
                                 (if (= (bf_keyword_raw sym) 1) 0 3)
@@ -1954,13 +1954,13 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
       (let* ((x (sar a 2)) (y (sar b 2)))
         (if (if (= (sar (shl x 33) 33) x) (= (sar (shl y 33) 33) y) 0)
             (let* ((p (* x y)))
-              (if (= (sar (shl p 2) 2) p) (+ (shl p 2) 1) 0))
+              (if (= (sar (shl p 2) 2) p) (vw-fixnum-shl p) 0))
           0)))
     ;; Brem on two fixnum words, divisor not 0: GNU's truncating remainder
     ;; (`m5_fx_primitive_run' -17).
     (defun nc_rem_fast (a b)
       (let* ((x (sar a 2)) (y (sar b 2)))
-        (+ (shl (- x (* (/ x y) y)) 2) 1)))
+        (vw-fixnum-shl (- x (* (/ x y) y)))))
     ;; Bequal: `wf_eqd', the public equal's decision (`bf_equal_dispatch_w');
     ;; 2 (records, char-tables, positioned symbols, cycles, deep nesting) goes
     ;; to the generic call, which runs the Lisp reference.
@@ -1972,41 +1972,41 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     (defun nc_memq_fast (x l)
       (let* ((cur l) (res 0) (n 0))
         (seq
-         (while (if (= res 0) (= (logand cur 7) 2) 0)
-           (let* ((e (ptr-read-u64 (- cur 2) 0)))
+         (while (if (= res 0) (vw-is cons cur) 0)
+           (let* ((e (ptr-read-u64 (vw-addr cons cur) 0)))
              (if (if (= e x) 1 (if (= (logand (logand e x) 1) 1) 0 (wf_bytecode_w_eqw e x)))
                  (setq res cur)
-               (seq (setq cur (ptr-read-u64 (- cur 2) 8))
+               (seq (setq cur (ptr-read-u64 (vw-addr cons cur) 8))
                     (setq n (+ n 1))
                     (if (> n 65536) (setq res 1) 0)))))
-         (if (= res 1) 0 (if (/= res 0) res (if (= cur 3) 3 0))))))
+         (if (= res 1) 0 (if (/= res 0) res (if (vw-is nil cur) 3 0))))))
     (defun nc_assq_fast (key list)
       (wf_bytecode_w_assq_fast key list))
     ;; Bnthcdr (MODE 1) / Bnth (MODE 0): a fixnum count 0..65536 over direct
     ;; conses; a tail that is neither a cons nor nil before the count is used
     ;; up (the wrong-type error) goes out.
     (defun nc_nthcdr_fast (nw l mode)
-      (if (= (logand nw 3) 1)
+      (if (vw-is fixnum nw)
           (let* ((i (sar nw 2)) (cur l))
             (if (if (< i 0) 1 (> i 65536)) 0
               (seq
-               (while (if (> i 0) (= (logand cur 7) 2) 0)
-                 (seq (setq cur (ptr-read-u64 (- cur 2) 8)) (setq i (- i 1))))
-               (if (= cur 3) 3
+               (while (if (> i 0) (vw-is cons cur) 0)
+                 (seq (setq cur (ptr-read-u64 (vw-addr cons cur) 8)) (setq i (- i 1))))
+               (if (vw-is nil cur) 3
                  (if (> i 0) 0
                    (if (= mode 1) cur
-                     (if (= (logand cur 7) 2) (ptr-read-u64 (- cur 2) 0) 0)))))))
+                     (if (vw-is cons cur) (ptr-read-u64 (vw-addr cons cur) 0) 0)))))))
         0))
     ;; A genuine legacy bool vector stores its bit count in its payload.
     ;; Other unusual sequence representations take the generic call.
     (defun nc_bool_length (value)
-      (if (and (= (logand value 7) 0) (>= value 4096)
+      (if (and (vw-is view value) (>= value 4096)
                (= (ptr-read-u8 value 0) 10))
           (let* ((box (ptr-read-u64 value 8)))
-            (if (and (>= box 4096) (= (logand box 7) 0))
+            (if (and (>= box 4096) (vw-is view box))
                 (let* ((n (ptr-read-u64 box 0)))
                   (if (and (>= n 0) (< n ,(nelisp-value-width-constant lp64 :fixnum-limit)))
-                      (+ (shl n 2) 1) 0))
+                      (vw-fixnum-shl n) 0))
               0))
         0))
     ;; Bset (KIND 22) / Bsymbol_value (21): the VM's globals arm on A (and B)
@@ -2022,9 +2022,9 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
       ;; The generic arm of `m5_fx_run_body' for operands that are not both
       ;; immediate fixnums (bignum-range words, overflow): -1 asks for a call-out.
       (if (= (+ (m5_fx_int_p a) (m5_fx_int_p b)) 2)
-          (if (= op 6) (if (< (wf_bytecode_w_int a) (wf_bytecode_w_int b)) 7 3)
-            (if (= op 13) (if (= (wf_bytecode_w_int a) (wf_bytecode_w_int b)) 7 3)
-              (if (= op 14) (if (> (wf_bytecode_w_int a) (wf_bytecode_w_int b)) 7 3)
+          (if (= op 6) (if (< (wf_bytecode_w_int a) (wf_bytecode_w_int b)) (vw-t) (vw-nil))
+            (if (= op 13) (if (= (wf_bytecode_w_int a) (wf_bytecode_w_int b)) (vw-t) (vw-nil))
+              (if (= op 14) (if (> (wf_bytecode_w_int a) (wf_bytecode_w_int b)) (vw-t) (vw-nil))
                 (m5_fx_fix (if (= op 4) (+ (wf_bytecode_w_int a) (wf_bytecode_w_int b))
                              (- (wf_bytecode_w_int a) (wf_bytecode_w_int b)))))))
         ;; gnu562: a float operand computes in place (`m5_fx_float_arith').

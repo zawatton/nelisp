@@ -189,7 +189,7 @@
                          1)))))))))
 
     (defun nl_string_word_p (w)
-      (if (= (logand w 7) 4) (nl_string_header_p (- w 4)) 0))
+      (if (vw-is string w) (nl_string_header_p (vw-addr string w)) 0))
     (defun nl_string_kind (s)
       (if (< (heap-read-u64 s 8) 0) 14 5))
     (defun nl_string_capacity (s)
@@ -197,8 +197,8 @@
     ;; Physical reads of arbitrary raw byte buffers remain physical. Only
     ;; validated canonical WORDs select the legacy logical field mapping.
     (defun nl_string_field_header (p)
-      (if (= (logand p 7) 4)
-          (let* ((s (logand (- p 4) -32)))
+      (if (vw-is string p)
+          (let* ((s (logand (vw-addr string p) -32)))
             (if (= (nl_string_header_p s) 1) s 0)) 0))
     (defun nl_string_read64 (p off)
       ;; OFF=-1 is the old tag-byte read. Both widths return an i64 and
@@ -206,25 +206,25 @@
       ;; Every generic slot read of the runtime passes through here, so the
       ;; common case (a legacy slot or buffer address, low bits not 100) is
       ;; decided by one test, before any string state is loaded.
-      (if (/= (logand p 7) 4)
+      (if (vw-isnt string p)
           (if (= off -1) (heap-read-u8 p 0) (heap-read-u64 p off))
         (let* ((st (data-addr nl_strings_state))
-               (header (if (and (>= p (+ (heap-read-u64 st 96) 4))
-                                (< p (+ (heap-read-u64 st 104) 4)))
+               (header (if (and (>= p (vw-ref string (heap-read-u64 st 96)))
+                                (< p (vw-ref string (heap-read-u64 st 104))))
                            (nl_string_field_header p) 0)))
           (if (= off -1)
-              (if (and (/= header 0) (= p (+ header 4)))
+              (if (and (/= header 0) (= p (vw-ref string header)))
                   (nl_string_kind header) (heap-read-u8 p 0))
             (if (= header 0) (heap-read-u64 p off)
               (let* ((s header))
-                (setq off (+ off (- p (+ s 4))))
+                (setq off (+ off (- p (vw-ref string s))))
                 (if (= off 0) (nl_string_kind s)
                   (if (= off 8) (nl_string_capacity s)
                     (if (= off 16) (heap-read-u64 s 24)
                       (if (= off 24) (nl_string_nbytes s) (heap-read-u64 p off)))))))))))
     (defun nl_string_write64 (p off value)
       (if (= (nl_string_word_p p) 0) (ptr-write-u64 p off value)
-        (let* ((s (- p 4)))
+        (let* ((s (vw-addr string p)))
           (if (= off 8)
               (let* ((nv (if (= (logand value 4611686018427387904) 0)
                              (if (= (logand (heap-read-u64 s 0) 9223372036854775807)
@@ -244,7 +244,7 @@
                   (ptr-write-u64 p off value))))))))
     (defun nl_string_write8 (p off value)
       (if (and (= off 0) (= (nl_string_word_p p) 1))
-          (let* ((s (- p 4)))
+          (let* ((s (vw-addr string p)))
             (let* ((nv (if (= value 14) -1 (nl_string_nbytes s))))
               (seq (if (= (heap-read-u64 s 8) -2)
                        (if (< nv 0) (setq nv -2)
@@ -408,12 +408,12 @@
 		   (if (= bytes 0) 0
 		     (nl_string_copy_bytes bytes (heap-read-u64 s 24)
 					   n))
-		   (+ s 4)))))))
+		   (vw-ref string s)))))))
     (atomic-compare-exchange lock 1 0) word))
     ;; Out slots are caller-owned ABI transport. They never allocate an
     ;; alias object. nl_val_clone_into recovers the canonical header WORD.
     (defun nl_string_store_view (word out)
-      (let* ((s (- word 4)) (bytes (heap-read-u64 s 8)))
+      (let* ((s (vw-addr string word)) (bytes (heap-read-u64 s 8)))
         ;; Decode size_byte once when packing the compatibility transport.
         (if (< bytes 0)
             (seq (ptr-write-u64 out 0 14)
@@ -438,7 +438,7 @@
       ;; The canonical header owns representation flags. A caller's old
       ;; view must not resurrect multibyte state after clear-string.
       (let* ((s (nl_string_view_header sp)))
-        (if (= s 0) 0 (+ s 4))))
+        (if (= s 0) 0 (vw-ref string s))))
     (defun nl_string_mark (s)
       (if (= (nl_string_header_p s) 0) 0
         (if (if (>= s (heap-read-u64 (data-addr nl_strings_state) 160))
@@ -504,7 +504,7 @@
     (defun nl_string_pin_block (addr)
       (let* ((st (data-addr nl_strings_state))
              (mapping (nl_string_mapping_holding addr)))
-        (if (/= (logand mapping 7) 4) 0
+        (if (vw-isnt string mapping) 0
           (let* ((base (logand mapping -8)) (n (heap-read-u64 st 248))
                  (arr (heap-read-u64 st 240)) (i 0) (hit 0))
             (if (>= n 1000000) 0
@@ -566,7 +566,7 @@
                         (setq s owner) 0)
                     (setq d (+ d (nl_string_sdata_size n)))))) 0))
         (if (= s 0) 0
-          (seq (nl_gc_mark_word (+ s 4)) (nl_string_pin_block (heap-read-u64 s 24))
+          (seq (nl_gc_mark_word (vw-ref string s)) (nl_string_pin_block (heap-read-u64 s 24))
                (ptr-write-u64 st 56 1) 1))))
     (defun nl_compact_small_strings ()
       (let* ((st (data-addr nl_strings_state)) (tb (heap-read-u64 st 16)))
