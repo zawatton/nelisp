@@ -1171,7 +1171,10 @@ does, the directory is expanded first, so ~/... works."
 (defun emacs-process--call-process-command (program infile destination args cwd)
   "Build the synchronous child argv, using one shell for fd setup and CWD.
 The process-start pipe already merges stderr into stdout.  Directory and
-redirection paths are positional parameters, so the shell does not parse them."
+redirection paths are positional parameters, so the shell does not parse them.
+On Linux, apply a dynamically bound `process-environment' through `env' when
+it differs from the startup environment; the fallback process primitive only
+inherits the OS environment."
   (let* ((stderr (emacs-process--call-process-stderr-destination destination))
          (redirect-error
           (or (stringp stderr)
@@ -1181,7 +1184,15 @@ redirection paths are positional parameters, so the shell does not parse them."
                    (not (eq (car destination) :file))
                    (null stderr))))
          (discard (eq destination 0))
-         (command (cons program args)))
+         (command
+          (if (and (eq system-type 'gnu/linux)
+                   (not (emacs-process--startup-environment-p))
+                   (fboundp 'emacs-process-posix--resolved-environment))
+              (append (list "/usr/bin/env" "-i")
+                      (emacs-process-posix--resolved-environment
+                       process-environment nil)
+                      (cons program args))
+            (cons program args))))
     (if (or cwd infile redirect-error discard)
         (append
          (list emacs-process-shell-file-name
