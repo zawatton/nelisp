@@ -439,3 +439,9 @@ gamma delta
 - Added `par-cxcmd1-command-key-active-map`, which verifies a local `C-c x` binding wins over the global `describe-mode` binding. Both this row and `par-cxcmd1-command-key-help` pass; their GNU files are byte-stable from `/tmp`. The broad command count remains unchanged because Allout's default command still differs at final match data.
 - Next: recheck Allout's final match state and the remaining checkdoc/text group.
 - anvil: `nested-defun-read`, `file-replace-string`, `nested-defun-replace`, `file-create`, `nested-parens-check`, and `anvil-golden` helped. No patch.
+
+## Current buffer edit owner recheck (2026-06-10)
+- The older prebuilt runtime resolved `delete-char` to vendor `simple.elc`; the current owner is `emacs-buffer-builtins.el`. A focused `backward-delete-char` row now explicitly unbinds and reloads that owner before invoking the command; it matches GNU (12/12). The earlier default-source row also passes, so this corroborates the owner path without changing census counts.
+- Counts remain 2,372 compared, 1,740 equal, 397 fixed, 632 left (505 output differences, 127 process failures); 749 skipped.
+- Next: return to the largest remaining text and process group; checkdoc, Ediff, and Org rows need separate source-backed fixtures.
+- anvil: `defs-search`, `nested-defun-read`, `file-create`, `anvil-golden`, and `anvil-rowdiff` helped. No patch.
