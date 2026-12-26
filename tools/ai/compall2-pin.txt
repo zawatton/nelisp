@@ -484,3 +484,12 @@ nelisp--char-syntax-reference
 nelisp--syntax-table-reference
 nelisp--syntax-class-to-char-reference
 nelisp--syntax-after-reference
+nelisp--exact-quotient
+nelisp--hash-random-bytes
+nelisp--length-walk
+nelisp--line-invisible-p
+nelisp--lock-handler
+nelisp--markers-over
+nelisp--markers-place
+nelisp--visible-column-walk
+princ
