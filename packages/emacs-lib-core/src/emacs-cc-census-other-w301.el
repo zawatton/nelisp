@@ -164,3 +164,15 @@ TIMEOUT must be a number and MESSAGE must be a string."
 
 (provide 'emacs-cc-census-other-w301)
 ;;; emacs-cc-census-other-w301.el ends here
+
+(defun face-documentation (&rest arguments)
+  "Get the documentation string for FACE."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list '(1 . 1) (length arguments))))
+  (let* ((face (car arguments))
+         (alias (get face 'face-alias)))
+    (if alias
+        (let ((doc (documentation-property alias 'face-documentation)))
+          (format "%s is an alias for the face `%s'.%s" face alias
+                  (if doc (format "\n%s" doc) "")))
+      (documentation-property face 'face-documentation))))
