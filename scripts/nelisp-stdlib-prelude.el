@@ -12149,7 +12149,9 @@ the flag as t or nil."
         (setf (nelisp-buffer-unibyte b) (not flag))
       (when (or (nelisp-buffer-narrow-start b) (nelisp-buffer-narrow-end b))
         (error "Changing multibyteness in a narrowed buffer"))
-      (let* ((conv (if flag #'string-as-multibyte #'string-as-unibyte))
+      (let* ((conv (cond ((eq flag 'to) #'string-to-multibyte) ; raw bytes stay chars
+                         (flag #'string-as-multibyte)
+                         (t #'string-as-unibyte)))
              (map (lambda (pos) (1+ (length (funcall conv (substring text 0 (1- pos)))))))
              (pt (funcall map (or (nelisp-buffer-pend b) (1+ (nelisp-buffer-blen b)))))
              (new (funcall conv text))
