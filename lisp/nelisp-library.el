@@ -8,7 +8,7 @@
 (require 'nelisp-library-interface)
 
 (declare-function nelisp-library--windows-relocatable "nelisp-library-windows" (plan output))
-(declare-function nelisp-library--windows-shared "nelisp-library-windows" (plan output))
+(declare-function nelisp-library--windows-shared "nelisp-library-windows" (plan output &optional unit))
 (declare-function nelisp-library-windows-executable "nelisp-library-windows" (plan output))
 (declare-function nelisp-library--import-lib-name "nelisp-library-windows" (output))
 (declare-function nelisp-library--module-definition-name "nelisp-library-windows" (output))

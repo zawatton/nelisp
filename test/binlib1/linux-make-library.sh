@@ -167,11 +167,14 @@ refuse() { # STATUS PATTERN SPEC-FILE [ARGUMENT...]
 refuse 2 '^Usage:'
 refuse 2 '^Usage:' vec-lib.el out extra
 refuse 2 '^Usage:' --unknown
+refuse 2 '^Usage:' --target=macos vec-lib.el out
+refuse 2 '^Usage:' --target=windows-x86_64
 refuse 1 'nosuch\.el' nosuch.el out
 edit() { sed "$1" vec-lib.el > bad.el; }
 edit 's/:version "1.2.3"/:version "1.2-beta"/';   refuse 1 'numbers separated by dots' bad.el out
 edit 's/:version/:verson/';                       refuse 1 'Unknown library property: :verson' bad.el out
 edit 's/:function sum-bytes/:function absent/';   refuse 1 'unknown function: absent' bad.el out
+edit 's/:company/:compny/;s/:version-info/:version-inf/'; refuse 1 'Unknown library property: :version-inf' bad.el out
 edit 's/(pointer u64)/(pointer)/';                refuse 1 'Invalid C signature for sum_bytes' bad.el out
 edit 's/:args (double) :return double/:args (double) :return float/'
                                                   refuse 1 'Invalid C signature' bad.el out

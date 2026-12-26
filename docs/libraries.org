@@ -1,12 +1,13 @@
 #+TITLE: Building C libraries with NeLisp
 
-One command writes every Linux form of a library:
+One command writes every form of a library for one target:
 
 #+begin_src sh
 bin/nelisp --make-library vec-lib.el out     # or: make library SPEC=vec-lib.el OUT=out
+bin/nelisp --make-library --target=windows-x86_64 vec-lib.el out-windows
 #+end_src
 
-It runs on the NeLisp runtime alone (=NELISP_BIN=, else =target/nelisp=), without
+The target is =linux-x86_64= unless =--target== names another one. It runs on the NeLisp runtime alone (=NELISP_BIN=, else =target/nelisp=), without
 GNU Emacs, a C compiler or binutils. The specification file holds one
 property list, which is read and not evaluated. Paths in it start at its own
 directory.
@@ -15,16 +16,31 @@ directory.
 (:name "vec" :version "1.2.3" :sources ("vec.el")
  :exports ((:name sum_bytes :function sum-bytes :args (pointer u64) :return u64)
            (:name root :args (double) :return double))
- :imports (("libm.so.6" sqrt)))
+ :imports (("libm.so.6" sqrt))
+ :windows (:imports (("msvcrt.dll" sqrt)) :version-info (:company "Example")))
 #+end_src
 
-| File | Content |
+Keys inside =:linux= and =:windows= replace the common ones for that target.
+Both accept =:sources= and =:imports=, and =:windows= also =:icon=,
+=:version-info= and =:manifest= for the DLL.
+
+| Linux file | Content |
 |------+---------|
 | =lib/vec.o= | Relocatable object. |
 | =lib/libvec.a= | Static archive with a symbol index. |
 | =lib/libvec.so.1.2.3= | Shared library with SONAME =libvec.so.1=. The links =libvec.so.1= and =libvec.so= name it. |
 | =include/vec.h= | C and C++ header. |
 | =lib/pkgconfig/vec.pc= | pkg-config file, relocatable with the directory. |
+
+| Windows file | Content |
+|--------------+---------|
+| =lib/vec.obj= | Relocatable object. |
+| =lib/vec.lib= | Static library. |
+| =bin/vec.dll= | DLL. |
+| =lib/vec.dll.lib=, =lib/vec.def= | Import library and module definition of the DLL. |
+| =include/vec.h=, =lib/pkgconfig/vec.pc= | As on Linux. The pkg-config file selects the DLL. |
+
+Use one directory per target: the pkg-config files have the same name.
 
 Here =:version= must be numbers separated by dots, and =:imports= lists all
 outside functions, also for the static forms. The same specification gives the

@@ -7,4 +7,6 @@
            (:name root :args (double) :return double)
            (:name half :args (double) :return double)
            (:name via_callback :function via-callback :args (pointer i64) :return i64))
- :imports (("libm.so.6" "sqrt@GLIBC_2.2.5")))
+ :imports (("libm.so.6" "sqrt@GLIBC_2.2.5"))
+ :windows (:imports (("msvcrt.dll" sqrt))
+           :version-info (:company "NeLisp" :description "Vector functions")))
