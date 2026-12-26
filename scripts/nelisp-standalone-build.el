@@ -15985,6 +15985,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "mapcar")     :word . (wf_mapcar_w args env 0))
     ((:lit "reverse")    :word . (wf_reverse_w args env 0))
     ((:lit "delq")       :word . (wf_delq_w args env 0))
+    ((:lit "string")     :word . (wf_string_w args env 0))
     ((:lit "mapc")       :word . (wf_mapc_w args env 0))
     ;; --- M4 hash tables (cons-alist v1) ---
     ;; The raw constructor, under a private name so the prelude can wrap it
@@ -25824,6 +25825,31 @@ eval applyfn.")
           (nl_abi_fail (nl_cons_stash_void_function env sym) 0))))
     ;; 1 for a proper list; a dotted or circular one is 0, without signaling
     ;; (Brent's walk, as `wf_mapc_length_w').
+    ;; `string' of ASCII characters; anything else (errors included) is the
+    ;; prelude's `nelisp--string-reference'.
+    (defun wf_string_w (args env _pad)
+      (let* ((tail args) (n 0) (ok 1))
+        (seq
+         (while (if (= ok 1) (= (nl_val_tag tail) 7) 0)
+           (let* ((c (nl_cons_car_word tail)))
+             (seq
+              (if (if (= (nl_val_tag c) 2)
+                      (if (>= (nl_word_payload c) 0) (< (nl_word_payload c) 128) 0)
+                    0)
+                  (seq (setq n (+ n 1)) (setq tail (nl_cons_cdr_word tail)))
+                (setq ok 0)))))
+         (if (= ok 1)
+             (let* ((buf (alloc-bytes (+ n 1) 1)) (i 0))
+               (seq
+                (setq tail args)
+                (while (< i n)
+                  (seq (ptr-write-u8 buf i (nl_word_payload (nl_cons_car_word tail)))
+                       (setq tail (nl_cons_cdr_word tail))
+                       (setq i (+ i 1))))
+                (nl_alloc_str_w buf n 0)))
+           (let* ((s (alloc-bytes 32 8)))
+             (seq (sexp-write-symbol-lit s "nelisp--string-reference")
+                  (wf_delegate_w args env s)))))))
     (defun wf_proper_p (w)
       (let* ((cur w) (slow w) (power 2) (left 2) (go 1) (ok 0))
         (seq
@@ -52442,7 +52468,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((1 . many) nelisp--run-hook-with-args nelisp--run-hook-until-success
                 nelisp--run-hook-until-failure run-hook-with-args
                 run-hook-with-args-until-success run-hook-with-args-until-failure)
-    ((0 . many)
+    ((0 . many) string
       nelisp--run-hooks run-hooks * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
     ((1 . 1)
@@ -59992,7 +60018,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; `plist-get'/`mapcar' fast paths (fast-list-helpers).
     ;; Lisp reference targets are ordinary prelude functions.
     "nth" "nthcdr" "last" "butlast" "append" "plist-get" "mapcar" "mapc" "sort"
-    "reverse" "delq"
+    "reverse" "delq" "string"
     ;; M5 strings + format
     "length" "string-byte" "string-bytes" "concat" "substring" "make-string" "string=" "compare-strings" "copy-sequence"
     "unibyte-string-p" "multibyte-string-p"
@@ -79658,7 +79684,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                        '(-16 1 3 4 7 10 11))))
                  (middle (apply #'logior
                                 (mapcar (lambda (entry) (ash 1 (- entry 87)))
-                                        (append '(87 88 109 110) (number-sequence 90 102))))))
+                                        (append '(87 88 105 106 107 108 109 110) (number-sequence 90 102))))))
              `(if (< id 16)
                   (if (< id -16) 0 (logand (shr ,small (+ id 16)) 1))
                 (if (< id 112)

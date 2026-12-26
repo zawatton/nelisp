@@ -7828,9 +7828,11 @@ path, which asks for a NUMBER first and only then for an integer."
   nil)
 
 ;; Doc 143 more pure primitives.
-(defun string (&rest chars)
+(defun nelisp--string-reference (&rest chars)
   (dolist (c chars) (nelisp--check-character c))
   (apply #'concat (mapcar #'char-to-string chars)))
+(unless (fboundp (quote string))
+  (defalias (quote string) (function nelisp--string-reference)))
 (defun prin1 (object &optional _stream)
   (let ((nelisp--prn-stdout t) (nelisp--prn-call-cache nil))
           (nelisp--write-stdout-bytes (nelisp--prn-to-string object t)))
