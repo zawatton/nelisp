@@ -31130,6 +31130,11 @@ leading zeros, counting a non-digit first character as a sign."
       (setq body (concat (char-to-string (aref digits (% magnitude base))) body)
             magnitude (/ magnitude base)))
     (when (and (= (length body) 0) (not (eq precision 0))) (setq body "0"))
+    ;; editfns.c counts the minus sign of a text it did not get from sprintf
+    ;; (a bignum, or %b) against the precision: one zero fewer.
+    (when (and negative precision
+               (or (= conv 98) (= conv 66) (not (fixnump value))))
+      (setq precision (1- precision)))
     (when (and precision (< (length body) precision))
       (setq body (concat (make-string (- precision (length body)) 48) body)))
     (if negative (concat "-" body) body)))
@@ -31327,7 +31332,7 @@ argument end extends over right padding (textprop.c:2123)."
                                (mag (if neg (substring body 1) body)))
                           ;; C `#' writes no radix prefix for the value zero,
                           ;; however many zeros the precision asked for.
-                          (unless (or (string= mag "0") (= (length mag) 0)
+                          (unless (or (= (length mag) 0)
                                       (and (/= conv 111) (< (abs arg) 1)))
                             (setq mag (cond ((= conv 98) (concat "0b" mag))
                                             ((= conv 66) (concat "0B" mag))
