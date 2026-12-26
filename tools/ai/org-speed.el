@@ -48,6 +48,10 @@
           org-export-time-stamp-file nil
           org-export-with-broken-links t
           org-id-locations-file (concat dir "ids"))
+    ;; Else the IDs are printed when the process exits, which the
+    ;; instruction counts would include.
+    (require 'org-id)
+    (remove-hook 'kill-emacs-hook 'org-id-locations-save)
     (find-file org-speed-file)))
 
 (defun org-speed-export-end ()
