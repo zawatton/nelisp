@@ -1,7 +1,7 @@
 From 8965ac4bb18c3f761aff6667d378020211367541 Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Sat, 26 Dec 2026 15:38:27 +0900
-Subject: [PATCH] Add whole symbol rename preview across files
+Subject: [PATCH 3/5] Add whole symbol rename preview across files
 
 ---
  anvil-sexp.el            | 79 +++++++++++++++++++++++++++++++++++++++-

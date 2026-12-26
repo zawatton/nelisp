@@ -1,7 +1,7 @@
 From 15605e10ab1e64f4d306cc781d56496b53eaf15c Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Sat, 26 Dec 2026 15:57:09 +0900
-Subject: [PATCH] Distill per-file ERT results and skips
+Subject: [PATCH 4/5] Distill per-file ERT results and skips
 
 ---
  anvil-elisp.el                | 272 +++++++++++++++++++++-------------

@@ -1,7 +1,7 @@
 From 5f8f12701d8077d134c922bafd54064f13c21db4 Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Sat, 26 Dec 2026 15:33:06 +0900
-Subject: [PATCH] Improve nested definition replacement
+Subject: [PATCH 2/5] Improve nested definition replacement
 
 ---
  anvil-sexp.el            | 57 +++++++++++++++++++++++++++++++++-------

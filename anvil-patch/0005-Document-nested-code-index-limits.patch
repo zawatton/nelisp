@@ -1,7 +1,7 @@
 From 7d144510afb43f43980eb2d832453ae75bbeba41 Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Sat, 26 Dec 2026 15:58:42 +0900
-Subject: [PATCH] Document nested code index limits
+Subject: [PATCH 5/5] Document nested code index limits
 
 ---
  anvil-defs.el            | 24 ++++++++----------------

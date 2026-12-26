@@ -1,7 +1,7 @@
 From a8d0ffc33df8ec99dae1cfe846980bf2639d0d72 Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Sat, 26 Dec 2026 15:21:10 +0900
-Subject: [PATCH] Add nested definition listing tool
+Subject: [PATCH 1/5] Add nested definition listing tool
 
 ---
  anvil-sexp.el            | 83 +++++++++++++++++++++++++++++++++++++++-
