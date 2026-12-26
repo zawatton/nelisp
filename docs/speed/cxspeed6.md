@@ -15,7 +15,7 @@ Callgrind instruction counts are local evidence, with the empty loop subtracted.
 | file-name-all-completions | short prefix and directory | pending | pending | pending | pending | pending | pending | pending |
 | file-truename | short ASCII path | 163,420 | 64,640 | 0.40x | — | — | runtime top3: `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `wf_eqd_cons` | — |
 | abbreviate-file-name | short path outside home | 28,195 | 67,643 | 2.40x | 19,160 | 0.68x | `wf_eqd_cons`, `wf_eqd`, `nelisp--non-remote-file-name-p` | `wf_bytecode_w_fast_run`, `wf_eqd_cons`, `wf_eqd` |
-| locate-file | short path and load path | pending | pending | pending | pending | pending | pending | pending |
+| locate-file | missing name in one local search directory | 22,183 | 111,029 | 5.01x | — | — | `m5_fx_run_body`, `emacs-load--lookup-handlers-p`, `nl_n4_push_words` | open: canonical candidate expansion and per-entry checks |
 | insert-directory, ls-lisp | 500 files | pending | pending | pending | pending | pending | pending | pending |
 | insert-directory, ls | 500 files | pending | pending | pending | pending | pending | pending | pending |
 | dired | 500 files | pending | pending | pending | pending | pending | pending | pending |
@@ -26,7 +26,7 @@ Callgrind instruction counts are local evidence, with the empty loop subtracted.
 | insert-file-contents | UTF-8 | pending | pending | pending | pending | pending | pending | pending |
 | insert-file-contents | Latin-1 | pending | pending | pending | pending | pending | pending | pending |
 | insert-file-contents | CRLF | pending | pending | pending | pending | pending | pending | pending | pending |
-| insert-file-contents | 10 MB | pending | pending | pending | pending | pending | pending | pending | pending |
+| insert-file-contents | 10 MB ASCII, 100-byte lines, default coding | 146,914,422 | 169,509,725 | 1.15x | — | — | `m5_string_search_chars`, `nl_alloc_str_w`, `nl_gb_put` | open: repeated full-string detection scans |
 | revert-buffer | small buffer | pending | pending | pending | pending | pending | pending | pending |
 | save-buffer with backup | small buffer | pending | pending | pending | pending | pending | pending | pending | pending |
 | find-file | 1 MB source file | pending | pending | pending | pending | pending | pending | pending |
