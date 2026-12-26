@@ -104,3 +104,30 @@ code.  Unresolved modifiers are kept in the value."
       (signal 'wrong-number-of-arguments
               (list '(3 . 3) (length arguments))))
     (apply emacs-cc-character-1--raw-put-char-code-property arguments)))
+
+(defun emacs-cc-character-1--checked-arity (name minimum maximum native &rest arguments)
+  (unless (and (>= (length arguments) minimum)
+               (<= (length arguments) maximum))
+    (signal 'wrong-number-of-arguments
+            (list (cons minimum maximum) (length arguments))))
+  (apply native arguments))
+(when emacs-cc-character-1--raw-char-from-name
+  (fset 'char-from-name
+        (apply-partially #'emacs-cc-character-1--checked-arity
+                         'char-from-name 1 2
+                         emacs-cc-character-1--raw-char-from-name)))
+(when emacs-cc-character-1--raw-char-to-name
+  (fset 'char-to-name
+        (apply-partially #'emacs-cc-character-1--checked-arity
+                         'char-to-name 1 1
+                         emacs-cc-character-1--raw-char-to-name)))
+(when emacs-cc-character-1--raw-get-char-code-property
+  (fset 'get-char-code-property
+        (apply-partially #'emacs-cc-character-1--checked-arity
+                         'get-char-code-property 2 2
+                         emacs-cc-character-1--raw-get-char-code-property)))
+(when emacs-cc-character-1--raw-put-char-code-property
+  (fset 'put-char-code-property
+        (apply-partially #'emacs-cc-character-1--checked-arity
+                         'put-char-code-property 3 3
+                         emacs-cc-character-1--raw-put-char-code-property)))

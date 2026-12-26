@@ -3,10 +3,10 @@
 ## Progress
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across the eight requested chapters.
-- Current inventory: 191 `par-cxman3-*` rows. Fresh focused rerun: 191 inventoried; `get-byte` now matches against the newly baked dump; `get-pos-property` remains the sole known mismatch. Full source-loaded sweep after the bake: 191 compared, 186 equal, 5 different (`char-code-properties`, `char-names`, `forward-comment`, `get-pos-property`, `narrow-to-page`). `page-motion` now matches after its explicit page arity guard. `newline` and `newline-and-indent` pass after adding the matching self-insert fallback and loading the owner in the runner. `replace-strings` now passes after adding exact GNU arity wrappers and the `string-replace` owner implementation.
+- Current inventory: 191 `par-cxman3-*` rows. Fresh focused rerun: 191 inventoried; `get-byte` now matches against the newly baked dump; `get-pos-property` remains the sole known mismatch. Latest source-loaded full sweep: 191 compared, 189 equal, 2 different (`get-pos-property`, `narrow-to-page`). Character name/property, replacement, page-motion, and forward-comment rows now match. `newline` and `newline-and-indent` pass after adding the matching self-insert fallback and loading the owner in the runner. `replace-strings` now passes after adding exact GNU arity wrappers and the `string-replace` owner implementation.
 - GNU portability: the 37 rows added since the baseline reproduce byte-for-byte from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
 - The rows mention 315 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks (150 result marks) were run in GNU and NeLisp; 68 blocks matched. Six remain: five tree-sitter grammar/node setups and one buffer-list block tied to manual session state.
-- Difference groups fixed to date: 66. `get-byte` now matches: its Lisp owner had the string branch reversed and now validates and reads the supplied string correctly. Remaining observed differences: `char-code-properties`, `char-names`, `forward-comment`, `get-pos-property`, and `narrow-to-page`. The replacement row compares equal after loading the updated search builtins owner.
+- Difference groups fixed to date: 70. `get-byte` now matches: its Lisp owner had the string branch reversed and now validates and reads the supplied string correctly. Remaining observed differences: `get-pos-property` and `narrow-to-page`. The native refresh attempt for `get-pos-property` remains documented below. The replacement row compares equal after loading the updated search builtins owner.
 - Window-system-dependent commands are excluded. Tree-sitter examples that need a grammar or node setup remain uncovered.
 - The full dump bake now succeeds after adding source fallbacks for `nelisp--gb-edit` and `nelisp--gb-motion` in `emacs-buffer-builtins.el`; both match the existing prelude stubs. Before the last push, run touched-file ERT, the required make gates, `tools/ai/preflight.sh`, and tier-precheck.
 
@@ -118,7 +118,7 @@
 ## Next
 
 - The native `get-pos-property` arity row failed twice to refresh with `COMPALL_REFRESH=get-pos-property`: `target/nelisp-dynamic` cold-load rejected the image at `apply-partially`; `target/nelisp` loaded but selected zero profiles and reported the requested row was not generated. Minimal input remains `(get-pos-property 1)`; GNU reports `(wrong-number-of-arguments get-pos-property 1)`, runtime reports `(wrong-number-of-arguments (3 . 4) 2)`. Leave the generated table untouched; next inspect native profile selection and the correct build order, then continue with other rows.
-- Fix the other four remaining row differences (`char-code-properties`, `char-names`, `forward-comment`, `narrow-to-page`), then rerun all rows and recount remaining documented names.
+- Resolve native `narrow-to-page` arity mismatch and the documented `get-pos-property` refresh blocker, then rerun all rows and recount remaining documented names.
 
 - Continue three-call coverage for the remaining callable names, prioritizing buffer and text operations, then run the extracted manual examples individually. Keep each source-loaded comparison isolated and GNU-derived. `par-cxman3-buffer-selection` covers normal, excluded-buffer, and bad-argument cases for `buffer-list`, `other-buffer`, `bury-buffer`, and `unbury-buffer` (GNU row passes).
 - Before the last push, run ERT for touched files, the required `unsafe-inventory ns-gate lisp-byte-compile emacs-compat reader-surface-audit native-inventory ns-inventory` gates, `tools/ai/preflight.sh`, and tier-precheck against `origin/lane/cloud-base-r188c`.
@@ -128,7 +128,7 @@
 ## Next
 
 - The native `get-pos-property` arity row failed twice to refresh with `COMPALL_REFRESH=get-pos-property`: `target/nelisp-dynamic` cold-load rejected the image at `apply-partially`; `target/nelisp` loaded but selected zero profiles and reported the requested row was not generated. Minimal input remains `(get-pos-property 1)`; GNU reports `(wrong-number-of-arguments get-pos-property 1)`, runtime reports `(wrong-number-of-arguments (3 . 4) 2)`. Leave the generated table untouched; next inspect native profile selection and the correct build order, then continue with other rows.
-- Fix the other four remaining row differences (`char-code-properties`, `char-names`, `forward-comment`, `narrow-to-page`), then rerun all rows and recount remaining documented names.
+- Resolve native `narrow-to-page` arity mismatch and the documented `get-pos-property` refresh blocker, then rerun all rows and recount remaining documented names.
 
 - `get-byte` and `get-pos-property` wrong-argument behavior remains different in the native entry. The prescribed dynamic rebuild completed, but two matching dump bakes failed in GNU bootstrap loading because `emacs-buffer-builtins` did not provide its feature. Continue tracing `nelisp--gb-edit` bootstrap replay or build a compatible cold image, then test both native owner fixes.
 
