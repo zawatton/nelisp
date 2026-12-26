@@ -195,3 +195,11 @@
 - `next-overlay-change`, 4,096 chars/16 overlays: GNU 416.6 instructions/op; runtime 6,360.9 (15.3x). Short/multibyte GNU 331.6; runtime 3,942.0/3,945.6. Top long runtime `nelisp-ov--next-boundary` 3,858, `nelisp-ov--next-change` 476, `nc_late_special_p` 384. Design: editable source owner plus endpoint index updated on create/move/delete; O(log overlays), target <1,000.
 - `next-single-property-change`: GNU short/long/multibyte 595/618/595; runtime 7,276.1/7,352.2/7,390.9. Top `nelisp--tp-scan-fwd` 3,063, `nelisp--tp-textget` 1,164, public wrapper 1,046. Design: expose source owner and query the existing property-span tree directly, O(log spans), target <1,000; generated native rows remain untouched.
 - `par-next-changes-speed3` matches 8/8; golden matches 189 bytes. Totals: 36 committed rows / 506 outputs, 35 fully equal rows / 496 equal outputs plus substitution 9/10. Fixed remains 7 named functions / 5 groups. Next: `text-property-any` and `get-text-property`.
+
+
+## Text-property query design gates
+
+- GNU `get-text-property` short/long/multibyte: 470.1/483.0/470.0 instructions/op; runtime 3,036.2/3,088.2/3,027.4 (6.4x). Top runtime `get-text-property` 1,141, `nl_tp_find_run` 277, `nl_n4_push_words` 145.
+- GNU `text-property-any`: 618.7/617.7/618.7; runtime 6,156.5/6,239.7/6,249.8 (~10x). Top `nelisp--w202-property-find` 1,929, `nl_tp_seek_run` 608, `nc_enter` 327.
+- Design: source-owned direct span-tree query: one lookup for get; seek then scan spans for any. Fallback for string objects, overlays, default properties and errors. Targets under 1,000/2,000 instructions with O(log spans + spans scanned); no generated-row edits. Next: `overlay-put`, `get-buffer`, and marker operations.
+- `par-text-property-queries-speed3` passes 8/8; golden matches 150 bytes. Totals: 44 committed rows / 514 outputs, 43 fully equal / 504 equal outputs plus substitution 9/10. Fixed remains 7 named functions / 5 groups.
