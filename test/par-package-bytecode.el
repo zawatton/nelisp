@@ -67,7 +67,9 @@
                      ;; interpreted closure around its compiled definition.
                      ;; Process preload builds these adapters at runtime.
                      (not (memq name '(modify-syntax-entry process-send-string
-                                       set-process-plist set-process-query-on-exit-flag)))
+                                       set-process-plist set-process-query-on-exit-flag
+                                       ;; The network arm of these two.
+                                       process-name process-type)))
                      (interpreted-function-p (par-package-bytecode--body name))
                      (not (par-package-bytecode--fx-p (par-package-bytecode--body name)))
                      (not (member (file-name-nondirectory owner)
