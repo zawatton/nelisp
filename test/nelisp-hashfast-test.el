@@ -114,8 +114,10 @@
 (defvar hf--lean-pres nil "PRE arguments `wf_cb_lean_call' received, newest first.")
 (defvar hf--lean-status 2 "What the stubbed `wf_cb_lean_call' answers.")
 (defun hf--cb-run (kind-value target-after bytecode-status &optional name-check pre-word)
-  "Walk a 3-entry table with `wf_maphash_w'.  Answers (RESULT DIRECT OLD)."
-  (hf--install '(wf_maphash_w wf_cb_call_words))
+  "Walk a 3-entry table with `wf_maphash_w'.  Answers (RESULT DIRECT OLD).
+The prepared call declines here, as it does for a function it can't prepare;
+the row files par-prepcall and par-maphash-walk run it on the real image."
+  (hf--install '(wf_maphash_w wf_cb_call_words nl_prepcall_call))
   (let ((roots (make-hash-table :test 'eql))
         (meta (vector 0 0 0 3 nil 0 0 0 nil nil 0
                       (vector 1 10 2 20 3 30) (vector 1 2 3)))
@@ -131,6 +133,9 @@
               ((symbol-function 'heap-read-u64) (lambda (p off) (gethash (+ p off) roots)))
               ((symbol-function 'ptr-read-u64) (lambda (p off) (gethash (+ p off) roots)))
               ((symbol-function 'nl_root_release) (lambda (&rest _) nil))
+              ((symbol-function 'nl_prepcall_begin)
+               (lambda (_env r _tslot _argc) (puthash (+ r 64) 3 roots) 0))
+              ((symbol-function 'nl_prepcall_end) (lambda (&rest _) 0))
               ((symbol-function 'nl_ht_meta_slot) (lambda (_) meta))
               ((symbol-function 'nl_ht_int) (lambda (m i) (aref m i)))
               ((symbol-function 'nl_ht_marker_word) (lambda (m i) (aref m i)))

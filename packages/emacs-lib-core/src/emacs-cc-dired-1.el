@@ -342,7 +342,7 @@ The value may be nil if not supported on this platform.
 
 (fn)"
     (when (and (fboundp 'insert-file-contents) (file-readable-p "/etc/group"))
-      (emacs-cc-dired-1--account-names "/etc/group"))))
+      (nreverse (emacs-cc-dired-1--account-names "/etc/group")))))
 
 (unless (fboundp 'system-users)
   (defun system-users ()
@@ -352,7 +352,8 @@ return a list with one element, taken from `user-real-login-name'.
 
 (fn)"
     (if (and (fboundp 'insert-file-contents) (file-readable-p "/etc/passwd"))
-        (emacs-cc-dired-1--account-names "/etc/passwd")
+        ;; dired.c conses each entry onto the list: last line first.
+        (nreverse (emacs-cc-dired-1--account-names "/etc/passwd"))
       (list (user-real-login-name)))))
 
 (provide 'emacs-cc-dired-1)

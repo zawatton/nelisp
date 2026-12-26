@@ -402,8 +402,6 @@
 (defvar nelisp-eln-runtime-services--specpdl)
 (declare-function nelisp-eln-runtime-services-helper-unbind-n
   "nelisp-eln-runtime-services" (n))
-(declare-function nelisp-eln-runtime-services-specbind
-  "nelisp-eln-runtime-services" (symbol value))
 (declare-function nelisp-eln-runtime-services-helper-unwind-protect
   "nelisp-eln-runtime-services" (handler))
 (declare-function nelisp-eln-runtime-services-record-unwind-current-buffer
@@ -411,36 +409,65 @@
 (declare-function nelisp-eln-runtime-services-record-unwind-protect-excursion
   "nelisp-eln-runtime-services" ())
 
-(defun nelisp-eln-limple-handlers-cleanup (kind &rest args)
-  "Set up KIND and return a cleanup owned by the activation's root bank."
-  (require 'nelisp-eln-runtime-services)
-  (let ((nelisp-eln-runtime-services--specpdl nil))
-    (pcase kind
-      ('specbind (apply #'nelisp-eln-runtime-services-specbind args))
-      ('helper_unwind_protect
-       (apply #'nelisp-eln-runtime-services-helper-unwind-protect args))
-      ('record_unwind_current_buffer
-       (nelisp-eln-runtime-services-record-unwind-current-buffer))
-      ('record_unwind_protect_excursion
-       (nelisp-eln-runtime-services-record-unwind-protect-excursion))
-      ('helper_save_restriction
-       (let* ((buffer (current-buffer))
-              (start (copy-marker (point-min)))
-              (end (copy-marker (point-max) t))
-              (narrowed (buffer-narrowed-p)))
-         (nelisp-eln-runtime-services-helper-unwind-protect
-          (lambda ()
-            (unwind-protect
-                (when (buffer-live-p buffer)
-                  (with-current-buffer buffer
-                    (widen)
-                    (when narrowed (narrow-to-region start end))))
-              (set-marker start nil)
-              (set-marker end nil))))))
-      (_ (error "ELN LIMPLE: unknown cleanup kind %S" kind)))
-    (let ((record nelisp-eln-runtime-services--specpdl))
-      (lambda ()
-        (let ((nelisp-eln-runtime-services--specpdl record))
-          (nelisp-eln-runtime-services-helper-unbind-n 1))))))
+(defvar quit-flag)
+
+(defun nelisp-eln-limple-handlers--restore (symbol old bound)
+  "Give SYMBOL back the value OLD, or make it unbound when BOUND is nil.
+As in GNU `unbind_to', a pending quit is held back while the value is
+restored.  `quit-flag' is written only when a quit is pending: a write
+from Lisp runs the watchers, which GNU's C store does not."
+  (let ((quit quit-flag))
+    (if (not quit)
+        (if bound (set symbol old) (makunbound symbol))
+      (setq quit-flag nil)
+      (unwind-protect
+          (if bound (set symbol old) (makunbound symbol))
+        (unless quit-flag (setq quit-flag quit))))))
+
+(defun nelisp-eln-limple-handlers--specbind (symbol value)
+  "Bind SYMBOL to VALUE and return the cleanup that undoes the binding.
+The native activation owns the returned function, so the binding needs no
+entry on the runtime services' unwind list."
+  (unless (symbolp symbol)
+    (signal 'wrong-type-argument (list 'symbolp symbol)))
+  (let* ((bound (boundp symbol))
+         (old (and bound (symbol-value symbol))))
+    (set symbol value)
+    (lambda () (nelisp-eln-limple-handlers--restore symbol old bound))))
+
+(defun nelisp-eln-limple-handlers-cleanup (kind &optional first second)
+  "Set up KIND and return a cleanup owned by the activation's root bank.
+FIRST and SECOND are the arguments of the GNU helper named KIND.  They
+are optional arguments, not a rest list, so that a binding conses no list."
+  (if (eq kind 'specbind)
+      (nelisp-eln-limple-handlers--specbind first second)
+    (require 'nelisp-eln-runtime-services)
+    (let ((nelisp-eln-runtime-services--specpdl nil))
+      (pcase kind
+        ('helper_unwind_protect
+         (nelisp-eln-runtime-services-helper-unwind-protect first))
+        ('record_unwind_current_buffer
+         (nelisp-eln-runtime-services-record-unwind-current-buffer))
+        ('record_unwind_protect_excursion
+         (nelisp-eln-runtime-services-record-unwind-protect-excursion))
+        ('helper_save_restriction
+         (let* ((buffer (current-buffer))
+                (start (copy-marker (point-min)))
+                (end (copy-marker (point-max) t))
+                (narrowed (buffer-narrowed-p)))
+           (nelisp-eln-runtime-services-helper-unwind-protect
+            (lambda ()
+              (unwind-protect
+                  (when (buffer-live-p buffer)
+                    (with-current-buffer buffer
+                      (widen)
+                      (when narrowed (narrow-to-region start end))))
+                (set-marker start nil)
+                (set-marker end nil))))))
+        (_ (error "ELN LIMPLE: unknown cleanup kind %S" kind)))
+      (let ((record nelisp-eln-runtime-services--specpdl))
+        (lambda ()
+          (let ((nelisp-eln-runtime-services--specpdl record))
+            (nelisp-eln-runtime-services-helper-unbind-n 1)))))))
 
 (provide 'nelisp-eln-limple-handlers)

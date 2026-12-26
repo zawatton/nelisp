@@ -174,7 +174,9 @@
 #       are never run on load; opt-in by design
 #     emacs-cc-fns-1 make-hash-table 1, nelisp-emacs-org-bridge org-agenda-list 1
 #       deliberate wrappers around the existing native/definition
-shared-shadowing 719
+# 2026-12-26 (r188): 719 -> 722.  user-uid, user-real-uid and group-gid in emacs-subr-extras.el replace, on the standalone
+#   only, stubs that answered 1000 for every user; on a host they stay behind (not (fboundp ...)).
+shared-shadowing 722
 # 270 -> 269 on 2026-11-05 (cl-gnu P3): the native prelude `pcase' is deleted.
 
 # 269 -> 270 on 2026-11-02: `signal' in scripts/nelisp-stdlib-prelude.el.

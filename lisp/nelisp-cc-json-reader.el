@@ -19,7 +19,10 @@
     ;; and hash-table marker.
     ;; Context words: roots, limit, gap, gap size, cursor, error, number of
     ;; workspace words, workspace capacity, bytes, escape capacity, env,
-    ;; physical source offset, logical byte origin, character origin (or -1).
+    ;; physical source offset, logical byte origin, character origin (or -1),
+    ;; gap and gap size before `nl_json_read_rebase', address up to which new
+    ;; table memory is mapped, the size of the next such step, and the number
+    ;; of symbol keys read before the key cache was made.
     (defun nl_json_read_peek (p)
       (nl_json_byte (ptr-read-u64 p 64) (ptr-read-u64 p 32)
                     (ptr-read-u64 p 8) (ptr-read-u64 p 16) (ptr-read-u64 p 24)))
@@ -76,10 +79,27 @@
            (wf_bytecode_poll)
            (ptr-write-u64 p 64 (nl_json_read_source_address p)))
         0))
+    ;; Between tokens, once the cursor has passed the gap, the rest of the
+    ;; input is contiguous again.  Describe it as such.  Cached keys name
+    ;; positions before the gap, so the cache is dropped.
+    (defun nl_json_read_rebase (p)
+      (let* ((gap (ptr-read-u64 p 16)) (skip (ptr-read-u64 p 24)))
+        (if (if (< gap (ptr-read-u64 p 8)) (< (ptr-read-u64 p 32) gap) 1) 0
+          (seq
+           (ptr-write-u64 p 112 gap)
+           (ptr-write-u64 p 120 skip)
+           (ptr-write-u64 p 16 (ptr-read-u64 p 8))
+           (ptr-write-u64 p 24 0)
+           (ptr-write-u64 p 64 (+ (ptr-read-u64 p 64) skip))
+           (ptr-write-u64 p 88 (+ (ptr-read-u64 p 88) skip))
+           (ptr-write-u64 (ptr-read-u64 p 0) 48 3)))))
     (defun nl_json_read_slots (p)
       (+ (ptr-read-u64 (ptr-read-u64 p 0) 8) 2))
-    (defun nl_json_read_push (p value)
+    ;; Every word in the workspace is canonical, so the constructors below
+    ;; can copy it as it is.
+    (defun nl_json_read_push (p word)
       (let* ((roots (ptr-read-u64 p 0))
+             (value (if (= (logand word 7) 0) (nl_word_canon word) word))
              (count (ptr-read-u64 p 48))
              (cap (ptr-read-u64 p 56)))
         (seq
@@ -279,13 +299,19 @@
         (let* ((out (if (<= n 128) (frame-alloc-or-heap 128) (alloc-bytes n 1))))
           (seq (nl_json_read_copy_name p start end used colon out)
                (nl_json_read_find_name out n)))))
-    ;; Alist and plist keys repeat.  A cache for this one parse, held in the
-    ;; root frame, maps the source bytes of a key to its symbol: 64 entries of
-    ;; [source start, length, symbol].  No Lisp runs during a parse, so the
-    ;; obarray cannot change.  Entries are made for the initial obarray only,
-    ;; and only for keys that lie wholly before the gap.
+    ;; Keys repeat.  A cache for this one parse, held in the root frame, maps
+    ;; the source bytes of a key to its symbol, or for hash tables to its hash
+    ;; code: 64 rows of [source start, length, symbol or hash, next, child].
+    ;; NEXT is the row of the key that followed this one in its object, CHILD
+    ;; the first key inside its value, both as tagged byte offsets.  They only
+    ;; predict: a row is used after its text was compared with the source.
+    ;; Row 64 has no key and stands for the outside of the outermost object.
+    ;; No Lisp runs during a parse, so the obarray cannot change.  Rows are
+    ;; made for the initial obarray only, and only for keys that lie wholly
+    ;; before the gap.  A small input does not repay the allocation, so the
+    ;; first keys do without.
     (defun nl_json_read_cache_make (p)
-      (let* ((v (+ (nl_alloc_vector 192) 6)))
+      (let* ((v (+ (nl_alloc_vector 325) 6)))
         (seq (ptr-write-u64 (ptr-read-u64 p 0) 48 v) v)))
 
     (defun nl_json_read_cache_match (p entry start n)
@@ -310,7 +336,11 @@
             (if (< used 0)
                 (if (<= end (ptr-read-u64 p 16))
                     (if (<= (+ start 8) (ptr-read-u64 p 16))
-                        (if (<= (+ start 8) (ptr-read-u64 p 8)) 0 1)
+                        (if (<= (+ start 8) (ptr-read-u64 p 8))
+                            (if (< (ptr-read-u64 p 144) 8)
+                                (seq (ptr-write-u64 p 144 (+ (ptr-read-u64 p 144) 1)) 1)
+                              0)
+                          1)
                       1)
                   1)
               1))
@@ -322,7 +352,7 @@
                (held (ptr-read-u64 (ptr-read-u64 p 0) 48))
                (cache (if (= held 3) (nl_json_read_cache_make p) held))
                (entry (+ (+ cache 2)
-                         (* (logand (+ (shr (* word 2654435761) 24) n) 63) 24))))
+                         (* (logand (+ (shr (* word 2654435761) 24) n) 63) 40))))
           (if (if (= (ptr-read-u64 entry 8) (+ (shl n 2) 1))
                   (if (<= n 8)
                       (= (logand (ptr-read-u64 data (sar (ptr-read-u64 entry 0) 2)) mask)
@@ -390,7 +420,280 @@
              (seq (ptr-write-u64 p 32 (+ end 1))
                   (if (= mode 0) (nl_json_read_plain_string p start end)
                     (nl_json_read_string_finish p start end -1 (- end start) mode)))
-           (nl_json_read_string_complex p mode start end)))))
+           (let* ((value (if (< start (ptr-read-u64 p 16))
+                             (nl_json_read_string_decode p start mode) 0)))
+             (if (= value 0) (nl_json_read_string_complex p mode start end) value))))))
+    ;; Decode a string with escapes or non-ASCII characters that ends in the
+    ;; same contiguous source into the scratch workspace, in one pass.  The
+    ;; loop contains no call.  0 with the cursor unchanged means that the
+    ;; general decoder must read the string, which includes every error.
+    (defun nl_json_read_string_fresh (from n chars)
+      ;; A string of the N bytes at FROM, which has at least eight more, cut
+      ;; from the current block of `nl_string_new' as that function does it,
+      ;; or 0.  Only for a caller which knows that no other thread runs.
+      (let* ((st (data-addr nl_strings_state))
+             (d (ptr-read-u64 st 8)) (e (ptr-read-u64 st 24)))
+        (if (or (> n 1024) (or (= d 0) (= e 0))) 0
+          (let* ((word (ptr-read-u64 e 8))
+                 (size (logand (+ (if (< n 7) 16 (+ n 9)) 7) -8)))
+            (if (> (+ word size) (+ e 8192)) 0
+              (seq
+               (ptr-write-u64 st 8 (ptr-read-u64 d 0))
+               (ptr-write-u64 st 136 d)
+               (ptr-write-u64 st 88 (+ (ptr-read-u64 st 88) (+ size 32)))
+               (ptr-write-u64 (data-addr nl_gc_until) 0
+                              (- (ptr-read-u64 (data-addr nl_gc_until) 0) (+ size 32)))
+               (ptr-write-u64 e 8 (+ word size))
+               (ptr-write-u64 word 0 d)
+               (setq word (+ word 8))
+               (ptr-write-u64 d 0 chars)
+               (ptr-write-u64 d 8 n)
+               (ptr-write-u64 d 16 0)
+               (ptr-write-u64 d 24 word)
+               (while (>= n 8)
+                 (seq (ptr-write-u64 word 0 (ptr-read-u64 from 0))
+                      (setq word (+ word 8)) (setq from (+ from 8)) (setq n (- n 8))))
+               ;; The mask also writes the final NUL.
+               (ptr-write-u64 word 0 (logand (ptr-read-u64 from 0) (- (shl 1 (* n 8)) 1)))
+               (+ d 4)))))))
+
+    (defun nl_json_read_string_decode (p start mode)
+      (let* ((data (ptr-read-u64 p 64))
+             (lim (if (< (ptr-read-u64 p 16) (ptr-read-u64 p 8))
+                      (ptr-read-u64 p 16) (ptr-read-u64 p 8)))
+             (i start) (n 0) (chars 0) (state 0) (out 0) (cap 0)
+             (c 0) (w 0) (k 0) (u 0) (d 0) (j 0) (s 0) (o 0) (e 0))
+        (seq
+         (while (= state 0)
+           (seq
+            (setq out (nl_json_read_scratch p n (+ n 16)))
+            (setq cap (- (ptr-read-u64 p 72) 16))
+            (if (= out 0) (setq state 3) 0)
+            ;; The common characters.  S and O are the read and write
+            ;; addresses; seven variables, so all of them have a register.
+            ;; E is the last S for which every access below is inside both
+            ;; texts (no character is longer than its source), 0 to leave
+            ;; the character at S to the general step, -1 for the end quote.
+            (if (= out 0) 0
+              (seq
+               (setq s (+ data i)) (setq o (+ out n))
+               (setq e (+ data (- lim 12)))
+               (if (> e (+ s (- cap n))) (setq e (+ s (- cap n))) 0)
+               (while (<= s e)
+                 (seq
+                  (setq w (ptr-read-u64 s 0))
+                  (setq c (logand w 255))
+                  (cond
+                   ;; Two characters of three bytes.
+                   ((if (>= c 224)
+                        (if (= (logand w 211934905417968) 141291010687200)
+                                   (seq
+                                    (setq u (logand w 137690619919))
+                                    (if (or (= (logand u 8207) 0) (= (logand u 8207) 8205)
+                                            (= (shr u 24) 0) (= (shr u 24) 8205))
+                                        0 1))
+                                 0) 0)
+                    (seq (ptr-write-u64 o 0 w)
+                         (setq s (+ s 6)) (setq o (+ o 6)) (setq chars (+ chars 2))))
+                   ((>= c 128)
+                    (seq
+                     (ptr-write-u32 o 0 (logand w 4294967295))
+                     ;; The length of a well formed character, else 0.
+                     (setq c (if (= (logand w 12632304) 8421600)
+                                 (seq (setq u (logand w 8207))
+                                      (if (or (= u 0) (= u 8205)) 0 3))
+                               (if (= (logand w 49376) 32960)
+                                   (if (>= c 194) 2 0)
+                                 (if (= (logand w 3233857784) 2155905264)
+                                     (seq (setq u (+ (shl (logand w 7) 2) (logand (shr w 12) 3)))
+                                          (if (and (> u 0) (<= u 16)) 4 0))
+                                   0))))
+                     (if (= c 0) (setq e 0)
+                       (seq (setq s (+ s c)) (setq o (+ o c)) (setq chars (+ chars 1))))))
+                   ((= c 92)
+                    (seq
+                     (setq c (logand (shr w 8) 255))
+                     (if (= c 117)
+                         (seq
+                          ;; Four hexadecimal digits at once.
+                          (setq w (logand (shr w 16) 4294967295))
+                          (setq u (logior w 538976288))
+                          (if (and (= (logand w 2155905152) 0)
+                                   (= (logand (logior (logxor (+ w 1347440720) (+ w 1179010630))
+                                                      (logxor (+ u 522133279) (+ u 421075225)))
+                                              2155905152)
+                                      2155905152))
+                              (seq
+                               (setq w (+ (logand w 252645135) (* 9 (logand (shr w 6) 16843009))))
+                               (setq w (logior (shl w 4) (shr w 8)))
+                               (setq c (logior (shl (logand w 255) 8) (logand (shr w 16) 255)))
+                               (if (= (logand c 63488) 55296) (setq e 0)
+                                 (seq
+                                  (setq s (+ s 6)) (setq chars (+ chars 1))
+                                  (if (< c 128)
+                                      (seq (ptr-write-u8 o 0 c) (setq o (+ o 1)))
+                                    (if (< c 2048)
+                                        (seq (ptr-write-u8 o 0 (+ 192 (shr c 6)))
+                                             (ptr-write-u8 o 1 (+ 128 (logand c 63)))
+                                             (setq o (+ o 2)))
+                                      (seq (ptr-write-u8 o 0 (+ 224 (shr c 12)))
+                                           (ptr-write-u8 o 1 (+ 128 (logand (shr c 6) 63)))
+                                           (ptr-write-u8 o 2 (+ 128 (logand c 63)))
+                                           (setq o (+ o 3))))))))
+                            (setq e 0)))
+                       (seq
+                        (setq c (if (= c 110) 10
+                                  (if (if (= c 34) 1 (if (= c 92) 1 (= c 47))) c
+                                    (if (= c 116) 9 (if (= c 114) 13
+                                      (if (= c 98) 8 (if (= c 102) 12 -1)))))))
+                        (if (< c 0) (setq e 0)
+                          (seq (ptr-write-u8 o 0 c) (setq s (+ s 2)) (setq o (+ o 1))
+                               (setq chars (+ chars 1))))))))
+                   ((= c 34) (setq e -1))
+                   ((< c 32) (setq e 0))
+                   (t
+                    (seq
+                     (ptr-write-u64 o 0 w)
+                     (setq u (logand -9187201950435737472
+                                     (logior (logior w (- w 2314885530818453536))
+                                             (logior (- (logxor w 2459565876494606882) 72340172838076673)
+                                                     (- (logxor w 6655295901103053916) 72340172838076673)))))
+                     (setq c 8)
+                     (if (= u 0) 0
+                       (seq
+                        (setq c 0)
+                        (if (= (logand u 4294967295) 0) (seq (setq u (shr u 32)) (setq c 4)) 0)
+                        (if (= (logand u 65535) 0) (seq (setq u (shr u 16)) (setq c (+ c 2))) 0)
+                        (if (= (logand u 255) 0) (setq c (+ c 1)) 0)))
+                     (setq s (+ s c)) (setq o (+ o c)) (setq chars (+ chars c)))))))
+               (setq i (- s data)) (setq n (- o out))
+               (if (= e -1) (setq state 2) 0)))
+            ;; One general step: near the end of the text, a surrogate pair,
+            ;; or an error.
+            (if (and (= state 0) (<= n cap))
+              (seq
+               ;; Copy the plain bytes up to the next interesting one, C.
+               (if (<= (+ i 8) lim)
+                   (seq
+                    (setq w (ptr-read-u64 data i))
+                    (ptr-write-u64 out n w)
+                    (setq u (logand -9187201950435737472
+                                    (logior (logior w (- w 2314885530818453536))
+                                            (logior (- (logxor w 2459565876494606882) 72340172838076673)
+                                                    (- (logxor w 6655295901103053916) 72340172838076673)))))
+                    (setq k 8) (setq c -1)
+                    (if (/= u 0)
+                        (seq
+                         (setq k 0)
+                         (if (= (logand u 4294967295) 0)
+                             (seq (setq u (shr u 32)) (setq k 4)) 0)
+                         (if (= (logand u 65535) 0)
+                             (seq (setq u (shr u 16)) (setq k (+ k 2))) 0)
+                         (if (= (logand u 255) 0) (setq k (+ k 1)) 0)
+                         (setq c (ptr-read-u8 data (+ i k))))
+                      0))
+                 (seq
+                  (setq k 0)
+                  (setq c (if (< i lim) (ptr-read-u8 data i) 0))
+                  (if (and (>= c 32) (< c 128) (/= c 34) (/= c 92))
+                      (seq (ptr-write-u8 out n c) (setq k 1) (setq c -1)) 0)))
+               (setq i (+ i k)) (setq n (+ n k)) (setq chars (+ chars k))
+               (cond
+                ((< c 0) 0)
+                ((= c 34) (setq state 2))
+                ((= c 92)
+                 (seq
+                  (setq d (if (< (+ i 1) lim) (ptr-read-u8 data (+ i 1)) 0))
+                  (setq k 2)
+                  (setq u (cond
+                           ((or (= d 34) (= d 92) (= d 47)) d)
+                           ((= d 110) 10) ((= d 116) 9) ((= d 114) 13)
+                           ((= d 98) 8) ((= d 102) 12) (t -1)))
+                  (if (= d 117)
+                      (seq
+                       ;; K counts the bytes read, J the digits of one unit,
+                       ;; W is a pending high surrogate.
+                       (setq u 0) (setq j 0) (setq w 0)
+                       (while (< j 4)
+                         (seq
+                          (setq c (if (< (+ i k) lim) (ptr-read-u8 data (+ i k)) 0))
+                          (setq d (logior c 32))
+                          (setq c (if (and (>= c 48) (<= c 57)) (- c 48)
+                                    (if (and (>= d 97) (<= d 102)) (- d 87) -1)))
+                          (setq k (+ k 1)) (setq j (+ j 1))
+                          (if (< c 0) (seq (setq u -1) (setq j 9))
+                            (setq u (+ (shl u 4) c)))
+                          (if (= j 4)
+                              (if (= w 0)
+                                  (if (= (logand u 63488) 55296)
+                                      (if (and (< u 56320) (<= (+ i 12) lim)
+                                               (= (ptr-read-u8 data (+ i 6)) 92)
+                                               (= (ptr-read-u8 data (+ i 7)) 117))
+                                          (seq (setq w u) (setq u 0) (setq j 0) (setq k 8))
+                                        (setq u -1))
+                                    0)
+                                (setq u (if (= (logand u 64512) 56320)
+                                            (+ 65536 (+ (shl (- w 55296) 10) (- u 56320)))
+                                          -1)))
+                            0))))
+                    0)
+                  (if (< u 0) (setq state 3)
+                    (seq
+                     (setq i (+ i k)) (setq chars (+ chars 1))
+                     (cond
+                      ((< u 128) (seq (ptr-write-u8 out n u) (setq n (+ n 1))))
+                      ((< u 2048)
+                       (seq (ptr-write-u8 out n (+ 192 (shr u 6)))
+                            (ptr-write-u8 out (+ n 1) (+ 128 (logand u 63)))
+                            (setq n (+ n 2))))
+                      ((< u 65536)
+                       (seq (ptr-write-u8 out n (+ 224 (shr u 12)))
+                            (ptr-write-u8 out (+ n 1) (+ 128 (logand (shr u 6) 63)))
+                            (ptr-write-u8 out (+ n 2) (+ 128 (logand u 63)))
+                            (setq n (+ n 3))))
+                      (t
+                       (seq (ptr-write-u8 out n (+ 240 (shr u 18)))
+                            (ptr-write-u8 out (+ n 1) (+ 128 (logand (shr u 12) 63)))
+                            (ptr-write-u8 out (+ n 2) (+ 128 (logand (shr u 6) 63)))
+                            (ptr-write-u8 out (+ n 3) (+ 128 (logand u 63)))
+                            (setq n (+ n 4)))))))))
+                ((< c 128) (setq state 3))
+                (t
+                 ;; A run of well formed characters of two to four bytes.
+                 (while (and (>= c 128) (<= n cap))
+                   (seq
+                    (setq k 0)
+                    (if (<= (+ i 4) lim)
+                        (seq
+                         (setq w (ptr-read-u32 data i))
+                         (setq d (logand (shr w 8) 255))
+                         (if (= (logand w 12632064) 8421376)
+                             (if (< c 240)
+                                 (if (< c 224) 0
+                                   (if (if (= c 224) (< d 160) (if (= c 237) (>= d 160) 0)) 0
+                                     (setq k 3)))
+                               (if (and (< c 245) (= (logand (shr w 24) 192) 128))
+                                   (if (if (= c 240) (< d 144) (if (= c 244) (>= d 144) 0)) 0
+                                     (setq k 4))
+                                 0))
+                           0)
+                         (if (and (>= c 194) (< c 224) (= (logand d 192) 128)) (setq k 2) 0))
+                      0)
+                    (if (= k 0) (seq (setq state 3) (setq c 0))
+                      (seq
+                       (ptr-write-u32 out n w)
+                       (setq i (+ i k)) (setq n (+ n k)) (setq chars (+ chars 1))
+                       (setq c (if (< i lim) (ptr-read-u8 data i) 0)))))))))) ))
+         (if (/= state 2) 0
+           (seq
+            (ptr-write-u64 p 32 (+ i 1))
+            (setq u 0)
+            (if (= mode 3)
+                (seq (setq u (nl_json_read_string_fresh (nl_bi_strptr (ptr-read-u64 (ptr-read-u64 p 0) 32))
+                                                        n chars))
+                     (setq mode 0))
+              0)
+            (if (/= u 0) u (nl_json_read_string_finish p start i n chars mode)))))))
     ;; Three-byte characters without range restrictions (E1-EC, EE, EF)
     ;; in contiguous source; anything else returns to the general loop.
     (defun nl_json_read_utf8_run (p)
@@ -739,6 +1042,37 @@
               (if (or (= c 44) (= c 125) (= c 93) (= c 32) (= c 10))
                   (seq (ptr-write-u64 p 32 stop) 1)
                 0))))))
+    ;; The token scan leaves each float of at most 53 bits and a power of ten
+    ;; that a double holds as a cell with its decimal digits, and links the
+    ;; cells: previous cell in bits 0-47 of the kind word, exponent + 64 in
+    ;; bits 48-55, sign in bit 56.  One correctly rounded operation finishes
+    ;; each (Clinger).  Nothing can collect between the two steps.
+    (defun nl_json_read_floats (chain)
+      (let* ((cell chain) (last 1000) (power 0))
+        (while (/= cell 0)
+          (let* ((link (ptr-read-u64 cell 0))
+                 (digits (ptr-read-u64 cell 8))
+                 (net (- (logand (shr link 48) 255) 64)))
+            (seq
+             (if (= net last) 0
+               (seq (setq last net)
+                    (setq power (nl_stf_pow10hi (if (< net 0) (- 0 net) net)))))
+             (ptr-write-u64
+              cell 8
+              (logior (shl (logand (shr link 56) 1) 63)
+                      (if (< net 0)
+                          (f64-bits (f64-div (i64-to-f64 digits) (bits-to-f64 power)))
+                        (f64-bits (f64-mul (i64-to-f64 digits) (bits-to-f64 power))))))
+             (ptr-write-u64 cell 0 3)
+             (setq cell (logand link 281474976710655)))))))
+    ;; A scanned float outside that range, or 0 for the general parser.
+    (defun nl_json_read_scanned_float (digits net neg)
+      (let* ((result (frame-alloc-or-heap 32)))
+        (if (= (extern-call nlf_fast digits net neg result) 1)
+            (let* ((bits (ptr-read-u64 result 8)))
+              (if (= (logand (shr bits 52) 2047) 2047) 0
+                (nl_float_object bits)))
+          0)))
     (defun nl_json_read_atom (p c)
       (cond
        ((= c 34) (nl_json_read_string p 0))
@@ -850,8 +1184,9 @@
     ;; The table is fresh and already has its final size, so fill its pairs,
     ;; hashes, chains and index here as `puthash' on each pair in turn would:
     ;; entries in order of first appearance, the last value of a key wins.
+    ;; The N workspace words at OFF are triples of key, hash code and value.
     (defun nl_json_read_table (p off n equal)
-      (let* ((capacity (/ n 2))
+      (let* ((capacity (/ n 3))
              (table (nl_json_read_table_make p capacity equal))
              (meta (- (ptr-read-u64 (- table 6) 8) 6))
              (index (ptr-read-u64 (- table 6) 16))
@@ -864,8 +1199,8 @@
         (seq
          (while (< i n)
            (let* ((key (ptr-read-u64 slots (* i 8)))
-                  (value (ptr-read-u64 slots (* (+ i 1) 8)))
-                  (hash (nl_ht_hash key 0))
+                  (hash (sar (ptr-read-u64 slots (* (+ i 1) 8)) 2))
+                  (value (ptr-read-u64 slots (* (+ i 2) 8)))
                   (bucket (* 8 (nl_ht_hash_index hash buckets)))
                   (head (ptr-read-u64 (+ index 2) bucket))
                   (j (sar head 2))
@@ -884,25 +1219,168 @@
                        (ptr-write-u64 (+ index 2) bucket (+ (* used 4) 1))
                        (setq used (+ used 1)))
                 (nl_val_clone_into value (+ pairs (+ 8 (* found 16)))))
-              (setq i (+ i 2)))))
+              (setq i (+ i 3)))))
          (ptr-write-u64 meta 16 (+ (* used 4) 1))
          (ptr-write-u64 meta 112 (if (< used capacity) (+ (* used 4) 1) -3))
-         (nl_alloc_vector_fill pairs (* used 2) n)
+         (nl_alloc_vector_fill pairs (* used 2) (* capacity 2))
          table)))
-    ;; Link the N conses of one list or alist in a single carved run.  The
-    ;; words are canonicalized in their rooted slots first, since that may
-    ;; allocate; nothing allocates once the run is taken.  0 means no run.
-    (defun nl_json_read_link_run (slots n kind)
-      (let* ((i 0) (run 0))
+    ;; Objects of at most 15 members: one or two reservations hold all blocks
+    ;; of the table, and one loop fills it.  0 leaves an unpublished table
+    ;; behind and means that the general constructor must decide; it does so
+    ;; for equal hash codes, thus for every duplicate key.
+    ;; The first reservation holds metadata, pairs and table object, the
+    ;; second hashes, chains and index.  See `nl_json_read_table_make'.
+    (defun nl_json_read_table_small (p slots n equal)
+      (let* ((capacity (if (> n 45) 0 (shr (* n 11) 5))))
+        (if (if (= capacity 0) 1
+              (if (> capacity 15) 1
+                (if (/= (heap-read-u64 (data-addr nl_alloc_check) 0) 0) 1
+                  (/= (heap-read-u64 (data-addr nl_alloc_diag) 0) 0))))
+            0
+          (let* ((marker (nl_json_read_table_marker p))
+                 (buckets (if (< capacity 4) (if (< capacity 2) 2 4)
+                            (if (< capacity 8) 8 16)))
+                 (size1 (+ 184 (shl capacity 4)))
+                 (size2 (+ 48 (+ (shl capacity 4) (shl buckets 3))))
+                 (single (<= (+ size1 size2) 472))
+                 (raw (alloc-bytes (- (if (= single 1) (+ size1 size2) size1) 8) 8))
+                 (meta raw)
+                 (extra (- (logand (ptr-read-u64 raw -8) 4294967288)
+                           (if (= single 1) (+ size1 size2) size1)))
+                 (hashes (if (= single 1) (+ raw size1) (alloc-bytes (- size2 8) 8)))
+                 (extra2 (if (= single 1) extra
+                           (- (logand (ptr-read-u64 hashes -8) 4294967288) size2)))
+                 (pairs (+ raw 136))
+                 (obj (+ pairs (+ 16 (shl capacity 4))))
+                 (next (+ hashes (+ 16 (shl capacity 3))))
+                 (index (+ next (+ 16 (shl capacity 3)))))
+            (seq
+             (if (> raw (ptr-read-u64 p 128)) (nl_json_read_warm p raw) 0)
+             (ptr-write-u64 (data-addr nl_gc_policy) 40
+                            (+ (heap-read-u64 (data-addr nl_gc_policy) 40)
+                               (- (+ size1 size2) 48)))
+             (ptr-write-u64 meta 8 marker)
+             (nl_json_read_table_fill slots capacity buckets equal
+                                      meta pairs hashes next index obj
+                                      (if (= single 1) 0 extra) extra2))))))
+    (defun nl_json_read_table_fill
+        (slots capacity buckets equal meta pairs hashes next index obj extra extra2)
+      (let* ((i 0) (at 0) (w 0) (j 0) (head 0) (from slots) (to (+ pairs 8)) (bad 0))
         (seq
-         (while (< i n)
-           (let* ((w (ptr-read-u64 slots (* i 8))))
+         (ptr-write-u64 meta -8 136)
+         (ptr-write-u64 meta 0 3848)
+         (ptr-write-u64 pairs -8 (+ 16 (shl capacity 4)))
+         (ptr-write-u64 pairs 0 (+ 8 (shl capacity 9)))
+         (ptr-write-u64 obj -8 (+ 32 extra))
+         (ptr-write-u64 hashes -8 (+ 16 (shl capacity 3)))
+         (ptr-write-u64 hashes 0 (+ 8 (shl capacity 8)))
+         (ptr-write-u64 next -8 (+ 16 (shl capacity 3)))
+         (ptr-write-u64 next 0 (+ 8 (shl capacity 8)))
+         (ptr-write-u64 index -8 (+ 16 (+ (shl buckets 3) extra2)))
+         (ptr-write-u64 index 0 (+ 8 (shl buckets 8)))
+         (while (< i buckets)
+           (seq (setq i (+ i 1)) (ptr-write-u64 index (* i 8) -3)))
+         (setq i 0)
+         (while (< i capacity)
+           (seq
+            (setq w (ptr-read-u64 from 8))
+            ;; `nl_ht_hash_index' of a hash code from its tagged word.
+            (setq at (+ index (+ 8 (* 8 (shr (* (logand (* (shr w 2) 2654435769) 4294967295) buckets) 32)))))
+            (setq head (ptr-read-u64 at 0))
+            (setq j (sar head 2))
+            (while (>= j 0)
+              (if (= (ptr-read-u64 hashes (+ 8 (* 8 j))) w)
+                  (seq (setq bad 1) (setq j -1))
+                (setq j (sar (ptr-read-u64 next (+ 8 (* 8 j))) 2))))
+            (ptr-write-u64 to 0 (ptr-read-u64 from 0))
+            (ptr-write-u64 to 8 (ptr-read-u64 from 16))
+            (setq from (+ from 24))
+            (setq to (+ to 16))
+            (ptr-write-u64 hashes (+ 8 (* i 8)) w)
+            (ptr-write-u64 next (+ 8 (* i 8)) head)
+            (ptr-write-u64 at 0 (+ (* i 4) 1))
+            (setq i (+ i 1))))
+         (ptr-write-u64 meta 16 (+ (shl capacity 2) 1))
+         (ptr-write-u64 meta 24 equal)
+         (ptr-write-u64 meta 32 (+ (shl capacity 2) 1))
+         (ptr-write-u64 meta 40 3)
+         (ptr-write-u64 meta 48 -403)
+         (ptr-write-u64 meta 56 (+ (shl (heap-read-u64 268436376 0) 2) 1))
+         (ptr-write-u64 meta 64 (+ (shl meta 2) 1))
+         (ptr-write-u64 meta 72 3)
+         (ptr-write-u64 meta 80 3)
+         (ptr-write-u64 meta 88 1)
+         (ptr-write-u64 meta 96 (+ pairs 6))
+         (ptr-write-u64 meta 104 (+ hashes 6))
+         (ptr-write-u64 meta 112 -3)
+         (ptr-write-u64 meta 120 (+ next 6))
+         (ptr-write-u64 obj 0 278)
+         (ptr-write-u64 obj 8 (+ meta 6))
+         (ptr-write-u64 obj 16 (+ index 6))
+         (if (= bad 1) 0 (+ obj 6)))))
+    ;; RAW, the block just reserved, lies past the memory this parse has
+    ;; prepared.  When it was cut from the end of the current chunk, map the
+    ;; pages behind it in one request instead of by one fault each.  The step
+    ;; doubles with the memory used, so a small parse requests nothing and a
+    ;; large one at most as much again as it uses.
+    (defun nl_json_read_warm (p raw)
+      (let* ((chunk (heap-read-u64 268436168 0))
+             (base (if (= chunk 0) 0 (heap-read-u64 chunk 0)))
+             (used (if (= chunk 0) 0 (heap-read-u64 (nl_chunk_cursor_addr chunk) 0)))
+             (end (if (= chunk 0) 0 (+ base (heap-read-u64 chunk 8))))
+             (step (ptr-read-u64 p 136))
+             (from (logand (+ raw 4095) -4096)))
+        (if (or (< raw base) (> raw (+ base used)) (< (+ raw 1024) (+ base used)))
+            ;; The block came from a free list.
+            (ptr-write-u64 p 128 4611686018427387904)
+          (seq
+           (ptr-write-u64 p 128 (+ raw (if (= step 0) 8192 step)))
+           (ptr-write-u64 p 136 (if (= step 0) 16384
+                                  (if (< step 524288) (* step 2) step)))
+           (if (= step 0) 0
+             (if (< (+ from step) end) (nl_os_prefault from step) 0))))))
+    ;; Link the N conses of one list or alist in a single carved run, or in
+    ;; the first N free cells.  0 means that neither exists.
+    (defun nl_json_read_link_free (slots n kind)
+      (let* ((st (data-addr nl_typed_alloc))
+             (first (if (= (heap-read-u64 st 80) 1) 0
+                      (if (= (heap-read-u64 268435624 0) 1) 0 (heap-read-u64 st 0))))
+             (cell first) (i 0) (value 0))
+        (if (<= first 0) 0
+          (seq
+           (while (and (< i n) (> cell 0))
+             (seq (setq cell (ptr-read-u64 cell 8)) (setq i (+ i 1))))
+           (if (< i n) 0
              (seq
-              (if (= (logand w 7) 0)
-                  (ptr-write-u64 slots (* i 8) (nl_word_canon w)) 0)
-              (setq i (+ i 1)))))
-         (setq run (nl_cons_alloc_run n))
-         (if (= run 0) 0
+              (ptr-write-u64 st 0 cell)
+              (ptr-write-u64 (data-addr nl_gc_until) 0
+                             (- (heap-read-u64 (data-addr nl_gc_until) 0) (* n 16)))
+              (ptr-write-u64 st 88 (+ (heap-read-u64 st 88) n))
+              (setq i 0)
+              (setq cell first)
+              (while (< i n)
+                (seq
+                 (if (= kind 3)
+                     (seq
+                      (setq value (ptr-read-u64 cell 8))
+                      (ptr-write-u64 cell 0 (+ value 2))
+                      (setq i (+ i 2))
+                      (ptr-write-u64 cell 8 (if (< i n) (+ (ptr-read-u64 value 8) 2) 3))
+                      (setq cell value)
+                      (setq value (ptr-read-u64 cell 8))
+                      (ptr-write-u64 cell 0 (ptr-read-u64 slots (- (* i 8) 16)))
+                      (ptr-write-u64 cell 8 (ptr-read-u64 slots (- (* i 8) 8))))
+                   (seq
+                    (setq value (ptr-read-u64 cell 8))
+                    (ptr-write-u64 cell 0 (ptr-read-u64 slots (* i 8)))
+                    (setq i (+ i 1))
+                    (ptr-write-u64 cell 8 (if (< i n) (+ value 2) 3))))
+                 (setq cell value)))
+              (+ first 2)))))))
+    (defun nl_json_read_link_run (slots n kind)
+      (let* ((i 0) (run (nl_cons_alloc_run n)))
+        (seq
+         (if (= run 0) (nl_json_read_link_free slots n kind)
            (seq
             (setq i 0)
             (if (= kind 3)
@@ -921,15 +1399,17 @@
                    (ptr-write-u64 cell 8 (if (< (+ i 1) n) (+ cell 18) 3))
                    (setq i (+ i 1))))))
             (+ run 2))))))
-    (defun nl_json_read_close (p off n kind equal)
-      (let* ((slots (nl_json_read_slots p)) (i (+ off n)) (value 3))
+    (defun nl_json_read_close (p slots off n kind equal)
+      (let* ((i (+ off n)) (value 3))
         (cond
          ((= kind 0)
           (let* ((vec (if (= n 0) (nl_alloc_vector 0) (nl_alloc_vector_uninit n))))
             (seq
              (if (> n 0) (nl_gb_mcopy (+ slots (* off 8)) (+ vec 8) (* n 8)) 0)
              (+ vec 6))))
-         ((= kind 2) (nl_json_read_table p off n equal))
+         ((= kind 2)
+          (let* ((table (nl_json_read_table_small p (+ slots (* off 8)) n equal)))
+            (if (/= table 0) table (nl_json_read_table p off n equal))))
          (t
           (seq
            (if (> n 0)
@@ -955,22 +1435,481 @@
              (object_kind (if (= (sexp-name-eq object "alist") 1) 3
                             (if (= (sexp-name-eq object "plist") 1) 4 2)))
              (array_kind (if (= (sexp-name-eq array "list") 1) 1 0))
-             (frame -1) (kind 0) (depth 0) (phase 0) (done 0))
+             (frame -1) (kind 0) (depth 0) (phase 0) (done 0)
+             (vfalse (ptr-read-u64 roots 56))
+             (vnull (ptr-read-u64 roots 64))
+             (data 0) (pos 0) (lim 0) (slots 0) (count 0) (cap 0) (cache 0)
+             (c 0) (q 0) (start 0) (e 0) (n 0) (word 0) (entry 0)
+             (old 0) (i 0) (same 0) (neg 0) (m 0) (digits 0) (d 0) (nk 0) (tail 0)
+             (fresh 0) (fast 0) (charge 0) (chain 0) (net 0) (hash 0)
+             ;; Row of the current key, and offset of the word that predicts
+             ;; the next one.
+             (owner 2560) (hint 2592) (tables 0))
         (seq
          (while (and (= done 0) (= (ptr-read-u64 p 40) 0))
            (let* ((value 0))
              (seq
+              (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0)
+                  (seq
+                   (if (= fresh 1)
+                       (seq (ptr-write-u64 p 32 pos) (ptr-write-u64 p 48 count) (setq fresh 0)) 0)
+                   (nl_json_read_poll p))
+                0)
+              ;; Token scan.  The loop below contains no call, so the compiler
+              ;; keeps its most used variables in registers (Doc 224 CG3).  It
+              ;; consumes only well formed tokens: white space, commas,
+              ;; container openings, literals, integers, floats of at most 18
+              ;; digits, cached keys, and plain strings.  Strings and floats
+              ;; are cut from the current blocks of `nl_string_new' and
+              ;; `nl_float_alloc' as those functions do it; when a block is
+              ;; exhausted the general step calls them.  Anything else ends
+              ;; the loop with the cursor at the start of the token, and the
+              ;; general step below handles it, including every error.
+              (setq c -1)
+              (if (>= frame 0)
+                  (seq
+                   (if (= fresh 0)
+                       (seq
+                        (nl_json_read_rebase p)
+                        (setq data (ptr-read-u64 p 64))
+                        (setq pos (ptr-read-u64 p 32))
+                        (setq lim (ptr-read-u64 p 8))
+                        (if (< (ptr-read-u64 p 16) lim) (setq lim (ptr-read-u64 p 16)) 0)
+                        (setq slots (nl_json_read_slots p))
+                        (setq count (ptr-read-u64 p 48))
+                        (setq cap (ptr-read-u64 p 56))
+                        (setq cache (ptr-read-u64 roots 48))
+                        (setq cache (if (= cache 3) 0 (+ cache 2)))
+                        ;; The blocks have a single writer only while no other
+                        ;; thread runs and typed cells are enabled.
+                        (setq fast
+                              (if (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0)
+                                  (if (= (heap-read-u64 (data-addr nl_thread_parallel_ctx) 16) 0)
+                                      (if (= (heap-read-u64 268435624 0) 1) 0
+                                        (if (= (heap-read-u64 (data-addr nl_typed_alloc) 80) 1) 0 1))
+                                    0)
+                                0))
+                        (setq fresh 1))
+                     0)
+                   (setq c 0)
+                   ;; A negative C ends the loop: -1 general step, -2 end of
+                   ;; the container at POS, -3 float scanned up to Q,
+                   ;; -4 string value at START that needs decoding.
+                   (while (>= c 0)
+                     (seq
+                      (setq c (if (< pos lim) (ptr-read-u8 data pos) 0))
+                      (cond
+                       ((<= c 32)
+                        (if (or (= c 32) (= c 10) (= c 9) (= c 13))
+                            (setq pos (+ pos 1))
+                          (setq c -1)))
+                       ((= phase 2)
+                        (if (= c 44)
+                            (seq (setq pos (+ pos 1))
+                                 (setq phase (if (< kind 2) 0 1)))
+                          (setq c (if (= c (if (< kind 2) 93 125)) -2 -1))))
+                       ((>= (+ count 1) cap) (setq c -1))
+                       ((= c 34)
+                        (seq
+                         (setq start (+ pos 1)) (setq q 0) (setq old 0) (setq hash 0)
+                         (setq entry (if (if (= phase 1) (/= cache 0) 0)
+                                         (ptr-read-u64 cache hint) 3))
+                         ;; The predicted key: N bytes and the closing quote
+                         ;; are equal to those of its row, and a colon follows.
+                         (if (= entry 3) 0
+                           (seq
+                            (setq entry (+ cache (sar entry 2)))
+                            (setq n (sar (ptr-read-u64 entry 8) 2))
+                            (setq word (+ data start))
+                            (if (> (+ start (+ n 8)) lim) 0
+                              (seq
+                               (setq d (+ data (sar (ptr-read-u64 entry 0) 2)))
+                               (if (< n 8)
+                                   (setq i (shl (logxor (ptr-read-u64 d 0) (ptr-read-u64 word 0))
+                                                (* 8 (- 7 n))))
+                                 (seq
+                                  (setq i 0)
+                                  (while (> (- n i) 7)
+                                    (if (= (ptr-read-u64 d i) (ptr-read-u64 word i))
+                                        (setq i (+ i 8))
+                                      (setq i 1073741824)))
+                                  (setq i (if (> i n) 1
+                                            (- (ptr-read-u64 d (- n 7)) (ptr-read-u64 word (- n 7)))))))
+                               (if (= i 0)
+                                   (if (= (ptr-read-u8 word (+ n 1)) 58)
+                                       (setq q (+ start (+ n 1))) 0)
+                                 0)))))
+                         ;; A value that starts with an escape or beyond ASCII
+                         ;; needs no search for the first such character.
+                         (if (if (/= q 0) 1
+                               (if (= phase 0)
+                                   (if (< start lim)
+                                       (seq (setq c (ptr-read-u8 data start))
+                                            (if (= c 92) 1 (>= c 128)))
+                                     0)
+                                 0))
+                             0
+                           (seq
+                            (setq e start)
+                            (while (and (= q 0) (<= (+ e 8) lim))
+                              (seq
+                               (setq word (ptr-read-u64 data e))
+                               (setq q
+                                     (logand -9187201950435737472
+                                             (logior (logior word (- word 2314885530818453536))
+                                                     (logior (- (logxor word 2459565876494606882) 72340172838076673)
+                                                             (- (logxor word 6655295901103053916) 72340172838076673)))))
+                               (if (= q 0) (setq e (+ e 8)) 0)))
+                            (setq entry 0)
+                            (if (/= q 0)
+                                (seq
+                                 (if (= (logand q 4294967295) 0)
+                                     (seq (setq q (shr q 32)) (setq e (+ e 4))) 0)
+                                 (if (= (logand q 65535) 0)
+                                     (seq (setq q (shr q 16)) (setq e (+ e 2))) 0)
+                                 (if (= (logand q 255) 0) (setq e (+ e 1)) 0)
+                                 (setq n (- e start))
+                                 (setq q (if (= (ptr-read-u8 data e) 34) e 0))
+                                 ;; A key: Q is its colon, or 0.
+                                 (if (if (= phase 1) (/= q 0) 0)
+                                     (seq
+                                      (setq q (+ e 1))
+                                      (while (and (< q lim)
+                                                  (seq (setq c (ptr-read-u8 data q))
+                                                       (or (= c 32) (= c 10) (= c 9) (= c 13))))
+                                        (setq q (+ q 1)))
+                                      (if (if (< q lim) (= c 58) 0) 0 (setq q 0))
+                                      ;; The row of this key, or 0.
+                                      (if (if (= q 0) 1 (= cache 0)) 0
+                                        (seq
+                                         (setq word (logand (ptr-read-u64 data start)
+                                                            (if (< n 8) (- (shl 1 (* n 8)) 1) -1)))
+                                         (setq entry (+ cache (* (logand (+ (shr (* word 2654435761) 24) n) 63) 40)))
+                                         (setq same (if (= (ptr-read-u64 entry 8) (+ (shl n 2) 1)) 1 0))
+                                         (if (= same 1)
+                                             (seq
+                                              (setq d (+ data (sar (ptr-read-u64 entry 0) 2)))
+                                              (setq i 0)
+                                              (if (<= n 8)
+                                                  (if (= (logand (ptr-read-u64 d 0)
+                                                                 (if (< n 8) (- (shl 1 (* n 8)) 1) -1))
+                                                         word)
+                                                      0 (setq same 0))
+                                                (seq
+                                                 (while (and (= same 1) (< (+ i 8) n))
+                                                   (if (= (ptr-read-u64 d i) (ptr-read-u64 (+ data start) i))
+                                                       (setq i (+ i 8))
+                                                     (setq same 0)))
+                                                 (if (= (ptr-read-u64 d (- n 8)) (ptr-read-u64 data (- e 8)))
+                                                     0 (setq same 0)))))
+                                           0)
+                                         (if (= same 1) 0
+                                           (if (or (> kind 2) (> n 128)) (setq entry 0)
+                                             ;; Take the row over for a table key.
+                                             (seq (ptr-write-u64 entry 0 (+ (shl start 2) 1))
+                                                  (ptr-write-u64 entry 8 (+ (shl n 2) 1))
+                                                  (ptr-write-u64 entry 16 3)
+                                                  (ptr-write-u64 entry 24 3)
+                                                  (ptr-write-u64 entry 32 3))))
+                                         (if (= entry 0) 0
+                                           (ptr-write-u64 cache hint (+ (shl (- entry cache) 2) 1))))))
+                                   0))
+                              0)))
+                         ;; The word for the workspace, OLD, or 0.
+                         (cond
+                          ((= q 0) 0)
+                          ((if (= phase 1) (> kind 2) 0)
+                           (if (= entry 0) 0 (setq old (ptr-read-u64 entry 16))))
+                          ((if (= fast 1) (<= n (if (= phase 1) 128 1024)) 0)
+                           ;; A new string: header D from the free list, data
+                           ;; from the current block E.
+                           (seq
+                            (setq d (ptr-read-u64 (data-addr nl_strings_state) 8))
+                            (setq e (ptr-read-u64 (data-addr nl_strings_state) 24))
+                            (if (or (= d 0) (= e 0)) 0
+                              (seq
+                               (setq word (ptr-read-u64 e 8))
+                               (setq i (logand (+ (if (< n 7) 16 (+ n 9)) 7) -8))
+                               (if (> (+ word i) (+ e 8192)) 0
+                                 (seq
+                                  ;; The hash code of a table key comes from its
+                                  ;; row, or from its bytes as in
+                                  ;; `nl_ht_hash_words'.
+                                  (if (= phase 1)
+                                      (seq
+                                       (setq hash (if (= entry 0) 3 (ptr-read-u64 entry 16)))
+                                       (if (/= hash 3) 0
+                                         (seq
+                                          (setq hash 2166136261)
+                                          (setq m n)
+                                          (setq same (+ data start))
+                                          (while (>= m 8)
+                                            (seq
+                                             (setq net (ptr-read-u64 same 0))
+                                             (setq hash (logand (+ (* hash 33) (logxor net (shr net 32))) 2147483647))
+                                             (setq same (+ same 8))
+                                             (setq m (- m 8))))
+                                          (if (= m 0) 0
+                                            (seq
+                                             (setq net (ptr-read-u64 same 0))
+                                             (while (> m 0)
+                                               (seq (setq hash (+ (* hash 33) (logand net 255)))
+                                                    (setq net (shr net 8))
+                                                    (setq m (- m 1))))
+                                             (setq hash (logand hash 2147483647))))
+                                          (setq hash (+ (shl hash 2) 1))
+                                          (if (= entry 0) 0 (ptr-write-u64 entry 16 hash)))))
+                                    0)
+                                  (ptr-write-u64 (data-addr nl_strings_state) 8 (ptr-read-u64 d 0))
+                                  (ptr-write-u64 (data-addr nl_strings_state) 136 d)
+                                  (ptr-write-u64 e 8 (+ word i))
+                                  (setq charge (+ charge (+ i 32)))
+                                  (ptr-write-u64 word 0 d)
+                                  (setq word (+ word 8))
+                                  (ptr-write-u64 d 0 n)
+                                  (ptr-write-u64 d 8 n)
+                                  (ptr-write-u64 d 16 0)
+                                  (ptr-write-u64 d 24 word)
+                                  (setq old (+ d 4))
+                                  (setq start (+ data start))
+                                  (while (>= n 8)
+                                    (seq
+                                     (ptr-write-u64 word 0 (ptr-read-u64 start 0))
+                                     (setq word (+ word 8))
+                                     (setq start (+ start 8))
+                                     (setq n (- n 8))))
+                                  ;; This whole word lies in the source.  The
+                                  ;; mask also writes the final NUL.
+                                  (ptr-write-u64 word 0
+                                                 (logand (ptr-read-u64 start 0)
+                                                         (- (shl 1 (* n 8)) 1)))))))))
+                          (t 0))
+                         (if (if (= old 0) 1 (= phase 0)) 0
+                           (if (= entry 0) 0
+                             (seq (setq owner (- entry cache)) (setq hint (+ owner 24)))))
+                         ;; -4: a string value with an escape or a character
+                         ;; beyond ASCII.
+                         (setq c (if (and (= phase 0) (= q 0) (= fast 1)) -4 -1))
+                         (if (= old 0) 0
+                           (seq
+                            (ptr-write-u64 slots (* count 8) old)
+                            (setq count (+ count 1))
+                            (if (= hash 0) 0
+                              (seq (ptr-write-u64 slots (* count 8) hash)
+                                   (setq count (+ count 1))))
+                            (setq pos (+ q 1))
+                            (setq phase (if (= phase 1) 0 2))
+                            (setq c 0)))))
+                       ((= phase 1) (setq c -1))
+                       ((or (= c 45) (< (logand (- c 48) 255) 10))
+                        ;; A number of at most 18 digits.
+                        (seq
+                         (setq neg (if (= c 45) 1 0)) (setq m 0) (setq digits 0)
+                         (setq q (+ pos neg))
+                         (setq c (if (< q lim) (- (ptr-read-u8 data q) 48) -1))
+                         (while (and (< (logand c 255) 10) (< digits 18))
+                           (seq (setq m (+ (* m 10) c))
+                                (setq digits (+ digits 1))
+                                (setq q (+ q 1))
+                                ;; No digit may follow a leading zero.
+                                (if (= m 0) (setq digits 18) 0)
+                                (setq c (if (< q lim) (- (ptr-read-u8 data q) 48) -1))))
+                         (setq c (+ c 48))
+                         (if (or (= c 46) (= c 101) (= c 69))
+                             (seq
+                              (setq same (if (> digits 0) 1 0))
+                              (if (= m 0) (setq digits 0) 0)
+                              (setq net 0)
+                              (if (= c 46)
+                                  (seq
+                                   (setq q (+ q 1))
+                                   (setq c (if (< q lim) (- (ptr-read-u8 data q) 48) -1))
+                                   (if (< (logand c 255) 10) 0 (setq same 0))
+                                   (while (and (< (logand c 255) 10) (< digits 18))
+                                     (seq (setq m (+ (* m 10) c))
+                                          ;; Leading zeros are not significant.
+                                          (if (= m 0) 0 (setq digits (+ digits 1)))
+                                          (setq net (- net 1))
+                                          (setq q (+ q 1))
+                                          (setq c (if (< q lim) (- (ptr-read-u8 data q) 48) -1))))
+                                   (setq c (+ c 48)))
+                                0)
+                              (if (or (= c 101) (= c 69))
+                                  (seq
+                                   ;; E is the exponent, N its digits, D its sign.
+                                   (setq e 0) (setq n 0)
+                                   (setq q (+ q 1))
+                                   (setq c (if (< q lim) (ptr-read-u8 data q) 0))
+                                   (setq d (if (= c 45) 1 0))
+                                   (if (or (= c 43) (= c 45))
+                                       (seq (setq q (+ q 1))
+                                            (setq c (if (< q lim) (ptr-read-u8 data q) 0))) 0)
+                                   (while (and (< (logand (- c 48) 255) 10) (< n 4))
+                                     (seq (setq e (+ (* e 10) (- c 48)))
+                                          (setq n (+ n 1))
+                                          (setq q (+ q 1))
+                                          (setq c (if (< q lim) (ptr-read-u8 data q) 0))))
+                                   (if (or (= n 0) (= n 4)) (setq same 0) 0)
+                                   (setq net (+ net (if (= d 1) (- 0 e) e))))
+                                0)
+                              (if (and (= same 1) (< q lim)
+                                       (or (= c 44) (= c 93) (= c 125) (= c 32) (= c 10)))
+                                  (seq
+                                   (setq c -3)
+                                   (setq entry 0)
+                                   (if (and (= fast 1) (< m 9007199254740992) (>= net -22) (<= net 22))
+                                       ;; A cell of the float blocks, finished
+                                       ;; by `nl_json_read_floats'.
+                                       (seq
+                                        (setq entry (ptr-read-u64 (data-addr nl_float_state) 0))
+                                        (if (> entry 0)
+                                            (ptr-write-u64 (data-addr nl_float_state) 0 (ptr-read-u64 entry 8))
+                                          (seq
+                                           (setq entry (ptr-read-u64 (data-addr nl_float_state) 8))
+                                           (setq i (ptr-read-u64 (data-addr nl_float_state) 16))
+                                           (if (= i 2046) (setq entry 0) 0)
+                                           (if (/= entry 0)
+                                               (seq (setq entry (+ entry (* i 16)))
+                                                    (ptr-write-u64 (data-addr nl_float_state) 16 (+ i 1)))
+                                             0))))
+                                     0)
+                                   (if (= entry 0) 0
+                                     (seq
+                                      (ptr-write-u64 (data-addr nl_float_state) 48
+                                                     (+ (ptr-read-u64 (data-addr nl_float_state) 48) 1))
+                                      (ptr-write-u64 (data-addr nl_gc_until) 0
+                                                     (- (ptr-read-u64 (data-addr nl_gc_until) 0) 16))
+                                      (ptr-write-u64 entry 0
+                                                     (+ chain (+ (shl (+ net 64) 48) (shl neg 56))))
+                                      (ptr-write-u64 entry 8 m)
+                                      (setq chain entry)
+                                      (ptr-write-u64 slots (* count 8) (+ entry 6))
+                                      (setq count (+ count 1))
+                                      (setq pos q)
+                                      (setq phase 2)
+                                      (setq c 0))))
+                                (setq c -1)))
+                           (if (and (> digits 0) (< q lim)
+                                    (or (= c 44) (= c 93) (= c 125) (= c 32) (= c 10)))
+                               (seq
+                                (ptr-write-u64 slots (* count 8)
+                                               (+ (shl (if (= neg 1) (- 0 m) m) 2) 1))
+                                (setq count (+ count 1))
+                                (setq pos q)
+                                (setq phase 2)
+                                (setq c 0))
+                             (setq c -1)))))
+                       ((or (= c 91) (= c 123))
+                        ;; Open a container which has at least one element.
+                        (seq
+                         (setq nk (if (= c 91) array_kind object_kind))
+                         (setq q (+ pos 1))
+                         (while (and (< q lim)
+                                     (seq (setq c (ptr-read-u8 data q))
+                                          (or (= c 32) (= c 10) (= c 9) (= c 13))))
+                           (setq q (+ q 1)))
+                         (if (and (< q lim) (< depth 10000)
+                                  (/= c (if (< nk 2) 93 125)))
+                             (seq
+                              (ptr-write-u64 slots (* count 8)
+                                             (+ (+ (shl (+ frame 1) 17) (+ (shl owner 5) (shl kind 2))) 1))
+                              (setq frame count)
+                              (setq count (+ count 1))
+                              (setq depth (+ depth 1))
+                              (setq hint (+ owner 32))
+                              (setq kind nk)
+                              (setq phase (if (< nk 2) 0 1))
+                              (setq pos q)
+                              (setq c 0))
+                           (setq c -1))))
+                       ((or (= c 116) (= c 102) (= c 110))
+                        (seq
+                         (setq q (+ pos (if (= c 102) 5 4)))
+                         (if (< q lim)
+                             (seq
+                              (setq tail (ptr-read-u32 data (+ pos 1)))
+                              (setq d (ptr-read-u8 data q))
+                              (if (and (or (= d 44) (= d 125) (= d 93) (= d 32) (= d 10))
+                                       (if (= c 102) (= tail 1702063201)
+                                         (= (logand tail 16777215) (if (= c 116) 6649202 7105653))))
+                                  (seq
+                                   (ptr-write-u64 slots (* count 8)
+                                                  (if (= c 116) 7 (if (= c 102) vfalse vnull)))
+                                   (setq count (+ count 1))
+                                   (setq pos q)
+                                   (setq phase 2))
+                                (setq c -1)))
+                           (setq c -1))))
+                       (t (setq c -1)))))
+                   (if (= charge 0) 0
+                     (seq
+                      (ptr-write-u64 (data-addr nl_gc_until) 0
+                                     (- (heap-read-u64 (data-addr nl_gc_until) 0) charge))
+                      (ptr-write-u64 (data-addr nl_strings_state) 88
+                                     (+ (heap-read-u64 (data-addr nl_strings_state) 88) charge))
+                      (setq charge 0)))
+                   (if (= chain 0) 0
+                     (seq (nl_json_read_floats chain) (setq chain 0)))
+                   (if (= c -4)
+                       (let* ((text (nl_json_read_string_decode p start 3)))
+                         (if (= text 0) (setq c -1)
+                           (seq (ptr-write-u64 slots (* count 8) text)
+                                (setq count (+ count 1))
+                                (setq pos (ptr-read-u64 p 32))
+                                (setq phase 2))))
+                     0)
+                   (if (= c -3)
+                       (let* ((number (nl_json_read_scanned_float m net neg)))
+                         (if (= number 0) (setq c -1)
+                           (seq (ptr-write-u64 slots (* count 8) number)
+                                (setq count (+ count 1))
+                                (setq pos q)
+                                (setq phase 2))))
+                     (if (= c -2)
+                         (let* ((off (+ frame 1)) (link (ptr-read-u64 slots (* frame 8))))
+                           (seq
+                            (setq value (nl_json_read_close p slots off (- count off) kind equal))
+                            (setq count frame)
+                            (if (and (= kind 2) (= cache 0))
+                                (seq (setq tables (+ tables 1))
+                                     (if (= tables 2)
+                                         (setq cache (+ (nl_json_read_cache_make p) 2)) 0))
+                              0)
+                            (setq pos (+ pos 1))
+                            (setq depth (- depth 1))
+                            (setq kind (logand (shr link 2) 7))
+                            (setq frame (- (shr link 17) 1))
+                            (setq owner (logand (shr link 5) 4095))
+                            (setq hint (+ owner 24))
+                            (if (= value 0) (nl_json_read_error p 8)
+                              (if (< frame 0)
+                                  (seq (ptr-write-u64 p 32 pos)
+                                       (ptr-write-u64 roots 24 value)
+                                       (setq done 1))
+                                (seq (ptr-write-u64 slots (* count 8) value)
+                                     (setq count (+ count 1))
+                                     (setq phase 2))))))
+                       0))
+                   (if (= c -1)
+                       (seq (ptr-write-u64 p 32 pos) (ptr-write-u64 p 48 count) (setq fresh 0))
+                     0))
+                0)
+              (if (= c -1)
+                  (seq
+                   (setq value 0)
               (if (= phase 2)
                   (let* ((c (nl_json_read_space p)))
                     (if (= c (nl_json_read_stop kind))
                         (let* ((off (+ frame 1))
                                (link (ptr-read-u64 (nl_json_read_slots p) (* frame 8))))
                           (seq
-                           (setq value (nl_json_read_close p off (- (ptr-read-u64 p 48) off) kind equal))
+                           (setq value (nl_json_read_close p (nl_json_read_slots p) off (- (ptr-read-u64 p 48) off) kind equal))
                            (ptr-write-u64 p 48 frame)
                            (setq depth (- depth 1))
                            (setq kind (logand (shr link 2) 7))
-                           (setq frame (- (shr link 5) 1))))
+                           (setq frame (- (shr link 17) 1))
+                            (setq owner (logand (shr link 5) 4095))
+                            (setq hint (+ owner 24))))
                       (if (= c 44) (setq phase (if (< kind 2) 0 1))
                         (nl_json_read_error p 2))))
                 0)
@@ -984,6 +1923,8 @@
                              (if (/= key 0)
                                  (seq
                                   (nl_json_read_push p key)
+                                  (if (= kind 2)
+                                      (nl_json_read_push p (+ (* (nl_ht_hash key 0) 4) 1)) 0)
                                   (if (= (nl_json_read_space p) 58) (setq phase 0)
                                     (nl_json_read_error p 2)))
                                (nl_json_read_error p 8)))
@@ -996,14 +1937,15 @@
                                     (next (nl_json_read_space p))
                                     (off (ptr-read-u64 p 48)))
                                (if (= next (nl_json_read_stop next_kind))
-                                   (setq value (nl_json_read_close p off 0 next_kind equal))
+                                   (setq value (nl_json_read_close p (nl_json_read_slots p) off 0 next_kind equal))
                                  (if (>= depth 10000) (nl_json_read_error p 7)
                                    (if (>= next 0)
                                        (seq
-                                        (nl_json_read_push p (+ (+ (shl (+ frame 1) 5) (shl kind 2)) 1))
+                                        (nl_json_read_push p (+ (+ (shl (+ frame 1) 17) (+ (shl owner 5) (shl kind 2))) 1))
                                         (ptr-write-u64 p 32 (- (ptr-read-u64 p 32) 1))
                                         (setq frame off)
                                         (setq depth (+ depth 1))
+                                        (setq hint (+ owner 32))
                                         (setq kind next_kind)
                                         (setq phase (if (< kind 2) 0 1)))
                                      0))))
@@ -1017,6 +1959,7 @@
                           (seq (ptr-write-u64 roots 24 value) (setq done 1))
                         (seq (nl_json_read_push p value) (setq phase 2)))
                     0)
+                0))
                 0))))
          (ptr-read-u64 roots 24))))
     (defun nl_json_read_buffer_position (p bytes)
@@ -1025,8 +1968,10 @@
         (nl_gb_b2c record data (+ (ptr-read-u64 p 96) bytes))))
     (defun nl_json_read_diagnostic (p multibyte)
       (let* ((i 0) (pos 0) (line 1) (end (ptr-read-u64 p 32))
-             (gap (ptr-read-u64 p 16)) (skip (ptr-read-u64 p 24))
-             (data (ptr-read-u64 p 64)) (v (nl_alloc_vector_uninit 3)))
+             (moved (ptr-read-u64 p 120))
+             (gap (ptr-read-u64 p (if (= moved 0) 16 112)))
+             (skip (if (= moved 0) (ptr-read-u64 p 24) moved))
+             (data (- (ptr-read-u64 p 64) moved)) (v (nl_alloc_vector_uninit 3)))
         (seq
          (while (< i end)
            (let* ((c (ptr-read-u8 data (if (< i gap) i (+ i skip)))))
@@ -1107,9 +2052,9 @@
       (let* ((source (nl_word_canon (wf_arg_word args 0)))
              (opts (nl_word_canon (wf_arg_word args 1))) (equal (wf_arg_word args 2))
              (whole (m5_string_tag_p (nl_val_tag source)))
-             (mark (nl_root_mark env)) (roots (nl_root_frame env 7)))
+             (mark (nl_root_mark env)) (roots (nl_root_frame env 9)))
         (if (= roots 0) 3
-          (let* ((p (frame-alloc-or-heap 112))
+          (let* ((p (frame-alloc-or-heap 152))
                  (multibyte (if (= whole 1) (nl_json_read_string_source p source)
                               (nl_json_read_buffer_source p source))))
             (if (< multibyte 0)
@@ -1125,6 +2070,13 @@
                (ptr-write-u64 p 64 (nl_json_read_source_address p))
                (ptr-write-u64 p 72 0)
                (ptr-write-u64 p 80 env)
+               (ptr-write-u64 p 112 0)
+               (ptr-write-u64 p 120 0)
+               (ptr-write-u64 p 128 0)
+               (ptr-write-u64 p 136 0)
+               (ptr-write-u64 p 144 0)
+               (ptr-write-u64 roots 56 (nl_word_canon (nl_vector_slot_word opts 3)))
+               (ptr-write-u64 roots 64 (nl_word_canon (nl_vector_slot_word opts 2)))
                (let* ((result (nl_json_read_run p roots opts equal whole multibyte)))
                  (seq (nl_root_release env mark) result)))))))))
   "Native workspace operations and byte grammar for the JSON input entry.")

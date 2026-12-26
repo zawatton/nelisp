@@ -313,7 +313,7 @@ always disables.  Shared directories are collected by tools/dev/nl-cache-gc.sh."
     "xinline-prepare" "xinline-register" "unit-for" "reader-driver-unit"
     "glue-source" "applyfn-assemble" "applyfn-baked-source" "applyfn-source"
     "applyfn-split-units" "applyfn-frame-units" "reader-units" "prewarm-wait"
-    "box-census-record")
+    "box-census-record" "split-cancel" "split-started")
   "Pre-key producers: the BFS neither enters nor hashes these.")
 
 ;; Diagnostics called inside compile-to-unit that only write census/dump files.
@@ -356,6 +356,9 @@ scanner without being listed here fails the ERT (and the key refuses).")
     ;; FUNCALL of the callback argument: every caller passes the literal
     ;; #'walk of its own `cl-labels', whose text is in the closure.
     (nelisp-standalone--map-list-spine . funcall)
+    ;; FUNCALL of the position map `nelisp-asm-x86_64-relax' returns: a lambda
+    ;; of that file, whose whole text is in the toolchain digest.
+    (nelisp-standalone--relax-unit . funcall)
     ;; INTERN derives `NAME_w' style names from the defun name text.
     (nelisp-standalone--abi-box-split-defun . intern)
     (nelisp-standalone--abi-box-split-source . intern)

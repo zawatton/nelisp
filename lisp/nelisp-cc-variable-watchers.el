@@ -3,14 +3,15 @@
 
 (defun nelisp-cc-variable-watchers-source (root)
   "Return the foundation's watcher forms, without loading unrelated shims."
-  (let ((names '(emacs-parity-misc--variable-watchers
+  (let ((names (copy-sequence
+                '(emacs-parity-misc--variable-watchers
                  emacs-parity-misc--has-user-watchers
                  nelisp--defvaralias-notifications emacs-parity-misc--watching
                  emacs-parity-misc--inhibit-watchers emacs-parity-misc--remove-equal
                  emacs-parity-misc--nil-unwatched-p emacs-parity-misc--watcher-flag-1
                  emacs-parity-misc--watcher-flag emacs-parity-misc--watcher-symbol
                  emacs-parity-misc--notify add-variable-watcher
-                 remove-variable-watcher get-variable-watchers))
+                 remove-variable-watcher get-variable-watchers)))
         forms)
     (with-temp-buffer
       (insert-file-contents

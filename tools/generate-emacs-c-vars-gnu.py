@@ -74,6 +74,22 @@ def conv(e, kind):
         if all(i is not None for i in items):
             return "'(" + ' '.join(i.lstrip("'") for i in items) + ")"
     return None
+# Values that C computes at startup, spelled out from GNU 31.1 on GNU/Linux:
+# emacs.c emacs_copyright; keyboard.c init_while_no_input_ignore_events and
+# init_kboard (a keymap inheriting `function-key-map'); lread.c
+# DYNAMIC_LIB_SUFFIX and DYNAMIC_LIB_SECONDARY_SUFFIX.
+COMPUTED = {
+    'dynamic-library-suffixes':
+        '(cond ((eq system-type \'windows-nt) \'(".dll" ""))'
+        ' ((eq system-type \'darwin) \'(".dylib" ".so")) (t \'(".so" "")))',
+    'emacs-copyright': '"Copyright (C) 2026 Free Software Foundation, Inc."',
+    'local-function-key-map':
+        '(let ((map (make-sparse-keymap))) (set-keymap-parent map function-key-map) map)',
+    'while-no-input-ignore-events':
+        "'(sleep-event thread-event file-notify select-window help-echo move-frame"
+        " iconify-frame make-frame-visible focus-in focus-out config-changed-event"
+        " selection-request monitors-changed toolkit-theme-changed)",
+}
 ok, skipped = [], []
 # Read-only in GNU (make_symbol_constant): never assign them.
 constants = set()
@@ -87,6 +103,7 @@ for f, t in text.items():
     for m in defvar_re.finditer(t):
         kind, name, cvar = m.group(1), m.group(2), m.group(3).strip().lstrip('&')
         k = 'LISP' if kind.startswith('LISP') else kind
+        if name in COMPUTED: ok.append((name, COMPUTED[name], False)); continue
         if name in constants: skipped.append((name, 'read-only constant in GNU')); continue
         if kind == 'KBOARD' and name in KBOARD_NIL: ok.append((name, 'nil', False)); continue
         if kind == 'KBOARD': skipped.append((name, 'kboard-local')); continue
@@ -141,6 +158,10 @@ with open(OUT, 'w') as o:
         else:
             o.write(f"(if (boundp '{en}) (internal--define-uninitialized-variable '{en}) (condition-case nil (defvar {en} {v}) (error nil)))\n")
         if bl: o.write(f"(make-variable-buffer-local '{en})\n")
+    o.write("\n;; DEFVAR_PER_BUFFER: `kill-local-variable' notifies no watcher for these\n"
+            ";; (data.c Fkill_local_variable, SYMBOL_FORWARDED).\n"
+            "(dolist (symbol '(" + ' '.join(n for n, _, bl in res if bl) + "))\n"
+            "  (put symbol 'nelisp--per-buffer t))\n")
     o.write("\n;; Skipped (value computed at run time in C, or kboard-local):\n")
     for n, why in sorted(set(skipped)):
         if n not in seen: o.write(f";;   {n}: {why}\n")

@@ -72,7 +72,9 @@ missing from even one target is absent from the returned intersection."
     "nelisp--looking-at-p-words" "nelisp--re-search-forward-words"
     "nelisp--re-search-backward-words" "nelisp--string-match-words"
     "nelisp--string-match-p-words" "nelisp--match-beginning-words"
-    "nelisp--match-end-words")
+    "nelisp--match-end-words"
+    ;; Their Lisp references are in the regexp library, not the reader.
+    "nelisp--search-forward-words" "nelisp--search-backward-words")
   "Names that only a leaf of `nelisp-standalone--directcall-specs' runs.
 The audit still reports one whose leaf is gone.")
 

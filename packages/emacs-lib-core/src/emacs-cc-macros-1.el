@@ -170,9 +170,18 @@ ordinary reader, which may load them while resolving the binding."
               last-command-event event
               disable-point-adjustment nil)
         (run-hooks 'pre-command-hook)
+        ;; keyboard.c command_loop_1: the undo boundary of the previous
+        ;; command before this one, and what `repeat' repeats after it.
+        (when (fboundp 'emacs-command-loop--undo-before-command)
+          (emacs-command-loop--undo-before-command))
         (when this-command (command-execute this-command))
         (run-hooks 'post-command-hook)
-        (setq last-command this-command)
+        (when (boundp 'last-prefix-arg)
+          (setq last-prefix-arg current-prefix-arg))
+        (setq last-command this-command
+              real-last-command real-this-command)
+        (unless (consp last-command-event)
+          (setq last-repeatable-command real-this-command))
         (emacs-cc-macros-1--finish-command buffer previous-point)))))
 
 (unless (fboundp 'execute-kbd-macro)

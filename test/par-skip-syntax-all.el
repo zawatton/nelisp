@@ -1,0 +1,275 @@
+;;; par-skip-syntax-all.el --- skip-syntax over every class shape  -*- lexical-binding: t; -*-
+
+;; Every class string, buffer kind, narrowing, start, limit and direction; each
+;; line is one class string in one buffer, the results (distance . point) in
+;; one list.
+
+(defun par-ss-specs ()
+  (list
+   "" "w" "_" "w_" " " "-" " -" "." "(" ")" "()" "'" "\"" "$" "\\" "/" "<" ">"
+   "@" "!" "|" " >" "w_." "^" "^^" "^w" "^_" "^w_" "^ " "^-" "^->" "^." "^()"
+   "^w_ .()'\"$\\/<>@!|" "w^" "w^_" "a" "^a" "wa" "W" "0" "\0" "^\0" "\n" "~"
+   "ww" "^ww" ".w^ "
+   ;; Characters beyond ASCII: GNU keeps the low byte of each.
+   "\u3042" "^\u3042" "w\u3042" "\u0177" "^\u0177" "\u015e" "\u015ew"
+   (string #x3fffe9) (string ?^ #x3fffe9) (string ?w #x3fffe9) (string #x3fffff)
+   (string #xe9) (string ?w #xe9)
+   (unibyte-string #xe9) (unibyte-string ?^ #xe9) (unibyte-string ?w #xff)))
+
+(defun par-ss-texts ()
+  (list
+   (cons 'empty "")
+   (cons 'ascii "abc  def\t123 XYZ-_.^\\]\n\nfoo, bar! [x] 42\n")
+   (cons 'ja "\u3042\u3044 abc\u3093\u3001\u3002\u732b \u9b5a\u00e9\u00fb\u00fc\n\u30a2\uff21 1\uff12")
+   (cons 'raw (concat "a" (string #x3fff80 #x3fffe9 #x3fffff) "b" (string #xe9 #x3042) "c" (string #x3fffe9) " "))
+   (cons 'uni (unibyte-string ?a ?b #x80 #xe9 #xff ?\s ?1 #xa0 #xc0 ?z ?\n #x85 #xb5))
+   (cons 'uni-ascii (string-to-unibyte "abc 123\n xyz"))
+   (cons 'elisp "(defun a-b (x) ; c\n  \"s\" `(,x . ?\\a))\u3042_w\u3001 'q\n")
+   (cons 'modtab "abc_a-b c\u3042\u3044.\u00e9 1\n-x_ \u3093aa\n")
+   (cons 'flags "/* a */ // b\n {c} #d# \u3042\u3044\u3042")
+   (cons 'props "abcdef ghi jkl. (m) \u3042\u3044 nop\n qrs")
+   (cons 'props-off "abcdef ghi jkl. (m) \u3042\u3044 nop\n qrs")))
+
+(defun par-ss-buffer (kind text)
+  (let ((b (generate-new-buffer " *par-ss*")))
+    (with-current-buffer b
+      (when (memq kind '(uni uni-ascii)) (set-buffer-multibyte nil))
+      (when (eq kind 'elisp) (emacs-lisp-mode))
+      (when (eq kind 'modtab)
+        (let ((table (make-syntax-table)))
+          (modify-syntax-entry ?a "." table)
+          (modify-syntax-entry ?_ "w" table)
+          (modify-syntax-entry ?- " " table)
+          (modify-syntax-entry ?\s "w" table)
+          (modify-syntax-entry ?. " " table)
+          (modify-syntax-entry ?\u3042 "." table)
+          (modify-syntax-entry ?\u00e9 " " table)
+          (set-syntax-table table)))
+      (when (eq kind 'flags)
+        (let ((table (make-syntax-table (make-syntax-table))))
+          (modify-syntax-entry ?/ ". 124b" table)
+          (modify-syntax-entry ?* ". 23" table)
+          (modify-syntax-entry ?\n "> b" table)
+          (modify-syntax-entry ?# "|" table)
+          (modify-syntax-entry ?b "@" table)
+          (modify-syntax-entry ?\u3042 "(\u3044" table)
+          (modify-syntax-entry ?\u3044 ")\u3042p" table)
+          (set-syntax-table table)))
+      (insert text)
+      (when (> (buffer-size) 0)
+        ;; Move the gap into the middle of the text.
+        (goto-char (+ (point-min) (/ (buffer-size) 2)))
+        (insert "x")
+        (delete-region (1- (point)) (point)))
+      (when (memq kind '(props props-off))
+        (setq-local parse-sexp-lookup-properties (eq kind 'props))
+        (let ((table (make-syntax-table)))
+          (modify-syntax-entry ?k "_" table)
+          (modify-syntax-entry ?j " " table)
+          (put-text-property 2 4 'syntax-table '(1))
+          (put-text-property 5 6 'syntax-table (string-to-syntax "_"))
+          (put-text-property 8 9 'syntax-table '(2 . ?x))
+          (put-text-property 9 10 'face 'bold)
+          (put-text-property 12 15 'syntax-table table)
+          (put-text-property 16 17 'syntax-table 'nonsense)
+          (put-text-property 21 22 'syntax-table '(0))
+          (put-text-property 24 25 'syntax-table (list (+ 2 (ash 1 20)) ?y)))))
+    b))
+
+(defun par-ss-run (spec narrow)
+  (when (and narrow (> (buffer-size) 8))
+    (narrow-to-region (+ (point-min) 3) (- (point-max) 4)))
+  (let ((lo (point-min)) (hi (point-max)) out)
+    (dolist (dir '(1 -1))
+      (dolist (start (list lo (+ lo 2) (+ lo (/ (- hi lo) 2)) (- hi 2) hi))
+        (dolist (limit (list nil (- hi 5) (quote marker) 0 1000))
+          (goto-char (max lo (min hi start)))
+          (let* ((lim (if (eq limit 'marker)
+                          (copy-marker (max lo (min hi (+ start (* 4 dir)))))
+                        limit))
+                 (r (condition-case err
+                        (if (> dir 0) (skip-syntax-forward spec lim)
+                          (skip-syntax-backward spec lim))
+                      (error (car (cdr err))))))
+            (push (if (integerp r) (+ (* (point) 1000) r) r) out)))))
+    (widen)
+    (nreverse out)))
+
+(let ((n 0))
+  (dolist (entry (par-ss-texts))
+    (let ((buffer (par-ss-buffer (car entry) (cdr entry))))
+      (dolist (narrow '(nil t))
+        (let ((s 0))
+          (dolist (spec (par-ss-specs))
+            (with-current-buffer buffer
+              (prin1 (list (car entry) narrow s (par-ss-run spec narrow)))
+              (terpri))
+            (setq s (1+ s) n (1+ n)))))
+      (kill-buffer buffer)))
+  (prin1 (list 'rows n))
+  (terpri))
+
+;; Errors and argument shapes.
+(with-temp-buffer
+  (insert "abc 123")
+  (dolist (args (list nil (list 5) (list nil) (list "w" "x") (list "w" 1.5)
+                      (list "w" 'a) (list "w" (make-marker)) (list 5 (make-marker))
+                      (list 'a "x") (list "w" nil) (list "w" -5) (list "w" 100)
+                      (list "w" nil nil) (list [?w]) (list "w" (list 1))
+                      (list "w" (+ most-positive-fixnum 1))
+                      (list "w" (- most-negative-fixnum 1))
+                      (list "w" most-positive-fixnum) (list "w" most-negative-fixnum)))
+    (dolist (f '(skip-syntax-forward skip-syntax-backward))
+      (goto-char (if (eq f 'skip-syntax-forward) 1 (point-max)))
+      (prin1 (list f (condition-case err (apply f args)
+                       (error (list (car err) (mapcar (lambda (x) (if (subrp x) 'subr x))
+                                                      (cdr err)))))
+                   (point)))
+      (terpri))))
+
+;; A marker of another buffer is read as its position.
+(with-temp-buffer
+  (insert "abcdef")
+  (let ((m (copy-marker 3)))
+    (with-temp-buffer
+      (insert "abcdef")
+      (goto-char 1)
+      (prin1 (list 'foreign (skip-syntax-forward "w" m) (point)))
+      (goto-char 6)
+      (prin1 (list (skip-syntax-backward "w" m) (point)))
+      (terpri))))
+
+;; with-syntax-table, a table changed between calls, inheritance.
+(with-temp-buffer
+  (let ((table (make-syntax-table)) (child nil))
+    (setq child (make-syntax-table table))
+    (insert "foo_bar-baz \u3042b\u3042 a")
+    (dolist (step (list nil '(?_ . "w") '(?- . "w") '(?\u3042 . ".") '(?o . "@") '(?b . "'")))
+      (when step (modify-syntax-entry (car step) (cdr step) table))
+      (dolist (spec '("w" "^ " "w_" "^w"))
+        (dolist (tt (list table child))
+          (goto-char 1)
+          (prin1 (list step spec
+                       (with-syntax-table tt
+                         (list (skip-syntax-forward spec)
+                               (progn (goto-char (point-max)) (skip-syntax-backward spec))))
+                       (progn (goto-char 1) (skip-syntax-forward spec)))))
+        (terpri)))))
+
+;; A char-table entry that is no cons has whitespace syntax.
+(with-temp-buffer
+  (let ((table (make-char-table 'syntax-table)))
+    (aset table ?a '(2))
+    (aset table ?b 2)
+    (set-char-table-parent table nil)
+    (insert "abca \u3042a")
+    (set-syntax-table table)
+    (dolist (spec '("w" " " "w " "^w"))
+      (goto-char 1)
+      (prin1 (list spec (skip-syntax-forward spec) (point)))
+      (goto-char (point-max))
+      (prin1 (list (skip-syntax-backward spec) (point)))
+      (terpri))))
+
+;; Sources of a `syntax-table' property other than the plist: an overlay does
+;; not count; a category symbol, the default list and an alias do.
+(defun par-ss-both (tag)
+  (dolist (spec '("w" "^w" "." "^." "w."))
+    (let (out)
+      (goto-char (point-min))
+      (dolist (at '(1 3 6 10))
+        (goto-char at)
+        (push (skip-syntax-forward spec) out)
+        (goto-char at)
+        (push (skip-syntax-backward spec) out))
+      (prin1 (list tag spec (nreverse out)))
+      (terpri))))
+(put 'par-ss-category 'syntax-table '(1))
+(put 'par-ss-plain 'face 'bold)
+(with-temp-buffer
+  (setq-local parse-sexp-lookup-properties t)
+  (insert "abcdefghijkl")
+  (par-ss-both 'none)
+  (let ((ov (make-overlay 4 7)))
+    (overlay-put ov 'syntax-table '(1))
+    (par-ss-both 'overlay)
+    (delete-overlay ov))
+  (put-text-property 5 8 'category 'par-ss-category)
+  (par-ss-both 'category)
+  (put-text-property 7 9 'syntax-table '(3))
+  (par-ss-both 'category-and-own)
+  (put-text-property 1 13 'category nil)
+  (put-text-property 2 5 'category 'par-ss-plain)
+  (par-ss-both 'category-plain)
+  (set-text-properties 1 13 nil)
+  (put-text-property 5 8 'par-ss-alias '(1))
+  (par-ss-both 'no-alias)
+  (let ((char-property-alias-alist '((syntax-table par-ss-alias))))
+    (par-ss-both 'alias))
+  (let ((default-text-properties '(syntax-table (1))))
+    (par-ss-both 'default))
+  (narrow-to-region 3 10)
+  (put-text-property 6 7 'syntax-table '(1))
+  (dolist (spec '("w" "^." "w."))
+    (goto-char 3)
+    (prin1 (list spec (skip-syntax-forward spec)
+                 (skip-syntax-forward spec 9)
+                 (progn (goto-char 10) (skip-syntax-backward spec)))))
+  (terpri))
+
+;; Many intervals, in both directions, from every position.
+(with-temp-buffer
+  (setq-local parse-sexp-lookup-properties t)
+  (dotimes (i 60) (insert (if (zerop (% i 7)) " " (if (zerop (% i 11)) "\u3042" "a"))))
+  (dotimes (i 20)
+    (put-text-property (+ 1 (* 3 i)) (+ 2 (* 3 i)) 'syntax-table
+                       (nth (% i 4) '((1) (2) nil (3))))
+    (put-text-property (+ 2 (* 3 i)) (+ 3 (* 3 i)) 'face (nth (% i 3) '(a b c))))
+  (dolist (spec '("w" "^w" "w." "^ " "w_." "^_"))
+    (let (out)
+      (dotimes (i 61)
+        (goto-char (1+ i)) (push (skip-syntax-forward spec) out)
+        (goto-char (1+ i)) (push (skip-syntax-backward spec) out)
+        (goto-char (1+ i)) (push (skip-syntax-forward spec (+ i 5)) out)
+        (goto-char (1+ i)) (push (skip-syntax-backward spec (- i 5)) out))
+      (prin1 (list spec (nreverse out)))
+      (terpri))))
+
+;; `syntax-propertize-function' runs when the scan reaches unpropertized text.
+(defvar par-ss-log nil)
+(dolist (spec '("w" "^." "w." "." "^w"))
+  (dolist (from '(1 4 700 1200))
+    (dolist (f '(skip-syntax-forward skip-syntax-backward))
+      (with-temp-buffer
+        (dotimes (_ 150) (insert "abcdefghij"))
+        (setq-local parse-sexp-lookup-properties t)
+        (setq-local syntax-propertize-function
+                    (lambda (beg end)
+                      (push (list beg end) par-ss-log)
+                      (let ((p (max beg 1)))
+                        (while (< p end)
+                          (when (= (% p 601) 0)
+                            (put-text-property p (1+ p) 'syntax-table '(1)))
+                          (setq p (1+ p))))))
+        (setq par-ss-log nil)
+        (goto-char from)
+        (let* ((a (funcall f spec)) (b (funcall f spec (+ from 100)))
+               (c (funcall f spec)))
+          (prin1 (list spec from f a b c (point) (nreverse par-ss-log)))
+          (terpri))))))
+
+;; An indirect buffer shares the text of its base.
+(with-temp-buffer
+  (insert "abcdefghij")
+  (put-text-property 4 6 'syntax-table '(1))
+  (setq-local parse-sexp-lookup-properties t)
+  (let ((b (make-indirect-buffer (current-buffer) " *par-ss-ind*")))
+    (unwind-protect
+        (with-current-buffer b
+          (setq-local parse-sexp-lookup-properties t)
+          (goto-char 1)
+          (prin1 (list 'indirect (skip-syntax-forward "w") (skip-syntax-forward ".")
+                       (skip-syntax-forward "w") (skip-syntax-backward "w")
+                       (skip-syntax-backward ".") (point)))
+          (terpri))
+      (kill-buffer b))))

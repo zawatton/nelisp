@@ -701,11 +701,8 @@ character."
             (throw 'emacs-cc-coding-1--unencodable (list (list coding 0)))))))))
 (unless (fboundp 'detect-coding-region)
   (defun detect-coding-region (start end &optional highest)
-    "Detect coding system of the text in the region between START and END."
-    (let* ((text (buffer-substring-no-properties start end))
-           (coding (cond ((string-match-p "\r\n" text) 'undecided-dos)
-                         ((string-match-p "\r" text) 'undecided-mac)
-                         (t 'undecided))))
-      (if highest coding (list coding)))))
+    "Detect coding system of the text in the region between START and END.
+With HIGHEST non-nil, return only the most likely one."
+    (detect-coding-string (buffer-substring-no-properties start end) highest)))
 
 (provide 'emacs-cc-coding-1)

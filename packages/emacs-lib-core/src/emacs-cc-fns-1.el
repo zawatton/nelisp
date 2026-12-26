@@ -1,63 +1,44 @@
 ;;; emacs-cc-fns-1.el --- fns.c primitives  -*- lexical-binding: t; -*-
 
-(defun emacs-cc-fns-1--base64-encode (string url no-pad)
-  (let* ((alphabet (if url "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-                     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"))
-         (n (length string)) (i 0) out)
-    (while (< i n)
-      (let* ((a (aref string i)) (have-b (< (1+ i) n))
-             (b (if have-b (aref string (1+ i)) 0)) (have-c (< (+ i 2) n))
-             (c (if have-c (aref string (+ i 2)) 0)))
-        (push (aref alphabet (lsh a -2)) out)
-        (push (aref alphabet (+ (lsh (logand a 3) 4) (lsh b -4))) out)
-        (when have-b (push (aref alphabet (+ (lsh (logand b 15) 2) (lsh c -6))) out))
-        (when have-c (push (aref alphabet (logand c 63)) out))
-        (unless no-pad
-          (unless have-b (push 61 out))
-          (unless have-c (push 61 out)))
-        (setq i (+ i 3))))
-    (apply #'string (nreverse out))))
-
-(defun emacs-cc-fns-1--base64-value (character alphabet)
-  (let ((i 0) (n (length alphabet)) found)
-    (while (and (< i n) (not found))
-      (if (= character (aref alphabet i)) (setq found (1+ i)) (setq i (1+ i))))
-    found))
+(defun emacs-cc-fns-1--replace-region (beg end codec)
+  "Replace the text between BEG and END by CODEC of it; return its length.
+BEG and END may be markers or be given in either order.  Point stays where
+GNU's base64 region functions leave it."
+  (when (markerp beg) (setq beg (marker-position beg)))
+  (when (markerp end) (setq end (marker-position end)))
+  (let* ((text (buffer-substring-no-properties beg end))
+         (new (funcall codec text))
+         (old (point)))
+    (when (> beg end)
+      (let ((swap beg)) (setq beg end end swap)))
+    (goto-char beg)
+    (insert new)
+    (delete-region (point) (+ (point) (- end beg)))
+    (goto-char (cond ((>= old end) (+ old (- (length new) (- end beg))))
+                     ((> old beg) beg)
+                     (t old)))
+    (length new)))
 
 (unless (fboundp 'base64-encode-region)
   (defun base64-encode-region (beg end &optional no-line-break)
     "Base64-encode the region between BEG and END.
-The data in the region is assumed to represent bytes.  Optional third argument NO-LINE-BREAK means do not break long lines into shorter lines."
-    (let* ((bytes (buffer-substring-no-properties beg end))
-           (encoded (emacs-cc-fns-1--base64-encode bytes nil nil)))
-      (unless no-line-break
-        (setq encoded (mapconcat #'identity (split-string encoded "\\(\\.{76}\\)" t) "\n")))
-      (delete-region beg end) (goto-char beg) (insert encoded) (length encoded))))
+Optional third argument NO-LINE-BREAK means do not break long lines."
+    (emacs-cc-fns-1--replace-region
+     beg end (lambda (text) (base64-encode-string text no-line-break)))))
 
 (unless (fboundp 'base64url-encode-region)
   (defun base64url-encode-region (beg end &optional no-pad)
-    "Base64url-encode the region between BEG and END.  Optional second argument NO-PAD means do not add padding."
-    (let ((s (emacs-cc-fns-1--base64-encode (buffer-substring-no-properties beg end) t no-pad)))
-      (delete-region beg end) (goto-char beg) (insert s) (length s))))
+    "Base64url-encode the region between BEG and END.
+Optional second argument NO-PAD means do not add padding."
+    (emacs-cc-fns-1--replace-region
+     beg end (lambda (text) (base64url-encode-string text no-pad)))))
 
 (unless (fboundp 'base64-decode-region)
   (defun base64-decode-region (beg end &optional base64url ignore-invalid)
-    "Base64-decode the region between BEG and END.  Return the length of the decoded data."
-    (let* ((s (buffer-substring-no-properties beg end))
-           (alphabet (if base64url "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_=" "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="))
-           (vals nil) (acc 0) (bits 0) (bad nil) out)
-      (dotimes (i (length s))
-        (let* ((ch (aref s i)) (v (emacs-cc-fns-1--base64-value ch alphabet)))
-          (cond ((= ch 61) nil)
-                (v (setq acc (+ (lsh acc 6) (1- v)) bits (+ bits 6))
-                   (when (>= bits 8)
-                     (setq bits (- bits 8))
-                     (push (logand 255 (lsh acc (- bits))) out)
-                     (setq acc (logand acc (1- (lsh 1 bits))))))
-                ((not ignore-invalid) (setq bad t)))))
-      (when bad (signal 'invalid-read-syntax (list "Invalid base64")))
-      (let ((decoded (apply #'unibyte-string (nreverse out))))
-        (delete-region beg end) (goto-char beg) (insert decoded) (length decoded)))))
+    "Base64-decode the region between BEG and END.
+Return the length of the decoded data."
+    (emacs-cc-fns-1--replace-region
+     beg end (lambda (text) (base64-decode-string text base64url ignore-invalid)))))
 
 (unless (fboundp 'buffer-line-statistics)
   (defun buffer-line-statistics (&optional buffer-or-name)

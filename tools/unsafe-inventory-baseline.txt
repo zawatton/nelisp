@@ -380,7 +380,22 @@
 # for a literal under a custom table; `m5_rx_uclass_image' reads the same two words.
 # 2026-12-26 (r187): +1, `m5_rx_buffer_search' stores the empty canonical word of the regexp scratch on a branch of
 # its own for programs without tables; the same word is written on the other branches.
-unsafe-call 8526
+# 2026-12-26 (r188): +37, reviewed.  Native walks into byte code (`nl_prepcall_begin', `nl_prepcall_step'): the frame,
+# record and argument words of one prepared call, all inside the reserved cell and the rooted words whose sizes the begin
+# step checks.  Hash tables from byte code (`wf_vl_ht_store', `wf_vl_mh', `nl_mh_put', `nl_mh_next'): the four vectors of a
+# table whose header `wf_vl_ht_hdr' or the same tests accepted, at an index read from the table itself.  The recursive
+# byte comparison `bf_str_lt_bytes' is gone.  The sort's in-place predicates add 59 calls to
+# lisp/nelisp-cc-fx-call-primitives.el, which this total leaves out: the byte code of a predicate of at most 16
+# bytes, a private state record of fixed size, and headers whose tag was tested.
+# 2026-12-26 (editmerge1): 8526 -> 8538, reviewed.  The native editing lane: the byte op's direct subr entry reads
+# the subr record and its own frame, and the char-table brand words are cached in the static block nl_ed_words
+# (cleared in nl_fvcache_forget_all).  All twelve are in `scripts/nelisp-standalone-build.el'.
+# 2026-12-26 (r188 merge): 8575 -> 8582.  The per-file lines below already hold these seven reviewed calls: three in
+# scripts/nelisp-standalone-build.el (the synchronous wait helper) and four in scripts/nelisp-stdlib-prelude.el (the
+# genuine user-id functions); the total had not been raised with them.
+# 2026-12-26 (json2/strings2): 8582 -> 8583, reviewed: madvise (MADV_POPULATE_WRITE) in `nl_os_prefault', on a range
+# the allocator has just mapped itself; an older kernel refuses it without effect.
+unsafe-call 8583
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -674,7 +689,10 @@ pinned-kernel-call scripts/nelisp-gc-pause-growth.el 2
 pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 103
 # 2026-12-26 (r187): 7154 -> 7156, the two reads in `m5_rx_first_map' described at the total.
 # 2026-12-26 (r187): 7156 -> 7157, the store in `m5_rx_buffer_search' described at the total.
-pinned-kernel-call scripts/nelisp-standalone-build.el 7157
+# 2026-12-26 (r188): 7157 -> 7194, the prepared call and the hash-table entries described at the total.
+# 2026-12-26 (editmerge1): 7157 -> 7169, the twelve reads and stores of the native editing lane described at the total.
+# 2026-12-26 (r188): 7206 -> 7209, `nl_bi_process_wait_sync_code': one reserved status word, written, passed to wait4 and read.
+pinned-kernel-call scripts/nelisp-standalone-build.el 7210
 # 2026-12-25 (r185): new, reviewed.  The word entry of the variable lookup reads back the out word it reserved
 # in its own frame, only when the shared lookup reported success.
 pinned-kernel-call lisp/nelisp-cc-evalport-env-leaves-simple.el 1
@@ -790,7 +808,13 @@ pinned-kernel-call lisp/nelisp-cc-nlstr-direct-ops.el 72
 pinned-kernel-call lisp/nelisp-cc-reader-parser.el 99
 pinned-kernel-call lisp/nelisp-comp-async-worker.el 1
 pinned-kernel-call scripts/nelisp-standalone-profiler.el 109
-pinned-kernel-call scripts/nelisp-stdlib-prelude.el 19
+# 20: lock-file probes the owning process with kill(2) signal 0 (filelock.c
+# current_lock_owner), which has no other Lisp form.
+# 19 -> 22: `default-file-modes' and `set-default-file-modes' moved into the
+# prelude from the emacs-lib-core census files, so that the bare reader has
+# them; their three `syscall-direct' calls moved with them, none is new.
+# 2026-12-26 r188: 22 -> 23, kill(2) with signal 0 for the owner of a lock file (cloud/parityfile1).
+pinned-kernel-call scripts/nelisp-stdlib-prelude.el 23
 pinned-kernel-call scripts/nemacs-runtime-process-preload.el 27
 
 # 2026-12-24, merge of the r181 line into main: catch-up, conceded, not reviewed

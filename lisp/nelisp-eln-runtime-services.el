@@ -242,15 +242,19 @@ cleanups and restoring `let'-style bindings in LIFO order.
 Mirrors src/comp.c `helper_unbind_n', which native code calls as
 `unbind_to (SPECPDL_INDEX () - n, Qnil)': quit-flag is suppressed for
 the duration exactly like `unbind_to' (src/eval.c) and restored
-afterward only if nothing new set it meanwhile.  Always returns nil."
+afterward only if nothing new set it meanwhile.  `quit-flag' is written
+only when a quit is pending, because a write from Lisp runs the watchers
+of `quit-flag' and GNU's C store does not.  Always returns nil."
   (unless (and (integerp n) (>= n 0))
     (signal 'wrong-type-argument (list 'natnump n)))
   (let ((saved-quit (bound-and-true-p quit-flag)))
-    (when (boundp 'quit-flag) (setq quit-flag nil))
-    (unwind-protect
+    (if (not saved-quit)
         (dotimes (_ n) (nelisp-eln-runtime-services--unbind-1))
-      (when (and (boundp 'quit-flag) (null quit-flag) saved-quit)
-        (setq quit-flag saved-quit))))
+      (setq quit-flag nil)
+      (unwind-protect
+          (dotimes (_ n) (nelisp-eln-runtime-services--unbind-1))
+        (unless quit-flag
+          (setq quit-flag saved-quit)))))
   nil)
 
 (defun nelisp-eln-runtime-services-helper-unwind-protect (handler)

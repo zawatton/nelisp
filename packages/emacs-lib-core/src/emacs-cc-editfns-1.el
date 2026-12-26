@@ -56,7 +56,11 @@ Narrowing does not matter; a byte inside a character belongs to it."
       (cond ((= i n) (cond ((= (length a) (length b)) 0)
                            ((< (length a) (length b)) (- (1+ i)))
                            (t (1+ i))))
-            ((< (aref a i) (aref b i)) (- (1+ i)))
+            ;; The order is that of the folded characters, as for equality.
+            ((if case-fold-search
+                 (< (downcase (aref a i)) (downcase (aref b i)))
+               (< (aref a i) (aref b i)))
+             (- (1+ i)))
             (t (1+ i))))))
 
 (defun emacs-cc-editfns-1--field-bounds (pos)

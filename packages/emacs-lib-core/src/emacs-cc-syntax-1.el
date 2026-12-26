@@ -5,15 +5,6 @@
            "quote" "string" "paired delimiter" "escape" "character quote"
            "comment-start" "comment-end" "inherit" "prefix" "postfix")))
 
-(unless (fboundp 'syntax-class-to-char)
-  (defun syntax-class-to-char (syntax)
-    "Return the syntax char of CLASS, described by an integer.
-For example, if SYNTAX is word constituent (the integer 2), the
-character `w' (119) is returned."
-    (unless (integerp syntax) (signal 'wrong-type-argument (list 'fixnump syntax)))
-    (unless (<= 0 syntax 15) (signal 'args-out-of-range (list 15 syntax)))
-    (nth syntax '(32 46 119 95 40 41 39 34 36 92 47 60 62 64 33 124))))
-
 (unless (fboundp 'matching-paren)
   (defun matching-paren (character)
     "Return the matching parenthesis of CHARACTER, or nil if none."

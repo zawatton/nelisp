@@ -567,10 +567,9 @@ slower even when it takes the other branch."
     (mapconcat #'char-to-string object ""))
    (t (funcall orig object escape depth))))
 
-(defun emacs-cc-print-1--prin1-with-overrides (orig object stream overrides)
-  "Print OBJECT to STREAM with call-local OVERRIDES using ORIG.
-Apply settings in order, including resets, before invoking the printer.
-The underlying printer already reads dynamically bound print variables."
+(defun emacs-cc-print-1--call-with-overrides (overrides function)
+  "Call FUNCTION with the printer variables set as OVERRIDES says.
+Apply settings in order, including resets, as GNU print_bind_overrides does."
   (let ((print-length print-length)
         (print-level print-level)
         (print-circle print-circle)
@@ -616,6 +615,14 @@ The underlying printer already reads dynamically bound print variables."
       (setq tail (cdr tail)))
     (when tail
       (signal 'wrong-type-argument (list 'consp overrides)))
+    (funcall function)))
+
+(defun emacs-cc-print-1--prin1-with-overrides (orig object stream overrides)
+  "Print OBJECT to STREAM with call-local OVERRIDES using ORIG.
+The underlying printer already reads dynamically bound print variables."
+  (emacs-cc-print-1--call-with-overrides
+   overrides
+   (lambda ()
     ;; Let ORIG report stream errors before rendering the object.
     (when (and stream (not (nelisp--valid-print-stream-p stream)))
       (funcall orig object stream nil))
@@ -629,7 +636,7 @@ The underlying printer already reads dynamically bound print variables."
                           (print-level (and (integerp print-level) print-level)))
                       (emacs-cc-print-1--prin1-to-string-current object))))
           (princ text stream)
-          object)))))
+          object))))))
 
 (defun emacs-cc-print-1--prin1-around
     (orig object &optional stream overrides)
@@ -715,7 +722,16 @@ raw bytes of a string as octal escapes under NOESCAPE."
   ;; The native printer declines a buffer-local setting that would differ.
   (or (and (not noescape) (not overrides)
            (nelisp--native-format "%S" object))
-      (emacs-cc-print-1--prin1-to-string-default object noescape overrides)))
+      (if overrides
+          (emacs-cc-print-1--prin1-to-string-overridden object noescape overrides)
+        (emacs-cc-print-1--prin1-to-string-default object noescape nil))))
+
+(defun emacs-cc-print-1--prin1-to-string-overridden (object noescape overrides)
+  "Render OBJECT for a string result under the print OVERRIDES."
+  (emacs-cc-print-1--call-with-overrides
+   overrides
+   (lambda ()
+     (emacs-cc-print-1--prin1-to-string-default object noescape nil))))
 
 (defun emacs-cc-print-1--prn-to-string (object escape &optional depth)
   "Native `nelisp--prn-to-string' that prints dead buffers as GNU does."

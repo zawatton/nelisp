@@ -70,6 +70,7 @@ FIXED_VALUES = {
     'nelisp--gb-find-nonascii': ("(subrp (symbol-function 'nelisp--gb-find-nonascii))", 't'),
     'nelisp--gb-find-char': ("(subrp (symbol-function 'nelisp--gb-find-char))", 't'),
     'nelisp--gb-insert-file': ("(subrp (symbol-function 'nelisp--gb-insert-file))", 't'),
+    'nelisp--gb-move-column': ("(subrp (symbol-function 'nelisp--gb-move-column))", 't'),
     'nelisp--tp-find': ("(subrp (symbol-function 'nelisp--tp-find))", 't'),
     'type-of': ('(type-of 1)', 'integer'),
     'symbol-function': ("(not (null (symbol-function 'car)))", 't'),

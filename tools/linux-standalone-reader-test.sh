@@ -12,6 +12,7 @@ SOURCE="(+ 40 2)"
 EXPECTED=42
 BUILD_ONLY=0
 EMBEDDED_ONLY=0
+REUSE_STAMPED=0
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -20,6 +21,7 @@ while [ "$#" -gt 0 ]; do
     --expected) EXPECTED="$2"; shift 2 ;;
     --build-only|--emit-only) BUILD_ONLY=1; shift ;;
     --embedded-only) EMBEDDED_ONLY=1; shift ;;
+    --reuse-stamped) REUSE_STAMPED=1; shift ;;
     *) echo "usage: $0 [--source FORM] [--expected N] [--build-only] [--embedded-only]" >&2; exit 2 ;;
   esac
 done
@@ -34,10 +36,18 @@ uname -a
 export NELISP_STANDALONE_TARGET=linux-x86_64
 export NELISP_SRC="$SOURCE"
 
-"$EMACS" --batch -Q -L lisp -L src -L scripts \
-  --eval '(setq load-prefer-newer t)' \
-  -l nelisp-standalone-build \
-  -f nelisp-standalone-build-reader
+# With --reuse-stamped, `make standalone-reader' skips only when the stamp
+# proves target/nelisp is the build of these inputs (the self-host phase makes
+# it).  An unset NELISP_SRC is the default source, so the stamp keys match.
+if [ "$REUSE_STAMPED" -eq 1 ]; then
+  [ "$SOURCE" != "(+ 40 2)" ] || unset NELISP_SRC
+  ${MAKE:-make} standalone-reader EMACS="$EMACS"
+else
+  "$EMACS" --batch -Q -L lisp -L src -L scripts \
+    --eval '(setq load-prefer-newer t)' \
+    -l nelisp-standalone-build \
+    -f nelisp-standalone-build-reader
+fi
 
 EXE="$REPO_ROOT/target/nelisp"
 if [ ! -f "$EXE" ]; then

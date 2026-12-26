@@ -236,12 +236,20 @@ change the native multibyte table."
           (if (eq name 0) (indirect-variable variable) name)) 'enable-multibyte-characters)
     (let ((redirect (nelisp-buffer-local--redirect variable)))
       (when redirect
+        ;; data.c Fkill_local_variable tells the watchers of a localized
+        ;; variable before removing anything, local binding or not; a
+        ;; DEFVAR_PER_BUFFER variable returns before that.  It returns the
+        ;; base symbol of an alias.
+        (setq variable (indirect-variable variable))
+        (when (and (fboundp 'emacs-parity-misc--notify)
+                   (not (get variable 'nelisp--per-buffer)))
+          (emacs-parity-misc--notify variable nil 'makunbound (current-buffer)))
         ;; CREATE authenticates the mutation guard even when no resize is needed.
         (nelisp-buffer-local--redirect-vector variable t)
         (let ((pair (assq (current-buffer) (aref redirect 1))))
           (when pair
             (aset redirect 1 (delq pair (aref redirect 1)))
-            (nelisp-buffer-local--release (car pair) (indirect-variable variable)
+            (nelisp-buffer-local--release (car pair) variable
                                           (cdr pair)))))))
   variable)
 (when (fboundp 'nelisp--native-env)

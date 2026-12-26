@@ -122,6 +122,10 @@
                    'network 'pipe))
               ((and (vectorp p) (> (length p) 0)
                     (eq (aref p 0) 'pipe-process)) 'pipe)
+              ;; A subprocess answers t to any `process-contact' key.
+              ((and (fboundp 'process-contact)
+                    (eq (condition-case nil (process-contact p t) (error nil)) t))
+               'real)
               ((and (fboundp 'process-contact)
                     (eq (process-status p) 'open)
                     (condition-case nil (process-contact p :remote) (error nil))) 'network)

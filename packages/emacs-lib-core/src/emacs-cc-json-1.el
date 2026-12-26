@@ -69,7 +69,7 @@
         ;; Edits by one notification can move the position sent to the next.
         (unwind-protect
             (progn
-              (when first-change (run-hooks 'first-change-hook))
+              (when first-change (emacs-buffer-builtins-run-first-change))
               (when before-change-functions
                 (let ((position (if marker (marker-position marker) start)) finished)
                   (unwind-protect
@@ -135,12 +135,15 @@
 
 (defun emacs-cc-json-1--insert-native (object options)
   "Serialize OBJECT with OPTIONS and prepare the insertion."
-  (let ((packet (if emacs-cc-json-1--native-gap-p
-                    (or (nelisp--json-writer-result
-                         (nelisp--json-writer object options t))
-                        (signal 'memory-full nil))
-                  (nelisp--json-serialize-value object options))))
-    (if (emacs-buffer-builtins--quiet-edit-p)
+  ;; When no hook can run before the insertion, the packet may borrow the
+  ;; writer's buffer (0), which the next call of the writer overwrites.
+  (let* ((quiet (emacs-buffer-builtins--quiet-edit-p))
+         (packet (if emacs-cc-json-1--native-gap-p
+                     (or (nelisp--json-writer-result
+                          (nelisp--json-writer object options (if quiet 0 t)))
+                         (signal 'memory-full nil))
+                   (nelisp--json-serialize-value object options))))
+    (if quiet
         (progn (unless inhibit-modification-hooks (setq deactivate-mark t)) packet)
       (emacs-cc-json-1--prepare)
       (vector packet))))

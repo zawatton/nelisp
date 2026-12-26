@@ -21,21 +21,19 @@
     (when arguments
       (signal 'wrong-number-of-arguments
               (list 'current-minor-mode-maps (length arguments))))
-    (let (maps)
-      (dolist (entry minor-mode-overriding-map-alist)
-        (let ((map (emacs-cc-minor-mode-maps-1--active entry)))
-          (when map (push map maps))))
-      (dolist (entry minor-mode-map-alist)
-        (when (and (consp entry)
-                   (not (assq (car entry)
-                              minor-mode-overriding-map-alist)))
-          (let ((map (emacs-cc-minor-mode-maps-1--active entry)))
-            (when map (push map maps)))))
-      (nreverse maps))))
+    (mapcar #'cdr (emacs-cc-minor-mode-maps-1--entries))))
 
 (defun emacs-cc-minor-mode-maps-1--entries ()
   "Return active (MODE . MAP) entries in minor-mode precedence order."
   (let (entries)
+    ;; keymap.c current_minor_maps: the emulation alists come first.
+    (dolist (alist (and (boundp 'emulation-mode-map-alists)
+                        emulation-mode-map-alists))
+      (dolist (entry (if (symbolp alist)
+                         (and (boundp alist) (symbol-value alist))
+                       alist))
+        (let ((map (emacs-cc-minor-mode-maps-1--active entry)))
+          (when map (push (cons (car entry) map) entries)))))
     (dolist (entry minor-mode-overriding-map-alist)
       (let ((map (emacs-cc-minor-mode-maps-1--active entry)))
         (when map (push (cons (car entry) map) entries))))

@@ -66,21 +66,6 @@ Unit validation precedes file validation.  GNU unit objects are not
 allocated by this runtime."
     (signal 'wrong-type-argument (list 'native-comp-unit comp-unit))))
 
-(unless (fboundp 'set-default-file-modes)
-  (defun set-default-file-modes (mode)
-    "Set the process creation mask from the low nine permission bits of MODE."
-    (unless (integerp mode)
-      (signal 'wrong-type-argument (list 'fixnump mode)))
-    (if (eq system-type 'windows-nt)
-        (set 'emacs-cc-census-files--windows-modes (logand mode #o777))
-      (let* ((os (nelisp--target-os-code))
-             (arch (nelisp--target-arch-code))
-             (number (cond ((= os 1) #x200003c)
-                           ((= os 0) (if (= arch 1) 166 95))
-                           (t (error "The process creation mask is unavailable")))))
-        (syscall-direct number (logand (lognot mode) #o777) 0 0 0 0 0)))
-    nil))
-
 (defun emacs-cc-census-files-w301--fraction (numerator denominator scale)
   "Floor NUMERATOR times SCALE over DENOMINATOR without integer overflow.
 NUMERATOR is nonnegative and smaller than the positive DENOMINATOR."
@@ -183,6 +168,25 @@ Integer flags must be -1 or 0.  Other arguments are Lisp timestamps."
     (if (consp emacs-cc-census-files-w301--visited-time)
         (copy-sequence emacs-cc-census-files-w301--visited-time)
       emacs-cc-census-files-w301--visited-time)))
+
+(unless (fboundp 'verify-visited-file-modtime)
+  (defun verify-visited-file-modtime (&optional buffer)
+    "Return t if the visited file of BUFFER is as it was when last read."
+    (unless (or (null buffer) (bufferp buffer))
+      (signal 'wrong-type-argument (list 'bufferp buffer)))
+    (with-current-buffer (or buffer (current-buffer))
+      (let ((file buffer-file-name)
+            (time emacs-cc-census-files-w301--visited-time))
+        (cond
+         ((or (not (stringp file)) (eql time 0)) t)
+         ((find-file-name-handler file 'verify-visited-file-modtime)
+          (funcall (find-file-name-handler file 'verify-visited-file-modtime)
+                   'verify-visited-file-modtime (current-buffer)))
+         (t (let ((now (emacs-cc-census-files-w301--file-time file)))
+              ;; A missing file matches the "nonexistent" flag -1.
+              (if (eql now 0)
+                  (eql time -1)
+                (and (consp time) (time-equal-p now time))))))))))
 
 ;; open-dribble-file needs an input-reader recording hook.  The shared
 ;; command-loop reader has none, so its implementation is outside this unit.

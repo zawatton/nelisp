@@ -215,10 +215,12 @@
 (if (boundp 'double-click-time) (internal--define-uninitialized-variable 'double-click-time) (condition-case nil (defvar double-click-time 500) (error nil)))
 (if (boundp 'dump-mode) (internal--define-uninitialized-variable 'dump-mode) (condition-case nil (defvar dump-mode nil) (error nil)))
 (if (boundp 'dynamic-library-alist) (internal--define-uninitialized-variable 'dynamic-library-alist) (condition-case nil (defvar dynamic-library-alist '((gccjit "libgccjit-0.dll"))) (error nil)))
+(if (boundp 'dynamic-library-suffixes) (internal--define-uninitialized-variable 'dynamic-library-suffixes) (condition-case nil (defvar dynamic-library-suffixes (cond ((eq system-type 'windows-nt) '(".dll" "")) ((eq system-type 'darwin) '(".dylib" ".so")) (t '(".so" "")))) (error nil)))
 (if (boundp 'ebrowse-program-name) (internal--define-uninitialized-variable 'ebrowse-program-name) (condition-case nil (defvar ebrowse-program-name "ebrowse") (error nil)))
 (if (boundp 'echo-area-clear-hook) (internal--define-uninitialized-variable 'echo-area-clear-hook) (condition-case nil (defvar echo-area-clear-hook nil) (error nil)))
 (if (boundp 'echo-keystrokes) (internal--define-uninitialized-variable 'echo-keystrokes) (condition-case nil (defvar echo-keystrokes 1) (error nil)))
 (if (boundp 'echo-keystrokes-help) (internal--define-uninitialized-variable 'echo-keystrokes-help) (condition-case nil (defvar echo-keystrokes-help t) (error nil)))
+(if (boundp 'emacs-copyright) (internal--define-uninitialized-variable 'emacs-copyright) (condition-case nil (defvar emacs-copyright "Copyright (C) 2026 Free Software Foundation, Inc.") (error nil)))
 (if (boundp 'emacsclient-program-name) (internal--define-uninitialized-variable 'emacsclient-program-name) (condition-case nil (defvar emacsclient-program-name "emacsclient") (error nil)))
 (if (boundp 'emulation-mode-map-alists) (internal--define-uninitialized-variable 'emulation-mode-map-alists) (condition-case nil (defvar emulation-mode-map-alists nil) (error nil)))
 (if (boundp 'enable-character-translation) (internal--define-uninitialized-variable 'enable-character-translation) (condition-case nil (defvar enable-character-translation t) (error nil)))
@@ -413,6 +415,7 @@
 (if (boundp 'load-true-file-name) (internal--define-uninitialized-variable 'load-true-file-name) (condition-case nil (defvar load-true-file-name nil) (error nil)))
 (if (boundp 'local-abbrev-table) (internal--define-uninitialized-variable 'local-abbrev-table) (condition-case nil (defvar local-abbrev-table nil) (error nil)))
 (make-variable-buffer-local 'local-abbrev-table)
+(if (boundp 'local-function-key-map) (internal--define-uninitialized-variable 'local-function-key-map) (condition-case nil (defvar local-function-key-map (let ((map (make-sparse-keymap))) (set-keymap-parent map function-key-map) map)) (error nil)))
 (if (boundp 'local-minor-modes) (internal--define-uninitialized-variable 'local-minor-modes) (condition-case nil (defvar local-minor-modes nil) (error nil)))
 (make-variable-buffer-local 'local-minor-modes)
 (if (boundp 'locale-coding-system) (internal--define-uninitialized-variable 'locale-coding-system) (condition-case nil (defvar locale-coding-system nil) (error nil)))
@@ -775,6 +778,7 @@
 (if (boundp 'w32-use-visible-system-caret) (internal--define-uninitialized-variable 'w32-use-visible-system-caret) (condition-case nil (defvar w32-use-visible-system-caret nil) (error nil)))
 (if (boundp 'w32-yes-no-dialog-show-cancel) (internal--define-uninitialized-variable 'w32-yes-no-dialog-show-cancel) (condition-case nil (defvar w32-yes-no-dialog-show-cancel t) (error nil)))
 (if (boundp 'where-is-preferred-modifier) (internal--define-uninitialized-variable 'where-is-preferred-modifier) (condition-case nil (defvar where-is-preferred-modifier nil) (error nil)))
+(if (boundp 'while-no-input-ignore-events) (internal--define-uninitialized-variable 'while-no-input-ignore-events) (condition-case nil (defvar while-no-input-ignore-events '(sleep-event thread-event file-notify select-window help-echo move-frame iconify-frame make-frame-visible focus-in focus-out config-changed-event selection-request monitors-changed toolkit-theme-changed)) (error nil)))
 (if (boundp 'window-auto-redraw-on-parameter-change) (internal--define-uninitialized-variable 'window-auto-redraw-on-parameter-change) (condition-case nil (defvar window-auto-redraw-on-parameter-change t) (error nil)))
 (if (boundp 'window-buffer-change-functions) (internal--define-uninitialized-variable 'window-buffer-change-functions) (condition-case nil (defvar window-buffer-change-functions nil) (error nil)))
 (if (boundp 'window-combination-limit) (internal--define-uninitialized-variable 'window-combination-limit) (condition-case nil (defvar window-combination-limit 'window-size) (error nil)))
@@ -882,6 +886,11 @@
 (if (boundp 'xwidget-webkit-disable-javascript) (internal--define-uninitialized-variable 'xwidget-webkit-disable-javascript) (condition-case nil (defvar xwidget-webkit-disable-javascript nil) (error nil)))
 (if (boundp 'yes-or-no-prompt) (internal--define-uninitialized-variable 'yes-or-no-prompt) (condition-case nil (defvar yes-or-no-prompt "(yes or no) ") (error nil)))
 
+;; DEFVAR_PER_BUFFER: `kill-local-variable' notifies no watcher for these
+;; (data.c Fkill_local_variable, SYMBOL_FORWARDED).
+(dolist (symbol '(abbrev-mode auto-fill-function bidi-display-reordering bidi-paragraph-direction bidi-paragraph-separate-re bidi-paragraph-start-re buffer-auto-save-file-format buffer-auto-save-file-name buffer-backed-up buffer-display-count buffer-display-table buffer-display-time buffer-file-coding-system buffer-file-format buffer-file-name buffer-file-truename buffer-invisibility-spec buffer-read-only buffer-saved-size buffer-undo-list cache-long-scans ctl-arrow cursor-in-non-selected-windows cursor-type default-directory fill-column fringe-cursor-alist fringe-indicator-alist fringes-outside-margins header-line-format horizontal-scroll-bar indicate-buffer-boundaries indicate-empty-lines left-fringe-width left-margin left-margin-width line-spacing local-abbrev-table local-minor-modes major-mode mark-active mode-line-format mode-name overwrite-mode point-before-scroll right-fringe-width right-margin-width scroll-bar-height scroll-bar-width scroll-down-aggressively scroll-up-aggressively selective-display selective-display-ellipses tab-line-format tab-width text-conversion-style truncate-lines vertical-scroll-bar word-wrap))
+  (put symbol 'nelisp--per-buffer t))
+
 ;; Skipped (value computed at run time in C, or kboard-local):
 ;;   byte-code-meter: initial value computed in C: make_nil_vector (256)
 ;;   bytecomp-version-regexp: initial value computed in C: build_string ("^
@@ -908,8 +917,6 @@
 ;;   defining-kbd-macro: kboard-local
 ;;   dos-keypad-mode: initial value computed in C: 0x75
 ;;   dos-unsupported-char-glyph: initial value computed in C: make_fixnum ('\177')
-;;   dynamic-library-suffixes: initial value computed in C: Fcons (build_string (DYNAMIC_LIB_SECONDARY_SUFFIX), Qnil)
-;;   emacs-copyright: initial value computed in C: build_string (emacs_copyright)
 ;;   emacs-version: initial value computed in C: build_string (emacs_version)
 ;;   enable-multibyte-characters: read-only constant in GNU
 ;;   face--new-frame-defaults: initial value computed in C: /* 33 entries is enough to fit all basic faces */ make_hash_
@@ -933,7 +940,6 @@
 ;;   latin-extra-code-table: initial value computed in C: make_nil_vector (256)
 ;;   libgnutls-version: initial value computed in C: make_fixnum #ifdef HAVE_GNUTLS (GNUTLS_VERSION_MAJOR * 10000
 ;;   load-file-rep-suffixes: initial value computed in C: list1 (empty_unibyte_string)
-;;   local-function-key-map: kboard-local
 ;;   memory-signal-data: initial value computed in C: list (Qerror, build_string ("Memory exhausted--use" " M-x sa
 ;;   minibuffer-local-map: initial value computed in C: Fmake_sparse_keymap (Qnil)
 ;;   module-file-suffix: initial value computed in C: build_string (MODULES_SUFFIX)
@@ -962,7 +968,6 @@
 ;;   w32-ansi-code-page: initial value computed in C: GetACP ()
 ;;   w32-mouse-button-tolerance: initial value computed in C: GetDoubleClickTime () / 2
 ;;   w32-multibyte-code-page: initial value computed in C: _getmbcp ()
-;;   while-no-input-ignore-events: initial value computed in C: init_while_no_input_ignore_events ()
 ;;   window-dead-windows-table: initial value computed in C: CALLN (Fmake_hash_table, QCweakness, Qvalue)
 ;;   window-persistent-parameters: initial value computed in C: list1 (Fcons (Qclone_of, Qt))
 ;;   window-system: kboard-local
@@ -995,8 +1000,6 @@
 (internal--define-uninitialized-variable 'defining-kbd-macro)
 (internal--define-uninitialized-variable 'dos-keypad-mode)
 (internal--define-uninitialized-variable 'dos-unsupported-char-glyph)
-(internal--define-uninitialized-variable 'dynamic-library-suffixes)
-(internal--define-uninitialized-variable 'emacs-copyright)
 (internal--define-uninitialized-variable 'emacs-version)
 (internal--define-uninitialized-variable 'enable-multibyte-characters)
 (internal--define-uninitialized-variable 'face--new-frame-defaults)
@@ -1019,7 +1022,6 @@
 (internal--define-uninitialized-variable 'latin-extra-code-table)
 (internal--define-uninitialized-variable 'libgnutls-version)
 (internal--define-uninitialized-variable 'load-file-rep-suffixes)
-(internal--define-uninitialized-variable 'local-function-key-map)
 (internal--define-uninitialized-variable 'memory-signal-data)
 (internal--define-uninitialized-variable 'minibuffer-local-map)
 (internal--define-uninitialized-variable 'module-file-suffix)
@@ -1048,7 +1050,6 @@
 (internal--define-uninitialized-variable 'w32-ansi-code-page)
 (internal--define-uninitialized-variable 'w32-mouse-button-tolerance)
 (internal--define-uninitialized-variable 'w32-multibyte-code-page)
-(internal--define-uninitialized-variable 'while-no-input-ignore-events)
 (internal--define-uninitialized-variable 'window-dead-windows-table)
 (internal--define-uninitialized-variable 'window-persistent-parameters)
 (internal--define-uninitialized-variable 'window-system)

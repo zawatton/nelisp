@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Cross-PC verification script for NeLisp — Linux / macOS
-# Usage: bash scripts/verify-cross-platform.sh [--parallel-jobs N] [--skip-native-smokes] [--build-only-standalone-smokes] [--include-tarball]
+# Usage: bash scripts/verify-cross-platform.sh [--parallel-jobs N] [--skip-native-smokes] [--build-only-standalone-smokes] [--include-tarball] [--phases LIST]
+# --phases is a comma list of `reader' (OS compat, self-host, reader smoke,
+# tarball, installer), `eval' (parallel build, eval smoke) and `cache' (cache
+# identity smoke); default `all'.  CI runs them as separate jobs.
+# A phase reuses a binary built earlier in this run only when the build stamp
+# (tools/nelisp-standalone-reader-build.sh) proves it up to date; otherwise it
+# builds.
 # Expected: last line = "=== Cross-platform verify PASS ==="
 set -euo pipefail
 
@@ -12,11 +18,31 @@ NELISP_RELEASE_VERSION="$(nelisp_version)"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
+# Tracked .pyc files would dirty the tree and change the stamp key mid-run.
+export PYTHONDONTWRITEBYTECODE=1
 EMACS="${EMACS:-emacs}"
 PARALLEL_JOBS=0
 SKIP_NATIVE_SMOKES=0
 BUILD_ONLY_STANDALONE_SMOKES=0
 INCLUDE_TARBALL=0
+PHASES=all
+
+phase() {
+  case ",$PHASES," in
+    *,all,*|*",$1,"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Always build (NELISP_STANDALONE_FORCE_REBUILD) and record a stamp for the
+# eval binary, so that the eval smoke can prove it is the same build.
+stamped_parallel_build() {
+  local target="$1" out="$2"
+  NELISP_STANDALONE_FORCE_REBUILD=1 NELISP_FORM_OP=+ NELISP_FORM_A=1 NELISP_FORM_B=2 \
+    bash tools/nelisp-standalone-reader-build.sh --target "$target" \
+    --output "$out" --emacs "$EMACS" -- \
+    tools/build-standalone-parallel.sh --jobs "$PARALLEL_JOBS" --target "$target" --emacs "$EMACS"
+}
 
 default_parallel_jobs() {
   local cpus=2
@@ -65,11 +91,12 @@ while [ "$#" -gt 0 ]; do
     --skip-native-smokes) SKIP_NATIVE_SMOKES=1; shift ;;
     --build-only-standalone-smokes) BUILD_ONLY_STANDALONE_SMOKES=1; shift ;;
     --include-tarball) INCLUDE_TARBALL=1; shift ;;
+    --phases) PHASES="$2"; shift 2 ;;
     -h|--help)
-      echo "usage: $0 [--emacs EMACS] [--parallel-jobs N] [--skip-native-smokes] [--build-only-standalone-smokes] [--include-tarball]"
+      echo "usage: $0 [--emacs EMACS] [--parallel-jobs N] [--skip-native-smokes] [--build-only-standalone-smokes] [--include-tarball] [--phases all|reader,eval,cache]"
       exit 0
       ;;
-    *) echo "usage: $0 [--emacs EMACS] [--parallel-jobs N] [--skip-native-smokes] [--build-only-standalone-smokes] [--include-tarball]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--emacs EMACS] [--parallel-jobs N] [--skip-native-smokes] [--build-only-standalone-smokes] [--include-tarball] [--phases LIST]" >&2; exit 2 ;;
   esac
 done
 
@@ -79,6 +106,15 @@ case "$PARALLEL_JOBS" in
     exit 2
     ;;
 esac
+
+IFS=, read -r -a requested_phases <<<"$PHASES"
+[ "${#requested_phases[@]}" -gt 0 ] || { echo "verify-cross-platform: --phases is empty" >&2; exit 2; }
+for p in "${requested_phases[@]}"; do
+  case "$p" in
+    all|reader|eval|cache) ;;
+    *) echo "verify-cross-platform: unknown phase '$p' (all|reader|eval|cache)" >&2; exit 2 ;;
+  esac
+done
 
 if [ "$PARALLEL_JOBS" -le 0 ]; then
   PARALLEL_JOBS="$(default_parallel_jobs)"
@@ -100,7 +136,7 @@ if [ "$(uname -s)" = "Darwin" ]; then
   echo "--- make compile (byte-compile elisp) ---"
   make EMACS="$EMACS" compile 2>&1 | tail -5
 
-  if [ "$SKIP_NATIVE_SMOKES" -eq 0 ]; then
+  if [ "$SKIP_NATIVE_SMOKES" -eq 0 ] && phase reader; then
     echo ""
     echo "--- macOS arm64 Mach-O self-host smoke ---"
     tools/macos-selfhost-test.sh --emacs "$EMACS"
@@ -110,31 +146,37 @@ if [ "$(uname -s)" = "Darwin" ]; then
     tools/macos-os-compat-test.sh --emacs "$EMACS"
   fi
 
-  echo ""
-  echo "--- macOS standalone parallel build (zero-Rust) ---"
-  tools/build-standalone-parallel.sh --jobs "$PARALLEL_JOBS" --target macos-aarch64 --emacs "$EMACS"
+  if phase eval; then
+    echo ""
+    echo "--- macOS standalone parallel build (zero-Rust) ---"
+    stamped_parallel_build macos-aarch64 "$REPO_ROOT/target/nelisp-standalone-eval"
 
-  echo ""
-  echo "--- macOS standalone eval native smoke ---"
-  if [ "$BUILD_ONLY_STANDALONE_SMOKES" -eq 1 ]; then
-    tools/macos-standalone-eval-test.sh --emacs "$EMACS" --build-only
-  else
-    tools/macos-standalone-eval-test.sh --emacs "$EMACS"
+    echo ""
+    echo "--- macOS standalone eval native smoke ---"
+    if [ "$BUILD_ONLY_STANDALONE_SMOKES" -eq 1 ]; then
+      tools/macos-standalone-eval-test.sh --emacs "$EMACS" --reuse-stamped --build-only
+    else
+      tools/macos-standalone-eval-test.sh --emacs "$EMACS" --reuse-stamped
+    fi
   fi
 
-  echo ""
-  echo "--- macOS standalone cache identity smoke ---"
-  tools/macos-standalone-cache-identity-test.sh --emacs "$EMACS"
-
-  echo ""
-  echo "--- macOS standalone reader native smoke ---"
-  if [ "$BUILD_ONLY_STANDALONE_SMOKES" -eq 1 ]; then
-    tools/macos-standalone-reader-test.sh --emacs "$EMACS" --build-only
-  else
-    tools/macos-standalone-reader-test.sh --emacs "$EMACS"
+  if phase cache; then
+    echo ""
+    echo "--- macOS standalone cache identity smoke ---"
+    tools/macos-standalone-cache-identity-test.sh --emacs "$EMACS"
   fi
 
-  if [ "$INCLUDE_TARBALL" -eq 1 ]; then
+  if phase reader; then
+    echo ""
+    echo "--- macOS standalone reader native smoke ---"
+    if [ "$BUILD_ONLY_STANDALONE_SMOKES" -eq 1 ]; then
+      tools/macos-standalone-reader-test.sh --emacs "$EMACS" --build-only
+    else
+      tools/macos-standalone-reader-test.sh --emacs "$EMACS"
+    fi
+  fi
+
+  if [ "$INCLUDE_TARBALL" -eq 1 ] && phase reader; then
     echo ""
     echo "--- macOS standalone tarball smoke ---"
     tools/build-standalone-tarball.sh "$NELISP_RELEASE_VERSION" macos-aarch64 --emacs "$EMACS"
@@ -160,7 +202,7 @@ echo ""
 echo "--- make compile (byte-compile elisp) ---"
 make EMACS="$EMACS" compile 2>&1 | tail -5
 
-if [ "$SKIP_NATIVE_SMOKES" -eq 0 ]; then
+if [ "$SKIP_NATIVE_SMOKES" -eq 0 ] && phase reader; then
   echo ""
   echo "--- Linux OS compatibility ERT smoke ---"
   tools/linux-os-compat-test.sh --emacs "$EMACS"
@@ -170,23 +212,29 @@ if [ "$SKIP_NATIVE_SMOKES" -eq 0 ]; then
   tools/selfhost-test.sh --emacs "$EMACS"
 fi
 
-echo ""
-echo "--- Linux standalone parallel build (zero-Rust) ---"
-tools/build-standalone-parallel.sh --jobs "$PARALLEL_JOBS" --target linux-x86_64 --emacs "$EMACS"
+if phase eval; then
+  echo ""
+  echo "--- Linux standalone parallel build (zero-Rust) ---"
+  stamped_parallel_build linux-x86_64 "$REPO_ROOT/target/nelisp-standalone-eval"
 
-echo ""
-echo "--- Linux standalone eval native smoke ---"
-tools/linux-standalone-eval-test.sh --emacs "$EMACS"
+  echo ""
+  echo "--- Linux standalone eval native smoke ---"
+  tools/linux-standalone-eval-test.sh --emacs "$EMACS" --reuse-stamped
+fi
 
-echo ""
-echo "--- Linux standalone cache identity smoke ---"
-tools/linux-standalone-cache-identity-test.sh --emacs "$EMACS"
+if phase cache; then
+  echo ""
+  echo "--- Linux standalone cache identity smoke ---"
+  tools/linux-standalone-cache-identity-test.sh --emacs "$EMACS"
+fi
 
-echo ""
-echo "--- Linux standalone reader native smoke ---"
-tools/linux-standalone-reader-test.sh --emacs "$EMACS"
+if phase reader; then
+  echo ""
+  echo "--- Linux standalone reader native smoke ---"
+  tools/linux-standalone-reader-test.sh --emacs "$EMACS" --reuse-stamped
+fi
 
-if [ "$INCLUDE_TARBALL" -eq 1 ]; then
+if [ "$INCLUDE_TARBALL" -eq 1 ] && phase reader; then
   echo ""
   echo "--- Linux standalone tarball smoke ---"
   tools/build-standalone-tarball.sh "$NELISP_RELEASE_VERSION" linux-x86_64 --emacs "$EMACS"

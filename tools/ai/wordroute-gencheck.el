@@ -42,7 +42,7 @@
     "format" "garbage-collect" "get" "load" "logior" "logxor" "make-bool-vector" "make-byte-code"
     "make-char-table" "mapcar" "max" "min" "mod" "nelisp--arena-dump-image-stream" "nelisp--debug-switch"
     "nelisp--exit-process" "nelisp--gb-char" "nelisp--gb-column" "nelisp--gb-count-lines" "nelisp--gb-count-nl"
-    "nelisp--gb-delete" "nelisp--gb-find-char" "nelisp--gb-find-nonascii" "nelisp--gb-insert" "nelisp--gb-insert-file" "nelisp--gb-move"
+    "nelisp--gb-delete" "nelisp--gb-find-char" "nelisp--gb-find-nonascii" "nelisp--gb-insert" "nelisp--gb-insert-file" "nelisp--gb-move" "nelisp--gb-move-column"
     "nelisp--gb-overwrite" "nelisp--gb-reserve" "nelisp--gb-substring" "nelisp--gc-diag" "nelisp--native-format"
     "nelisp--native-subr-create" "nelisp--native-substring" "nelisp--native-unbox-reference"
     "nelisp--read-all-from-string-native" "nelisp--readdir-scan-raw" "nelisp--record-expand"

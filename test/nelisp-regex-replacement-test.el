@@ -31,6 +31,7 @@
     (read (current-buffer))))
 
 (dolist (name '(nelisp--cc03-match-slice
+                nelisp--cc03-word-syntax-p
                 nelisp--cc03-replacement-case
                 nelisp--cc03-expand-replacement
                 nelisp--cc03-case-text

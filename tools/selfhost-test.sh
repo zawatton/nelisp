@@ -169,7 +169,7 @@ if reader_needs_build; then
   echo "[selfhost] building reader binary..."
   # Default configuration: go through the stamp tool so an unchanged tree skips
   # the build (stderr stays visible; the build log is not swallowed).
-  ${MAKE:-make} standalone-reader >/dev/null
+  ${MAKE:-make} standalone-reader EMACS="$EMACS" >/dev/null
 fi
 
 write_driver_prelude() {

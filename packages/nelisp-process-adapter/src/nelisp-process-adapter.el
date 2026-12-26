@@ -757,15 +757,14 @@ rather than reusing that function, by design (Doc 194 S3.1)."
 (subprocesses have no host/port).  Reads back the `:host'/`:service'
 values `make-network-process' stored via `process-put' at construction
 time.  Only the shape this phase actually populates is supported; a
-non-`network-process' object always answers nil, matching Emacs's own
-\"no contact info\" case for e.g. a pipe process."
+non-`network-process' object answers t, as GNU does for a subprocess."
   ;; No `keywordp' in this runtime's prelude -- any non-nil, non-`t' KEY
   ;; (Emacs's own `:host'/`:service'/etc. convention) is treated as "one
   ;; specific field", matching `process-get''s own untyped key lookup.
-  (when (nelisp--network-process-p process)
-    (cond
-     ((and key (not (eq key t))) (process-get process key))
-     (t (list (process-get process :host) (process-get process :service))))))
+  (cond
+   ((not (nelisp--network-process-p process)) t)
+   ((and key (not (eq key t))) (process-get process key))
+   (t (list (process-get process :host) (process-get process :service)))))
 
 ;;; Host resolution (Doc 194 S3.2) -----------------------------------------
 ;; Phase A (feat/socket-primitives-p1, unchanged): literal `localhost' and

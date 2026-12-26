@@ -1642,6 +1642,8 @@ STANDALONE_READER_SMOKES = \
   standalone-reader-current-time-smoke \
   standalone-reader-defvar-alloc-smoke \
   standalone-reader-declare-strip-smoke \
+  standalone-reader-delq-read-smoke \
+  standalone-reader-inf-nan-compile-smoke \
   standalone-reader-derived-mode-shape-smoke \
   standalone-reader-dns-smoke \
   standalone-reader-elt-smoke \
@@ -3487,6 +3489,26 @@ standalone-reader-catch-throw-tag-smoke: standalone-reader
 	  echo "[standalone-reader-catch-throw-tag-smoke] PASS: -> $$out"; \
 	else \
 	  echo "[standalone-reader-catch-throw-tag-smoke] FAIL: -> $$out (expected (a (no-catch nil b) c 42 inner (no-catch nil outer)))"; \
+	  exit 1; \
+	fi
+
+standalone-reader-delq-read-smoke: standalone-reader
+	@out="$$($(STANDALONE_ULIMIT); timeout $(STANDALONE_SMOKE_TIMEOUT) $(STANDALONE_BIN) --load test/standalone-delq-read-smoke.el)"; \
+	echo "$$out"; \
+	if echo "$$out" | grep -q 'DELQ-READ-SMOKE mismatches=0'; then \
+	  echo "[standalone-reader-delq-read-smoke] PASS"; \
+	else \
+	  echo "[standalone-reader-delq-read-smoke] FAIL"; \
+	  exit 1; \
+	fi
+
+standalone-reader-inf-nan-compile-smoke: standalone-reader
+	@out="$$($(STANDALONE_ULIMIT); timeout $(STANDALONE_SMOKE_TIMEOUT) $(STANDALONE_BIN) --load test/standalone-inf-nan-compile-smoke.el)"; \
+	echo "$$out"; \
+	if echo "$$out" | grep -q 'INF-NAN-COMPILE-SMOKE mismatches=0'; then \
+	  echo "[standalone-reader-inf-nan-compile-smoke] PASS"; \
+	else \
+	  echo "[standalone-reader-inf-nan-compile-smoke] FAIL"; \
 	  exit 1; \
 	fi
 

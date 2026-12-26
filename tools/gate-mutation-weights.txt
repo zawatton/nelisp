@@ -94,6 +94,7 @@ standalone-reader-buffer-smoke|scripts/nelisp-stdlib-prelude.el|2	655
 standalone-reader-checked-soak|Makefile|1	3
 standalone-reader-checked-soak|Makefile|2	4
 standalone-reader-defvar-alloc-smoke|scripts/nelisp-standalone-build.el|1	459
+standalone-reader-delq-read-smoke|scripts/nelisp-stdlib-prelude.el|1	316
 standalone-reader-dns-smoke|packages/nelisp-process-adapter/src/nelisp-process-adapter.el|1	425
 standalone-reader-ffi-smoke|scripts/nelisp-standalone-build.el|1	5
 standalone-reader-fileattrs-smoke|scripts/nelisp-stdlib-prelude.el|1	244
@@ -102,6 +103,7 @@ standalone-reader-frame-stack-pop-desync-smoke|scripts/nelisp-standalone-build.e
 standalone-reader-host-parity-smoke|scripts/nelisp-standalone-build.el|1	810
 standalone-reader-host-parity-smoke|scripts/nelisp-stdlib-prelude.el|1	477
 standalone-reader-hosts-file-smoke|packages/nelisp-process-adapter/src/nelisp-process-adapter.el|1	442
+standalone-reader-inf-nan-compile-smoke|scripts/nelisp-stdlib-prelude.el|1	165
 standalone-reader-ipv6-socket-smoke|scripts/nelisp-standalone-build.el|1	1070
 standalone-reader-native-load-slot-pin-smoke|lisp/nelisp-native-load.el|1	7
 standalone-reader-native-load-slot-pin-smoke|lisp/nelisp-native-load.el|2	5

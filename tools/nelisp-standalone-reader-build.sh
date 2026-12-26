@@ -2,7 +2,12 @@
 export NELISP_NO_RUNTIME_DUMP=1 # This harness owns its bootstrap/image selection.
 # Skip `make standalone-reader' ONLY when provably nothing it depends on changed.
 #
-# usage: tools/nelisp-standalone-reader-build.sh [--status] --target TARGET -- BUILD-COMMAND...
+# usage: tools/nelisp-standalone-reader-build.sh [--status] [--output FILE]
+#        [--emacs EMACS] --target TARGET -- BUILD-COMMAND...
+#
+# --output stamps another artifact of the same inputs (the standalone eval
+# binary) at FILE instead of the reader output.  --emacs names the build Emacs
+# for the key when BUILD-COMMAND does not start with it (a wrapper script).
 #
 # Run from the repository root.  BUILD-COMMAND is the exact command the build
 # used to run (host Emacs plus arguments); this script exports
@@ -58,22 +63,28 @@ MODE=build
 
 die_usage() {
   echo "nelisp-standalone-reader-build: $1" >&2
-  echo "usage: $0 [--status] --target TARGET -- BUILD-COMMAND..." >&2
+  echo "usage: $0 [--status] [--output FILE] [--emacs EMACS] --target TARGET -- BUILD-COMMAND..." >&2
   exit 2
 }
 
 TARGET=
+OUTPUT_ARG=
+EMACS_ARG=
 while [ $# -gt 0 ]; do
   case "$1" in
     --status) MODE=status; shift ;;
     --target) [ $# -ge 2 ] || die_usage "--target needs a value"; TARGET=$2; shift 2 ;;
+    --output) [ $# -ge 2 ] || die_usage "--output needs a value"; OUTPUT_ARG=$2; shift 2 ;;
+    --emacs) [ $# -ge 2 ] || die_usage "--emacs needs a value"; EMACS_ARG=$2; shift 2 ;;
     --) shift; break ;;
     *) die_usage "unknown argument: $1" ;;
   esac
 done
 [ "$MODE" = status ] || [ $# -gt 0 ] || die_usage "no build command after --"
 CMD=("$@")
-EMACS_AS_GIVEN=${CMD[0]:-}
+EMACS_AS_GIVEN=${EMACS_ARG:-${CMD[0]:-}}
+LABEL=standalone-reader
+[ -z "$OUTPUT_ARG" ] || LABEL="stamp ${OUTPUT_ARG##*/}"
 
 # ---- hashing primitives (sha256sum, else shasum -a 256 on macOS) ------------
 HASH_KIND=
@@ -111,7 +122,7 @@ hash_listed() {
 # guess here could stamp a file the build never wrote.
 resolve_output() {
   OUT=
-  local override=${NELISP_STANDALONE_READER_OUTPUT:-}
+  local override=${OUTPUT_ARG:-${NELISP_STANDALONE_READER_OUTPUT:-}}
   if [ -n "$override" ]; then
     case "$override" in
       /*|[A-Za-z]:[/\\]*) OUT=$override ;;
@@ -437,7 +448,7 @@ if [ -z "$REASON" ]; then
 fi
 
 if [ -z "$REASON" ]; then
-  echo "standalone-reader: up to date (key ${KEY:0:12}, output sha256 ${s_out:0:12})"
+  echo "$LABEL: up to date (key ${KEY:0:12}, output sha256 ${s_out:0:12})"
   exit 0
 fi
 
@@ -447,9 +458,9 @@ if [ "$MODE" = status ]; then
 fi
 
 if [ "$STAMPABLE" = 1 ]; then
-  echo "standalone-reader: rebuilding ($REASON; key ${KEY:0:12})"
+  echo "$LABEL: rebuilding ($REASON; key ${KEY:0:12})"
 else
-  echo "standalone-reader: rebuilding, NO STAMP WILL BE WRITTEN ($REASON)"
+  echo "$LABEL: rebuilding, NO STAMP WILL BE WRITTEN ($REASON)"
 fi
 
 # ---- build ------------------------------------------------------------------
@@ -462,34 +473,34 @@ rc=$?
 [ "$STAMPABLE" = 1 ] || exit 0
 
 if [ ! -f "$OUT" ]; then
-  echo "standalone-reader: build exited 0 but $OUT does not exist; no stamp written" >&2
+  echo "$LABEL: build exited 0 but $OUT does not exist; no stamp written" >&2
   exit 0
 fi
 # The build must not write into its own key roots.  Recompute and compare.
 if ! compute_key; then
-  echo "standalone-reader: cannot recompute key after build ($WHY); no stamp written" >&2
+  echo "$LABEL: cannot recompute key after build ($WHY); no stamp written" >&2
   exit 0
 fi
 if [ "$KEY" != "$KEY_BEFORE" ]; then
-  echo "standalone-reader: inputs CHANGED DURING THE BUILD (key ${KEY_BEFORE:0:12} -> ${KEY:0:12}); no stamp written" >&2
+  echo "$LABEL: inputs CHANGED DURING THE BUILD (key ${KEY_BEFORE:0:12} -> ${KEY:0:12}); no stamp written" >&2
   exit 0
 fi
 out_sha=$(h256file "$OUT") && [ -n "$out_sha" ] || {
-  echo "standalone-reader: cannot hash $OUT after build; no stamp written" >&2
+  echo "$LABEL: cannot hash $OUT after build; no stamp written" >&2
   exit 0
 }
 tmp=$STAMP.tmp.$$
 comp=$(COMPANIONS | tr '\n' ',') && [ -n "$comp" ] || {
-  echo "standalone-reader: cannot hash companion files; no stamp written" >&2
+  echo "$LABEL: cannot hash companion files; no stamp written" >&2
   exit 0
 }
 # The inputs sidecar (the exact bytes the key hashed) goes first: a sidecar
 # without its stamp is harmless, and readers verify sha256(sidecar) == key.
 if cp "$MATERIAL" "$STAMP.inputs.tmp.$$" && mv -f "$STAMP.inputs.tmp.$$" "$STAMP.inputs" &&
    printf 'key=%s\noutput_sha256=%s\ncompanions=%s\n' "$KEY" "$out_sha" "$comp" > "$tmp" && mv -f "$tmp" "$STAMP"; then
-  echo "standalone-reader: stamp written (key ${KEY:0:12}, output sha256 ${out_sha:0:12})"
+  echo "$LABEL: stamp written (key ${KEY:0:12}, output sha256 ${out_sha:0:12})"
 else
   rm -f "$tmp" "$STAMP" "$STAMP.inputs" "$STAMP.inputs.tmp.$$"
-  echo "standalone-reader: cannot write stamp $STAMP" >&2
+  echo "$LABEL: cannot write stamp $STAMP" >&2
 fi
 exit 0
