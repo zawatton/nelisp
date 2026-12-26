@@ -2982,26 +2982,40 @@ Return (POSITION COLUMN PREVIOUS-COLUMN)."
 ;; at any `invisible' text, so this list never needs updating.
 (defvar files--column-plain-keys (list 'invisible 'display 'category nil nil))
 
+;; The display table last found to substitute nothing, and the char-table
+;; mutation count at that time.
+(defvar files--column-empty-table nil)
+(defvar files--column-empty-epoch nil)
+
 (defun files--current-column ()
   "Return point's column as GNU's `current-column' computes it."
-  ;; The native scan answers nil for what only the code below handles.  This
-  ;; path runs on every `current-column', so it tests variables in line.
-  (or (and (not (and (boundp 'buffer-display-table) buffer-display-table))
-           (or (not (and (boundp 'standard-display-table)
-                         standard-display-table))
-               (nelisp--display-table-empty-p standard-display-table))
-           (not (and (boundp 'default-text-properties) default-text-properties))
-           (not (and (boundp 'char-property-alias-alist)
-                     char-property-alias-alist
-                     (or (assq 'invisible char-property-alias-alist)
-                         (assq 'display char-property-alias-alist))))
+  ;; This runs on every `current-column', so the first test only reads
+  ;; variables: a call costs more than the native scan.  The scan answers nil
+  ;; for what only the slower code handles.
+  (or (and (not buffer-display-table)
+           (not default-text-properties)
+           (not char-property-alias-alist)
+           (or (not standard-display-table)
+               (and (eq standard-display-table files--column-empty-table)
+                    (eql files--column-empty-epoch
+                         (+ nelisp--chartab-lisp-epoch
+                            (nelisp--char-table-epoch)))))
            (nelisp--gb-column nelisp--current-buffer tab-width
                               files--column-plain-keys))
-      (and (not (files--column-table))
-           (let ((keys (files--column-keys)))
-             (and keys
-                  (nelisp--gb-column nelisp--current-buffer tab-width keys))))
-      (files--current-column-lisp)))
+      (files--current-column-general)))
+
+(defun files--current-column-general ()
+  "`files--current-column' when the direct native scan does not apply."
+  (let ((table (files--column-table)))
+    (unless table
+      (setq files--column-empty-table standard-display-table
+            files--column-empty-epoch (+ nelisp--chartab-lisp-epoch
+                                         (nelisp--char-table-epoch))))
+    (or (and (not table)
+             (let ((keys (files--column-keys)))
+               (and keys
+                    (nelisp--gb-column nelisp--current-buffer tab-width keys))))
+        (files--current-column-lisp))))
 
 (defun files--current-column-lisp ()
   "`files--current-column' in Lisp."
