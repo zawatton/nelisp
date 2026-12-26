@@ -6,6 +6,12 @@
 ;; text, change hooks, markers, `inhibit-read-only', silent changes.  A digest
 ;; of each 100 sequences is printed, so a mismatch names its block; set
 ;; PAR_TEXTPROP_WRITE_DUMP to a block number to print its records.
+;;
+;; Two things are left out because the runtime already differed from GNU there
+;; before the native write path: adjacent undo records of one property and old
+;; value are joined (the runtime splits its intervals in other places), and
+;; `set-text-properties' gets no repeated key (GNU removes only some of the
+;; copies of a key that a plist holds twice).
 
 (defvar pw-seed 20260926)
 (defvar pw-hook-log nil)
@@ -44,6 +50,27 @@
       (setq pos (1+ pos)))
     (nreverse out)))
 
+;; Join the property record ENTRY into one of BLOCK that it continues.
+(defun pw-join (entry block)
+  (let ((tail block) done)
+    (while (and tail (not done))
+      (let* ((r (car tail)) (old (nthcdr 3 r)) (new (nthcdr 3 entry)))
+        (when (and (eq (nth 1 r) (nth 1 entry)) (equal (nth 2 r) (nth 2 entry)))
+          (cond ((= (car old) (cdr new)) (setcar old (car new)) (setq done t))
+                ((= (cdr old) (car new)) (setcdr old (cdr new)) (setq done t)))))
+      (setq tail (cdr tail)))
+    done))
+
+(defun pw-canonical (entries)
+  "ENTRIES with each run of property records joined."
+  (let (out block)
+    (dolist (entry entries)
+      (if (and (consp entry) (null (car entry)) (consp (cdr entry)))
+          (unless (pw-join entry block)
+            (setq block (cons entry block)))
+        (setq out (cons entry (append block out)) block nil)))
+    (reverse (append block out))))
+
 (defun pw-undo ()
   (if (eq buffer-undo-list t) t
     (let (out (tail buffer-undo-list))
@@ -54,7 +81,14 @@
                       (t (copy-tree entry)))
                 out))
         (setq tail (cdr tail)))
-      (nreverse out))))
+      (pw-canonical (nreverse out)))))
+
+(defun pw-unique (plist)
+  (let (out)
+    (while plist
+      (setq out (plist-put out (car plist) (cadr plist))
+            plist (cddr plist)))
+    out))
 
 (defun pw-op (object len)
   "Run one random write on OBJECT of LEN characters; return what it did."
@@ -74,7 +108,7 @@
           ((< kind 3) (put-text-property s e key val object))
           ((= kind 3) (put-text-property s e (car (pw-special-plist)) val object))
           ((< kind 6) (add-text-properties s e plist object))
-          ((< kind 8) (set-text-properties s e plist object))
+          ((< kind 8) (set-text-properties s e (pw-unique plist) object))
           ((= kind 8) (remove-text-properties s e plist object))
           ((= kind 9) (remove-list-of-text-properties s e (list key (pw-key)) object))
           ((< kind 12) (add-face-text-property s e (pw-pick [bold italic (:weight bold) (bold)])

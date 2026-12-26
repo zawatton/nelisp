@@ -2641,7 +2641,10 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
         (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
               emacs-buffer-builtins--interval-insert-in-front-hooks nil))
       (emacs-buffer-builtins--note-property-commit buffer)
-      (when (and records (not (eq buffer-undo-list t)))
+      ;; textprop.c set_text_properties calls modify_text_properties even
+      ;; when no property changes, so it can add the first-change entry alone.
+      (when (and (or records (and (eq operation 'set) (not modified-before)))
+                 (not (eq buffer-undo-list t)))
         (when (fboundp 'files--note-undoable-change) (files--note-undoable-change))
         (setq buffer-undo-list
               (nconc records (if modified-before buffer-undo-list
