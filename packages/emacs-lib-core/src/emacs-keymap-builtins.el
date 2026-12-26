@@ -107,7 +107,7 @@ EVENT may be an event or an event type."
   (unless (stringp event)
     (if (consp event) (setq event (car event)))
     (if (symbolp event)
-        (car (internal-event-symbol-parse-modifiers event))
+        (car (get event 'event-symbol-elements))
       (let* ((base (logand event (1- ?\A-\0)))
              (uncontrolled (if (< base 32) (logior base 64) base)))
         (condition-case nil
