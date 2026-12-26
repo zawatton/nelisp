@@ -2596,12 +2596,24 @@ non-menu mirror)."
     ;; where there is no input source to poll.
     (when (or emacs-command-loop-input-poll-function seconds)
       (emacs-command-loop-wait seconds 'read)))
-  (let ((ev (if (or (emacs-command-loop-pending-p)
-                    (emacs-command-loop-macro-pending-p))
-                (emacs-command-loop--pop-event)
-              ;; Internal readers use this condition to finish timed reads
-              ;; or signal EOF.  Public bridges translate timeouts to nil.
-              (signal 'emacs-command-loop-no-input nil))))
+  (let* ((from-macro (and (not (emacs-command-loop-pending-p))
+                          (emacs-command-loop-macro-pending-p)))
+         ;; The queue the frontends fill: what was typed.
+         (typed (and emacs-command-loop--unread-events
+                     (not (bound-and-true-p unread-post-input-method-events))))
+         (ev (if (or from-macro (emacs-command-loop-pending-p))
+                 (emacs-command-loop--pop-event)
+               ;; Internal readers use this condition to finish timed reads
+               ;; or signal EOF.  Public bridges translate timeouts to nil.
+               (signal 'emacs-command-loop-no-input nil))))
+    ;; keyboard.c read_char stores what was typed into the macro being
+    ;; defined, never what a playing macro or `unread-command-events'
+    ;; supplies.
+    (when (and (bound-and-true-p defining-kbd-macro)
+               typed
+               (not (bound-and-true-p executing-kbd-macro))
+               (fboundp 'store-kbd-macro-event))
+      (store-kbd-macro-event ev))
     (when (and ev (fboundp 'emacs-timer-reset-idle)) (emacs-timer-reset-idle))
     ;; keyboard.c read_char records the last input event only; the last
     ;; non-menu event is a command-level fact (`emacs-command-loop-note-command-event').
