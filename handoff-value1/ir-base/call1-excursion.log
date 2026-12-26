@@ -1,5 +1,0 @@
-ok bcm fixture compiled with /usr/local/bin/emacs-31.1
-# repeat	row	iterations	old	measured	seconds	a	b
-1	call1-excursion	10000	17463	17391	22	301822789	475742235
-ir-wall repeat=1 seconds=22 fixtures=0
-ir-total seconds=22
