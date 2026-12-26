@@ -1,7 +1,7 @@
 ;; -*- lexical-binding: t; -*-
 (defun cxman3-translate-probe (thunk)
   (condition-case err (funcall thunk)
-    (error (list 'error (car err) (cdr err)))))
+    (error (list 'error (car err) (if (eq (car err) 'wrong-number-of-arguments) (cddr err) (cdr err))))))
 (let ((table (make-string 128 0)))
   (dotimes (c 128) (aset table c c))
   (aset table ?a ?z)
