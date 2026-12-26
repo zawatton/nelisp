@@ -716,8 +716,12 @@ org-element actually depends on (`\\S-' = non-whitespace, e.g. in
         (when (nelisp-rx--syntax-match-p (cdr r) char) (setq hit t)))
        ((and (consp r)
              char
-             (>= char (car r))
-             (<= char (cdr r)))
+             (or (and (>= char (car r)) (<= char (cdr r)))
+                 (and case-fold-search
+                      (or (and (>= (downcase char) (car r))
+                               (<= (downcase char) (cdr r)))
+                          (and (>= (upcase char) (car r))
+                               (<= (upcase char) (cdr r)))))))
         (setq hit t))))
     (if positive hit (not hit))))
 
@@ -756,6 +760,7 @@ backtracking semantics."
       (cl-labels
           ((char-at (pos) (and (< pos slen) (aref str pos)))
            (prev-char (pos) (and (> pos 0) (aref str (1- pos))))
+
            (fail-key (sidx pos) (+ (* sidx (1+ slen)) pos))
            (walk
             (sidx pos)
@@ -1006,7 +1011,8 @@ Return the public match-data plist on success, or nil on failure."
 Return match data, or nil if no match.  Use NLRE when the runtime has it."
   (let* ((s (or start 0))
          (native-p (and (stringp pattern) (stringp string)
-                        (fboundp 'nlre-string-match))))
+                        (fboundp 'nlre-string-match)
+                        (not (and case-fold-search (string-search "[" pattern))))))
     (if native-p
         (let* ((position (nlre-string-match pattern string s))
                (caps (and (boundp 'nlre--last-caps) nlre--last-caps)))

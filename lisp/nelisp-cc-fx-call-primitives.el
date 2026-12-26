@@ -6889,11 +6889,14 @@
                   3
                 (nl_rx_subject_root env subject)))
              (property-sensitive (/= property-root 3))
+             (case-fold-posix-class
+              (and (/= (logand (m5_rx_w program-data 2) 4) 0)
+                   (/= (logand (m5_rx_w program-data 2) 32) 0)))
              ;; Syntax, category (16384) and canon (524288) programs need the
              ;; capture vector whether or not a result is published.
              (tabled (if (= (logand (m5_rx_w program-data 2) 671856) 0) 0 1))
              (work (if (= tabled 1) (nl_la_value env 1) caps)))
-        (if property-sensitive
+        (if (or property-sensitive case-fold-posix-class)
             0
           (if (and (if (= publish 1)
                        (= (nl_la_vector_p caps) 1)
