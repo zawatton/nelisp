@@ -7,8 +7,8 @@ e=${CODEX_EMACS:-$(command -v emacs-31.1 || find / -xdev -type f -name 'emacs-31
 [ -n "$e" ] || e=$(find / -xdev -type f -name emacs -path '*31.1*' -perm -u+x 2>/dev/null | head -1)
 [ -n "$e" ] || { echo "codex-start: no GNU Emacs 31.1"; exit 1; }
 ln -sf "$e" $W/bin/emacs; ln -sf "$e" $W/bin/emacs-31.1
-get anvil-7ee506485.tar.zst 9696cdc0f56c289b5e0b240fb2aebd865530e990357312328785185cb2b950dd; get nelisp-cloud-45036ea80.tar.zst 6f44fbf7861bbed667c88cf18ae3f2cb16e729632874f7fa18ec6a2683acdea3
-tar --zstd -xf $W/dl/anvil-7ee506485.tar.zst -C $W || exit 1; mkdir -p $W/pack; tar --zstd -xf $W/dl/nelisp-cloud-45036ea80.tar.zst -C $W/pack || exit 1
+get anvil-d757c1222.tar.zst f663a2c36488a2a86902e498e47d4bf5c9c744a57bd6acb979e1c7d7b214ee2a; get nelisp-cloud-45036ea80.tar.zst 6f44fbf7861bbed667c88cf18ae3f2cb16e729632874f7fa18ec6a2683acdea3
+tar --zstd -xf $W/dl/anvil-d757c1222.tar.zst -C $W || exit 1; mkdir -p $W/pack; tar --zstd -xf $W/dl/nelisp-cloud-45036ea80.tar.zst -C $W/pack || exit 1
 for t in call batch-stdio gates rowdiff; do ln -sf $W/anvil.el/bin/anvil-$t $W/bin/; done; for t in job log src; do ln -sf $W/pack/anvil/bin/anvil-$t $W/bin/anvil-$t; done
 sed "s|^P=/opt/nelisp-cloud|P=$W/pack|; s|P=/opt/nelisp-cloud;|P=$W/pack;|" $W/pack/anvil/bin/cloud-start.sh > $W/bin/cloud-start; chmod +x $W/bin/cloud-start
 printf 'export PATH=%s/bin:$PATH LANG=C.UTF-8 LC_ALL=C.UTF-8 EMACS=emacs GNU_SRC=%s/emacs-src\nulimit -v 8388608\n' "$W" "$W" > $W/env; . $W/env
