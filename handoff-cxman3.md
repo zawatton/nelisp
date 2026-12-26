@@ -4,7 +4,7 @@
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across the eight requested chapters.
 - Current inventory: 169 `par-cxman3-*` rows. Latest full parallel source-loaded sweep: 166 compared, 165 equal, 1 different (`get-byte`); `string-as-unibyte` passed a focused GNU comparison.
-- GNU portability: the 19 rows added since the previous full sweep reproduce byte-for-byte from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
+- GNU portability: the 20 rows added since the previous full sweep reproduce byte-for-byte from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
 - The rows mention 286 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks (150 result marks) were run in GNU and NeLisp; 68 blocks matched. Six remain: five tree-sitter grammar/node setups and one buffer-list block tied to manual session state.
 - Difference groups fixed to date: 61. One focused mismatch remains (`get-byte`): expected `wholenump`/`stringp`, actual `fixnump`/`arrayp`. The dynamic build succeeded; two dump bakes failed in GNU bootstrap loading because `emacs-buffer-builtins` did not provide its feature.
 - Window-system-dependent commands are excluded. Tree-sitter examples that need a grammar or node setup remain uncovered.
@@ -126,4 +126,4 @@
 
 - `get-byte` wrong-argument behavior remains different in the native entry. The prescribed dynamic rebuild completed, but a matching dump bake was attempted twice and both failed in GNU bootstrap loading because `emacs-buffer-builtins` did not provide its feature. Continue by repairing the bootstrap bundle or finding a compatible cold image, then test the native owner fix.
 
-- Current focused totals: 171 rows; full source-loaded sweep 171 compared, 170 equal, 1 different; 17 newly added GNU outputs portable; 63 mismatch groups fixed, `get-byte` remains.
+- Current focused totals: 171 rows; full source-loaded sweep 171 compared, 170 equal, 1 different; 17 newly added GNU outputs portable; 64 mismatch groups fixed, `get-byte` remains.

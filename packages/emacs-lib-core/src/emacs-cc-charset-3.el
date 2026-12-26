@@ -432,10 +432,12 @@ FUNCTION is called with two arguments: RANGE (FROM . TO) and ARG."
         (push id head)))
     (nconc head tail)))
 
-(defun set-charset-priority (charset &rest charsets)
+(defun set-charset-priority (&rest charsets)
   "Assign higher priority to the charsets given as arguments.
 usage: (set-charset-priority &rest charsets)"
-  (let* ((requested (cons charset charsets))
+  (unless charsets
+    (signal 'wrong-number-of-arguments (list 'set-charset-priority 0)))
+  (let* ((requested charsets)
          (key (list requested emacs-cc-charset--ordered
                     emacs-cc-charset--priority-charset-count))
          (saved (cdr (assoc key emacs-cc-charset--priority-cache))))
@@ -456,8 +458,8 @@ usage: (set-charset-priority &rest charsets)"
                              emacs-cc-charset--id-unibyte))
             emacs-cc-charset--priority-cache)
       (let ((last (nthcdr 3 emacs-cc-charset--priority-cache)))
-        (when last (setcdr last nil)))))
-  nil)
+        (when last (setcdr last nil))))
+    nil))
 
 (defun emacs-cc-charset--set-priority (requested)
   "Apply REQUESTED charset priorities for a transition absent from the cache."
