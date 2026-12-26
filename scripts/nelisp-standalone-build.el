@@ -26392,8 +26392,8 @@ eval applyfn.")
            (seq (nl_root_release env mark) res)))))
     ;; test-completion, rooted state: roots +0 predicate, +32 the match, +40 STRING,
     ;; +64 the hash value, +72 the table.  Exact name test of the candidate name NM.
-    (defun wf_cmpl_same_p (s nm ic)
-      (let* ((sb (nl_bi_strlen s)))
+    (defun wf_cmpl_same_p (s nm ic sb)
+      (let* ()
         (if (= sb (nl_bi_strlen nm))
             (if (= (m5_unibyte_tag_p (nl_val_tag s)) (m5_unibyte_tag_p (nl_val_tag nm)))
                 (if (= (wf_cmpl_common (nl_bi_strptr s) (nl_bi_strptr nm) sb ic) sb) 1 0)
@@ -26404,7 +26404,7 @@ eval applyfn.")
     ;; Scan list (kind 1) or table (kinds 2 and 3) for a candidate named like STRING; 1 found
     ;; (roots +32 and +64 set), 0 not found, 2 a signal is stashed.
     (defun wf_cmpl_find_w (roots env kind ic)
-      (let* ((go 1) (found 0) (nm 0) (idx (alloc-bytes 8 8)))
+      (let* ((go 1) (found 0) (nm 0) (sb (nl_bi_strlen (heap-read-u64 roots 40))) (idx (alloc-bytes 8 8)))
         (seq
          (ptr-write-u64 idx 0 0)
          (while (= go 1)
@@ -26413,7 +26413,7 @@ eval applyfn.")
             (if (= nm -1) (setq go 0)
               (if (= nm 0) (seq (setq found 2) (setq go 0))
                 (if (= nm 1) 0
-                  (if (= (wf_cmpl_same_p (heap-read-u64 roots 40) nm ic) 1)
+                  (if (= (wf_cmpl_same_p (heap-read-u64 roots 40) nm ic sb) 1)
                       ;; a nil element ends the walk and answers nil (GNU assoc_string)
                       (seq (setq found (if (= (nl_val_tag (heap-read-u64 roots 32)) 0) 3 1))
                            (setq go 0))
