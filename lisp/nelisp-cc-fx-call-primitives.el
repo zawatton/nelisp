@@ -9522,8 +9522,12 @@
                          ((= kind 8)
                           (if (if (< size 0) 1
                                 (if (= size 7) 1
-                                  (if (if (= size 8) (/= id -16) 0)
-                                      (= (bf_nemacs_char_table_owned_vector_p a) 1) 0))) -3
+                                  ;; `length' of eight slots goes to APPLY, which
+                                  ;; knows a tagged-vector char-table.
+                                  (if (= size 8)
+                                      (if (= id -16) 1
+                                        (= (bf_nemacs_char_table_owned_vector_p a) 1))
+                                    0))) -3
                             (if (= id -16)
                                 (seq (ptr-write-u64 resw 0 (+ (shl size 2) 1)) 0)
                               (let* ((index (heap-read-u64 base 8)))
