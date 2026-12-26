@@ -109,3 +109,23 @@ After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t 
 ### insert-file-contents-cut-character
 
 `insert-file-contents` of a byte range that cuts a multibyte character detects a coding system for the fragment in GNU Emacs; NeLisp decodes it as UTF-8.
+
+### load-no-eager-macroexpansion
+
+`load` of a source file expands macros only when a function is called, except in files with `loop` forms. A macro that reads the loading context therefore sees the caller's. After loading `a.el` that holds `(defmacro my-m () (list 'quote load-file-name))` and `(defun my-f () (my-m))`, `(my-f)` called from `b.el` answers `b.el`; GNU Emacs answers `a.el`. `ert-resource-directory` is such a macro, so ten tests of `calendar/icalendar-tests.el` look for their resources in the wrong directory.
+
+### char-table-is-a-vector
+
+`(vectorp (make-char-table 'x))` is t; GNU Emacs answers nil. A char-table needs an object type of its own.
+
+### pty-process-tty-name
+
+`process-tty-name` of a process made with `:connection-type 'pty` is nil; GNU Emacs answers the terminal's name. The spawn primitive does not return it.
+
+### keyboard-macro-playback
+
+`execute-kbd-macro` puts the whole macro into `unread-command-events`, so `executing-kbd-macro-index` and `num-input-keys` stay 0: a `pre-command-hook` sees 0 and 0 where GNU Emacs shows 1 and 1, then 2 and 2. A command that edits `executing-kbd-macro` during playback has no effect, and `kmacro-step-edit-macro` asks no questions (ten tests of `kmacro-tests.el`). The event reader has to take events from the macro at the index.
+
+### missing-public-suffix-list
+
+The vendored `etc/` has no `publicsuffix.txt.gz`, so `(url-domsuf-parse-file)` signals `(wrong-type-argument stringp nil)`; tests in `url/` and `international/textsec-tests.el` fail through it. The file has to be added under `vendor/`.
