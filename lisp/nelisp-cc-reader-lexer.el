@@ -1124,11 +1124,18 @@
     ;; ===========================================================
 
     (defun nelisp_reader_atom_is_lone_dot (str-ptr start end)
-      (if (= (- end start) 1)
-          (if (= (str-byte-at str-ptr start) 46)
-              1
-            0)
-        0))
+      (let* ((n (str-len str-ptr))
+             (next (if (< end n) (str-byte-at str-ptr end) -1)))
+        (if (and (= (- end start) 1)
+                 (= (str-byte-at str-ptr start) 46)
+                 (or (< next 0) (<= next 32)
+                     (= next 34) (= next 39) (= next 59)
+                     (= next 40) (= next 91) (= next 35)
+                     (= next 63) (= next 96) (= next 44)
+                     (and (= next 194) (< (+ end 1) n)
+                          (= (str-byte-at str-ptr (+ end 1)) 160))))
+            1
+          0)))
 
     ;; ===========================================================
     ;; Per-token leaf dispatchers.  Each writes the cursor-out
@@ -1165,13 +1172,8 @@
 
     (defun nelisp_reader_lex_atom_finalize
         (str-ptr start end payload-slot cursor-out-slot scratch)
-      ;; Doc 238 A1r4: the first byte is read once (a `str-byte-at' on a string
-      ;; view re-resolves its data pointer) and shared by the lone-dot test
-      ;; and the numeric-starter test; the empty atom (START >= END) reads
-      ;; nothing, as before.
       (let* ((b0 (if (< start end) (str-byte-at str-ptr start) 0)))
-        (if (= (if (= (- end start) 1) (if (= b0 46) 1 0) 0) 1)
-            ;; Dot token: no payload.
+        (if (= (nelisp_reader_atom_is_lone_dot str-ptr start end) 1)
             (nelisp_reader_prog2
              (sexp-int-make cursor-out-slot end)
              10)
@@ -1219,7 +1221,7 @@
     (defun nelisp_reader_lex_atom_finalize_span
         (str-ptr start end payload-slot cursor-out-slot dp)
       (let* ((b0 (if (< start end) (str-byte-at str-ptr start) 0)))
-        (if (= (if (= (- end start) 1) (if (= b0 46) 1 0) 0) 1)
+        (if (= (nelisp_reader_atom_is_lone_dot str-ptr start end) 1)
             (nelisp_reader_prog2
              (sexp-int-make cursor-out-slot end)
              10)
