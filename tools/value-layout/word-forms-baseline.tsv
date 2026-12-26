@@ -2,22 +2,43 @@
 # These are header mark bits, octal digits, alignment, bind states and class
 # locals already compared with (vw-tag CLASS), and UTF-8 byte masks (json).
 # Checked by make value-word-gate.
+# ref24: (+ X 2) and (+ X 4) not yet read; some are cons or string references.
+lisp/nelisp-cc-bi-nl-write-file.el	ref24	2
+lisp/nelisp-cc-eln-callback.el	ref24	1
+lisp/nelisp-cc-eln-callback7.el	ref24	1
 lisp/nelisp-cc-env-lookup-value.el	mask	1
 lisp/nelisp-cc-env-set-value.el	mask	2
 lisp/nelisp-cc-evalport-aot-apply.el	mask	1
 lisp/nelisp-cc-evalport-env-leaves-simple.el	mask	2
+lisp/nelisp-cc-evalport-nonenv-char-table.el	ref24	3
+lisp/nelisp-cc-evalport-str-to-float.el	ref24	8
 lisp/nelisp-cc-frame-stack-find.el	mask	1
+lisp/nelisp-cc-frame-stack-find.el	ref24	1
+lisp/nelisp-cc-fx-call-primitives.el	ref24	45
 lisp/nelisp-cc-fxir-native.el	mask	6
+lisp/nelisp-cc-fxir-native.el	ref24	2
+lisp/nelisp-cc-jit-regex.el	ref24	2
+lisp/nelisp-cc-jit-secure-hash-ext.el	ref24	4
+lisp/nelisp-cc-jit-secure-hash.el	ref24	1
 lisp/nelisp-cc-json-reader.el	mask	1
+lisp/nelisp-cc-json-reader.el	ref24	14
 lisp/nelisp-cc-json-writer.el	mask	2
+lisp/nelisp-cc-json-writer.el	ref24	4
+lisp/nelisp-cc-mirror-alias-stage.el	ref24	1
 lisp/nelisp-cc-mirror-is-constant.el	mask	1
 lisp/nelisp-cc-nlrecord-slot-ptr.el	mask	1
+lisp/nelisp-cc-nlstr-utf8-direct.el	ref24	9
 lisp/nelisp-cc-nlvector-slot-ptr.el	mask	1
 lisp/nelisp-cc-reader-lexer.el	mask	1
+lisp/nelisp-cc-reader-lexer.el	ref24	34
+lisp/nelisp-cc-reader-parser.el	ref24	6
+lisp/nelisp-cc-regexp-compile.el	ref24	12
 lisp/nelisp-cc-sexp-clone-into.el	mask	1
 lisp/nelisp-cc-sexp-fmt.el	mask	1
 lisp/nelisp-cc-variable-alias-public.el	mask	1
 lisp/nelisp-eln-registration.el	lisp	4
+scripts/nelisp-aot-bytecode.el	ref24	8
 scripts/nelisp-standalone-build.el	mask	37
+scripts/nelisp-standalone-build.el	ref24	139
 scripts/nelisp-standalone-build.el	test	4
 scripts/nelisp-vmproto.el	lisp	1

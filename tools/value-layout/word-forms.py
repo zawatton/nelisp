@@ -325,6 +325,11 @@ def candidates(text):
                 and (atom(f[1]) not in COUNTS if atom(f[1]) else
                      atom(f[1][0]) not in ("*", "shl")):
             yield f.start, f.end, "ref", f"(vw-ref vectorlike {whole(f[1])})", src(f), name
+        elif head == "+" and len(f) == 3 and num(f[2]) in (2, 4) and f.end \
+                and atom(f[1]) not in COUNTS:
+            # A cons or string reference spelled by hand, or a position: listed
+            # only, so that the gate refuses new ones.
+            yield f.start, f.end, "ref24", None, src(f), name
         elif head == "if" and len(f) == 4 and {num(f[2]), num(f[3])} == {3, 7} \
                 and name != "nl_rxc_dec":
             # A predicate's value: nil or t.

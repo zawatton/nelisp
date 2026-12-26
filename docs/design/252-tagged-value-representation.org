@@ -309,7 +309,7 @@ forms where a unit enters the compiler:
 what the compiler gets. The x86_64 and arm64 emitters take their immediates
 from =nelisp-value-layout-constant=, =nelisp-heap-accessors= from the same
 profile. =tools/value-layout/word-forms.py= made the rewrite and lists what
-is left; =make value-word-gate= refuses new direct uses (69 baselined: header
+is left; =make value-word-gate= refuses new direct uses (69 baselined besides =ref24=: header
 mark bits, octal and UTF-8 byte masks, alignment, bind states). Tests that
 read unit source require =test/nelisp-test-lowered-source.el=.
 
@@ -397,7 +397,8 @@ Cause found for 2 and 3: only vectorlike references are built with
 =(+ ADDRESS 4)= (string). The lexical search finds 312 =(+ NAME 2)= in 166
 native definitions and 116 =(+ NAME 4)= in 75; most are positions (=i=, =pc=,
 =at=, =n=), so each needs a reading. Until that is done no renumbering of cons
-or string can run, and =value-word-gate= does not refuse a new one.
+or string can run. =value-word-gate= now counts these (family =ref24=, 297
+sites in 20 files baselined) and refuses new ones.
 
 ** Limits and verdicts
 
@@ -417,8 +418,8 @@ statuses instead.
 ** Order of the remaining edits
 
 1. Route every cons and string reference construction through =vw-ref= (audit
-   the sites above), and make =word-forms.py= list =(+ X 2)= and =(+ X 4)= so
-   the gate refuses new ones.
+   the =ref24= rows of =word-forms.py list=) and lower that baseline to 0
+   uses that are references.
 2. Audit the literal results 3 and 7 outside two-armed =if= and the
    comparisons =(= X 3)= the check cannot prove.
 3. Stage 0: move the raw results 0 (exit) and 2 (decline) off the value
