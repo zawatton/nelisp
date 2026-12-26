@@ -6,7 +6,7 @@
 
 (let ((process-environment (cons "PAR_SILENT=1" process-environment))
       (done 0))
-  (prin1 (call-process "/bin/sh" nil nil nil "-c" "exit 0"))
+  (prin1 (call-process-region "a" nil "true"))
   (terpri)
   (with-temp-buffer
     (let ((buffer (current-buffer)) start)
