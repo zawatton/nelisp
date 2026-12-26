@@ -229,3 +229,10 @@ gamma delta
 - Counts: 2,372 compared, 1,791 equal, 251 fixed, 581 left (457 output differences, 124 process failures); 749 skipped.
 - Next: investigate the remaining interactive event / isearch input issues or the next repeated runtime error.
 - anvil: nested-defun-read, file-read, file-replace-string, nested-parens-check, file-create, anvil-golden, and anvil-rowdiff helped. No patch.
+
+## Other follow-up probes (2026-06-10)
+
+- Helper-help still differs after loading the updated ding owner: BEL now matches GNU, but GNU exits with match data (15 16 #<killed buffer>) while runtime leaves nil. Tried wrapping the command-key formatter to reproduce GNU's temporary-buffer match state; the source-loaded row hit Wrong type argument: stringp, nil, so the formatter experiment was reverted. No count change. Next: inspect how the batch preload installs the command-key formatter, then test a small helper with its exact around-advice calling convention.
+- Info-goto-emacs-command-node with prepared answer find-file still fails: GNU reads stdin; runtime reports it cannot find the Info directory node. GNU info files are absent from the supplied source tree. Trial row removed; no count change. Treat as a data-fixture blocker unless a deterministic Info fixture becomes available.
+- Counts remain 2,372 compared, 1,791 equal, 251 fixed, 581 left (457 output differences, 124 process failures); 749 skipped.
+- anvil: nested-defun-read and rowdiff identified the mismatch; attempted formatter source loading was misleading, and was reverted. No Anvil patch.
