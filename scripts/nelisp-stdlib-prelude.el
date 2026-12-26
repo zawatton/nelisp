@@ -1303,7 +1303,7 @@ incremental and non-transactional."
 
 ;; Like the registration at the end of this file: `eval-after-load' is not
 ;; defined while the prelude boots.
-(defvar after-load-alist nil)
+(unless (boundp 'after-load-alist) (setq after-load-alist nil))
 
 (defun nelisp--prelude-after-load (feature form)
   "Register FORM in `after-load-alist' to run once FEATURE is loaded."
