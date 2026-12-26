@@ -591,3 +591,4 @@ emacs-edit--self-insert-hooked
 emacs-buffer-builtins--checked-char-motion
 emacs-buffer-builtins--checked-subr-arity
 emacs-cc-editfns-2--transpose-regions
+emacs-cc-editfns-2--replace-region-contents

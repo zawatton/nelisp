@@ -1,0 +1,1 @@
+((t "aXYdef") (t "aXYdef") (t "AXYdef") (t "A!XYdef") (error wrong-number-of-arguments (replace-region-contents 2)) (error wrong-number-of-arguments (replace-region-contents 7)) (error args-out-of-range (#<buffer  *temp*> 0 2)))
