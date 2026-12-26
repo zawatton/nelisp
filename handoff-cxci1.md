@@ -2,7 +2,7 @@
 
 ## Current counts
 
-- Most recent full sweep with the final filter-only candidate: 765 par files compared, 764 equal, 1 differs (`par-nested-env2`). Focused rows in five files cover 80 rows: 79 match and one remains (B4); `par-fxenv` 21/21, `par-startup` 26/26, `par-nested-env` 17/17, and `par-r5-identity` 4/4 all match.
+- Latest full sweep with the special-aware filter: 765 par files compared; 764 pass and one file (`par-fxenv`) failed only its timing ratio row `P2 equal env ratio`. A focused rerun of `par-fxenv` passed 21/21. Focused closure checks in five files passed 80/80, including `par-nested-env2` 12/12 and startup 26/26.
 - Remaining closure differences: `par-nested-env2` B1/B3/B4 retain `nv-s1`/`nv-ns1` (and `nv-s2` in B4) where GNU keeps only used bindings. `par-startup` now matches 26/26; `par-nested-env` 17/17; `par-r5-identity` 4/4.
 - Runtime changes in `emacs-process--call-process-command`: child commands now receive dynamically bound `process-environment`, and child `PWD` is corrected for changed cwd. Focused rows pass: dynamic env 1/1, PWD 1/1, process environment 11/11, process spawn 22/22, subprocess 117/117.
 - Native feature comparisons pass 42/42 invocations using `target/nelisp-dynamic` with its matching `build/nemacs-runtime-dynamic.dump`. `par-r5-identity` passes 4/4 when its child runtime uses that matching dump.
@@ -45,3 +45,16 @@
 - Full sweep: 765/765 par files completed; 764 match GNU and only `par-nested-env2` differs. Its only remaining printed mismatch is B4: runtime `((b . 2) (a . 5) nv-s1)`, GNU `((b . 2) (a . 5))`. Previous candidate had three B1/B3/B4 mismatches, so two rows are fixed with no new file-level mismatch.
 - A stricter filter requiring `nelisp_frame_binding_dynamic_p` fixed B4 but dropped a required `fe-c` capture in `par-fxenv`, and still missed B2/startup. A second experiment using Lisp `special-variable-p` failed native linking (`unresolved symbol: special-variable-p`); replacing it with `bf_declared_special_p` from the guessed frame-stack pointer linked but segfaulted while composing the cold image. Both probes were removed. Restored the filter-only candidate and rebuilt; targeted five-file comparison and full 765-file sweep pass as described above.
 - Next: fix B4's extra globally special `nv-s1` without removing non-global special captures; inspect GNU `cconv` and the runtime's declared-special metadata from a valid owning environment.
+
+
+## Special-aware filter and current sweep
+
+- GNU `cconv.el` trims closure ENV using its free-variable set. A globally special variable needs no captured env entry unless the current frame has a local dynamic binding. Added `nl_capture_symbol_declared_special_p`, mirroring `bf_declared_special_p`'s direct symbol-header test (special flag `16384`), and keep filtered names when they are non-special or dynamically bound in the frame. This removed B4's extra global `nv-s1` without regressing `par-fxenv`'s `fe-c` capture.
+- Build and comparison: regenerated native pins, rebuilt `target/nelisp-dynamic`, regenerated matching runtime dump; five-file focused comparison passed 80/80 (`par-nested-env2`, `par-fxenv`, `par-startup`, `par-nested-env`, `par-r5-identity`).
+- Full sweep completed 765 files: the only first-pass failure was `par-fxenv` row `P2 equal env ratio` (`nil` vs `t`, timed comparison); rerunning that file alone passed 21/21. Thus no stable runtime value mismatch remains in these sweeps, but the timing row should be watched on the next full run.
+- Failed experiments: requiring local dynamic metadata alone lost `fe-c`; direct Lisp `special-variable-p` did not link as a native symbol; guessing the mirror argument for `bf_declared_special_p` linked then segfaulted during cold-image composition. Both failed native probes were removed.
+- Next: review whether the full-sweep `P2 equal env ratio` failure repeats under the current binary; if it does, profile that benchmark and fix the speed regression without altering the threshold or allowing the check to fail.
+
+## Anvil update
+
+- This turn attempted `anvil-call nested-defun-read file=... name=...`; the server repeatedly returned `no answer from the server` (`/tmp/anvil-batch-stdio.err`). Used Anvil definitions/search in earlier work; changed this Lisp by small textual replacement only after the server failure and ran Emacs `check-parens`, pin regeneration, and the native comparison gates. No Anvil feature patch was added for a dead server process; existing `0001` and `0002` patches remain the code-level improvements with their ERT evidence recorded above.

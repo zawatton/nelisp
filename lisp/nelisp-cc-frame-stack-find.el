@@ -731,6 +731,18 @@
                     (nl_capture_local_names_w (nl_cons_cdr_word names) word roots 0)))))))
         (if (= lmode 2) 0 acc))))
 
+    (defun nl_capture_symbol_declared_special_p (name)
+      (if (= (nl_so_p name) 1)
+          (if (= (logand (ptr-read-u64 (- name 6) 0) 16384) 0) 0 1)
+        0))
+
+    (defun nl_capture_local_keep_name_p (frame name filter)
+      (if (= (nl_capture_filter_contains filter name) 1)
+          (if (= (nl_capture_symbol_declared_special_p name) 1)
+              (nelisp_frame_binding_dynamic_p frame name)
+            1)
+        0))
+
     (defun nl_capture_local_filter_names_w (frame names filter acc roots)
       (if (= (nl_val_tag names) 7)
           (let* ((item (nl_cons_car_word names))
@@ -738,7 +750,7 @@
             (if (= (nl_val_tag item) 7)
                 (nl_capture_local_filter_names_w frame tail filter
                   (nl_capture_local_filter_names_w frame item filter acc roots) roots)
-              (if (= (nl_capture_filter_contains filter item) 1)
+              (if (= (nl_capture_local_keep_name_p frame item filter) 1)
                   (let* ((word (nelisp_cons_construct_w item acc 0)))
                     (seq (nl_capture_root_set_word roots 0 word)
                          (nl_capture_local_filter_names_w frame tail filter word roots)))
