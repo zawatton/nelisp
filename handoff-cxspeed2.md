@@ -34,7 +34,13 @@
 - Next: measure `buffer-substring` and `buffer-substring-no-properties` with a minimal, shape-isolated driver, then complete the required ERT/selfgate/final gate suite.
 - Combined substring timing driver failed twice in `sb-p-multi`/`sb-n-*` and final `sb-run` forms. This grouped harness is abandoned. Split the remaining work: measure `buffer-substring` with a three-shape one-function driver, then `buffer-substring-no-properties` separately.
 - Census complete: 36/36 requested functions now have 2-3 local shapes in `docs/speed/cxspeed2.md`; 22 committed semantic comparison rows / 402 outputs match. Two runtime functions were fixed (`char-after`, `char-before`); 34 measured functions remain unchanged pending instruction evidence.
-- Profile limit and the three measured-outlier designs are written in the speed doc. Final checklist still required: ERT of touched files, all listed make gates, `preflight.sh`, and `tier-precheck.py`. The separate `buffer-substring` drivers succeeded after the combined driver failed twice.
+- Profile limit and the three measured-outlier designs are in the speed doc. Final checklist passed: ERT 47/0/3, seven make gates, tier-precheck, and preflight 12/12. The separate `buffer-substring` drivers succeeded after the combined driver failed twice.
 - Current branch: `cloud/cxspeed2`; push the final verification/documentation item after the required gates.
 - Final checks observed: tier-precheck PASS (0 callees); `anvil-gates` PASS 7/7; ERT PASS 47, unexpected 0, skipped 3; preflight PASS 12/12 with `XDG_CACHE_HOME=/workspace/.cxspeed2-cache`.
-- The doc now distinguishes census-before from paired after measurements and records owner-level designs for remaining slow groups. Remaining work is performance implementation after instruction profiling becomes available; no profile tool is available in this container.
+- The census and designs are complete. Current follow-up is instruction-profile-guided implementation; the r188d environment has Valgrind Callgrind, and the profiler script was added from the fetched base branch.
+
+## anvil
+
+- Current setup: `/tmp/nelisp-cloud/env`; invoke Anvil with `ANVIL_EMACS=/tmp/nelisp-cloud/bin/emacs`. Rebuilt the defs index was still reporting zero entries after a background `starting` response; source reading and replacement calls work.
+- `nested-defun-read`, `nested-parens-check`, `file-append`, and `file-replace-string` helped. `file-delete` is unavailable; cleanup used `rm`. `defs-index-rebuild paths=[JSON]` was misleading; comma-separated `paths=lisp,packages,scripts` is required, and the async result did not update status.
+- `native-profile.py` was absent from cxspeed2, so copied the exact file from `origin/lane/cloud-base-r188d`; Callgrind smoke profile passed. The previous r188c report’s profiler limitation is superseded in this environment.
