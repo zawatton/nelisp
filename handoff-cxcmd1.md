@@ -639,3 +639,6 @@ gamma delta
 
 - 2026-12-27: Prepared the three interactive arguments for `run-at-time` and `run-with-timer` with a zero delay, one-shot repeat value, and harmless `ignore` callback. The old sweep let the callback and repeat prompts read from stdin, so it failed before testing the commands. Both comparison rows pass 12/12 in isolated batch processes. Counts: 2,430 compared, 1,803 equal, 452 fixed, 588 left (464 output differences, 114 process failures); 754 skipped. Next: continue on safe indexed differences.
 - anvil: `nested-defun-read`, `file-replace-string`, `file-create`, `nested-parens-check`, `anvil-rowdiff`, and `anvil-golden` helped. Two staged helper inserts needed one added closing parenthesis before the harness balanced.
+
+- 2026-12-27: Changed the fixtures for `kill-matching-buffers` and `kill-matching-buffers-no-ask` to the nonmatching regexp `^$`. The prior default pattern killed several harness buffers and produced different post-command buffers; both commands now run without deleting fixture buffers and match 12/12. Counts: 2,432 compared, 1,805 equal, 454 fixed, 586 left (462 output differences, 114 process failures); 754 skipped. Next: inspect the next safe indexed group.
+- anvil: `defs-search`, `file-create`, `anvil-golden`, and `anvil-rowdiff` helped. No patches written.
