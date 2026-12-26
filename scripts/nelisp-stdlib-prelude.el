@@ -31553,6 +31553,9 @@ function with `&rest' args, or `unevalled' for a special form."
     (cond
      ((null fun) nil)
      ((or (stringp fun) (vectorp fun)) (null for-call-interactively))
+     ;; GNU's Fcommandp checks SUBRP before CLOSUREP.  NeLisp subrs can use
+     ;; the same heap object kind as closures, so this order is observable.
+     ((subrp fun) (nelisp--commandp-no-slot function fun nil))
      ((or (nelisp--closure-p fun) (byte-code-function-p fun))
       (if (> (length fun) 5)
           t
@@ -31562,8 +31565,7 @@ function with `&rest' args, or `unevalled' for a special form."
       (and (assq 'interactive (cdr-safe (cdr fun))) t))
      ((eq (car-safe fun) 'autoload)
       (or (and (nth 3 fun) t)
-          (nelisp--commandp-no-slot function fun nil)))
-     ((subrp fun) (nelisp--commandp-no-slot function fun nil)))))
+          (nelisp--commandp-no-slot function fun nil))))))
 
 (defun nelisp--commandp-advice-part (function)
   "Non-nil when nadvice.el `advice--interactive-form' is non-nil for FUNCTION.
