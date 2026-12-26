@@ -353,7 +353,13 @@ DOS enables the decoder's lookahead after a source CR byte."
         (setq bytes (substring (string-as-unibyte bytes) 3)))
       (setq text (cond
                   ((not raw)
-                   (emacs-cc-coding-4--decode-next bytes 'utf-8-unix))
+                   ;; A multibyte string is decoded from its internal
+                   ;; bytes, so raw bytes in it form characters again.
+                   (emacs-cc-coding-4--decode-next
+                    (if (multibyte-string-p bytes)
+                        (string-as-unibyte bytes)
+                      bytes)
+                    'utf-8-unix))
                   ;; Raw bytes stay unibyte; pure ASCII comes back multibyte.
                   ((string-match-p "[^[:ascii:]]\\|[\n\r]" bytes)
                    (string-as-unibyte (copy-sequence bytes)))
