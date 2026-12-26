@@ -416,10 +416,12 @@ stderr output independently of `message-log-max'."
        (emacs-special-buffers--standalone-p)
        (fboundp 'nelisp--write-stdout-bytes)))
 
+;; `warn', `lwarn' and `display-warning' are GNU's: autoloaded from
+;; warnings.el, which prints to stderr in batch and fills *Warnings*.
 (when (emacs-special-buffers--standalone-p)
-  (fset 'display-warning #'emacs-special-buffers-display-warning)
-  (fset 'lwarn #'emacs-special-buffers-lwarn)
-  (fset 'warn #'emacs-special-buffers-warn))
+  (dolist (function '(display-warning lwarn warn))
+    (fmakunbound function)
+    (autoload function "warnings")))
 
 (provide 'emacs-special-buffers)
 
