@@ -113,3 +113,30 @@ Byte-compiled loops, 10K calls per sample, three samples, empty-loop subtraction
 | `copy-marker` | multibyte | 0.0116 | 0.0296 | 2.6x | Allocation and char/byte mapping. |
 
 GNU source is `src/marker.c` (`Fset_marker`, `Fcopy_marker`; `make-marker` is in the same marker subsystem). `par-markers-speed2` matched GNU on 5/5 semantic/error rows. The very shape-sensitive local timings need instruction profiles before a marker change.
+
+## Overlay census
+
+Byte-compiled loops, 5K calls/sample, three samples, empty-loop subtraction. `make-overlay` immediately deletes the created overlay; movement and queries reuse one overlay over the selected buffer.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `make-overlay` | short ASCII | 0.0047 | 0.0831 | 17.7x | Runtime overlay allocation and buffer registration. |
+| `make-overlay` | long ASCII | 0.0017 | 0.0925 | 54.4x | Allocation and registration. |
+| `make-overlay` | multibyte | 0.0011 | 0.0724 | 65.8x | Allocation and char/byte position mapping. |
+| `move-overlay` | short ASCII | 0.0004 | 0.0210 | 52.5x | Remove/reinsert overlay in buffer interval structure. |
+| `move-overlay` | long ASCII | 0.0014 | 0.0262 | 18.7x | Same interval update. |
+| `move-overlay` | multibyte | 0.0009 | 0.0262 | 29.1x | Interval update and char/byte mapping. |
+| `overlays-at` | short ASCII | 0.0005 | 0.0034 | 6.8x | Runtime interval lookup and result list construction. |
+| `overlays-at` | long ASCII | 0.0017 | 0.0095 | 5.6x | Same lookup. |
+| `overlays-at` | multibyte | 0.0012 | 0.0123 | 10.3x | Lookup with position mapping. |
+| `overlays-in` | short ASCII | 0.0002 | 0.0037 | 18.5x | Interval scan and list construction. |
+| `overlays-in` | long ASCII | 0.0008 | 0.0126 | 15.8x | Same scan. |
+| `overlays-in` | multibyte | 0.0028 | 0.0141 | 5.0x | Scan and position mapping. |
+| `next-overlay-change` | short ASCII | 0.0002 | 0.0044 | 22.0x | Runtime next-boundary search. |
+| `next-overlay-change` | long ASCII | 0.0009 | 0.0114 | 12.7x | Same search. |
+| `next-overlay-change` | multibyte | 0.0011 | 0.0128 | 11.6x | Search with position mapping. |
+| `overlay-put` | short ASCII | 0.0004 | 0.0090 | 22.5x | Property update and modification notification. |
+| `overlay-put` | long ASCII | 0.0006 | 0.0159 | 26.5x | Same update. |
+| `overlay-put` | multibyte | 0.0008 | 0.0210 | 26.3x | Update with position bookkeeping. |
+
+`par-overlays-speed2` matched GNU on 5/5 semantic/error rows. The measurements are local timing evidence; profile tools remain unavailable.
