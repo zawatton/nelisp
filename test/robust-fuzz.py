@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""Call every C function of GNU with junk, in GNU and in NeLisp, and compare.
+
+  robust-fuzz.py run  --out DIR [--binary B --dump D] [--only NAME ...]
+  robust-fuzz.py gnu  --out DIR            (GNU only; twice, to find noise)
+  robust-fuzz.py report --out DIR
+  robust-fuzz.py rows --out DIR            (write test/par-robust-NN.el/.gnu)
+
+One process per function, 20 s each.  After a crash or a hang the function is
+started again from the next case.
+"""
+import argparse
+import concurrent.futures
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LIB = ROOT / 'test' / 'robust-fuzz-lib.el'
+NAMES = ROOT / 'test' / 'robust-fuzz-names.el'
+SKIPS = ROOT / 'test' / 'robust-fuzz-skip.txt'
+TIMEOUT = 20
+
+# Values that differ from run to run or from machine to machine: compare only
+# the type of the value (errors are compared in full).
+VOLATILE = set('''
+current-time current-time-string current-time-zone current-cpu-time
+get-internal-run-time random emacs-pid memory-use-counts memory-info
+memory-use-total garbage-collect recent-keys user-uid user-real-uid group-gid
+group-real-gid user-login-name user-real-login-name user-full-name system-name
+num-processors load-average process-list buffer-list frame-list
+sxhash-eq sxhash-eql sxhash-equal sxhash-equal-including-properties
+buffer-hash secure-hash-algorithms list-system-processes process-attributes
+system-users system-groups interpreter-trampoline daemonp
+this-single-command-keys this-single-command-raw-keys this-command-keys
+this-command-keys-vector float-time time-convert file-system-info
+emacs-repository-get-version
+'''.split())
+
+
+def function_list():
+    out = subprocess.run(['emacs', '-Q', '--batch', '-l', str(NAMES), '/opt/emacs-src/src'],
+                         capture_output=True, text=True, check=True).stdout
+    result = []
+    for line in out.splitlines():
+        name, lo, hi = line.split(' ')
+        result.append((name, int(lo), None if hi == '-' else int(hi)))
+    return result
+
+
+def lisp_symbol(name):
+    return re.sub(r'([\s()\[\]"\';,`\\#?])', r'\\\1', name)
+
+
+def read_skips():
+    """NAME CASE[,CASE-CASE...] # reason  ->  {name: set of cases} ('*' = all)."""
+    skips = {}
+    if SKIPS.exists():
+        for line in SKIPS.read_text().splitlines():
+            line = line.split('#')[0].strip()
+            if not line:
+                continue
+            name, spec = line.split()
+            cases = skips.setdefault(name, set())
+            for part in spec.split(','):
+                if part == '*':
+                    cases.add('*')
+                elif '-' in part:
+                    a, b = part.split('-')
+                    cases.update(range(int(a), int(b) + 1))
+                else:
+                    cases.add(int(part))
+    return skips
+
+
+def command(kind, args, form):
+    if kind == 'gnu':
+        return ['emacs', '-Q', '--batch', '-l', str(LIB), '--eval', form]
+    wrapped = ('(progn (nemacs-runtime-dump-reinit) (load %s nil t t) %s (kill-emacs 0))'
+               % (json.dumps(str(LIB)), form))
+    return [str(args.binary), '--cold-load-from', str(args.dump), '--eval', wrapped]
+
+
+def limits():
+    import resource
+    resource.setrlimit(resource.RLIMIT_AS, (3 << 30, 3 << 30))
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (64 << 20, 64 << 20))
+
+
+def run_function(kind, args, name, lo, hi):
+    """{case: (keys, result)}; a result `CRASH sig` / `HANG` marks a bad case."""
+    vol = 't' if name in VOLATILE else 'nil'
+    cases = {}
+    start = 0
+    bad = 0
+    while True:
+        tmp = tempfile.mkdtemp(prefix='rf-', dir=args.tmp)
+        env = dict(os.environ, LC_ALL='C.UTF-8', TZ='UTC', HOME=tmp, TMPDIR=tmp,
+                   NELISP_HOME=str(ROOT), NELISP_GNU_LISP=str(ROOT / 'vendor' / 'emacs-lisp'))
+        form = "(rf-run '%s %d %s %s %d)" % (lisp_symbol(name), lo,
+                                             'nil' if hi is None else hi, vol, start)
+        status = None
+        with open(os.path.join(tmp, '.err'), 'w+b') as err:
+            try:
+                proc = subprocess.run(command(kind, args, form), cwd=tmp, env=env,
+                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                      stderr=err, timeout=TIMEOUT, preexec_fn=limits,
+                                      start_new_session=True)
+                status = proc.returncode
+            except subprocess.TimeoutExpired:
+                status = 'HANG'
+            err.seek(0)
+            text = err.read(16 << 20).decode('utf-8', 'replace')
+        shutil.rmtree(tmp, ignore_errors=True)
+        current = None
+        ended = False
+        for line in text.split('\n'):
+            at = line.find('@@RF')
+            if at < 0:
+                continue
+            line = line[at:]
+            # A backtrace may quote the reporting form itself.
+            if not re.match(r'@@RF(-BEGIN)? -?\d+ |@@RF-END$', line):
+                continue
+            if line.startswith('@@RF-BEGIN '):
+                _, num, keys = line.split(' ', 2)
+                current = int(num)
+                cases[current] = (keys, None)
+            elif line == '@@RF-END':
+                ended = True
+            elif line.startswith('@@RF '):
+                _, num, result = line.split(' ', 2)
+                cases[int(num)] = (cases.get(int(num), ('?', None))[0], result)
+        if ended:
+            return cases
+        if current is None or cases[current][1] is not None:
+            # Died outside a case: load failure, or between two cases.
+            cases[-1] = ('-', 'NOSTART %s %s' % (status, text[-300:].replace('\n', ' | ')))
+            return cases
+        word = 'HANG' if status == 'HANG' else 'CRASH %s' % status
+        cases[current] = (cases[current][0], word)
+        bad += 1
+        start = current + 1
+        if bad >= (3 if status == 'HANG' else 25):
+            cases[-2] = ('-', 'GAVE-UP at %d' % start)
+            return cases
+
+
+def run_all(kind, args, functions, path):
+    done = {}
+    started = time.time()
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        futures = {pool.submit(run_function, kind, args, *f): f[0] for f in functions}
+        for n, future in enumerate(concurrent.futures.as_completed(futures), 1):
+            done[futures[future]] = future.result()
+            if n % 200 == 0:
+                print(f'{kind}: {n}/{len(functions)} {time.time() - started:.0f}s', flush=True)
+    path.write_text(json.dumps(done, ensure_ascii=False))
+    return done
+
+
+def load(path):
+    return {name: {int(k): tuple(v) for k, v in cases.items()}
+            for name, cases in json.loads(path.read_text()).items()}
+
+
+def classify(gnu, mine):
+    if mine.startswith('CRASH'):
+        return 'crash'
+    if mine == 'HANG':
+        return 'hang'
+    if gnu.startswith('!') and mine.startswith('!'):
+        g, m = gnu.split(' ')[0], mine.split(' ')[0]
+        if g != m:
+            return 'void-function' if m == '!void-function' else 'error-symbol'
+        return 'error-data'
+    if gnu.startswith('!'):
+        return 'no-error'
+    if mine.startswith('!'):
+        return 'void-function' if mine.startswith('!void-function') else 'spurious-error'
+    return 'value'
+
+
+def differences(args):
+    gnu = load(args.out / 'gnu.json')
+    noise = json.loads((args.out / 'noise.json').read_text())
+    mine = load(args.out / 'nelisp.json')
+    skips = read_skips()
+    result = []
+    for name in sorted(mine):
+        if '*' in skips.get(name, ()):
+            continue
+        for case, (keys, value) in sorted(mine[name].items()):
+            if case in skips.get(name, ()) or case in noise.get(name, ()):
+                continue
+            if case < 0:
+                result.append((name, case, '-', 'nostart', '', value))
+                continue
+            reference = gnu.get(name, {}).get(case)
+            if reference is None or reference[1] is None:
+                continue
+            if reference[1] == 'HANG' or reference[1].startswith('CRASH'):
+                if value == 'HANG' or not value.startswith('CRASH'):
+                    continue
+            if value != reference[1]:
+                result.append((name, case, keys, classify(reference[1], value), reference[1], value))
+    return result
+
+
+def report(args):
+    diffs = differences(args)
+    with (args.out / 'diffs.tsv').open('w') as out:
+        for row in diffs:
+            out.write('\t'.join(str(x) for x in row) + '\n')
+    kinds = {}
+    for name, _, _, kind, _, _ in diffs:
+        kinds.setdefault(kind, {}).setdefault(name, 0)
+        kinds[kind][name] += 1
+    for kind, names in sorted(kinds.items()):
+        print(f'{kind}: {sum(names.values())} cases in {len(names)} functions')
+    print(f'total: {len(diffs)}')
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument('mode', choices=['gnu', 'run', 'report', 'rows'])
+    p.add_argument('--out', required=True, type=Path)
+    p.add_argument('--binary', type=Path, default=ROOT / 'target' / 'nelisp')
+    p.add_argument('--dump', type=Path, default=ROOT / 'build' / 'nemacs-runtime.dump')
+    p.add_argument('--only', nargs='*', default=[])
+    p.add_argument('--jobs', type=int, default=os.cpu_count())
+    args = p.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    args.out = args.out.resolve()
+    args.binary, args.dump = args.binary.resolve(), args.dump.resolve()
+    args.tmp = str(args.out)
+    if args.mode == 'report':
+        return report(args)
+    functions = function_list()
+    if args.only:
+        functions = [f for f in functions if f[0] in set(args.only)]
+    if args.mode == 'gnu':
+        first = run_all('gnu', args, functions, args.out / 'gnu.json')
+        second = run_all('gnu', args, functions, args.out / 'gnu2.json')
+        noise = {}
+        for name, cases in first.items():
+            varying = [c for c, v in cases.items() if second[name].get(c) != v]
+            if varying:
+                noise[name] = sorted(varying)
+        (args.out / 'noise.json').write_text(json.dumps(noise))
+        print(f'functions={len(functions)} cases={sum(map(len, first.values()))} '
+              f'noisy={sum(map(len, noise.values()))} in {len(noise)}')
+    elif args.mode == 'run':
+        out = args.out / 'nelisp.json'
+        if args.only and out.exists():
+            done = json.loads(out.read_text())
+            done.update(json.loads(json.dumps(run_all('nelisp', args, functions, out))))
+            out.write_text(json.dumps(done, ensure_ascii=False))
+        else:
+            run_all('nelisp', args, functions, out)
+        report(args)
+
+
+if __name__ == '__main__':
+    sys.exit(main())
