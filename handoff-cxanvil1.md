@@ -2,8 +2,8 @@
 
 ## Status
 
-- Compared: 722 (the 720-row census plus two focused rows).
-- Equal: 680; fixed: `par-watcher-set` (one census row, three mismatch causes) and focused `par-watcher-makunbound` (1/1).
+- Compared: 723 (the 720-row census plus three focused rows).
+- Equal: 681; fixed: `par-watcher-set` (one census row, three mismatch causes), focused `par-watcher-makunbound` (1/1), and focused `par-last-coding-used` (1/1).
 - Left: 42 divergent comparisons: 41 census rows plus focused `par-insert-char-invalid-zero` in the rebuilt default runtime.
 - Incomplete: 25; no summary: 24.
 
@@ -13,10 +13,14 @@ The largest group is still `par-watcher-safe`: 388 mismatches in that row use a 
 
 `par-insert-char-invalid-zero` isolates `(insert-char -1 0)`. GNU `src/editfns.c` calls `CHECK_CHARACTER` before checking COUNT. Loading the current Lisp owner `packages/emacs-lib-core/src/emacs-buffer-builtins.el` makes the row match (1/1), but the rebuilt default runtime still takes the older primitive path and differs. The owner already contains the correct guard; resolving the default path appears to require changing or regenerating a generated native row, which the task rules prohibit.
 
-`par-selfinsert` differs on a non-character event because the default runtime omits GNU's bell byte. GNU `src/cmds.c` calls `bitch_at_user`; the Lisp owner `emacs-edit--self-insert-command` already calls `ding`. Loading that owner and its edit gate still fails because the incomplete runtime lacks `global-minor-modes` and `buffer-enable-undo`. Minimal case: `(let ((last-command-event 'f1)) (self-insert-command 1))` inside the row's state capture. It needs the package initialization dependencies loaded before the Lisp owner can be compared.
+The first `par-codecs-eol` divergence is now isolated and fixed: `(decode-coding-string "" 'utf-8)` must set `last-coding-system-used` to `utf-8`. GNU `src/coding.c` sets it to the resolved coding-system name. The source fallback in `lisp/nelisp-stdlib-misc.el` now records the coding argument and replaces the incomplete standalone primitive when the env-globals bridge exists. The focused row passes 1/1 with that source loaded. The full codecs row remains unresolved: `(encode-coding-string "" 'utf-8-dos)` currently signals `coding-system-error`, and loading the fallback into the reduced runtime later hits missing `coding-system-p`.
+
+`par-selfinsert` differs on a non-character event because the default runtime omits GNU's bell byte. GNU `src/cmds.c` calls `bitch_at_user`; the Lisp owner `emacs-edit--self-insert-command` calls `ding`. With its source stack loaded, the non-character case now emits the expected bell, but the full row remains incomplete or divergent (14 differing rows) because more runtime buffer helpers and initialization state are missing. Minimal case: `(let ((last-command-event 'f1)) (self-insert-command 1))` inside the row's state capture.
+
+`par-nested-env` still differs on `big call twice`: two calls to the same closure leave its environment length check false in the runtime, while GNU returns true. Loading `lisp/nelisp-stdlib-eval-core.el` does not change the result; direct runs of the rebuilt evaluator reproduce it. The visible Lisp apply wrapper only passes the captured closure environment through. The owner appears to be closure capture/application in the runtime evaluator, so the remaining change likely needs an evaluator design decision before editing a prohibited Rust/native path.
 
 Three watcher defects were fixed in two commits. The standalone `makunbound` wrapper now overrides the substrate primitive when the env globals bridge exists and notifies watchers before clearing a local value. The watcher notifier uses `local-variable-if-set-p` so automatic buffer-local variables report the current buffer. `set-default-toplevel-value` sends an internal `set-default` marker, which the notifier reports to user callbacks as GNU's `set` with no buffer. GNU source for these paths is `src/data.c` (`notify_variable_watchers` and `Fmakunbound`). The focused watcher row matches all 15 GNU rows after loading the current source owners.
 
 ## Next step
 
-Continue with the remaining divergent rows, separating source-owner fixes from stale or generated runtime behavior. Start with `par-pbuf-insert-errors`; its current source owner validates characters and counts, but the default runtime path still differs. Keep the two design blockers above documented if the prohibited Rust or generated-row changes remain necessary.
+Continue with the remaining divergent rows, separating source-owner fixes from stale or generated runtime behavior. Start by implementing the next supported coding-system cases in `par-codecs-eol`, then return to `par-pbuf-insert-errors`. Keep the Rust dispatch and generated insert-char path blockers documented if those prohibited changes remain necessary.
