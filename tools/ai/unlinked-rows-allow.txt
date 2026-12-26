@@ -1,0 +1,9 @@
+# NAME<TAB>REASON: row functions allowed to run without a native record (check-unlinked-rows.sh).
+buffer-string	live definition is a wrapper closure with a captured environment; the row is the replaced definition
+capitalize-region	live definition is a wrapper closure with a captured environment; the row is the replaced definition
+downcase-region	live definition is a wrapper closure with a captured environment; the row is the replaced definition
+upcase-region	live definition is a wrapper closure with a captured environment; the row is the replaced definition
+get-pos-property	live definition is a wrapper closure with a captured environment; the row is the replaced definition
+next-char-property-change	live definition is a wrapper closure with a captured environment; the row is the replaced definition
+seq-take	live definition is the cl-generic dispatcher; the row is the replaced prelude definition
+emacs-keymap-builtins--define-events	row from nelisp-fxir-native-keymap-data, made from another form of the definition
