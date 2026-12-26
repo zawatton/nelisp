@@ -6677,6 +6677,10 @@ changes.  Source positions remain absolute even when display text shrinks."
 (defun emacs-redisplay--mini-window-layout-supported-p (window)
   "Whether shared automatic mini-window layout applies to WINDOW."
   (or (emacs-redisplay--window-xcb-p window)
+      ;; A terminal grows its echo area and minibuffer too.
+      (and (not noninteractive)
+           (fboundp 'display-graphic-p)
+           (not (display-graphic-p)))
       (let* ((window-frame
               (and (fboundp 'emacs-window-window-frame)
                    (condition-case nil
@@ -16648,6 +16652,23 @@ Phase 3.B.1 face-realize MVP output) — not the raw spec — so the
       (puthash matrix vec emacs-redisplay--flush-hash-cache))
     vec))
 
+(defun emacs-redisplay--echo-rows (text width height)
+  "Return HEIGHT screen rows of WIDTH columns showing TEXT in the echo area.
+A line longer than WIDTH continues on the next row, marked with `\\'."
+  (let (rows)
+    (dolist (line (split-string text "\n"))
+      (while (> (string-width line) width)
+        (let ((head (truncate-string-to-width line (1- width))))
+          (push (concat (truncate-string-to-width head (1- width) nil ?\s) "\\")
+                rows)
+          (setq line (substring line (length head)))))
+      (push (truncate-string-to-width line width nil ?\s) rows))
+    (setq rows (nreverse rows))
+    (let (out)
+      (dotimes (_ height)
+        (push (or (pop rows) (make-string width ?\s)) out))
+      (nreverse out))))
+
 ;;;###autoload
 (defun emacs-redisplay-flush-frame (handle frame)
   "Push every dirty cached row onto FRAME via the bound backend.
@@ -16710,10 +16731,18 @@ is a no-op returning 0.  Returns the total segment count emitted."
         (when (and (not noninteractive)
                    (boundp 'emacs-special-buffers-echo-message))
           (let* ((width (emacs-tui-backend-frame-width frame))
-                 (text (truncate-string-to-width
-                        (or emacs-special-buffers-echo-message "") width nil ?\s)))
-            (emacs-tui-backend-canvas-draw-text
-             backend frame (1- (emacs-tui-backend-frame-height frame)) 0 text nil)))
+                 (mini (and (boundp 'emacs-minibuffer--window)
+                            emacs-minibuffer--window))
+                 (height (if (emacs-window-p mini)
+                             (max 1 (emacs-window-total-lines mini))
+                           1))
+                 (row (- (emacs-tui-backend-frame-height frame) height)))
+            (dolist (text (emacs-redisplay--echo-rows
+                           (or emacs-special-buffers-echo-message "")
+                           width height))
+              (emacs-tui-backend-canvas-draw-text
+               backend frame row 0 text nil)
+              (setq row (1+ row)))))
         ;; Drive the backend's own batching pass.
         (emacs-tui-backend-canvas-flush backend frame))
       emitted))))
