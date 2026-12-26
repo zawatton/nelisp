@@ -54177,10 +54177,12 @@ POSIX-style child-fd setup step (see
           (nl_abi_fail 1 0))))
     (defun nl_bi_process_make_object (pid outfd infd out)
       (nl_abi_word_to_rc (nl_bi_process_make_object_w pid outfd infd 0) out))
-	    (defun nl_bi_process_mark_exit (proc code)
+	    ;; SIG is the wait status's signal number: an exit status of 128 or
+	    ;; more is not a signalled child, though both CODEs look alike.
+	    (defun nl_bi_process_mark_exit (proc code sig)
 	      (seq
 	       (nl_bi_process_set_int proc 4 code)
-	       (nl_bi_process_set_int proc 3 (if (>= code 128) 2 1))
+	       (nl_bi_process_set_int proc 3 (if (= sig 0) 1 2))
 	       code))
 	    (defun nl_bi_process_refresh (proc options)
 	      (if (= (nl_bi_process_object_p_raw proc) 1)
@@ -54194,10 +54196,11 @@ POSIX-style child-fd setup step (see
 	                 (if (= rc 0)
 	                     0
 	                   (if (< rc 0)
-	                       (nl_bi_process_mark_exit proc -1)
+	                       (nl_bi_process_mark_exit proc -1 0)
 	                     (nl_bi_process_mark_exit
 	                      proc (nl_bi_process_decode_status
-	                            (heap-read-u64 statusp 0)))))))
+	                            (heap-read-u64 statusp 0))
+	                      (logand (heap-read-u64 statusp 0) 127))))))
 	            (nl_bi_process_get_int proc 4))
 	        -1))
 	    (defun nl_bi_process_status_code (proc)
