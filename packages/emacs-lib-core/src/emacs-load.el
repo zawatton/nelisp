@@ -949,7 +949,9 @@ scripts/build-nelisp-bootstrap.el writes `;;; >>> FILE' before and
            (consp (cdr form))
            (null (cddr form))
            (symbolp (cadr form)))
-      (unless (memq (cadr form) nelisp--load-file-local-specials)
+      ;; As GNU Fdefvar: an already special variable is not recorded.
+      (unless (or (special-variable-p (cadr form))
+                  (memq (cadr form) nelisp--load-file-local-specials))
         (push (cadr form) nelisp--load-file-local-specials)))
      ((eq (car-safe form) 'progn)
       (mapc #'nelisp--load-note-local-specials (cdr form)))))
