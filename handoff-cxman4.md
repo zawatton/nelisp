@@ -30,6 +30,9 @@ Abbrev row: 17/17 rows match GNU with normal, edge, multibyte, nil-expansion, mi
 
 - Tier-precheck now passes (50 callees checked against `origin/lane/cloud-base-r188c`). Added the new/changed Lisp and script callees to `tools/ai/compall2-pin.txt`; no allowlist exceptions were needed.
 
+- Extra gate follow-up: the latest full preflight had 2 failures. `parens-check` found malformed closures in `emacs-keymap-builtins.el` for `event-modifiers` and `event-basic-type`; both functions now have balanced forms and `make -s parens-check` passes (1493 files, 0 findings). The standalone `lisp-byte-compile` gate still reports pre-existing `nelisp-stdlib-prn.el` warning exemptions (5 bug-class, 6 style) and no new sparse-keymap style issue after adding its `declare-function`. `ns-inventory` still reports 24 divergent collisions needing per-identity baseline pins, and `ns-gate` reports 715 accepted entries without per-entry notes. No baseline was raised without a written identity-by-identity reason.
+- Scope still open: 960 unique manual directive names were inventoried, while 237 names are represented in the 244 current rows; the universal three-call requirement is not yet satisfied. Next: continue callable-name coverage from the extracted chapter census, then resolve the eight native-subr wrong-arity identity cases; review the 24 `ns-inventory` collision identities and the 715 `ns-gate` notes before rerunning preflight.
+
 ## anvil
 
 - Used: `defs-search`, `defs-grep`, `nested-defun-read`, `nested-defun-replace`, `file-create`, `file-insert-at-line`, `file-replace-string`, `nested-parens-check`, and `anvil-golden`; these located the dispatch path, implemented file-event polling at the compatibility and command-loop owners, and checked portable row goldens.

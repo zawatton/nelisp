@@ -89,7 +89,7 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
           (or (zerop (logand type ?\H-\0)) (push 'hyper list))
           (or (zerop (logand type ?\s-\0)) (push 'super list))
           (or (zerop (logand type ?\A-\0)) (push 'alt list))
-          list)))))
+          list))))))
 
 (defun event-modifiers (&rest arguments)
   "Return a list of symbols representing the modifier keys in event EVENT.
@@ -97,7 +97,7 @@ EVENT may be an event or an event type."
   (declare (side-effect-free t))
   (unless (= (length arguments) 1)
     (signal 'wrong-number-of-arguments (list '(1 . 1) (length arguments))))
-  (emacs-keymap-builtins--event-modifiers-impl (car arguments))))
+  (emacs-keymap-builtins--event-modifiers-impl (car arguments)))
 (when (emacs-keymap-builtins--install-function-p 'event-basic-type)
   (unless (or (fboundp 'internal-event-symbol-parse-modifiers)
               (boundp 'nelisp-bootstrap-bytecode-directory))
@@ -112,14 +112,14 @@ EVENT may be an event or an event type."
              (uncontrolled (if (< base 32) (logior base 64) base)))
         (condition-case nil
             (downcase uncontrolled)
-          (error uncontrolled))))))
+          (error uncontrolled)))))))
 
 (defun event-basic-type (&rest arguments)
   "Return the basic type of EVENT, with all modifiers removed."
   (declare (side-effect-free t))
   (unless (= (length arguments) 1)
     (signal 'wrong-number-of-arguments (list '(1 . 1) (length arguments))))
-  (emacs-keymap-builtins--event-basic-type-impl (car arguments))))
+  (emacs-keymap-builtins--event-basic-type-impl (car arguments)))
 
 (unless (boundp 'overriding-local-map)
   (defvar overriding-local-map emacs-keymap-overriding-local-map))

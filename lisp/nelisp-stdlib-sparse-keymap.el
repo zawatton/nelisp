@@ -1,6 +1,7 @@
 ;;; nelisp-stdlib-sparse-keymap.el --- Actual sparse event and prefix storage -*- lexical-binding: t; -*-
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 (require 'nelisp-bytecode-compiler-input)
+(declare-function emacs-keymap-make-keymap "emacs-keymap-builtins" (&optional prompt))
 (defvar nelisp-stdlib-sparse-keymap--dialect-owner
   (symbol-function 'nelisp-bytecode-compiler-input-dialect))
 (defvar nelisp-stdlib-sparse-keymap--owners nil)
