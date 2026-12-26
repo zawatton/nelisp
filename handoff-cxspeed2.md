@@ -1,11 +1,11 @@
 # cxspeed2 handoff
 
-- Compared: 13 committed rows / 356 output rows; all matched. `forward-line` also matched GNU on 3 shape checks (3/3).
+- Compared: 13 committed rows / 356 output rows; all matched. Additional direct GNU/runtime checks: `forward-line` 3/3 shapes and `beginning-of-line` 3/3 shapes.
 - Fixed: 0. The tentative `goto-char` guard removal was reverted after paired runtime loops showed no stable gain.
-- Measured: `forward-char` (3 shapes, 5 repeats); `forward-line` (3 shapes, 5 repeats). Tables and native-entry designs are in `docs/speed/cxspeed2.md`.
-- Left: census for 31 requested functions; complete before/after table; instruction-profile-backed fixes; per-function tests; final gates.
+- Measured: `forward-char`, `forward-line`, `beginning-of-line` (short/long/multibyte, five repetitions each); `goto-char` paired old/new loop. Data and native-entry designs are in `docs/speed/cxspeed2.md`.
+- Left: census for 30 requested functions; complete before/after table; instruction-profile-backed fixes; per-function tests; final gates.
 - Profile limits: `perf` and `valgrind` are absent; direct `perf_event_open` is denied (`EPERM`); runtime CPU profiling fails because `profiler-cpu-start` is absent. Do not claim timing samples are instruction profiles.
 - Harness attempts: the generated combined 34-function driver failed twice (Lisp EOF, then Python generator syntax). The forward-char comparison-row draft failed twice (unbalanced form, then extra close) and was removed. The paired GNU source-loading attempt failed twice on missing load-path dependencies. Use smaller drivers/rows.
 - `goto-char` paired dynamic loop medians (2M calls): short old/new 13.02/13.63s, long 12.16/12.52s, multibyte 13.03/13.24s. No code change kept.
 - Environment: install is `/workspace/.cxspeed2-home/.nelisp-cloud` because `/home/agent` is read-only. Anvil uses `ANVIL_EMACS=/tmp/cxspeed2-emacs`.
-- Next: census `beginning-of-line` with a direct byte-compiled loop and empty-loop subtraction.
+- Next: census `line-number-at-pos` with a direct byte-compiled loop and empty-loop subtraction.

@@ -25,3 +25,13 @@ The census and before/after table are incomplete. See `handoff-cxspeed2.md` for 
 | `forward-line` | multibyte | 0.9899 | 0.9676 | 1.0x | Runtime polyfill scans line endings through its direct substrate loop. |
 
 The GNU and runtime result/point pairs matched for short, long, and multibyte inputs (3/3). No change was made. The existing direct native call leaf for `forward-line` would need a design that accepts an integer count, scans newline bytes while tracking character and byte positions, updates point, and returns the remaining line count. It should decline unsupported buffer representations or edge cases to the Lisp polyfill. Expected cost is one argument decode plus one scan over the requested text distance, with no per-line Lisp helper dispatch.
+
+`beginning-of-line` was measured by pairing `end-of-line` reset calls with a call to `beginning-of-line`, subtracting the reset loop (100,000 target calls per row), median of five runs:
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `beginning-of-line` | short ASCII | 0.0312 | 0.0463 | 1.5x | Profile unavailable; polyfill calls `line-beginning-position` then `nelisp-ec-goto-char`. |
+| `beginning-of-line` | long ASCII | 0.0184 | 0.0518 | 2.8x | Profile unavailable; same two-call Lisp path. |
+| `beginning-of-line` | multibyte | 0.0180 | 0.0782 | 4.3x | Profile unavailable; same two-call Lisp path. |
+
+The GNU and runtime return values and points matched on all three shapes. No change was made. A direct leaf would need to handle nil/fixnum N by scanning to the requested line start and writing point; it should decline unsupported argument types or buffer states. For N=1, expected cost is one point/bounds read, a backward newline scan, one point write, and nil return. A new native leaf needs instruction evidence and a field-motion compatibility design before implementation.
