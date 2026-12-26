@@ -92,7 +92,6 @@ dired-jump	3	  -rw-------  1 agent agent     23 Dec 26 16:23 #%2Aediff-merge%2A#
 dired-other-tab	4	  -rw------- 1 agent agent 647 Dec 26 16:42 cxcmd-file	  -rw------- 1 agent agent 583 Dec 26 16:44 cxcmd-file
 disable-command	12	"ERROR \Invalid command name \u2018a\u2019\"""""	"ERROR \Invalid command name \u2018command-sweep-main\u2019\"""""
 display-about-screen	2	"TEXT \This is GNU Emacs, one component of the GNU/Linux operating system."""	"TEXT \alpha beta"""
-display-time-mode	10	MATCH nil	MATCH (0 19 18 19)
 dns-lookup-host	11	"ERROR \Searching for program: No such file or directory, host\"""""	ERROR nil
 doc-file-to-man	19	UID:44280508374744296	UID:240598145
 doc-view-minor-mode	11	MATCH (31 32 #<killed buffer>)	MATCH nil

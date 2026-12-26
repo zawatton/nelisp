@@ -123,6 +123,27 @@ not route through the standalone `float-time', which ignores its argument."
    (t 0)))
 
 
+;; GNU `time.el' uses these special variables across display-time helpers.
+;; Explicit nil values make the declarations effective in the standalone
+;; lexical evaluator, which otherwise treats declarations without an init
+;; value as unbound.
+(defvar now nil)
+(defvar time nil)
+(defvar load nil)
+(defvar mail nil)
+(defvar 24-hours nil)
+(defvar hour nil)
+(defvar 12-hours nil)
+(defvar am-pm nil)
+(defvar minutes nil)
+(defvar seconds nil)
+(defvar time-zone nil)
+(defvar day nil)
+(defvar year nil)
+(defvar monthname nil)
+(defvar month nil)
+(defvar dayname nil)
+
 (unless (boundp 'display-time-mode)
   (defvar display-time-mode nil
     "Headless no-op compatibility toggle for `display-time-mode'."))
