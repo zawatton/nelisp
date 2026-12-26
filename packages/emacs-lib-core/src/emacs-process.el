@@ -1508,40 +1508,43 @@ temporary buffer and `call-process'."
           (signal 'file-missing
                   (list "Searching for program"
                         "No such file or directory" program)))
-  (if (emacs-process--program-name-absolute-p program)
+    (let ((absolute (emacs-process--program-name-absolute-p program))
+          (found nil))
       (cond
-       ((and (file-exists-p program) (file-executable-p program)) program)
-       ((file-exists-p program)
-        (signal 'permission-denied
-                (list "Searching for program" "Permission denied" program)))
-       (t (signal 'file-missing
-                  (list "Searching for program"
-                        "No such file or directory" program))))
-    (let ((resolved (and (fboundp 'executable-find)
-                         (executable-find program))))
-      (or resolved
-          (let ((non-executable
-                 (and (eq system-type 'gnu/linux)
-                      (catch 'candidate
-                        (dolist (directory exec-path)
-                          (let ((candidate (expand-file-name program directory)))
-                            (when (and (file-exists-p candidate)
-                                       (not (file-executable-p candidate)))
-                              (throw 'candidate candidate))))))))
-            (if non-executable
-                (signal 'permission-denied
-                        (list "Searching for program" "Permission denied"
-                              program))
-              (if (not (fboundp 'executable-find))
-                  (let ((fallback (emacs-process--resolve-program program)))
-                    (if (and fallback (file-executable-p fallback))
-                        fallback
-                      (signal 'file-missing
-                              (list "Searching for program"
-                                    "No such file or directory" program))))
-                (signal 'file-missing
-                        (list "Searching for program"
-                              "No such file or directory" program))))))))))
+       (absolute
+        (when (and (file-exists-p program) (file-executable-p program)
+                   (not (file-directory-p program)))
+          (setq found program)))
+       (t
+        (setq found (and (fboundp 'executable-find) (executable-find program)))
+        (when (and found (file-directory-p found))
+          (setq found nil))
+        (when (and (not found) (not (fboundp 'executable-find)))
+          (let ((fallback (emacs-process--resolve-program program)))
+            (when (and fallback (file-executable-p fallback)
+                       (not (file-directory-p fallback)))
+              (setq found fallback))))))
+      (or found
+          (emacs-process--program-search-error program absolute)))))
+
+(defun emacs-process--program-search-error (program absolute)
+  "Signal why no file for PROGRAM can be run, as lread.c `openp' finds it.
+ABSOLUTE says that PROGRAM is not searched for along `exec-path'.  The
+last file that exists but cannot be run decides the error."
+  (let ((failure nil))
+    (dolist (directory (if absolute '(nil) exec-path))
+      (let ((file (if directory (expand-file-name program directory) program)))
+        (when (file-exists-p file)
+          (cond ((not (file-executable-p file)) (setq failure 'denied))
+                ((file-directory-p file) (setq failure 'directory))))))
+    (signal (cond ((eq failure 'denied) 'permission-denied)
+                  ((eq failure 'directory) 'file-error)
+                  (t 'file-missing))
+            (list "Searching for program"
+                  (cond ((eq failure 'denied) "Permission denied")
+                        ((eq failure 'directory) "Is a directory")
+                        (t "No such file or directory"))
+                  program))))
 
 (defvar emacs-process--region-input-counter 0
   "Counter used to name `call-process-region' temporary input files.")
