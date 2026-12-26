@@ -494,3 +494,4 @@ nelisp--package-initialize-preserve-match-data
 nelisp--read-color-preserve-match-data
 nelisp--tabulated-list-command-preserve-match-data
 nelisp--timeclock-command-preserve-match-data
+emacs-command-loop--buffer-prompt
