@@ -1202,7 +1202,8 @@ function the prelude byte-code adoption can compile."
         (let ((nelisp--autoload-queue t)
               (load-error nil))
           (condition-case err
-              (load (nth 1 autoload))
+              (save-match-data
+                (load (nth 1 autoload)))
             (error (setq load-error err)))
           (if load-error
               (progn

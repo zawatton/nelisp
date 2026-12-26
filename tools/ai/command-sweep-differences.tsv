@@ -9,7 +9,6 @@ Info-goto-emacs-command-node	12	"ERROR \Wrong type argument: commandp, a\"""""	"
 Info-goto-emacs-key-command-node	2	"TEXT #(\File: emacs.info,  Node: Concept Index,  Prev: Variable Index,  Up: Top"""	"TEXT \alpha beta"""
 abbrev-suggest-show-report	8	"\ 188 204 (font-lock-face help-key-binding face help-key-binding))"""	"\ 188 192 (font-lock-face help-key-binding face help-key-binding) 192 204 (font-lock-face help-key-binding face help-key-binding))"""
 about-emacs	2	"TEXT \This is GNU Emacs, one component of the GNU/Linux operating system."""	"TEXT \alpha beta"""
-activate-transient-input-method	9	MATCH nil	MATCH (0 19 18 19)
 add-file-local-variable	14	MATCH (49 50 #<killed buffer>)	MATCH (45 52 #<buffer *command-sweep*>)
 add-file-local-variable-prop-line	11	MATCH (49 50 #<killed buffer>)	MATCH (1 1 #<buffer *command-sweep*>)
 allout-outlinify-sticky	15	MATCH (0 0)	MATCH nil
@@ -20,9 +19,6 @@ apropos-variable	1	Type C-x 1 to remove help window.  	NAME apropos-variable
 arp	9	MATCH nil	MATCH (6 8)
 artist-mode	13	MATCH (20 21 #<killed buffer>)	MATCH nil
 authinfo-mode	9	MATCH nil	MATCH (69 70 69 70)
-auto-compression-mode	10	MATCH nil	MATCH (0 19 18 19)
-auto-image-file-mode	10	MATCH nil	MATCH (0 19 18 19)
-auto-insert-mode	10	MATCH nil	MATCH (0 19 18 19)
 bash-ts-mode	1	NAME bash-ts-mode	Cloning repository
 benchmark	1	Elapsed time: 0.008993s	NAME benchmark
 bovine-grammar-mode	9	MATCH (0 9)	MATCH nil
@@ -45,8 +41,6 @@ checkdoc-interactive	3	"TEXT \alpha beta"""	"TEXT \\"""""
 checkdoc-ispell-interactive	4	"TEXT \alpha beta"""	"TEXT \\"""""
 checkdoc-ispell-message-interactive	4	"TEXT \alpha beta"""	"TEXT \\"""""
 checkdoc-message-interactive	3	"TEXT \alpha beta"""	"TEXT \\"""""
-checkdoc-package-keywords	10	MATCH nil	MATCH (0 19 18 19)
-cl-font-lock-built-in-mode	10	MATCH nil	MATCH (0 19 18 19)
 clean-buffer-list	1	[2026-12-26 16:42:24] \u2018*scratch*\u2019 [0 259200]	[2026-12-26 16:44:02] \u2018*scratch*\u2019 [0 259200]
 close-display-connection	12	"ERROR \Symbol\u2019s function definition is void: x-close-connection\"""""	"ERROR \Wrong type argument: frame-live-p, \\\""a\\\""\"""""
 cmake-ts-mode	1	NAME cmake-ts-mode	Cloning repository
@@ -59,8 +53,6 @@ cperl-mode	9	MATCH nil	MATCH (8 13 10 13)
 css-lookup-symbol	9	MATCH (0 5)	MATCH (5 10 6 10)
 css-mode	9	MATCH nil	MATCH (0 0 0 0)
 css-ts-mode	1	NAME css-ts-mode	Cloning repository
-cua-mode	10	MATCH nil	MATCH (0 19 18 19)
-cua-selection-mode	10	MATCH nil	MATCH (0 19 18 19)
 custom-theme-visit-theme	7	MATCH nil	MATCH (1 2)
 customize	40	"\ 264 265 (face (:underline t)) 265 270 (custom-data emacs) 333 382 (face custom-state) 410 417 (custom-data editing) 418 424 (display (space :align-to 20)) 456 467 (custom-data convenience) 468 474 (display (space :align-to 20)) 516 521 (custom-data files) 522 528 (display (space :align-to 20)) 556 560 (custom-data text) 561 567 (display (space :align-to 20)) 600 604 (custom-data data) 605 611 (display (space :align-to 20)) 651 659 (custom-data external) 660 666 (display (space :align-to 20)) 716 722 (display (space :align-to 20)) 779 790 (custom-data programming) 791 797 (display (space :align-to 20)) 842 854 (custom-data applications) 855 861 (display (space :align-to 20)) 893 904 (custom-data development) 905 911 (display (space :align-to 20)) 954 965 (custom-data environment) 966 972 (display (space :align-to 20)) 1009 1014 (custom-data faces) 1015 1021 (display (space :align-to 20)) 1050 1054 (custom-data help) 1055 1061 (display (space :align-to 20)) 1094 1104 (custom-data multimedia) 1105 1111 (display (space :align-to 20)) 1164 1169 (custom-data local) 1170 1176 (display (space :align-to 20)) 1202 1211 (custom-data ring-bell) 1212 1218 (display (space :align-to 20)) 1256 1257 (face (:underline t)))"""	"\ 264 265 (face (:underline t)) 265 270 (custom-data emacs) 333 382 (face custom-state) 410 417 (custom-data editing) 418 420 (display (space :align-to 20)) 420 424 (display (space :align-to 20)) 456 467 (custom-data convenience) 468 470 (display (space :align-to 20)) 470 474 (display (space :align-to 20)) 516 521 (custom-data files) 522 524 (display (space :align-to 20)) 524 528 (display (space :align-to 20)) 556 560 (custom-data text) 561 563 (display (space :align-to 20)) 563 567 (display (space :align-to 20)) 600 604 (custom-data data) 605 607 (display (space :align-to 20)) 607 611 (display (space :align-to 20)) 651 659 (custom-data external) 660 662 (display (space :align-to 20)) 662 666 (display (space :align-to 20)) 716 718 (display (space :align-to 20)) 718 722 (display (space :align-to 20)) 779 790 (custom-data programming) 791 793 (display (space :align-to 20)) 793 797 (display (space :align-to 20)) 842 854 (custom-data applications) 855 857 (display (space :align-to 20)) 857 861 (display (space :align-to 20)) 893 904 (custom-data development) 905 907 (display (space :align-to 20)) 907 911 (display (space :align-to 20)) 954 965 (custom-data environment) 966 968 (display (space :align-to 20)) 968 972 (display (space :align-to 20)) 1009 1014 (custom-data faces) 1015 1017 (display (space :align-to 20)) 1017 1021 (display (space :align-to 20)) 1050 1054 (custom-data help) 1055 1057 (display (space :align-to 20)) 1057 1061 (display (space :align-to 20)) 1094 1104 (custom-data multimedia) 1105 1107 (display (space :align-to 20)) 1107 1111 (display (space :align-to 20)) 1164 1169 (custom-data local) 1170 1172 (display (space :align-to 20)) 1172 1176 (display (space :align-to 20)) 1202 1211 (custom-data ring-bell) 1212 1214 (display (space :align-to 20)) 1214 1218 (display (space :align-to 20)) 1256 1257 (face (:underline t)))"""
 customize-apropos-groups	4	Creating customization items ... 3%	Creating customization items ... 2%
@@ -74,7 +66,6 @@ cvs-checkout	2	Running cvs checkout ...	NAME cvs-checkout
 cycle-spacing	9	MATCH nil	MATCH (0 4)
 dbus-handle-event	1	NAME dbus-handle-event	DBus-Event nil
 dbx	9	MODE comint-mode	MODE gud-mode
-delete-selection-mode	10	MATCH nil	MATCH (0 19 18 19)
 delimit-columns-customize	18	Parent groups: [Text] [Convenience]	Parent groups: [Convenience] [Text]
 describe-buffer-case-table	9	MATCH (73647 73647 #<buffer *Help*>)	MATCH (73651 73651 #<buffer *Help*>)
 describe-copying	681	MATCH (12 15)	MATCH (0 23 0 11 11 23)
@@ -101,7 +92,6 @@ dired-jump	3	  -rw-------  1 agent agent     23 Dec 26 16:23 #%2Aediff-merge%2A#
 dired-other-tab	4	  -rw------- 1 agent agent 647 Dec 26 16:42 cxcmd-file	  -rw------- 1 agent agent 583 Dec 26 16:44 cxcmd-file
 disable-command	12	"ERROR \Invalid command name \u2018a\u2019\"""""	"ERROR \Invalid command name \u2018command-sweep-main\u2019\"""""
 display-about-screen	2	"TEXT \This is GNU Emacs, one component of the GNU/Linux operating system."""	"TEXT \alpha beta"""
-display-battery-mode	11	MATCH nil	MATCH (0 19 18 19)
 display-time-mode	10	MATCH nil	MATCH (0 19 18 19)
 dns-lookup-host	11	"ERROR \Searching for program: No such file or directory, host\"""""	ERROR nil
 doc-file-to-man	19	UID:44280508374744296	UID:240598145
@@ -149,11 +139,9 @@ edit-last-kbd-macro	18	MATCH (70 71 #<killed buffer>)	MATCH (0 19 18 19)
 edit-picture	11	MATCH (20 21 #<killed buffer>)	MATCH nil
 edit-tab-stops	10	MATCH (56 57 #<killed buffer>)	MATCH nil
 edit-tab-stops-note-changes	3	"TEXT \Tab stops installed"""	"TEXT \Package cdl is deprecated"""
-editorconfig-mode	10	MATCH nil	MATCH (0 19 18 19)
 eglot	9	MATCH (0 1)	MATCH (50 54)
 eglot-manual	2	"TEXT #(\File: eglot.info,  Node: Top,  Next: Quick Start,  Up: (dir)"""	"TEXT \alpha beta"""
 eldoc-doc-buffer	9	MATCH (8 9 #<killed buffer>)	MATCH nil
-electric-pair-mode	10	MATCH nil	MATCH (0 19 18 19)
 elisp-eval-region-or-buffer	1	Warning (files): Missing \u2018lexical-binding\u2019 cookie in #<buffer *command-sweep*>.	NAME elisp-eval-region-or-buffer
 elisp-index-search	1	Found \u2018--disable-build-details option to configure\u2019 in Index.  (4838 total; use \u2018,\u2019 for next)	NAME elisp-index-search
 elixir-ts-mode	1	NAME elixir-ts-mode	Cloning repository
@@ -187,7 +175,6 @@ epa-verify-region	2	Verifying......	NAME epa-verify-region
 epatch	4	\u0007NAME epatch	NAME epatch
 epatch-buffer	1	Applying patch ... 	NAME epatch-buffer
 erevision	1		NAME erevision
-etags-regen-mode	10	MATCH nil	MATCH (0 19 18 19)
 ethio-input-special-character	1	Input number: 1.\\xf6\\xa0\\x87\\x81  2.\\xf6\\xa0\\x87\\x82  3.\\xf6\\xa0\\x87\\x83  4.\\xf6\\xa0\\x87\\x84  5.\\xf6\\xa0\\x87\\x80	NAME ethio-input-special-character
 ethio-replace-space	1	Replace spaces to: 1 (sg col), 2 (dbl col), 3 (Ethiopic)	NAME ethio-replace-space
 eudc-edit-hotlist	13	MATCH nil	MATCH (10 11 #<buffer  *Custom-Work*>)
@@ -205,8 +192,6 @@ fetch-bytecode	12	ERROR nil	"ERROR \Wrong type argument: commandp, fetch-bytecod
 ffap	17	UID:44280508374744296	UID:240598145
 ffap-bindings	9	MATCH nil	MATCH (69 70 69 70)
 ffap-next	10	MATCH nil	MATCH (69 70 69 70)
-fido-mode	10	MATCH nil	MATCH (0 19 18 19)
-fido-vertical-mode	10	MATCH nil	MATCH (0 19 18 19)
 file-cache-add-directory	1	Filecache: cached 5247 file names.	Filecache: cached 5268 file names.
 file-cache-add-directory-using-find	9	MATCH (1 16 #<killed buffer>)	MATCH (1584 1642 #<killed buffer>)
 file-cache-add-directory-using-locate	1	Add files using locate string: NAME file-cache-add-directory-using-locate	NAME file-cache-add-directory-using-locate
@@ -219,7 +204,6 @@ find-file-literally	17	UID:44280508374744296	UID:240598145
 find-file-other-tab	17	UID:44280508374744296	UID:240598145
 find-file-read-only	17	UID:44280508374744296	UID:240598145
 find-file-read-only-other-tab	17	UID:44280508374744296	UID:240598145
-find-function-mode	10	MATCH nil	MATCH (0 19 18 19)
 find-function-on-key	2	"TEXT \alpha beta"""	"TEXT \;;; emacs-edit-builtins.el --- Editing commands + kill-ring (Track E MVP)  -*- lexical-binding: t; -*-"""
 find-grep	3	"TEXT \alpha beta"""	"TEXT \\"""""
 find-grep-dired	1	Find-grep (grep regexp): NAME find-grep-dired	NAME find-grep-dired
@@ -238,22 +222,9 @@ full-calc	9	MATCH (68 69 #<killed buffer>)	MATCH (1 6 #<buffer *Calculator*>)
 fullwidth-region	6	MARK 6	MARK 5
 fullwidth-word	2	"TEXT \\uff41\uff4c\uff50\uff48\uff41 beta"""	"TEXT \alpha beta"""
 gdb	9	MODE comint-mode	MODE gud-mode
-gdb-enable-debug	10	MATCH nil	MATCH (0 19 18 19)
-global-completion-preview-mode	10	MATCH nil	MATCH (0 19 18 19)
-global-cwarn-mode	10	MATCH nil	MATCH (0 19 18 19)
-global-display-fill-column-indicator-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-ede-mode	1	Global Ede mode enabled	NAME global-ede-mode
-global-goto-address-mode	10	MATCH nil	MATCH (0 19 18 19)
-global-hi-lock-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-highlight-changes-mode	10	MATCH (0 1)	MATCH (0 19 18 19)
-global-reveal-mode	10	MATCH nil	MATCH (0 19 18 19)
-global-subword-mode	10	MATCH nil	MATCH (0 19 18 19)
-global-superword-mode	10	MATCH nil	MATCH (0 19 18 19)
-global-visual-wrap-prefix-mode	10	MATCH nil	MATCH (0 19 18 19)
-global-whitespace-mode	10	MATCH nil	MATCH (0 19 18 19)
-global-whitespace-newline-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-whitespace-toggle-options	3	"TEXT \alpha beta"""	"TEXT \\"""""
-global-word-wrap-whitespace-mode	10	MATCH nil	MATCH (0 19 18 19)
 go-mod-ts-mode	1	NAME go-mod-ts-mode	Cloning repository
 go-ts-mode	1	NAME go-ts-mode	Cloning repository
 go-work-ts-mode	1	NAME go-work-ts-mode	Cloning repository
@@ -261,7 +232,6 @@ gomoku	16	   .   .   .   .   .   .   O   .   .   .   .   .   .   .   .   .   .  
 grep	3	"TEXT \alpha beta"""	"TEXT \\"""""
 grep-find	3	"TEXT \alpha beta"""	"TEXT \\"""""
 gud-gdb	9	MODE comint-mode	MODE gud-mode
-gud-tooltip-mode	10	MATCH nil	MATCH (0 19 18 19)
 guiler	9	MODE comint-mode	MODE gud-mode
 halfwidth-word	12	ERROR nil	"ERROR \Args out of range: #<buffer *command-sweep*>, #<marker at 1 in *command-sweep*>, 6\"""""
 handle-focus-in	12	"ERROR \handle-focus-in must be bound to an event with parameters\"""""	"ERROR \handle-focus-in should handle focus-in events\"""""
@@ -284,8 +254,6 @@ htmlfontify-copy-and-link-dir	10	MATCH nil	MATCH (1 2)
 ibuffer	11	 *%  *Messages*                65                  	  %  *Messages*              1015                  
 ibuffer-jump	11	 *%  *Messages*                65                  	  %  *Messages*              1015                  
 ibuffer-list-buffers	14	MATCH (66 67 #<killed buffer>)	MATCH (0 1)
-icomplete-mode	10	MATCH nil	MATCH (0 19 18 19)
-icomplete-vertical-mode	10	MATCH nil	MATCH (0 19 18 19)
 ido-dired	4	  -rw------- 1 agent agent 669 Dec 26 16:42 cxcmd-file	  -rw------- 1 agent agent 605 Dec 26 16:44 cxcmd-file
 ido-display-file	17	UID:44280508374744296	UID:240598145
 ido-find-alternate-file	17	UID:44280508374744296	UID:240598145
@@ -345,7 +313,6 @@ kill-buffer	2	"TEXT \alpha beta"""	"TEXT \Package cdl is deprecated"""
 kill-current-buffer	2	"TEXT \\"""""	"TEXT \Package cdl is deprecated"""
 kill-matching-buffers	1	Kill buffers matching this regular expression: NAME kill-matching-buffers	NAME kill-matching-buffers
 kill-matching-buffers-no-ask	1	Kill buffers matching this regular expression: NAME kill-matching-buffers-no-ask	NAME kill-matching-buffers-no-ask
-kill-ring-deindent-mode	10	MATCH nil	MATCH (0 19 18 19)
 kill-some-buffers	2	"TEXT "";; This buffer is for text that is not saved, and for Lisp evaluation."	"TEXT """""
 kkc-region	1	Loading /tmp/cxcmd-home/.emacs.d/kkcrc...	NAME kkc-region
 kmacro-keymap	12	"ERROR \Wrong type argument: commandp, kmacro-keymap\"""""	"ERROR \Invalid function: kmacro-keymap\"""""
@@ -421,15 +388,12 @@ mh-fully-kill-draft	9	MATCH nil	MATCH (206 212 208 212)
 mh-version	1	No MH variant found on the system	NAME mh-version
 mhtml-mode	9	MATCH nil	MATCH (0 10)
 mhtml-ts-mode	1	NAME mhtml-ts-mode	Cloning repository
-midnight-mode	10	MATCH nil	MATCH (0 19 18 19)
 minibuffer-choose-completion-or-exit	3	\u0007NAME minibuffer-choose-completion-or-exit	NAME minibuffer-choose-completion-or-exit
 minibuffer-complete	2	\u0007NAME minibuffer-complete	NAME minibuffer-complete
 minibuffer-complete-and-exit	2	\u0007NAME minibuffer-complete-and-exit	NAME minibuffer-complete-and-exit
 minibuffer-complete-defaults	2	\u0007NAME minibuffer-complete-defaults	NAME minibuffer-complete-defaults
 minibuffer-complete-history	2	\u0007NAME minibuffer-complete-history	NAME minibuffer-complete-history
 minibuffer-complete-word	2	\u0007NAME minibuffer-complete-word	NAME minibuffer-complete-word
-minibuffer-depth-indicate-mode	10	MATCH nil	MATCH (0 19 18 19)
-minibuffer-electric-default-mode	10	MATCH nil	MATCH (0 19 18 19)
 minibuffer-insert-file-name-at-point	9	MATCH nil	MATCH (69 70 69 70)
 minor-mode-menu-from-indicator	9	MATCH nil	MATCH (0 4)
 mml-attach-file	2	"TEXT \alpha beta"""	"TEXT \<#part type=a filename=\\\""/tmp/cxcmd-file\\\"" disposition=a description=a>"""
@@ -447,7 +411,6 @@ modify-face	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
 modify-syntax-entry	1	Set syntax for character: 	NAME modify-syntax-entry
 mpc	12	"ERROR \make client process failed: Connection refused, :name, MPC, :buffer,  *mpc-localhost:6600*, :host, localhost, :service, 6600, :family, nil\"""""	"ERROR \Wrong type argument: stringp, 6600\"""""
 mpuz	5	     E B A	     J A G
-msb-mode	10	MATCH nil	MATCH (0 19 18 19)
 mule-diag	10	MATCH (47330 47347 nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil 47331 47346 #<buffer *Mule-Diagnosis*>)	MATCH (23593 23610 nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil 23594 23609 #<buffer *Mule-Diagnosis*>)
 name-last-kbd-macro	1	Name for last kbd macro: NAME name-last-kbd-macro	NAME name-last-kbd-macro
 netstat	9	MATCH nil	MATCH (6 8)
@@ -486,7 +449,6 @@ outlineify-sticky	15	MATCH (0 0)	MATCH nil
 outlinify-sticky	15	MATCH (0 0)	MATCH nil
 package-autoremove	1	"Setting \u2018package-selected-packages\u2019 temporarily since \emacs -q\"" would overwrite customizations"""	Nothing to autoremove
 package-autosuggest	9	MATCH nil	MATCH (69 70 69 70)
-package-autosuggest-mode	10	MATCH nil	MATCH (0 19 18 19)
 package-delete	9	MATCH nil	MATCH (69 70 69 70)
 package-import-keyring	13	"ERROR \GPG error: \\\""Import keys failed\\\"", \\\""No data (no armored data)\\\""\"""""	"ERROR \Invalid coding system: raw-text\"""""
 package-initialize	9	MATCH nil	MATCH (0 19 18 19)
@@ -502,7 +464,6 @@ pcomplete-help	1	"(file-missing \Searching for program\"" \""No such file or dir
 pcomplete-list	1	Hit space to flush	NAME pcomplete-list
 pcomplete-reverse	1	Hit space to flush	NAME pcomplete-reverse
 pdb	9	MODE comint-mode	MODE gud-mode
-pending-delete-mode	10	MATCH nil	MATCH (0 19 18 19)
 php-ts-mode-run-php-webserver	10	MATCH nil	MATCH (0 7 0 3)
 picture-mode	11	MATCH (20 21 #<killed buffer>)	MATCH nil
 ping	11	"ERROR \Searching for program: No such file or directory, ping\"""""	ERROR nil
@@ -671,7 +632,6 @@ text-scale-pinch	12	"ERROR \text-scale-pinch must be bound to an event with para
 thread-handle-event	12	"ERROR \thread-handle-event must be bound to an event with parameters\"""""	ERROR nil
 timeclock-change	9	MATCH nil	MATCH (27 30)
 timeclock-in	9	MATCH (27 30)	MATCH (573 594 573 574 575 579 580 582 583 585 586 588 589 591 592 594 594 594 #<killed buffer>)
-timeclock-mode-line-display	11	MATCH nil	MATCH (0 19 18 19)
 timeclock-out	9	MATCH nil	MATCH (27 30)
 timeclock-reread-log	9	MATCH (573 594 573 574 575 579 580 582 583 585 586 588 589 591 592 594 594 594 #<killed buffer>)	MATCH (639 660 639 640 641 645 646 648 649 651 652 654 655 657 658 660 660 660 #<killed buffer>)
 timeclock-status-string	9	MATCH nil	MATCH (0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)
@@ -684,7 +644,6 @@ toml-ts-mode	1	NAME toml-ts-mode	Cloning repository
 touch-screen-hold	12	"ERROR \touch-screen-hold must be bound to an event with parameters\"""""	ERROR nil
 traceroute	1	Target: NAME traceroute	NAME traceroute
 treesit-install-language-grammar	2	Cloning repository	NAME treesit-install-language-grammar
-tty-tip-mode	10	MATCH nil	MATCH (0 19 18 19)
 tumme	1	Marking matching files...	NAME tumme
 type-break-mode	10	MATCH (0 2)	MATCH (0 19 18 19)
 typescript-ts-base-mode	9	MATCH nil	MATCH (0 7 0 3)
@@ -719,9 +678,7 @@ view-external-packages	2	"TEXT #(\File: efaq.info,  Node: Packages that do not c
 view-hello-file	1	Enriched: decoding document...	NAME view-hello-file
 view-order-manuals	2	"TEXT #(\File: emacs.info,  Node: Distrib,  Next: Intro,  Prev: Top,  Up: Top"""	"TEXT \alpha beta"""
 viper-mode	9	MATCH nil	MATCH (4 7 4 7)
-which-function-mode	10	MATCH nil	MATCH (0 19 18 19)
 which-key-dump-bindings	1	Prefix: NAME which-key-dump-bindings	NAME which-key-dump-bindings
-which-key-mode	10	MATCH nil	MATCH (0 19 18 19)
 which-key-show-full-minor-mode-keymap	3	 a (1 of 26) [C-h paging/help]	 a (1 of 28) [C-h paging/help]
 which-key-show-minor-mode-keymap	3	 a (1 of 26) [C-h paging/help]	 a (1 of 28) [C-h paging/help]
 which-key-show-top-level	3	 Top-level bindings (1 of 26) [C-h paging/help]	 Top-level bindings (1 of 28) [C-h paging/help]
