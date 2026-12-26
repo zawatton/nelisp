@@ -92,8 +92,14 @@
           ((string-match-p "\\`\\(?:calc\\|calculator\\)" name)
            (require 'calc) (calc-mode))
           ((string-match-p "\\`\\(?:Info\\|info\\)" name)
-           (require 'info) (with-current-buffer (get-buffer-create "*info*")
-                            (erase-buffer) (insert "* Menu:\n* Top::\n") (Info-mode)))
+           (require 'info)
+           (let ((emacs (executable-find "emacs")))
+             (when emacs
+               (setq Info-directory-list
+                     (list (expand-file-name "../share/info/"
+                                             (file-name-directory (file-truename emacs)))))))
+           (with-current-buffer (get-buffer-create "*info*")
+             (erase-buffer) (insert "* Menu:\n* Top::\n") (Info-mode)))
           ((string-match-p "\\`table-" name)
            (require 'table) (with-current-buffer (get-buffer-create "*cxcmd2*")
                               (erase-buffer) (insert "| a | b |\n|---+---|\n| c | d |\n") (table-mode)))
@@ -154,6 +160,11 @@
                 (and source (file-name-as-directory
                             (expand-file-name "lisp" source))))
             lisp-directory))
+         (Info-directory-list
+          (let ((emacs (executable-find "emacs")))
+            (and emacs
+                 (list (expand-file-name "../share/info/"
+                                         (file-name-directory (file-truename emacs)))))))
          (read-buffer-function
           (lambda (_prompt default &optional _require-match _predicate)
             (cond ((bufferp default) (buffer-name default))
