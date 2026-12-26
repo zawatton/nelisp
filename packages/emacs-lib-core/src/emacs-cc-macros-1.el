@@ -11,7 +11,7 @@
 (defvar emacs-command-loop--undo-point)
 (defvar emacs-command-loop--unread-events)
 (defvar emacs-command-loop--last-read-position)
-(defvar emacs-command-loop--sequence-command nil)
+(defvar emacs-command-loop--sequence-command)
 (defvar emacs-command-loop-builtins--key-vector-reader nil)
 (defvar emacs-command-loop-builtins--macro-key-reader nil)
 (defvar emacs-keymap-mutation-epoch)
