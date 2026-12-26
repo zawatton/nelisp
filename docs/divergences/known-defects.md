@@ -162,14 +162,6 @@ belongs in the native closure capture (lisp/nelisp-cc-sf-lambda.el).
 
 `process-tty-name` of a process made with `:connection-type 'pty` is nil; GNU Emacs answers the terminal's name. The spawn primitive does not return it.
 
-### keyboard-macro-playback
-
-`execute-kbd-macro` puts the whole macro into `unread-command-events`, so `executing-kbd-macro-index` and `num-input-keys` stay 0: a `pre-command-hook` sees 0 and 0 where GNU Emacs shows 1 and 1, then 2 and 2. A command that edits `executing-kbd-macro` during playback has no effect, and `kmacro-step-edit-macro` asks no questions (ten tests of `kmacro-tests.el`). The event reader has to take events from the macro at the index.
-
-### missing-public-suffix-list
-
-The vendored `etc/` has no `publicsuffix.txt.gz`, so `(url-domsuf-parse-file)` signals `(wrong-type-argument stringp nil)`; tests in `url/` and `international/textsec-tests.el` fail through it. The file has to be added under `vendor/`.
-
 ### subr-is-a-cons
 
 A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t and its `car` is the symbol `builtin`, where GNU Emacs has an opaque subr object. GNU code that asks `(consp def)` before `subrp` takes the wrong branch; `describe-function` calls `car` "a builtin" instead of "a primitive-function".
@@ -191,3 +183,16 @@ A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t 
 ### regexp-caret-after-repetition
 
 `^` in the middle of a regexp, not at its start or at the start of a group or branch, is a literal in GNU Emacs; NeLisp still reads it as a line anchor. `(string-match ".*?^b" "a^b")` is 0 in GNU Emacs and nil in NeLisp.
+
+### native-reader-drops-string-properties
+
+`load` keeps the properties of `#("..." ...)` literals by reading such files
+with the Lisp reader; the native reader (used for `.elc` constants and
+`nelisp--read-all-from-string-native`) drops them:
+
+    (text-properties-at 0 (car (nelisp--read-all-from-string-native
+                                "#(\"a\" 0 1 (face bold))")))   ; => nil
+
+Keeping them natively needs GC-rooted reader state passed to the Lisp
+property table.  Load time does not depend on it (erc-tests.el: 0.32-0.41 s
+through the Lisp reader, 0.37-0.42 s through the native one, GNU 0.10-0.17 s).

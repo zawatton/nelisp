@@ -2232,3 +2232,4 @@ emacs-lisp/cedet/ede/autoconf-edit.el	GNU Emacs 31.1	/usr/local/share/emacs/31.1
 emacs-lisp/cedet/ede/proj-comp.el	GNU Emacs 31.1	/usr/local/share/emacs/31.1/lisp/cedet/ede/proj-comp.el	sha256=f87bac0ecf35e0a7629cd0564432f6efee2533cce5cca851c589ad3b6a6e1c5e
 emacs-lisp/cedet/ede/make.el	GNU Emacs 31.1	/usr/local/share/emacs/31.1/lisp/cedet/ede/make.el	sha256=3b90342f8dad930b9c3365bb73563791d2f858dfc8956b90d3c216546c21764d
 emacs-lisp/cedet/ede/proj.el	GNU Emacs 31.1	/usr/local/share/emacs/31.1/lisp/cedet/ede/proj.el	sha256=b4919e1c86475f61e9c65740b34325b119a3fb0b5609bab6a73e93e616ea863d
+emacs-etc/publicsuffix.txt.gz	GNU Emacs 31.1	/usr/local/share/emacs/31.1/etc/publicsuffix.txt.gz	sha256=ccd851e876b85428ffdacf1f1d22cebd5eddbf12819aac75bc8771307a0b17d0
