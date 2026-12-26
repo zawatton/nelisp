@@ -37,6 +37,10 @@
 
 ;;;; --- core state -----------------------------------------------------
 
+(put (quote major-mode--suspended) (quote permanent-local) t)
+;; GNU subr.el declares this state buffer-local before the first mode switch.
+(defvar-local major-mode--suspended nil)
+
 (defvar emacs-mode--current-major-mode 'fundamental-mode
   "Substrate-internal mirror of `major-mode'.")
 
