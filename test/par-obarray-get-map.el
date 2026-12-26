@@ -1,0 +1,10 @@
+;;; -*- lexical-binding: t; -*-
+(let ((ob (obarray-make 7)) names)
+  (intern "a" ob)
+  (intern "b" ob)
+  (intern "bar" ob)
+  (intern "c" ob)
+  (prin1 (list (condition-case e (obarray-get ob "bar") (error (list (quote ERR) (car e))))
+               (condition-case e (progn (obarray-map (lambda (s) (push (symbol-name s) names)) ob) (sort names (function string<)))
+                 (error (list (quote ERR) (car e))))))
+  (terpri))

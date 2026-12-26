@@ -257,12 +257,25 @@ obarray returned by `obarray-make' for supported removal."
 (defun mapatoms (function &optional obarray)
   "Call FUNCTION for each symbol interned in OBARRAY.
 The standalone global intern table has no iteration operation yet; pass an
-obarray returned by `obarray-make' for supported iteration."
+obarray returned by obarray-make for supported iteration."
   (unless obarray
     (signal 'unsupported-feature '(global-mapatoms)))
   (maphash (lambda (_name symbol) (funcall function symbol))
            (nelisp--obarray-table obarray))
   nil)
+
+(defun obarray-get (ob name)
+  "Return symbol named NAME if contained in obarray OB, or nil."
+  (intern-soft name ob))
+
+(defun obarray-put (ob name)
+  "Return symbol named NAME from OB, creating it if it does not exist."
+  (intern name ob))
+
+(defun obarray-map (function obarray)
+  "Call FUNCTION on every symbol in OBARRAY and return nil."
+  (mapatoms function obarray))
+
 
 ;; Rust-min batch 6m (2026-05-06): `error' migrated from Rust to
 ;; elisp.  The previous `bi_error' was a 3-step pipeline:
