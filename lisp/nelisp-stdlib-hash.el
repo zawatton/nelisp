@@ -264,3 +264,4 @@ affecting TABLE.  Order is bucket order and intentionally unspecified."
             'symbol-or-string (cons algo string))))))
 
 ;; nelisp-stdlib-hash.el ends here
+

@@ -1,0 +1,17 @@
+;;; par-cxsym1-null.el --- null C-subr metadata parity -*- lexical-binding: t; -*-
+(let ((root (expand-file-name ".." (file-name-directory load-file-name))))
+  (load (expand-file-name "../tools/ai/symbol-census-load-current.el"
+                          (file-name-directory load-file-name))
+        nil t)
+  (when (fboundp 'nl-ffi-call)
+    (load (expand-file-name "packages/emacs-lib-core/src/emacs-fns.el" root)
+          nil t)))
+(prin1 (list (fboundp 'null)
+             (func-arity 'null)
+             (boundp 'null)
+             (special-variable-p 'null)
+             (null nil)
+             (eval '(null nil))
+             (funcall (byte-compile '(lambda (x) (null x))) nil)
+             (and (get 'null 'variable-documentation) t)))
+(terpri)

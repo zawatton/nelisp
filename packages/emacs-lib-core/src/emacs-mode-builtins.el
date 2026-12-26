@@ -40,9 +40,7 @@
   (defvar major-mode 'fundamental-mode
     "Track H bridge: the active major-mode symbol."))
 
-(unless (boundp 'mode-name)
-  (defvar mode-name "Fundamental"
-    "Track H bridge: human-readable mode name."))
+(setq-default mode-name nil)
 
 (unless (boundp 'mode-line-format)
   (defvar mode-line-format " %b "
