@@ -1,7 +1,6 @@
 # Handoff: cloud/native1 (recorded differences that need native work)
 
 Base: lane/cloud-base-r188b, with lane/cloud-base-r188c merged (2bbb12e7). One WIP commit on top holds everything.
-
 ## Done and verified
 Binary built from this tree plus an image baked from it; the last edit (control-character search in
 files-standalone-buffer.el) came after that bake and was checked by loading the source.
@@ -18,7 +17,6 @@ files-standalone-buffer.el) came after that bake and was checked by loading the 
   three ran before the final edits). Baselines raised with reasons in the files.
 - known-defects.md: the three coding entries and insert-file-contents-cut-character removed; what is left of them is
   the new entry coding-conversion-leftovers.
-
 ## Half done
 - Processes: test/par-process-coding.el/.gnu are written, 142 of 296 rows differed when last counted; no fix yet.
   Causes: `nelisp-process-read-output` without RAW drops bytes; chunks are decoded one by one with no carry-over;
@@ -31,7 +29,6 @@ files-standalone-buffer.el) came after that bake and was checked by loading the 
 - Not started; probes and findings: autosave-modified-flag, delete-char with kill, case-conversion bounds (o1.el),
   let-bound debugger and debug-on-next-call (o2.el), keyboard macros (o3.el), nesting limit in native walks
   (o4.el, never run), call-process-directory-program.
-
 ## Open failures
 - packages/emacs-lib-core/test/files-coding-test.el inside the runtime: 2 of 7 fail (host Emacs: 5 pass, 2 skipped).
   `detection` expects iso-2022-jp and gets iso-2022-7bit: it stubs `files--japanese-p`, but the priorities come from
@@ -43,17 +40,14 @@ files-standalone-buffer.el) came after that bake and was checked by loading the 
 - Not updated: docs/emacs-compat-table.txt (`make emacs-compat-table`), tools/ai/selfgate/tier-baseline.tsv or
   tier-allow.txt for the deleted functions. `emacs-cc-coding-3--eol-decode` has no caller left.
 - Not run: lisp-byte-compile, preflight.sh, tier-check, ERT other than files-coding-test.el.
-
 ## Exact next step
 Adapt the two ERT tests, regenerate the compat table, bake and run the rows, then do the process item above.
-
 ## Commands that worked (scripts in handoff-native1/, written for /tmp/w: `mkdir -p /tmp/w; cp handoff-native1/* /tmp/w`)
 - Build, about 5 to 18 min: `make standalone-reader-dynamic NELISP_BUILD_EMACS=emacs NELISP_STANDALONE_FORCE_REBUILD=1`
 - Bake, about 3 min: `/tmp/w/bake.sh` (BIN=binary); image in /tmp/w/build.
 - `/tmp/w/rows.sh ROW...` runs rows, `rd.sh ROW [N]` shows the differences, `gen.sh ROW` writes the .gnu from GNU.
 - `. /tmp/w/ls.sh` makes rows.sh load the edited sources over the image, so no bake is needed.
 - `gnu.sh FILE` and `rn.sh FILE [ABSOLUTE-SOURCE...]` run one file in GNU and in the new image.
-
 ## Traps
 - Editing any source during a bake fails it ("bake inputs changed during replay") and the old image stays in place.
   Look for BAKE-FAILED and the date of the dump.
