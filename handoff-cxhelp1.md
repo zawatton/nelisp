@@ -7,6 +7,7 @@
 - Key family row: bound user command matches across `describe-key`, `describe-key-briefly`, and `where-is-internal`; `C-h C-h` resolves correctly but its help differs in implementation kind (GNU byte-code, runtime interpreted). This is recorded as the gui2-owned metadata group.
 - Dedicated source attribution row: 1 compared, 1 equal.
 - `describe-mode` fundamental-mode buffer row: 1 compared, 0 equal (268/318 lines match); GNU source header attribution fixed, remaining minor-mode listing and text differences remain.
+- Sparse `describe-keymap` row matches (1/1). Global `describe-bindings` differs: GNU 2,251 help lines, runtime 2,110; first difference is key listing alignment/bindings.
 - Apropos row: 1 compared, 1 equal for `apropos-command` and `apropos-variable` on controlled symbols; other variants not covered.
 - Face row: `default` source attribution fixed, one `Fontset` value mismatch remains. Symbol and text-property rows match (1/1 each). `describe-char` failed twice in runtime; minimal `(with-temp-buffer (insert "x") (describe-char 1))` signals `coding-system-error (emacs-internal)` during help-buffer encoding.
 - Other numbered command families: not yet compared (0/0/0); see parity ledger.
