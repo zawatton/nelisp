@@ -2495,7 +2495,7 @@ pinned-collision ns-collision-divergent	equal-including-properties	lisp/nelisp-s
 # 2026-12-26: erase-buffer re-digested; auto-save bookkeeping added to the
 # buffer override (autosaved flag, saved size).  Same definitions collide.
 pinned-collision ns-collision-divergent	erase-buffer	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-buffer.el packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	fc62f496ebf8
-pinned-collision ns-collision-divergent	error-message-string	lisp/nelisp-stdlib-error.el scripts/nelisp-stdlib-prelude.el	14a248c6fb66
+pinned-collision ns-collision-divergent	error-message-string	lisp/nelisp-stdlib-error.el scripts/nelisp-stdlib-prelude.el	1321e1893a98
 pinned-collision ns-collision-divergent	eval-when-compile	lisp/nelisp-stdlib-eval-special.el packages/emacs-lib-core/src/emacs-eval.el scripts/nelisp-stdlib-prelude.el	e1e761c2fb7b
 pinned-collision ns-collision-divergent	event-convert-list	packages/emacs-lib-core/src/emacs-subr-extras.el scripts/nelisp-stdlib-prelude.el	9f6b52364e5e
 pinned-collision ns-collision-divergent	exec-directory	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-stub.el	136929c86a73
@@ -2615,7 +2615,7 @@ pinned-collision ns-collision-divergent	minor-mode-map-alist	packages/emacs-lib-
 pinned-collision ns-collision-divergent	minor-mode-overriding-map-alist	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-keymap-builtins.el packages/emacs-lib-core/src/emacs-textmodes-stub.el	8f49b75acce9
 pinned-collision ns-collision-divergent	mode-line-format	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-mode-builtins.el	f3397123bc84
 pinned-collision ns-collision-divergent	mode-name	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-mode-builtins.el scripts/nelisp-stdlib-prelude.el	9397ab68aa91
-pinned-collision ns-collision-divergent	move-to-column	packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	a2eff76fd646
+pinned-collision ns-collision-divergent	move-to-column	packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	e911780738c0
 pinned-collision ns-collision-divergent	native-comp-enable-subr-trampolines	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-parity-core-vars.el	c2194caf1d04
 pinned-collision ns-collision-divergent	nelisp--char-table-equal	packages/emacs-lib-core/src/emacs-char-table.el scripts/nelisp-stdlib-prelude.el	a2d1863a7763
 pinned-collision ns-collision-divergent	nelisp--char-table-ref-and-range	packages/emacs-lib-core/src/emacs-char-table.el scripts/nelisp-stdlib-prelude.el	6a153c649542
@@ -2655,7 +2655,7 @@ pinned-collision ns-collision-divergent	next-property-change	packages/emacs-lib-
 pinned-collision ns-collision-divergent	next-single-char-property-change	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	9c7282761234
 pinned-collision ns-collision-divergent	next-single-property-change	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	d00bb4422a3a
 pinned-collision ns-collision-divergent	noninteractive	lisp/nelisp-build-host.el packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/emacs-vars.el	17d9ad444392
-pinned-collision ns-collision-divergent	nreverse	lisp/nelisp-stdlib-list.el scripts/nelisp-stdlib-prelude.el	29a326063775
+pinned-collision ns-collision-divergent	nreverse	lisp/nelisp-stdlib-list.el scripts/nelisp-stdlib-prelude.el	2b9fd6ea1780
 pinned-collision ns-collision-divergent	null	lisp/nelisp-jit-substrate.el lisp/nelisp-stdlib.el packages/emacs-lib-core/src/emacs-fns.el	9b20f8a2be96
 pinned-collision ns-collision-divergent	obarray	packages/emacs-lib-core/src/emacs-c-vars-gnu.el scripts/nelisp-stdlib-prelude.el	01b2b273e4cd
 pinned-collision ns-collision-divergent	otf-script-alist	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/fontset.el	6d8e54f48367
