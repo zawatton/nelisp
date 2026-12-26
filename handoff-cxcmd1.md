@@ -299,3 +299,8 @@ gamma delta
 - Counts remain 2,372 compared, 1,795 equal, 255 fixed, 577 left (453 output differences, 124 process failures); 749 skipped.
 - Next: extend prepared input to the next read codes only when a concrete row needs them, then take another repeated command group.
 - anvil: nested-defun-replace, file-create, file-batch, nested-parens-check, anvil-golden, and row runner helped. No patch.
+
+## Read-buffer row uses generic fixture (2026-06-10)
+
+- Updated kill-buffer's golden after switching it from source-loaded callint helpers to the generic b-spec answer in command-sweep. GNU and runtime still match 1/1, now with the same default-buffer prompt from the shared harness. Counts do not change.
+- Next: verify another file or completion code only when its concrete mismatch is actionable.
