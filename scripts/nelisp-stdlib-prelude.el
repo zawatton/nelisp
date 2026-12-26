@@ -31147,10 +31147,21 @@ argument end extends over right padding (textprop.c:2123)."
                                               ;; through a non-`format' entry
                                               ;; point (Doc 159 sec 11).
                                               (= conv 97) (= conv 65)))  ; a A
-                                     (nelisp--fmt-float
-                                      (if (integerp arg) (+ arg 0.0) arg)
-                                      conv (if (or (= conv 97) (= conv 65))
-                                               (or prec -1) (or prec 6)))
+                                     (if (and (or (= conv 102) (= conv 70))
+                                              (fixnump arg)
+                                              (or (> arg 9007199254740992)
+                                                  (< arg -9007199254740992)))
+                                         ;; editfns.c prints a large fixnum
+                                         ;; through `long double', exactly.
+                                         (let ((p (or prec 6)))
+                                           (if (> p 0)
+                                               (concat (number-to-string arg)
+                                                       "." (make-string p ?0))
+                                             (number-to-string arg)))
+                                       (nelisp--fmt-float
+                                        (if (integerp arg) (+ arg 0.0) arg)
+                                        conv (if (or (= conv 97) (= conv 65))
+                                                 (or prec -1) (or prec 6))))
                                    ;; %d/%i/%o/%x/%X of a float: truncate toward
                                    ;; zero like Emacs (native reads the raw bits
                                    ;; otherwise).  Doc 159 §13.
