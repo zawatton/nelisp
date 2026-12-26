@@ -123,3 +123,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | seq indexed and sorted operations | `seq-doseq`, `seq-do-indexed`, `seq-map-indexed`, `seq-sort-by` | 12 | 12 | 0 | Expansion, list/string/vector/empty cases and sort keys match. |
 
 | cl-extra additional APIs | `cl-equalp`, `cl-mapc`, `cl-mapcan`, `cl-round`, `cl-random`, `cl-make-random-state`, `cl-concatenate`, `cl-list-length`, `cl-tailp`, `cl-get` | 13 | 13 | 0 | Covers numeric/string/vector equality, sequence mapping, deterministic random state, concatenation, list tails, properties and wrong types; all match. |
+
+| cl-seq search and predicate forms | `cl-search`, `cl-mismatch`, `cl-position-if`, `cl-count-if-not`, `cl-remove-if-not`, substitute/delete variants | 12 | 12 | 0 | Covers list/string/vector search, from-end, unequal lengths and destructive/non-destructive predicate operations; all match. |

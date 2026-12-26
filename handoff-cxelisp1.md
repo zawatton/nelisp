@@ -271,3 +271,6 @@ Additional `seq` API row: 12 calls cover `seq-doseq` normalized expansion and be
 
 
 `cl-extra` follow-up: 13 guarded cases cover `cl-equalp`, `cl-mapc`, `cl-mapcan`, `cl-round`, `cl-random` with copied deterministic state, `cl-make-random-state`, `cl-concatenate`, `cl-list-length`, `cl-tailp`, and `cl-get`; GNU golden check and runtime comparison pass. Counts: 857 files, 843 runnable, 157,343 compared, 157,338 equal, 5 left.
+
+
+`cl-seq` search/predicate row added from GNU `cl-seq.el` definitions: 12 calls cover `cl-search`, `cl-mismatch`, `cl-position-if`, `cl-count-if-not`, `cl-remove-if-not`, `cl-substitute-if-not`, `cl-nsubstitute-if-not`, and `cl-delete-if`. `par-cxelisp1-cl-seq-search` and GNU golden check pass. Counts: 858 files, 844 runnable, 157,355 compared, 157,350 equal, 5 left.
