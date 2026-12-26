@@ -26,7 +26,7 @@ Base: lane/cloud-base-r188b with lane/cloud-base-r188c merged. The goal (at most
   fill-paragraph); drops the feature disp-table and autoloads two commands again. Needs only a bake.
 
 ## Open failures
-- Neighbouring par rows on build 1, stopped early: 77 of the 145 names in rows.txt finished, 75 match. Differ:
+- Neighbouring par rows on build 1, stopped early: 79 of the 145 names in rows.txt finished, 77 match. Differ:
   par-regexp-category-program and par-selfinsert-hooks. Cause not examined, and not compared with the base.
 - One third of rows.txt never ran: par-forward-word-perbuf-time is an excluded row and aborts its part.
 - ERT nelisp-arithmetic-direct-reader-table-identity fails: 24 rows were added to the table (241 -> 265
