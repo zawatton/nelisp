@@ -91,11 +91,32 @@ GNU and runtime both load `dabbrev` before the timed call. Each case prepares a 
 
 | Buffer shape | GNU | Runtime | Ratio | Top three runtime functions |
 |---|---:|---:|---:|---|
-| short ASCII | 94,368 | 1,247,997 | 13.22 | `wf_bytecode_verify_run`, `nl_rxc_inclass`, `wf_vmproto_run` |
-| short multibyte | 95,499 | 1,897,791 | 19.87 | `wf_bytecode_verify_run`, `m5_fx_run_body`, `wf_vmproto_run` |
-| 10,000 lines | 102,674 | 1,271,001 | 12.38 | `wf_bytecode_verify_run`, `nl_rxc_inclass`, `wf_vmproto_run` |
+| short ASCII | 94,368 | 844,984 | 8.96 | `m5_fx_run_body`, `wf_vmproto_run`, `wf_bytecode_execute_frame` |
+| short multibyte | 95,499 | 1,486,493 | 15.56 | `m5_fx_run_body`, `wf_vmproto_run`, `nc_call` |
+| 10,000 lines | 102,674 | 869,878 | 8.47 | `wf_vmproto_run`, `m5_fx_run_body`, `wf_bytecode_execute_frame` |
 
-The runtime spends about 150,000 instructions in bytecode verification on each call. A verifier cache keyed to the bytecode object's immutable identity could remove that repeated cost; expected savings are at most 150,000 instructions per call, leaving the regexp and search work to profile. No dabbrev code changed in this pass.
+The runtime profiles warm `dabbrev` before the timed call so first-use bytecode verification is excluded. The remaining 8.5x to 15.6x gap is in the interpreter and expansion search path. A native dabbrev search entry would scan candidate word boundaries once per source buffer and check the prefix directly; expected work is O(buffer bytes) with no per-word Lisp callback. No dabbrev code changed in this pass.
+
+## Completion and editing commands
+
+These command profiles set up a real buffer and table, then subtract an empty loop with the same setup. The long completion case uses 20,000 list entries. `expand-abbrev` is GNU's command name; the requested `abbrev-expand` is not defined by GNU Emacs 31.1.
+
+| Operation / shape | GNU | Runtime | Ratio | Top three runtime functions |
+|---|---:|---:|---:|---|
+| minibuffer-complete / 100 | 130,926 | 1,440,864 | 11.00 | `m5_fx_run_body`, `wf_vmproto_run`, `nl_word_data` |
+| minibuffer-complete / 20,000 | 7,749,391 | 50,988,639 | 6.58 | `emacs-minibuffer-builtins--try-plain-list`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
+| completion-at-point / 100 | 158,856 | 3,234,919 | 20.36 | `nl_directcall_invoke_id`, `nc_call`, `nc_boxed_subr_call` |
+| completion-at-point / 20,000 | 7,775,754 | 52,782,580 | 6.79 | `emacs-minibuffer-builtins--try-plain-list`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
+| hippie-expand / short ASCII | 52,959 | 519,780 | 9.82 | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `m5_fx_callout_prepared` |
+| expand-abbrev / short ASCII | 35,548 | 429,298 | 12.08 | `wf_vmproto_run`, `nl_alloc_symbol`, `nl_string_read64` |
+| length sort / 100 | 227,145.5 | 168,279.0 | 0.74 | `wf_cb_lean_call`, `wf_vmproto_run`, `nl_sort_compare_callback` |
+| length sort / 20,000 | 33,376,499.0 | 30,111,699.0 | 0.90 | `wf_cb_lean_call`, `wf_vmproto_run`, `wf_vl_gen` |
+| alphabetical sort / 100 | 79,800.8 | 178,239.1 | 2.23 | `nl_sort_run_order`, `nl_bi_strlen`, `nl_bi_strptr` |
+| alphabetical sort / 20,000 | 10,611,258.0 | 24,211,493.0 | 2.28 | `nl_sort_run_order`, `nl_bi_strlen`, `wf_append_prepend` |
+| history sort / 100 | 223,855.9 | 636,120.2 | 2.84 | `m5_fx_run_body`, `wf_vmproto_run`, `nl_sort_run_order` |
+| history sort / 20,000 | 38,124,547.0 | 97,794,712.0 | 2.57 | `m5_fx_run_body`, `wf_vmproto_run`, `nl_sort_run_order` |
+
+The completion commands inherit the plain-list prefix scan gap. Length sorting is slightly faster than GNU in these two shapes; alphabetical and history sorting remain above target. Hippie expansion and `expand-abbrev` still run much slower than GNU after warmup; their interpreter and search costs need separate fixes.
 
 ## Change made
 
