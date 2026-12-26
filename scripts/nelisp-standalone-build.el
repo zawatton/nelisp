@@ -16188,32 +16188,32 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "string-as-unibyte") :word .
      (let* ((sx (wf_arg_ptr args 0)))
        (if (= (m5_string_tag_p (heap-read-u64 sx 0)) 1)
-           (bf_string_as_unibyte_w sx 0)
+           (bf_string_own_word (bf_string_as_unibyte_w sx 0) sx args)
          (nl_abi_fail (bf_wrong_type_stringp sx) 0))))
     ((:lit "string-to-unibyte") :word .
      (let* ((sx (wf_arg_ptr args 0)))
        (if (= (m5_string_tag_p (heap-read-u64 sx 0)) 1)
-           (bf_string_to_unibyte_w sx 0)
+           (bf_string_own_word (bf_string_to_unibyte_w sx 0) sx args)
          (nl_abi_fail (bf_wrong_type_stringp sx) 0))))
     ((:lit "string-make-unibyte") :word .
      (let* ((sx (wf_arg_ptr args 0)))
        (if (= (m5_string_tag_p (heap-read-u64 sx 0)) 1)
-           (bf_string_to_unibyte_w sx 0)
+           (bf_string_own_word (bf_string_to_unibyte_w sx 0) sx args)
          (nl_abi_fail (bf_wrong_type_stringp sx) 0))))
     ((:lit "string-as-multibyte") :word .
      (let* ((sx (wf_arg_ptr args 0)))
        (if (= (m5_string_tag_p (heap-read-u64 sx 0)) 1)
-           (bf_string_as_multibyte_w sx 0)
+           (bf_string_own_word (bf_string_as_multibyte_w sx 0) sx args)
          (nl_abi_fail (bf_wrong_type_stringp sx) 0))))
     ((:lit "string-to-multibyte") :word .
      (let* ((sx (wf_arg_ptr args 0)))
        (if (= (m5_string_tag_p (heap-read-u64 sx 0)) 1)
-           (bf_string_to_multibyte_w sx 0)
+           (bf_string_own_word (bf_string_to_multibyte_w sx 0) sx args)
          (nl_abi_fail (bf_wrong_type_stringp sx) 0))))
     ((:lit "string-make-multibyte") :word .
      (let* ((sx (wf_arg_ptr args 0)))
        (if (= (m5_string_tag_p (heap-read-u64 sx 0)) 1)
-           (bf_string_to_multibyte_w sx 0)
+           (bf_string_own_word (bf_string_to_multibyte_w sx 0) sx args)
          (nl_abi_fail (bf_wrong_type_stringp sx) 0))))
     ((:lit "string-to-char")   :word . (if (if (= (sexp-tag (wf_arg_ptr args 0)) 5) 1 (if (= (sexp-tag (wf_arg_ptr args 0)) 6) 1 (if (= (sexp-tag (wf_arg_ptr args 0)) 14) 1 (if (= (sexp-tag (wf_arg_ptr args 0)) 15) 1 0))))
                             (wf_write_int_w 0 (if (= (m5_strlen (wf_arg_ptr args 0)) 0) 0
@@ -40772,6 +40772,17 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          (while (if (= hit 0) (< i n) 0)
            (if (= (logand (ptr-read-u8 data i) 254) 192) (setq hit 1) (setq i (+ i 1))))
          hit)))
+    ;; The conversions below answer a copied view when the text needs no change.  A view
+    ;; has no header, so compiled code could not mark properties on it: answer the
+    ;; argument's own word for a RESULT that is a copy of the view SX.
+    (defun bf_string_own_word (result sx args)
+      (if (= result 0) 0
+        (if (if (= (ptr-read-u64 result 0) (ptr-read-u64 sx 0))
+                (if (= (ptr-read-u64 result 8) (ptr-read-u64 sx 8))
+                    (if (= (ptr-read-u64 result 16) (ptr-read-u64 sx 16))
+                        (= (ptr-read-u64 result 24) (ptr-read-u64 sx 24)) 0) 0) 0)
+            (wf_arg_word args 0)
+          result)))
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun bf_string_as_unibyte_w (sx _pad)
       (let* ((out (alloc-bytes 32 8)))

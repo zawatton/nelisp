@@ -98,26 +98,22 @@ The native `insert` accepts an integer past the last character: `(insert 4194304
 ### labeled-restriction-widen
 
 In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, NeLisp's `widen` removes the labeled restriction and answers `(1 7)` for a buffer of six characters; GNU Emacs answers `(2 4)`.
-### coding-cjk-charsets-missing
+### coding-conversion-leftovers
 
-`(encode-coding-string "中" 'big5)` gives bytes in GNU Emacs. NeLisp signals `coding-system-error` for big5, gb2312, gbk, gb18030, euc-kr and utf-7. The Japanese codecs also lack some JIS characters: `(encode-coding-string "€" 'shift_jis)` differs.
+Four corners of the conversions differ. Decoding `emacs-mule` text with the old composition sequences (byte 0x80) keeps the bytes. Decoding a multibyte string that has characters above 255 with `raw-text` keeps the characters, where GNU Emacs takes the low byte of each. The `charset` text property that `in-is13194-devanagari` leaves after its post-read conversion differs, and so does the last `charset` interval of cp932 text with six or more intervals.
 
-### coding-raw-bytes-iso2022-utf16
+### process-argument-coding
 
-Raw bytes such as `"\x80\xff"` do not round-trip as in GNU Emacs through iso-2022-jp, euc-jp and utf-16. `(decode-coding-string "\e$B$\"\e(B" 'iso-2022-jp)` does not report the line-end type in `last-coding-system-used`, and utf-16 decoding of an odd number of bytes differs.
+`call-process` and `make-process` pass the program arguments to the child as UTF-8. GNU Emacs encodes them with the coding system chosen for the output of the process, so `(let ((coding-system-for-write 'shift_jis)) (call-process "printf" nil t nil "%s" "あ"))` hands the child the bytes 82 A0, and NeLisp hands it E3 81 82.
 
-### coding-detection-order
+### debugger-not-called-on-errors
 
-`(detect-coding-string "\244\242")` lists `emacs-mule-unix` after `iso-latin-1-unix`; GNU Emacs does not list it. `undecided` detection of a string with a UTF-16 BOM differs.
+`(let ((debug-on-error t) (debugger (lambda (&rest a) (push a log)))) (condition-case-unless-debug nil (car 1) (error nil)))` calls `debugger` with `(error DATA)` in GNU Emacs; NeLisp never calls it from the evaluator (only the native-code handler port does, `lisp/nelisp-eln-handler-port.el`). GNU calls it where the error is signalled, with the bindings of that place, so the native `signal` path has to look for the handler clause before it unwinds; matching the clause after unwinding would run the debugger with the wrong bindings.
 
-### autosave-modified-flag
+### debug-on-next-call
 
-After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t in NeLisp: there is no auto-save modification tick.
+`(progn (setq debug-on-next-call t) (f 1))` calls `debugger` with `(t)` before entering `f`, and with `(exit VALUE)` after it, in GNU Emacs; NeLisp ignores the variable. The evaluator would have to read it on every call (the native call path has a debug-policy word at env+112, but nothing sets it from this variable).
 
-### call-process-directory-program
+### evaluator-depth-count
 
-`(call-process ".")` signals `(file-error "Searching for program" "Is a directory" ".")` in GNU Emacs and `file-missing` in NeLisp.
-
-### insert-file-contents-cut-character
-
-`insert-file-contents` of a byte range that cuts a multibyte character detects a coding system for the fragment in GNU Emacs; NeLisp decodes it as UTF-8.
+`max-lisp-eval-depth` counts differently: with the default 1600, `(defun rec (n) (if (= n 0) 0 (1+ (rec (1- n)))))` signals `excessive-lisp-nesting` at `(rec 700)` in GNU Emacs and returns in NeLisp, and `(eval f t)` of 1700 nested `progn` forms signals only in GNU Emacs. `(copy-tree x)` of a list nested 5000 deep signals in GNU Emacs and copies in NeLisp.

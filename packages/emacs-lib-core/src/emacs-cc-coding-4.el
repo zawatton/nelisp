@@ -15,11 +15,22 @@
 (defvar emacs-cc-coding--hash)
 (defvar emacs-cc-coding--attr-slots)
 (defvar inhibit-eol-conversion)
+(defvar emacs-cc-coding-5--carry)
+(declare-function emacs-cc-coding-5--tail "emacs-cc-coding-5" (src i))
 (declare-function emacs-cc-charset--from-id "emacs-cc-charset-1")
 (declare-function emacs-cc-charset--decode "emacs-cc-charset-1")
 (declare-function emacs-cc-charset--encode "emacs-cc-charset-1")
 (declare-function emacs-cc-charset--name "emacs-cc-charset-1")
 (declare-function emacs-cc-charset--char-charset "emacs-cc-charset-3")
+
+;; The other coding.c converters and the conversion functions around them.
+(declare-function emacs-cc-coding-5--decode "emacs-cc-coding-5")
+(declare-function emacs-cc-coding-5--encode "emacs-cc-coding-5")
+(declare-function emacs-cc-coding-5--post-read "emacs-cc-coding-5")
+(declare-function emacs-cc-coding-5--pre-write "emacs-cc-coding-5")
+(declare-function emacs-cc-coding-5--raw "emacs-cc-coding-5")
+(declare-function emacs-cc-coding-5--source "emacs-cc-coding-5")
+(declare-function emacs-cc-coding-6--detect-for-decoding "emacs-cc-coding-6")
 
 ;; Function forms of the struct accessor macros of emacs-cc-charset-1.el and
 ;; emacs-cc-coding-1.el, so this file compiles without loading them.
@@ -38,7 +49,9 @@
        (let ((spec (gethash coding emacs-cc-coding--hash)))
          (and spec
               (let ((attrs (aref spec 0)))
-                (and (memq (emacs-cc-coding-4--attr attrs 'type) '(charset utf-16 emacs-mule)) attrs))))))
+                (and (memq (emacs-cc-coding-4--attr attrs 'type)
+                           '(charset utf-16 emacs-mule iso-2022 shift-jis big5))
+                     attrs))))))
 
 (defun emacs-cc-coding-4--dim (id)
   (emacs-cc-coding-4--cs (emacs-cc-charset--from-id id) 'dimension))
@@ -97,7 +110,7 @@ list of IDs sorted by dimension (smaller first)."
     eol))
 
 (defun emacs-cc-coding-4--decode-bytes (bytes attrs dos)
-  "decode_coding_charset over the unibyte string BYTES.
+  "decode_coding_charset over the units BYTES (see emacs-cc-coding-5.el).
 Return (CHARS . RUNS): the decoded characters and the charset runs
 \\((FROM TO . CHARSET-ID) ...) produce_charset turns into properties.
 DOS enables the decoder's lookahead after a source CR byte."
@@ -107,26 +120,34 @@ DOS enables the decoder's lookahead after a source CR byte."
     (while (or pending (< i n))
       (let* ((start i)
              (b (or pending (prog1 (aref bytes i) (setq i (1+ i)))))
-             (val (aref valids b)) (c -1) (charset nil) (len 1)
-             (trailing-cr nil))
+             (val (and (>= b 0) (aref valids b))) (c -1) (charset nil) (len 1)
+             ;; Set if the source ends in the character, whose bytes are
+             ;; then raw text after the annotation.
+             (short nil))
         (cond
          (pending (setq pending nil))
          ((and dos (= b ?\r))
           (if (= i n)
-              ;; The final CR is flushed as raw text after the annotation.
-              (setq val nil trailing-cr t)
+              (setq val nil short t)
             (setq pending (aref bytes i) i (1+ i)))))
         (dolist (id (if (integerp val) (list val) val))
-          (when (< c 0)
+          (when (and (< c 0) (not short))
             (let* ((cs (emacs-cc-charset--from-id id))
                    (dim (emacs-cc-coding-4--cs cs 'dimension)))
-              (when (<= (+ i (1- dim)) n)
+              (if (> (+ i (1- dim)) n)
+                  (setq short t)
                 (let ((code b) (k 0))
-                  (while (< k (1- dim))
-                    (setq code (logior (ash code 8) (aref bytes (+ i k))) k (1+ k)))
-                  (setq c (emacs-cc-charset--decode cs code))
+                  (while (and code (< k (1- dim)))
+                    (let ((next (aref bytes (+ i k))))
+                      (setq code (and (>= next 0) (logior (ash code 8) next))
+                            k (1+ k))))
+                  (setq c (if code (emacs-cc-charset--decode cs code) -1))
                   (when (>= c 0) (setq charset cs len dim)))))))
         (cond
+         ;; The next chunk of a process completes the character.
+         ((and short (< c 0) emacs-cc-coding-5--carry)
+          (emacs-cc-coding-5--tail bytes start)
+          (setq i n pending nil))
          ((>= c 0)
           (let ((id (emacs-cc-coding-4--cs charset 'id)))
             (when (and (/= id emacs-cc-charset--id-ascii) (/= last-id id))
@@ -138,8 +159,8 @@ DOS enables the decoder's lookahead after a source CR byte."
          ((< start n)
           ;; invalid_code rewinds the source cursor and reads a raw byte.
           (setq b (aref bytes start) i (1+ start))
-          (push (if (< b 128) b (+ b #x3FFF00)) chars)
-          (unless trailing-cr (setq offset (1+ offset)))))))
+          (push (emacs-cc-coding-5--raw b) chars)
+          (unless short (setq offset (1+ offset)))))))
     (unless (= last-id emacs-cc-charset--id-ascii)
       (push (cons last-offset (cons offset last-id)) runs))
     (cons (nreverse chars) (nreverse runs))))
@@ -154,14 +175,13 @@ DOS enables the decoder's lookahead after a source CR byte."
 
 (defun emacs-cc-coding-4--decode (string coding attrs nocopy buffer)
   "Decode STRING with charset-type CODING and return (TEXT . EOL-USED)."
-  (let* ((bytes (if (multibyte-string-p string)
-                    (encode-coding-string string 'raw-text)
-                  string))
+  (let* ((bytes (emacs-cc-coding-5--source string))
          (fixed-eol (emacs-cc-coding-4--eol coding)))
     (if (and (not buffer)
              (emacs-cc-coding-4--attr attrs 'ascii-compat)
+             (stringp bytes)
              (emacs-cc-coding-4--ascii-p bytes)
-             (or (eq fixed-eol 'unix) (not (string-match-p "\r" bytes))))
+             (or (eq fixed-eol 'unix) (not (string-search "\r" bytes))))
         ;; code_convert_string's ASCII identity path bypasses annotations
         ;; and EOL detection.
         (cons (if nocopy string (string-to-multibyte bytes)) nil)
@@ -202,6 +222,8 @@ DOS enables the decoder's lookahead after a source CR byte."
 (defun emacs-cc-coding-4--encode (string coding attrs)
   "encode_coding_charset: encode STRING with charset-type CODING."
   (let* ((eol (emacs-cc-coding-4--eol coding))
+         (string (if (multibyte-string-p string) string
+                   (string-as-multibyte string)))
          (text (cond ((eq eol 'dos) (replace-regexp-in-string "\n" "\r\n" string t t))
                      ((eq eol 'mac) (replace-regexp-in-string "\n" "\r" string t t))
                      (t string)))
@@ -227,7 +249,7 @@ DOS enables the decoder's lookahead after a source CR byte."
 (defun emacs-cc-coding-4--eol-name (coding eol)
   "CODING's subsidiary for EOL, as `last-coding-system-used' reports it."
   (let ((type (coding-system-eol-type coding)))
-    (if (and eol (vectorp type))
+    (if (and eol (vectorp type) (not inhibit-eol-conversion))
         (aref type (cond ((eq eol 'dos) 1) ((eq eol 'mac) 2) (t 0)))
       coding)))
 
@@ -239,67 +261,45 @@ DOS enables the decoder's lookahead after a source CR byte."
            ((eq eol 'mac) (replace-regexp-in-string "\n" "\r" string t t))
            (t (copy-sequence string))))))
 
-(defun emacs-cc-coding-4--utf-16-unit (first second little)
-  (if little (+ first (ash second 8)) (+ (ash first 8) second)))
+(defun emacs-cc-coding-4--base (coding)
+  "Return the name that says how to convert CODING, or nil if unknown.
+That is its base, or for a system defined on top of UTF-8, `raw-text' or
+`undecided' (such as `utf-7' and `chinese-hz') the name of that type."
+  (when (and coding (symbolp coding) (coding-system-p coding))
+    (let ((base (coding-system-base coding)))
+      (if (memq base '(utf-8 utf-8-emacs utf-8-with-signature utf-8-auto
+                             raw-text no-conversion undecided prefer-utf-8))
+          base
+        (let ((type (coding-system-type base)))
+          (if (memq type '(utf-8 raw-text undecided)) type base))))))
 
-(defun emacs-cc-coding-4--utf-16-decode (string coding attrs)
-  (let* ((bytes (string-as-unibyte string))
-         (size (length bytes))
-         (bom (emacs-cc-coding-4--attr attrs 'utf-bom))
-         (little (eq (emacs-cc-coding-4--attr attrs 'utf-16-endian) 'little))
-         (index 0)
-         chars)
-    (when (and bom (>= size 2))
-      (let ((signature (emacs-cc-coding-4--utf-16-unit
-                        (aref bytes 0) (aref bytes 1) nil)))
-        (when (consp bom)
-          (cond ((= signature #xFFFE)
-                 (setq little t coding (car bom)))
-                ((= signature #xFEFF)
-                 (setq little nil coding (cdr bom)))))
-        (when (= signature (if little #xFFFE #xFEFF))
-          (setq index 2))))
-    (while (< (1+ index) size)
-      (let* ((first (aref bytes index))
-             (second (aref bytes (1+ index)))
-             (unit (emacs-cc-coding-4--utf-16-unit first second little))
-             (low (and (<= #xD800 unit #xDBFF) (< (+ index 3) size)
-                       (emacs-cc-coding-4--utf-16-unit
-                        (aref bytes (+ index 2)) (aref bytes (+ index 3)) little))))
-        (setq index (+ index 2))
-        (cond ((and low (<= #xDC00 low #xDFFF))
-               (push (+ #x10000 (ash (- unit #xD800) 10) (- low #xDC00)) chars)
-               (setq index (+ index 2)))
-              ((<= #xD800 unit #xDFFF)
-               (push (+ #x3FFF00 first) chars)
-               (push (+ #x3FFF00 second) chars))
-              (t (push unit chars)))))
-    (when (< index size)
-      (push (+ #x3FFF00 (aref bytes index)) chars))
-    (cons coding (nreverse chars))))
+(defun emacs-cc-coding-4--identity-p (coding string encode whole)
+  "Return non-nil if code_convert_string does not convert STRING at all.
+That is so for ASCII text without line ends to convert by an
+ASCII-compatible CODING.  ENCODE says which way.  A non-nil WHOLE, for a
+region or a result that is inserted, turns this off."
+  (and (not whole)
+       (let ((spec (gethash coding emacs-cc-coding--hash)))
+         (and spec (emacs-cc-coding-4--attr (aref spec 0) 'ascii-compat)))
+       (not (string-match-p "[^[:ascii:]]" string))
+       (or (eq (emacs-cc-coding-4--eol coding) 'unix)
+           (not (string-search (if encode "\n" "\r") string)))))
 
-(defun emacs-cc-coding-4--utf-16-encode (string coding attrs)
-  (let* ((little (eq (emacs-cc-coding-4--attr attrs 'utf-16-endian) 'little))
-         (eol (emacs-cc-coding-4--eol coding))
-         (text (emacs-cc-coding-3--eol-encode string eol))
-         (bytes nil))
-    (when (emacs-cc-coding-4--attr attrs 'utf-bom)
-      (setq bytes (if little (list #xFE #xFF) (list #xFF #xFE))))
-    (dolist (char (string-to-list text))
-      (if (>= char #x3FFF80)
-          (push (- char #x3FFF00) bytes)
-        (dolist (unit (cond ((< char #x10000) (list char))
-                            ((<= char #x10FFFF)
-                             (let ((offset (- char #x10000)))
-                               (list (+ #xD800 (ash offset -10))
-                                     (+ #xDC00 (logand offset #x3FF)))))
-                            (t (list #xFFFD))))
-          (let ((low (logand unit 255)) (high (ash unit -8)))
-            (push (if little low high) bytes)
-            (push (if little high low) bytes)))))
-    (apply #'unibyte-string (nreverse bytes))))
+(defun emacs-cc-coding-4--destination (string coding buffer)
+  "Return the buffer to insert the conversion of STRING by CODING into.
+BUFFER is nil or t for none."
+  (cond ((memq buffer '(nil t)) nil)
+        ((bufferp buffer) buffer)
+        (t (unless (stringp string)
+             (signal 'wrong-type-argument (list 'stringp string)))
+           (check-coding-system coding)
+           (signal 'wrong-type-argument (list 'bufferp buffer)))))
 
-;; Keep the legacy codec outside the eager C-core unit list.
+(defun emacs-cc-coding-4--conversion (coding slot)
+  "Return the function in SLOT of CODING, `post-read' or `pre-write'."
+  (let ((spec (gethash coding emacs-cc-coding--hash)))
+    (and spec (emacs-cc-coding-4--attr (aref spec 0) slot))))
+
 (autoload 'emacs-coding-mule--encode "emacs-coding-mule")
 (autoload 'emacs-coding-mule--decode "emacs-coding-mule")
 
@@ -311,32 +311,44 @@ DOS enables the decoder's lookahead after a source CR byte."
         (setq last-coding-system-used
               (emacs-cc-coding-4--eol-name coding (cdr result)))
         (car result)))
-     ((eq type 'utf-16)
-      (let* ((result (emacs-cc-coding-4--utf-16-decode string coding attrs))
-             (chars (cdr result))
-             (eol (or (emacs-cc-coding-4--eol coding)
-                      (emacs-cc-coding-4--detect-eol chars))))
-        (setq last-coding-system-used (emacs-cc-coding-4--eol-name (car result) eol))
-        (emacs-cc-coding-3--eol-decode
-         (string-to-multibyte (apply #'string chars)) eol)))
+     ((memq type '(iso-2022 shift-jis big5 utf-16))
+      (let ((result (emacs-cc-coding-5--decode string coding attrs)))
+        (setq last-coding-system-used (cdr result))
+        (car result)))
      (t (emacs-coding-mule--decode string coding nocopy buffer)))))
 
 (when (and (fboundp 'nelisp--repr) (fboundp 'decode-coding-string))
   (unless (fboundp 'emacs-cc-coding-4--decode-next)
     (let ((next (symbol-function 'decode-coding-string)))
-      ;; The Japanese provider already retains the Latin-1 fallback.
-      ;; Capturing its outer advice too would repeat that dispatch.
+      ;; Latin-1 is converted here, not by the advice of emacs-stub.el.
       (when (and (fboundp 'advice--p) (advice--p next)
-                 (eq (advice--car next) 'emacs-stub--decode-latin-1)
-                 (eq (advice--cdr next) 'emacs-cc-coding-3--decode-coding-string))
+                 (eq (advice--car next) 'emacs-stub--decode-latin-1))
         (setq next (advice--cdr next)))
       (defalias 'emacs-cc-coding-4--decode-next next))
     (defalias 'emacs-cc-coding-4--encode-next
       (symbol-function 'encode-coding-string)))
   (defun emacs-cc-coding-4--detected-eol (string)
-    "The line-end type `detect_eol' sees in the bytes STRING, or nil."
-    (and (string-match "[\n\r]" string)
-         (files-detect-eol string)))
+    "The line-end type decode_eol sees in STRING, or nil without line ends."
+    (cond ((not (string-search "\r" string))
+           (and (string-search "\n" string) 'unix))
+          ((string-match-p "\\(?:\\`\\|[^\r]\\)\n" string) 'unix)
+          ((string-search "\r\n" string) 'dos)
+          (t 'mac)))
+  (defun emacs-cc-coding-4--decode-utf-8 (bytes)
+    "Decode the unibyte BYTES as UTF-8.
+The native decoder makes characters of surrogates, which stay bytes in GNU."
+    (let ((start (if (string-search "\355" bytes) 0 (length bytes)))
+          (parts nil) end)
+      (while (setq end (string-match-p "\355[\240-\277][\200-\277]" bytes start))
+        (push (emacs-cc-coding-4--decode-next
+               (substring bytes start end) 'utf-8-unix)
+              parts)
+        (push (string-to-multibyte (substring bytes end (+ end 3))) parts)
+        (setq start (+ end 3)))
+      (let ((rest (emacs-cc-coding-4--decode-next
+                   (if parts (substring bytes start) bytes)
+                   'utf-8-unix)))
+        (if parts (apply #'concat (nreverse (cons rest parts))) rest))))
   (defun emacs-cc-coding-4--decode-plain (string coding base)
     "Decode STRING by CODING of BASE, a UTF-8 or raw-bytes system."
     (let* ((raw (memq base '(raw-text no-conversion)))
@@ -345,15 +357,19 @@ DOS enables the decoder's lookahead after a source CR byte."
                          (emacs-cc-coding-4--detected-eol string))))
            (bytes string)
            text)
-      (when (and (memq base '(utf-8-with-signature utf-8-auto))
-                 ;; `utf-8-auto' keeps a BOM that is all there is.
-                 (> (length bytes) (if (eq base 'utf-8-auto) 3 2))
+      (when (and (eq base 'utf-8-with-signature)
+                 (> (length bytes) 2)
                  (equal (substring (string-as-unibyte bytes) 0 3)
                         "\xef\xbb\xbf"))
         (setq bytes (substring (string-as-unibyte bytes) 3)))
       (setq text (cond
                   ((not raw)
-                   (emacs-cc-coding-4--decode-next bytes 'utf-8-unix))
+                   ;; Characters are kept and bytes are decoded.
+                   (emacs-cc-coding-4--decode-utf-8
+                    (if (and (multibyte-string-p bytes)
+                             (string-match-p "[^[:ascii:]]" bytes))
+                        (string-as-unibyte bytes)
+                      bytes)))
                   ;; Raw bytes stay unibyte; pure ASCII comes back multibyte.
                   ((string-match-p "[^[:ascii:]]\\|[\n\r]" bytes)
                    (string-as-unibyte (copy-sequence bytes)))
@@ -362,168 +378,135 @@ DOS enables the decoder's lookahead after a source CR byte."
              (setq text (replace-regexp-in-string "\r\n" "\n" text t t)))
             ((eq eol 'mac)
              (setq text (replace-regexp-in-string "\r" "\n" text t t))))
-      ;; `utf-8-auto' reports which of the two UTF-8 forms it read.
-      (setq last-coding-system-used
-            (emacs-cc-coding-4--eol-name
-             (cond ((not (eq base 'utf-8-auto)) coding)
-                   ((eq bytes string) 'utf-8)
-                   (t 'utf-8-with-signature))
-             eol))
+      (setq last-coding-system-used (emacs-cc-coding-4--eol-name coding eol))
       text))
-  (defun emacs-cc-coding-4--decode-detected (string coding)
-    "Decode STRING as CODING (`undecided' or `prefer-utf-8') detects it."
-    (let* ((found (detect-coding-string (string-as-unibyte string) t))
-           (base (coding-system-base found))
-           (eol (or (emacs-cc-coding-4--eol coding)
-                    (and (vectorp (coding-system-eol-type coding))
-                         (emacs-cc-coding-4--detected-eol string)))))
-      (if (or (memq base '(undecided prefer-utf-8))
-              ;; NUL in ASCII text: coding.c reports `undecided' here.
-              (and (eq base 'no-conversion)
-                   (not (string-match-p "[^[:ascii:]]" string))))
-          (let ((text (emacs-cc-coding-4--decode-next string 'utf-8-unix)))
-            (cond ((eq eol 'dos)
-                   (setq text (replace-regexp-in-string "\r\n" "\n" text t t)))
-                  ((eq eol 'mac)
-                   (setq text (replace-regexp-in-string "\r" "\n" text t t))))
-            (setq last-coding-system-used
-                  (emacs-cc-coding-4--eol-name coding eol))
-            text)
-        (emacs-cc-coding-4--decode-coding-string
-         string (emacs-cc-coding-4--eol-name base eol)))))
+  (defun emacs-cc-coding-4--decode-detected (string coding whole)
+    "Decode STRING as CODING, such as `undecided', detects it.
+WHOLE is as for `emacs-cc-coding-4--decode-text'."
+    (let ((found (emacs-cc-coding-6--detect-for-decoding string coding)))
+      (cond
+       ((not (eq found coding))
+        (emacs-cc-coding-4--decode-text string found nil (or whole t)))
+       ;; Nothing but ASCII, or no UTF-8 signature to look for.
+       (t (emacs-cc-coding-4--decode-plain
+           string coding (if (eq (emacs-cc-coding-4--base coding) 'utf-8-auto)
+                             'utf-8-with-signature 'utf-8))))))
   (defun emacs-cc-coding-4--identity (string result nocopy)
     "RESULT of converting STRING, shared with it only as NOCOPY allows."
     (cond ((and nocopy (not (eq result string)) (equal result string)) string)
           ((and (not nocopy) (eq result string)) (copy-sequence result))
           (t result)))
-  (defun emacs-cc-coding-4--decode-coding-string (string coding-system &rest rest)
-    "`decode-coding-string' with the charset-type systems of coding.c."
-    (let* ((known (and (stringp string) coding-system (symbolp coding-system)
-                       (coding-system-p coding-system)))
-           (base (and known (coding-system-base coding-system)))
-           (attrs (and known (emacs-cc-coding-4--attrs coding-system))))
-      (if (not attrs)
-          (if (memq base '(utf-8 utf-8-emacs utf-8-with-signature utf-8-auto
-                                 raw-text no-conversion undecided prefer-utf-8))
-              (let ((text (emacs-cc-coding-4--identity
-                           string
-                           (if (memq base '(undecided prefer-utf-8))
-                               (emacs-cc-coding-4--decode-detected
-                                string coding-system)
-                             (emacs-cc-coding-4--decode-plain
-                              string coding-system base))
-                           (car rest)))
-                    (buffer (nth 1 rest)))
-                (if (not buffer)
-                    text
-                  (with-current-buffer buffer (save-excursion (insert text)))
-                  (length text)))
-            (let ((text (apply #'emacs-cc-coding-4--decode-next
-                               string coding-system rest)))
-              (when (memq (and known (coding-system-type base))
-                          '(shift-jis iso-2022))
-                (let ((eol (emacs-cc-coding-4--detected-eol string)))
-                  ;; The Japanese decoder leaves CR line ends alone.
-                  (when (and (eq eol 'mac) (stringp text)
-                             (string-search "\r" text))
-                    ;; Leaves a converted string and its properties alone.
-                    (setq text (subst-char-in-string ?\r ?\n text)))
-                  (setq last-coding-system-used
-                        (emacs-cc-coding-4--eol-name coding-system eol))))
-              text))
-        (let* ((buffer (nth 1 rest))
-               (text (emacs-cc-coding-4--decode-registered
-                      string coding-system attrs (car rest) buffer)))
-          ;; The decoder can attach intervals through a temporary string
-          ;; view. Mark the returned string for the native copy and printer
-          ;; paths once its Lisp interval tree is in place.
-          (when (and (boundp 'nelisp--tp-string-properties)
-                     (gethash text nelisp--tp-string-properties))
-            (nelisp--string-mark-intervals text t))
-          (if (not buffer)
-              text
-            (with-current-buffer buffer
-              (save-excursion (insert text)))
-            (length text))))))
-  (defun emacs-cc-coding-4--used (coding string)
-    "The coding system `encode-coding-string' reports for CODING and STRING.
-`undecided' and `prefer-utf-8' stay themselves; otherwise an undecided
-line-end type becomes Unix once STRING holds a newline."
-    (let ((type (coding-system-eol-type coding)))
-      (if (and (vectorp type) (string-match-p "\n" string)
-               (not (memq (coding-system-base coding)
-                          '(undecided prefer-utf-8 utf-8-auto))))
-          (aref type 0)
-        coding)))
-  (defun emacs-cc-coding-4--encode-coding-string (string coding-system &rest rest)
-    "`encode-coding-string' with the charset-type systems of coding.c."
-    (let* ((known (and (stringp string) coding-system (symbolp coding-system)
-                       (coding-system-p coding-system)))
-           (base (and known (coding-system-base coding-system)))
-           (attrs (and known (emacs-cc-coding-4--attrs coding-system)))
-           (buffer (nth 1 rest))
+  (defun emacs-cc-coding-4--decode-text (string coding nocopy whole)
+    "Decode STRING by CODING; return nil for a system not handled here.
+With non-nil NOCOPY the result may share STRING.  WHOLE says to convert ASCII
+text too, as for a region (see `emacs-cc-coding-4--identity-p')."
+    (let* ((base (emacs-cc-coding-4--base coding))
+           (attrs (and base (emacs-cc-coding-4--attrs coding)))
+           (same (and base (emacs-cc-coding-4--identity-p
+                            coding string nil whole)))
+           (post-read (and base (not same)
+                           (emacs-cc-coding-4--conversion coding 'post-read)))
+           (text
+            (cond
+             (same
+              (setq last-coding-system-used coding)
+              (if nocopy string (string-to-multibyte string)))
+             (attrs (emacs-cc-coding-4--decode-registered
+                     string coding attrs nocopy whole))
+             ((memq base '(undecided prefer-utf-8 utf-8-auto))
+              (emacs-cc-coding-4--identity
+               string (emacs-cc-coding-4--decode-detected string coding whole)
+               nocopy))
+             ((memq base '(utf-8 utf-8-emacs utf-8-with-signature
+                                 raw-text no-conversion))
+              (emacs-cc-coding-4--identity
+               string (emacs-cc-coding-4--decode-plain string coding base)
+               nocopy)))))
+      (when post-read
+        (let ((used last-coding-system-used))
+          (setq text (emacs-cc-coding-5--post-read post-read text)
+                last-coding-system-used used)))
+      ;; The decoder can attach intervals through a temporary string view.
+      ;; Mark the returned string for the native copy and printer paths once
+      ;; its Lisp interval tree is in place.
+      (when (and (or attrs post-read)
+                 (boundp 'nelisp--tp-string-properties)
+                 (gethash text nelisp--tp-string-properties))
+        (nelisp--string-mark-intervals text t))
+      text))
+  (defun emacs-cc-coding-4--decode-coding-string
+      (string coding-system &optional nocopy buffer)
+    "Decode STRING which is encoded in CODING-SYSTEM, and return the result.
+See `decode-coding-string'; NOCOPY and BUFFER are its optional arguments."
+    (setq buffer (emacs-cc-coding-4--destination string coding-system buffer))
+    (let ((text
+           (cond ((not (stringp string)) nil)
+                 (coding-system
+                  (emacs-cc-coding-4--decode-text
+                   string coding-system nocopy buffer))
+                 (t (setq last-coding-system-used 'no-conversion)
+                    (if nocopy string (copy-sequence string))))))
+      (cond ((null text)
+             (emacs-cc-coding-4--decode-next string coding-system nocopy))
+            ((not buffer) text)
+            (t (with-current-buffer buffer (save-excursion (insert text)))
+               (length text)))))
+  (defun emacs-cc-coding-4--encode-text (string coding nocopy whole)
+    "Encode STRING by CODING; return nil for a system not handled here.
+NOCOPY and WHOLE are as for `emacs-cc-coding-4--decode-text'."
+    (let* ((base (emacs-cc-coding-4--base coding))
+           (attrs (and base (emacs-cc-coding-4--attrs coding)))
+           (type (and attrs (emacs-cc-coding-4--attr attrs 'type)))
+           (same (and base (emacs-cc-coding-4--identity-p
+                            coding string t whole)))
+           (pre-write (and base (not same)
+                           (emacs-cc-coding-4--conversion coding 'pre-write)))
+           (source (if pre-write
+                       (emacs-cc-coding-5--pre-write pre-write string)
+                     string))
            (bytes
             (cond
-             ((and (null coding-system) (stringp string))
-              (if (car rest) string (copy-sequence string)))
-             ((not known) 'next)
+             (same (if nocopy string (string-as-unibyte (copy-sequence string))))
+             ((eq type 'charset)
+              (emacs-cc-coding-4--encode source coding attrs))
+             ((eq type 'emacs-mule)
+              (emacs-coding-mule--encode source coding attrs nocopy whole))
+             (attrs (emacs-cc-coding-5--encode source coding attrs))
              ((memq base '(raw-text no-conversion))
-              (emacs-cc-coding-4--eol-encode (string-as-unibyte string)
-                                             coding-system))
-             ;; A unibyte source holds raw bytes, which pass through an
-             ;; ASCII-compatible system.
-             ((and (not (multibyte-string-p string))
-                   (coding-system-get coding-system :ascii-compatible-p)
-                   (not (memq (coding-system-type base)
-                              '(utf-16 utf-8 iso-2022 emacs-mule))))
-              (emacs-cc-coding-4--eol-encode string coding-system))
+              (emacs-cc-coding-4--eol-encode (string-as-unibyte source) coding))
              ;; Encoding with a system that only says how to detect writes
              ;; UTF-8 with its line ends.
-             ((memq base '(undecided prefer-utf-8))
-              (let ((eol (emacs-cc-coding-4--eol coding-system)))
-                (apply #'emacs-cc-coding-4--encode-next
-                       string (cond ((eq eol 'dos) 'utf-8-dos)
-                                    ((eq eol 'mac) 'utf-8-mac)
-                                    (t 'utf-8-unix))
-                       (and rest (list (car rest))))))
-             ((memq base '(utf-8-with-signature utf-8-auto utf-8-emacs))
-              (concat (if (eq base 'utf-8-emacs) ""
-                        (unibyte-string #xEF #xBB #xBF))
-                      (apply #'emacs-cc-coding-4--encode-next
-                             string
-                             (let ((eol (emacs-cc-coding-4--eol coding-system)))
-                               (cond ((eq eol 'dos) 'utf-8-dos)
-                                     ((eq eol 'mac) 'utf-8-mac)
-                                     (t 'utf-8-unix)))
-                             nil)))
-             (attrs
-              (let ((type (emacs-cc-coding-4--attr attrs 'type)))
-                (cond
-                 ((eq type 'utf-16)
-                  (emacs-cc-coding-4--utf-16-encode string coding-system attrs))
-                 ((eq type 'charset)
-                  (emacs-cc-coding-4--encode string coding-system attrs))
-                 (t (emacs-coding-mule--encode string coding-system attrs
-                                               (car rest) buffer)))))
-             (t 'next))))
-      (when (eq bytes 'next)
-        ;; The next encoder records `last-coding-system-used' itself.
-        (setq known nil)
-        (setq bytes (apply #'emacs-cc-coding-4--encode-next
-                           string coding-system (and rest (list (car rest)))))
-        (when (stringp string)
-          (setq bytes (emacs-cc-coding-4--identity string bytes (car rest)))))
-      (when known
-        (setq last-coding-system-used
-              ;; The registered encoders report the name as given.
-              (if attrs
-                  coding-system
-                (emacs-cc-coding-4--used coding-system string))))
-      (if (not (and buffer (stringp bytes)))
-          bytes
-        (with-current-buffer buffer
-          (save-excursion (insert bytes)))
-        (length bytes))))
+             (base
+              (concat (if (memq base '(utf-8-with-signature utf-8-auto))
+                          (unibyte-string #xEF #xBB #xBF)
+                        "")
+                      (emacs-cc-coding-4--encode-next
+                       (emacs-cc-coding-3--eol-encode
+                        source (emacs-cc-coding-4--eol coding))
+                       'utf-8-unix t))))))
+      ;; The encoders report the name as given.
+      (when bytes (setq last-coding-system-used coding))
+      (cond ((or (null bytes) (eq bytes string)) bytes)
+            ((and nocopy (equal bytes string)) string)
+            ((text-properties-at 0 bytes) (substring-no-properties bytes))
+            (t bytes))))
+  (defun emacs-cc-coding-4--encode-coding-string
+      (string coding-system &optional nocopy buffer)
+    "Encode STRING to CODING-SYSTEM, and return the result.
+See `encode-coding-string'; NOCOPY and BUFFER are its optional arguments."
+    (setq buffer (emacs-cc-coding-4--destination string coding-system buffer))
+    (let ((bytes
+           (cond ((not (stringp string)) nil)
+                 (coding-system
+                  (emacs-cc-coding-4--encode-text
+                   string coding-system nocopy buffer))
+                 (t (setq last-coding-system-used 'no-conversion)
+                    (if nocopy string (copy-sequence string))))))
+      (cond ((null bytes)
+             (emacs-cc-coding-4--encode-next string coding-system nocopy))
+            ((not buffer) bytes)
+            (t (with-current-buffer buffer (save-excursion (insert bytes)))
+               (length bytes)))))
   ;; emacs-stub.el's Latin-1 shortcut advises both names for a reader without
   ;; charset-type systems.  A `defalias' keeps that advice, which would then
   ;; answer Latin-1 itself, without `last-coding-system-used' or the
@@ -532,11 +515,6 @@ line-end type becomes Unix once STRING holds a newline."
     (advice-remove 'decode-coding-string #'emacs-stub--decode-latin-1))
   (when (fboundp 'emacs-stub--encode-latin-1)
     (advice-remove 'encode-coding-string #'emacs-stub--encode-latin-1))
-  ;; Region conversion delegates to the registered string converters.
-  (unless (memq 'emacs-mule nelisp--coding-region-systems)
-    (setq nelisp--coding-region-systems
-          (append nelisp--coding-region-systems
-                  '(emacs-mule emacs-mule-unix emacs-mule-dos emacs-mule-mac))))
   (defalias 'decode-coding-string #'emacs-cc-coding-4--decode-coding-string)
   (defalias 'encode-coding-string #'emacs-cc-coding-4--encode-coding-string))
 

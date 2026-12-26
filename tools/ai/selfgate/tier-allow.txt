@@ -163,3 +163,30 @@ emacs-process--unique-name	runs once per process start, file lock or overridden 
 emacs-subr-extras--process-id-syscall	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 nelisp--lock-file-name	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 nelisp--lock-host	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+emacs-cc-coding-2--detect-bytes	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-2--iso-detection	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-2--mule-detection	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-2--pair-detection	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--bytes	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--decode-coding-string	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--encode-coding-string	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--eol-decode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--euc-char	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--euc-decode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--euc-encode-char	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--euc-planes	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--japanese-decode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--japanese-encode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--japanese-spec	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--jis7-decode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--jis7-encode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--name-spec	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--registry-spec	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--sjis-char	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--unencodable-p	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--unibyte	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-4--utf-16-decode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-4--utf-16-encode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-4--utf-16-unit	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-coding-systems--find-for-text	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+files--decode-file-bytes	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
