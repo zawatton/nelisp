@@ -30918,6 +30918,32 @@ reflects the table's current contents."
      ((and (<= 32 char) (< char 127)) 1)
      (t (nelisp--character-width char)))))
 
+(defun nelisp--composed-string-width (string table)
+  "`string-width' of STRING with `composition' properties (character.c):
+a valid relative composition is as wide as its widest component."
+  (let ((i 0) (width 0) (n (length string)))
+    (while (< i n)
+      (let* ((value (get-text-property i 'composition string))
+             (header (and (consp value) (car value)))
+             (end (and (consp header)
+                       (next-single-property-change i 'composition string n))))
+        (if (and end (eql (- end i) (car header)))
+            (let ((components (cdr header))
+                  (widest 0))
+              (cond ((null components) (setq components (substring string i end)))
+                    ((integerp components) (setq components (list components))))
+              (setq components (vconcat components))
+              ;; A rule-based composition alternates characters and rules.
+              (dotimes (k (length components))
+                (when (or (stringp (cdr header)) (null (cdr header))
+                          (= (% k 2) 0))
+                  (setq widest (max widest (nelisp--display-char-width
+                                            (aref components k) table)))))
+              (setq width (+ width widest) i end))
+          (setq width (+ width (nelisp--display-char-width (aref string i) table))
+                i (1+ i)))))
+    width))
+
 (defun string-width (string &optional from to)
   "Return the display width of STRING (or its FROM..TO part) in columns."
   (unless (stringp string)
@@ -30926,7 +30952,11 @@ reflects the table's current contents."
   (let ((table (nelisp--active-display-table)))
     (when (and table (nelisp--display-table-empty-p table))
       (setq table nil))
-    (or (and (or (null table) (nelisp--display-table-ascii-plain-p table))
+    (or (and (> (length string) 0)
+             (fboundp 'text-property-not-all)
+             (text-property-not-all 0 (length string) 'composition nil string)
+             (nelisp--composed-string-width string table))
+        (and (or (null table) (nelisp--display-table-ascii-plain-p table))
              (nelisp--string-width-fast
               string nelisp--format-width-ranges
               (cond (table t)

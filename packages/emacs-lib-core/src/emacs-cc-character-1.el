@@ -61,4 +61,17 @@ character is not ASCII nor 8-bit character, an error is signaled."
         (error "Not an ASCII nor an 8-bit character: %d" char)
       byte)))
 
+;; character.c starts `printable-chars' with ASCII graphics and everything
+;; from U+00A0; characters.el then clears surrogates and unassigned codes.
+(unless (aref printable-chars ?a)
+  (set-char-table-range printable-chars '(32 . 126) t)
+  (set-char-table-range printable-chars '(160 . #x3fffff) t)
+  (let ((table (and (fboundp 'unicode-property-table-internal)
+                    (unicode-property-table-internal 'general-category))))
+    (when table
+      (map-char-table (lambda (key value)
+                        (when (memq value '(Cs Cn))
+                          (set-char-table-range printable-chars key nil)))
+                      table))))
+
 (provide 'emacs-cc-character-1)

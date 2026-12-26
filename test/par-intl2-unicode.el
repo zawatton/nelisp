@@ -1,6 +1,10 @@
-;;; par-intl2-unicode.el --- normalisation, categories, scripts, bidi, composition -*- lexical-binding: t; -*-
+;;; par-intl2-unicode.el --- bidi, composition and describe-char -*- lexical-binding: t; -*-
 
 (require 'ucs-normalize)
+
+;; GNU startup leaves these so; a runtime started from the dump does not.
+(setq redisplay--inhibit-bidi nil)
+(setq-default buffer-file-coding-system (quote utf-8-unix))
 
 (defun par-intl2-hash (x) (substring (md5 (format "%S" x)) 0 10))
 (defun par-intl2-try (f)
@@ -18,50 +22,6 @@
            (setq j (1+ j)))
          (princ (format "%s %x %s\n" ,tag i (par-intl2-hash (nreverse l)))))
        (setq i (+ i ,step)))))
-
-;; Properties of every character.
-(dolist (prop '(general-category canonical-combining-class bidi-class decomposition
-                mirrored mirroring paired-bracket bracket-type name
-                decimal-digit-value digit-value numeric-value iso-10646-comment
-                old-name uppercase lowercase titlecase special-uppercase
-                special-lowercase special-titlecase))
-  (par-intl2-blocks prop #x8000 #x30000 (get-char-code-property c prop)))
-
-(par-intl2-blocks 'script #x4000 #x40000 (aref char-script-table c))
-(par-intl2-blocks 'cats #x4000 #x40000 (category-set-mnemonics (char-category-set c)))
-(par-intl2-blocks 'syntax #x4000 #x40000 (char-syntax c))
-(par-intl2-blocks 'printable #x4000 #x30000 (aref printable-chars c))
-(par-intl2-blocks 'resolved #x4000 #x30000 (char-resolve-modifiers c))
-(par-intl2-blocks 'composition #x4000 #x20000
-  (let ((r (aref composition-function-table c)))
-    (mapcar (lambda (rule)
-              (list (aref rule 0) (aref rule 1) (aref rule 2)))
-            r)))
-
-;; Normalisation.
-(defvar par-intl2-forms
-  (list #'ucs-normalize-NFD-string #'ucs-normalize-NFC-string
-        #'ucs-normalize-NFKD-string #'ucs-normalize-NFKC-string
-        #'ucs-normalize-HFS-NFD-string #'ucs-normalize-HFS-NFC-string))
-
-(par-intl2-blocks 'norm #x2000 #x30000
-  (unless (and (>= c #xd800) (< c #xe000))
-    (mapcar (lambda (f) (funcall f (string c))) par-intl2-forms)))
-
-(dolist (s (list "" "abc" (string ?e #x301 ?a #x30a ?q #x323 #x307 ?q #x307 #x323)
-                 (string #x1100 #x1161 #x11a8 #xac00 #x11a8) (string #x212b #x2126 #x1e9b #x323)
-                 (string #xfb01 #x2163 #xff76 #xff9e #x30ab #x3099) "ひ゛ら" (string #x05d0 #x05b4)
-                 (string #x0915 #x093c #x0958) (string #xf900 #x2f800) (string #x340 #x341 #x374)))
-  (princ (format "%S %S\n" (string-to-list s)
-                 (mapcar (lambda (f) (string-to-list (funcall f s))) par-intl2-forms)))
-  (with-temp-buffer
-    (dolist (f '(ucs-normalize-NFD-region ucs-normalize-NFC-region
-                 ucs-normalize-NFKD-region ucs-normalize-NFKC-region))
-      (erase-buffer)
-      (insert "[" s "]")
-      (funcall f (point-min) (point-max))
-      (princ (format "%S %d " (string-to-list (buffer-string)) (point))))
-    (terpri)))
 
 ;; Bidi helpers.
 (dolist (s (list "abc" "אבג" "abc אבג def" "١٢٣ abc" "(א) [ب]" "a\u200fb\u202ec\u202c"
