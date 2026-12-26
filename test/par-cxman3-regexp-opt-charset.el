@@ -1,0 +1,11 @@
+;; -*- lexical-binding: t; -*-
+(require 'regexp-opt)
+(defun cxman3-regexp-opt-capture (thunk)
+  (condition-case err (funcall thunk) (error (list 'error (car err) (cdr err)))))
+(prin1 (list (regexp-opt-charset '(?a ?b ?c ?d ?e))
+             (regexp-opt-charset '(?a))
+             (regexp-opt-charset nil)
+             (cxman3-regexp-opt-capture (lambda () (regexp-opt-charset "abc")))
+             (cxman3-regexp-opt-capture (lambda () (regexp-opt-charset '(?a 100000)))))
+(terpri)
+)
