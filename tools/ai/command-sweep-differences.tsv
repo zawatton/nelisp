@@ -17,7 +17,6 @@ antlr-show-makefile-rules	9	MATCH (21 22 #<killed buffer>)	MATCH nil
 apropos-local-variable	12	  Non-nil if Abbrev mode is enabled.	  Non-nil if Abbrev mode is enabled (parity fallback).
 apropos-variable	1	Type C-x 1 to remove help window.  	NAME apropos-variable
 artist-mode	13	MATCH (20 21 #<killed buffer>)	MATCH nil
-authinfo-mode	9	MATCH nil	MATCH (69 70 69 70)
 bash-ts-mode	1	NAME bash-ts-mode	Cloning repository
 benchmark	1	Elapsed time: 0.008993s	NAME benchmark
 bovine-grammar-mode	9	MATCH (0 9)	MATCH nil
@@ -47,9 +46,7 @@ comint-redirect-send-command	1	Command: NAME comint-redirect-send-command	NAME c
 complete-tag	9	MATCH (45 46 #<killed buffer>)	MATCH nil
 compose-last-chars	12	"ERROR \compose-last-chars must be bound to an event with parameters\"""""	ERROR nil
 context-menu-open	9	MATCH (17 18 #<killed buffer>)	MATCH (1 6 #<buffer *command-sweep*>)
-cperl-mode	9	MATCH nil	MATCH (8 13 10 13)
 css-lookup-symbol	9	MATCH (0 5)	MATCH (5 10 6 10)
-css-mode	9	MATCH nil	MATCH (0 0 0 0)
 css-ts-mode	1	NAME css-ts-mode	Cloning repository
 customize	40	"\ 264 265 (face (:underline t)) 265 270 (custom-data emacs) 333 382 (face custom-state) 410 417 (custom-data editing) 418 424 (display (space :align-to 20)) 456 467 (custom-data convenience) 468 474 (display (space :align-to 20)) 516 521 (custom-data files) 522 528 (display (space :align-to 20)) 556 560 (custom-data text) 561 567 (display (space :align-to 20)) 600 604 (custom-data data) 605 611 (display (space :align-to 20)) 651 659 (custom-data external) 660 666 (display (space :align-to 20)) 716 722 (display (space :align-to 20)) 779 790 (custom-data programming) 791 797 (display (space :align-to 20)) 842 854 (custom-data applications) 855 861 (display (space :align-to 20)) 893 904 (custom-data development) 905 911 (display (space :align-to 20)) 954 965 (custom-data environment) 966 972 (display (space :align-to 20)) 1009 1014 (custom-data faces) 1015 1021 (display (space :align-to 20)) 1050 1054 (custom-data help) 1055 1061 (display (space :align-to 20)) 1094 1104 (custom-data multimedia) 1105 1111 (display (space :align-to 20)) 1164 1169 (custom-data local) 1170 1176 (display (space :align-to 20)) 1202 1211 (custom-data ring-bell) 1212 1218 (display (space :align-to 20)) 1256 1257 (face (:underline t)))"""	"\ 264 265 (face (:underline t)) 265 270 (custom-data emacs) 333 382 (face custom-state) 410 417 (custom-data editing) 418 420 (display (space :align-to 20)) 420 424 (display (space :align-to 20)) 456 467 (custom-data convenience) 468 470 (display (space :align-to 20)) 470 474 (display (space :align-to 20)) 516 521 (custom-data files) 522 524 (display (space :align-to 20)) 524 528 (display (space :align-to 20)) 556 560 (custom-data text) 561 563 (display (space :align-to 20)) 563 567 (display (space :align-to 20)) 600 604 (custom-data data) 605 607 (display (space :align-to 20)) 607 611 (display (space :align-to 20)) 651 659 (custom-data external) 660 662 (display (space :align-to 20)) 662 666 (display (space :align-to 20)) 716 718 (display (space :align-to 20)) 718 722 (display (space :align-to 20)) 779 790 (custom-data programming) 791 793 (display (space :align-to 20)) 793 797 (display (space :align-to 20)) 842 854 (custom-data applications) 855 857 (display (space :align-to 20)) 857 861 (display (space :align-to 20)) 893 904 (custom-data development) 905 907 (display (space :align-to 20)) 907 911 (display (space :align-to 20)) 954 965 (custom-data environment) 966 968 (display (space :align-to 20)) 968 972 (display (space :align-to 20)) 1009 1014 (custom-data faces) 1015 1017 (display (space :align-to 20)) 1017 1021 (display (space :align-to 20)) 1050 1054 (custom-data help) 1055 1057 (display (space :align-to 20)) 1057 1061 (display (space :align-to 20)) 1094 1104 (custom-data multimedia) 1105 1107 (display (space :align-to 20)) 1107 1111 (display (space :align-to 20)) 1164 1169 (custom-data local) 1170 1172 (display (space :align-to 20)) 1172 1176 (display (space :align-to 20)) 1202 1211 (custom-data ring-bell) 1212 1214 (display (space :align-to 20)) 1214 1218 (display (space :align-to 20)) 1256 1257 (face (:underline t)))"""
 customize-apropos-groups	4	Creating customization items ... 3%	Creating customization items ... 2%
@@ -142,15 +139,11 @@ emerge-buffers	1	NAME emerge-buffers	Auto-saving...done
 emerge-buffers-with-ancestor	1	NAME emerge-buffers-with-ancestor	Auto-saving...done
 emerge-files	1	Auto-saving...	Auto-saving...done
 emerge-files-with-ancestor	1	Auto-saving...	Auto-saving...done
-emerge-merge-directories	9	MATCH nil	MATCH (20 21)
 emerge-revisions	1	Auto-saving...	Auto-saving...done
 emerge-revisions-with-ancestor	1	Auto-saving...	Auto-saving...done
-emoji-describe	10	MATCH nil	MATCH (0 70 63 70 64 70)
 emoji-insert	9	MATCH (0 0 nil nil nil nil nil nil 0 0)	MATCH (5 6 nil nil nil nil nil nil 5 6 #<killed buffer>)
 emoji-list	4	\ud83d\ude00\ud83d\ude03\ud83d\ude04\ud83d\ude01\ud83d\ude06\ud83d\ude05\ud83e\udd23\ud83d\ude02\ud83d\ude42\ud83d\ude43\ud83e\udee0\ud83d\ude09\ud83d\ude0a\ud83d\ude07	
-emoji-list-select	7	MATCH nil	MATCH (0 70 63 70 64 70)
 emoji-search	9	MATCH nil	MATCH (0 70 63 70 64 70)
-emoji-zoom-reset	9	MATCH nil	MATCH (0 70 63 70 64 70)
 enable-command	12	"ERROR \Invalid command name \u2018a\u2019\"""""	"ERROR \Invalid command name \u2018command-sweep-main\u2019\"""""
 encode-hz-buffer	6	MARK 1	MARK 6
 encode-hz-region	12	ERROR nil	"ERROR \Invalid coding system: iso-2022-7bit\"""""
@@ -166,18 +159,12 @@ epatch-buffer	1	Applying patch ... 	NAME epatch-buffer
 erevision	1		NAME erevision
 ethio-input-special-character	1	Input number: 1.\\xf6\\xa0\\x87\\x81  2.\\xf6\\xa0\\x87\\x82  3.\\xf6\\xa0\\x87\\x83  4.\\xf6\\xa0\\x87\\x84  5.\\xf6\\xa0\\x87\\x80	NAME ethio-input-special-character
 ethio-replace-space	1	Replace spaces to: 1 (sg col), 2 (dbl col), 3 (Ethiopic)	NAME ethio-replace-space
-eudc-edit-hotlist	13	MATCH nil	MATCH (10 11 #<buffer  *Custom-Work*>)
 eudc-expand-inline	9	MATCH (1 1 1 1)	MATCH (1 1 1 1 #<buffer *command-sweep*>)
 eudc-expand-try-all	9	MATCH (1 1 1 1)	MATCH (1 1 1 1 #<buffer *command-sweep*>)
 eudc-get-phone	1	Surname: NAME eudc-get-phone	NAME eudc-get-phone
-eudc-load-eudc	9	MATCH nil	MATCH (10 11 #<buffer  *Custom-Work*>)
-eudc-query-form	10	MATCH nil	MATCH (10 11 #<buffer  *Custom-Work*>)
-eudc-set-server	9	MATCH nil	MATCH (10 11 #<buffer  *Custom-Work*>)
 eval-buffer	1	Warning (files): Missing \u2018lexical-binding\u2019 cookie in #<buffer *command-sweep*>.	NAME eval-buffer
-f90-mode	9	MATCH nil	MATCH (9 10 #<buffer  *Custom-Work*>)
 fetch-bytecode	12	ERROR nil	"ERROR \Wrong type argument: commandp, fetch-bytecode\"""""
 ffap	17	UID:44280508374744296	UID:240598145
-ffap-bindings	9	MATCH nil	MATCH (69 70 69 70)
 ffap-next	10	MATCH nil	MATCH (69 70 69 70)
 file-cache-add-directory	1	Filecache: cached 5247 file names.	Filecache: cached 5268 file names.
 file-cache-add-directory-using-find	9	MATCH (1 16 #<killed buffer>)	MATCH (1584 1642 #<killed buffer>)
@@ -202,7 +189,6 @@ format-find-file	17	UID:44280508374744296	UID:240598145
 format-insert-file	17	UID:44280508374744296	UID:240598145
 forms-find-file	1	Warning (files): Missing \u2018lexical-binding\u2019 cookie in #<buffer cxcmd-file>.	NAME forms-find-file
 forms-mode	1	Warning (files): Missing \u2018lexical-binding\u2019 cookie in #<buffer *command-sweep*>.	NAME forms-mode
-fortran-mode	9	MATCH nil	MATCH (13 14)
 full-calc	9	MATCH (68 69 #<killed buffer>)	MATCH (1 6 #<buffer *Calculator*>)
 fullwidth-region	6	MARK 6	MARK 5
 fullwidth-word	2	"TEXT \\uff41\uff4c\uff50\uff48\uff41 beta"""	"TEXT \alpha beta"""
@@ -278,7 +264,6 @@ isearchb-activate	1	Package iswitchb is deprecated	NAME isearchb-activate
 iswitchb-mode	1	Package iswitchb is deprecated	NAME iswitchb-mode
 japanese-zenkaku-region	6	MARK 6	MARK 5
 java-ts-mode	1	NAME java-ts-mode	Cloning repository
-js-base-mode	9	MATCH nil	MATCH (0 7 0 3)
 js-ts-mode	1	NAME js-ts-mode	Cloning repository
 json-ts-mode	1	NAME json-ts-mode	Cloning repository
 key-translate-remove	12	ERROR nil	"ERROR \Wrong type argument: char-table-p, nil\"""""
@@ -290,7 +275,6 @@ kill-some-buffers	2	"TEXT "";; This buffer is for text that is not saved, and fo
 kkc-region	1	Loading /tmp/cxcmd-home/.emacs.d/kkcrc...	NAME kkc-region
 kmacro-keymap	12	"ERROR \Wrong type argument: commandp, kmacro-keymap\"""""	"ERROR \Invalid function: kmacro-keymap\"""""
 kmacro-name-last-macro	1	Name for last kbd macro: NAME kmacro-name-last-macro	NAME kmacro-name-last-macro
-less-css-mode	9	MATCH nil	MATCH (0 0 0 0)
 lisp-complete-symbol	2	"TEXT \custom--sort-alphabetically beta"""	"TEXT \-alpha beta"""
 lisp-interaction-mode-menu	12	"ERROR \lisp-interaction-mode-menu must be bound to an event with parameters\"""""	ERROR nil
 lisp-mode-menu	12	"ERROR \lisp-mode-menu must be bound to an event with parameters\"""""	ERROR nil
@@ -307,12 +291,6 @@ load-library	9	MATCH (1 6 5 6)	MATCH (1 6 5 6 #<buffer *command-sweep*>)
 lua-ts-inferior-lua	2	"TEXT \alpha beta"""	"TEXT \\"""""
 lua-ts-mode	1	NAME lua-ts-mode	Cloning repository
 make-indirect-buffer	12	"ERROR \No such buffer: \u2018a\u2019\"""""	"ERROR \Buffer name \u2018*command-sweep*\u2019 is in use\"""""
-makefile-automake-mode	9	MATCH nil	MATCH (139 144)
-makefile-bsdmake-mode	9	MATCH nil	MATCH (139 144)
-makefile-gmake-mode	9	MATCH nil	MATCH (139 144)
-makefile-imake-mode	9	MATCH nil	MATCH (139 144)
-makefile-makepp-mode	9	MATCH nil	MATCH (139 144)
-makefile-mode	9	MATCH nil	MATCH (139 144)
 malloc-info	4	"  <size from=\1665\"" to=\""1665\"" total=\""1665\"" count=\""1\""/>"""	"  <size from=\33\"" to=\""33\"" total=\""15114\"" count=\""458\""/>"""
 memory-report	2	Gathering data...done	NAME memory-report
 menu-bar-mode	1	Menu-Bar mode enabled	Menu-Bar mode disabled
@@ -333,9 +311,7 @@ message-resend	10	MATCH (120 121 #<buffer  *message resend*>)	MATCH (0 19 18 19)
 message-supersede	9	MATCH nil	MATCH (206 212 208 212)
 message-unbold-region	9	MATCH nil	MATCH (206 212 208 212)
 message-wide-reply	2	"TEXT \Subject: Re: none"""	"TEXT \alpha beta"""
-mh-fully-kill-draft	9	MATCH nil	MATCH (206 212 208 212)
 mh-version	1	No MH variant found on the system	NAME mh-version
-mhtml-mode	9	MATCH nil	MATCH (0 10)
 mhtml-ts-mode	1	NAME mhtml-ts-mode	Cloning repository
 minibuffer-choose-completion-or-exit	3	\u0007NAME minibuffer-choose-completion-or-exit	NAME minibuffer-choose-completion-or-exit
 minibuffer-complete	2	\u0007NAME minibuffer-complete	NAME minibuffer-complete
@@ -371,25 +347,19 @@ nslookup	2	"TEXT \alpha beta"""	"TEXT \\"""""
 nslookup-host	11	"ERROR \Searching for program: No such file or directory, nslookup\"""""	ERROR nil
 occur-edit-mode	10	MATCH (33 34 #<killed buffer>)	MATCH nil
 occur-menu-map	12	"ERROR \occur-menu-map must be bound to an event with parameters\"""""	ERROR nil
-octave-mode	9	MATCH nil	MATCH (0 1)
 org-agenda	18	MATCH (8 11 nil nil 9 9 9 10 10 11)	MATCH (0 19 18 19)
 org-agenda-list	16	MATCH (8 11 nil nil 9 9 9 10 10 11)	MATCH (0 19 18 19)
 org-agenda-to-appt	10	MATCH nil	MATCH (0 15 0 13 2 12)
 org-babel-load-file	1	Tangled 0 code blocks from cxcmd-file	NAME org-babel-load-file
-org-calendar-goto-agenda	9	MATCH nil	MATCH (0 15 0 13 2 12)
-org-capture-import-remember-templates	9	MATCH nil	MATCH (0 15 0 13 2 12)
 org-capture-string	1	Initial text: NAME org-capture-string	
 org-customize	1	Creating group...	Problems while trying to load export backend \u2018odt\u2019
-org-cycle-agenda-files	9	MATCH nil	MATCH (0 15 0 13 2 12)
 org-koma-letter-export-as-latex	1	NAME org-koma-letter-export-as-latex	Problems while trying to load export backend \u2018odt\u2019
 org-koma-letter-export-to-latex	1	NAME org-koma-letter-export-to-latex	Problems while trying to load export backend \u2018odt\u2019
 org-search-view	4	"\ 0 13 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search org-agenda-structural-header t face org-agenda-structure) 13 14 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search org-agenda-structural-header t) 14 15 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search org-agenda-structural-header t face org-agenda-structure-filter) 15 16 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search) 16 23 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 23 24 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 24 25 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 25 27 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 27 28 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 28 29 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 29 30 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 30 48 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 48 49 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 49 50 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 50 51 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 51 53 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 53 54 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 54 55 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 55 56 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 56 76 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 76 77 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 77 80 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 80 81 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 81 82 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 82 83 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 83 102 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 102 103 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search))"""	"\ 0 13 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search org-agenda-structural-header t face org-agenda-structure) 13 14 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search org-agenda-structural-header t) 14 15 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search org-agenda-structural-header t face org-agenda-structure-filter) 15 16 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search) 16 23 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 23 24 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 24 28 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 28 29 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 29 49 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 49 50 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 50 54 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 54 55 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 55 77 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 77 80 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 80 81 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 81 82 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 82 102 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 102 103 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search))"""
 org-store-agenda-views	2	"TEXT \alpha beta"""	"TEXT \\"""""
 org-submit-bug-report	1	Formatting bug report buffer...	NAME org-submit-bug-report
-org-switchb	7	MATCH nil	MATCH (0 15 0 13 2 12)
 org-tags-view	4	"\ 0 26 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags org-agenda-structural-header t short-heading \""Match: a\"" face org-agenda-structure) 26 27 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags org-agenda-structural-header t) 27 28 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags org-agenda-structural-header t face org-agenda-structure-filter) 28 29 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags) 29 36 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags face org-agenda-structure-secondary) 36 39 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags font-lock-face help-key-binding face org-agenda-structure-secondary) 39 40 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags face org-agenda-structure-secondary) 40 41 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags font-lock-face help-key-binding face org-agenda-structure-secondary) 41 42 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags face org-agenda-structure-secondary) 42 58 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags face org-agenda-structure-secondary) 58 59 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags))"""	"\ 0 26 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags org-agenda-structural-header t short-heading \""Match: a\"" face org-agenda-structure) 26 27 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags org-agenda-structural-header t) 27 28 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags org-agenda-structural-header t face org-agenda-structure-filter) 28 29 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags) 29 36 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags face org-agenda-structure-secondary) 36 39 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags font-lock-face help-key-binding face org-agenda-structure-secondary) 39 40 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags face org-agenda-structure-secondary) 40 41 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags font-lock-face help-key-binding face org-agenda-structure-secondary) 41 58 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags face org-agenda-structure-secondary) 58 59 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags))"""
 org-todo-list	4	"\ 0 34 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo org-agenda-structural-header t short-heading \""ToDo: ALL\"" face org-agenda-structure) 34 35 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo org-agenda-structural-header t) 35 38 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo org-agenda-structural-header t face org-agenda-structure-filter) 38 39 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo) 39 48 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 48 49 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo font-lock-face help-key-binding face org-agenda-structure-secondary) 49 50 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 50 57 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 57 58 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 58 60 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 60 61 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo font-lock-face help-key-binding face org-agenda-structure-secondary) 61 62 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 62 89 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 89 90 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo))"""	"\ 0 34 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo org-agenda-structural-header t short-heading \""ToDo: ALL\"" face org-agenda-structure) 34 35 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo org-agenda-structural-header t) 35 38 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo org-agenda-structural-header t face org-agenda-structure-filter) 38 39 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo) 39 48 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 48 49 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo font-lock-face help-key-binding face org-agenda-structure-secondary) 49 60 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 60 61 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo font-lock-face help-key-binding face org-agenda-structure-secondary) 61 89 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 89 90 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo))"""
-org-toggle-sticky-agenda	9	MATCH nil	MATCH (0 15 0 13 2 12)
 org-version	1	Org mode version 9.8.7 (release_9.8.7 @ /workspace/nelisp-toolchain/emacs-31.1/share/emacs/31.1/lisp/org/)	Org mode version 9.8.7 (release_9.8.7 @ /workspace/nelisp/vendor/emacs-lisp/org/)
 outlineify-sticky	15	MATCH (0 0)	MATCH nil
 outlinify-sticky	15	MATCH (0 0)	MATCH nil
@@ -487,8 +457,6 @@ rng-nxml-mode-init	10	MATCH (6 7 #<buffer *command-sweep*>)	MATCH nil
 rng-validate-mode	11	MATCH (6 7 #<buffer *command-sweep*>)	MATCH nil
 rot13-region	6	MARK 6	MARK 5
 rsh	1	Open rsh connection to host: NAME rsh	NAME rsh
-rst-minor-mode	10	MATCH nil	MATCH (0 26 4 26)
-rst-mode	9	MATCH nil	MATCH (0 26 4 26)
 ruby-ts-mode	1	NAME ruby-ts-mode	Cloning repository
 run-at-time	1	Run at time: NAME run-at-time	NAME run-at-time
 run-lisp	2	"TEXT \alpha beta"""	"TEXT \\"""""
@@ -498,7 +466,6 @@ run-scheme	2	"TEXT \alpha beta"""	"TEXT \\"""""
 run-with-timer	1	Run after delay (seconds): NAME run-with-timer	NAME run-with-timer
 rust-ts-mode	1	NAME rust-ts-mode	Cloning repository
 savehist-mode	10	MATCH (0 0 0 0 0 0)	MATCH (0 19 18 19)
-scss-mode	9	MATCH nil	MATCH (0 0 0 0)
 search-backward	1	Search backward: NAME search-backward	NAME search-backward
 search-backward-regexp	1	RE search backward: NAME search-backward-regexp	NAME search-backward-regexp
 search-emacs-glossary	2	"TEXT #(\File: emacs.info,  Node: Glossary,  Next: Acknowledgments,  Prev: Manifesto,  Up: Top"""	"TEXT \alpha beta"""
@@ -514,9 +481,6 @@ server-mode	1	Server mode enabled	NAME server-mode
 set-face-font	12	"ERROR \Symbol\u2019s function definition is void: fontset-list\"""""	"ERROR \Window system is not in use or not initialized\"""""
 set-goal-column	10	MATCH (23 24 #<killed buffer>)	MATCH nil
 set-selective-display	1	NAME set-selective-display	selective-display set to nil.NAME set-selective-display
-sh-base-mode	9	MATCH nil	MATCH (0 1)
-sh-mode	12	MATCH nil	MATCH (0 1)
-shadow-define-literal-group	9	MATCH nil	MATCH (0 0)
 shr-render-region	2	"TEXT \alpha beta"""	"TEXT \ beta"""
 sieve-manage	10	MATCH (0 1)	MATCH nil
 skeleton-pair-insert-maybe	1	\u0007NAME skeleton-pair-insert-maybe	NAME skeleton-pair-insert-maybe
@@ -534,7 +498,6 @@ spam-initialize	12	ERROR nil	"ERROR \Cannot open load file: No such file or dire
 spam-report-agentize	12	ERROR nil	"ERROR \Cannot open load file: No such file or directory, spam-report\"""""
 spam-report-deagentize	12	ERROR nil	"ERROR \Cannot open load file: No such file or directory, spam-report\"""""
 spook	1	Checking authorization...	NAME spook
-sql-mode	9	MATCH nil	MATCH (69 70 69 70)
 srecode-template-mode	10	MODE srecode-template-mode	MODE text-mode
 srt-mode	10	MODE srecode-template-mode	MODE text-mode
 strokes-decode-buffer	1	Strokifying *command-sweep*...	Strokifying #<buffer *command-sweep*>...
@@ -564,14 +527,12 @@ timeclock-when-to-leave-string	9	MATCH nil	MATCH (639 660 639 640 641 645 646 64
 timeclock-workday-elapsed-string	9	MATCH nil	MATCH (639 660 639 640 641 645 646 648 649 651 652 654 655 657 658 660 660 660 #<killed buffer>)
 timeclock-workday-remaining-string	9	MATCH nil	MATCH (639 660 639 640 641 645 646 648 649 651 652 654 655 657 658 660 660 660 #<killed buffer>)
 todo-mode	10	MATCH (18 19 #<killed buffer>)	MATCH nil
-toggle-viper-mode	9	MATCH nil	MATCH (4 7 4 7)
 toml-ts-mode	1	NAME toml-ts-mode	Cloning repository
 touch-screen-hold	12	"ERROR \touch-screen-hold must be bound to an event with parameters\"""""	ERROR nil
 traceroute	1	Target: NAME traceroute	NAME traceroute
 treesit-install-language-grammar	2	Cloning repository	NAME treesit-install-language-grammar
 tumme	1	Marking matching files...	NAME tumme
 type-break-mode	10	MATCH (0 2)	MATCH (0 19 18 19)
-typescript-ts-base-mode	9	MATCH nil	MATCH (0 7 0 3)
 undefined	2	\u0007NAME undefined	NAME undefined
 unfill-paragraph	2	"TEXT \alpha beta gamma delta"""	"TEXT \alpha beta"""
 update-directory-autoloads	1	Package autoload is deprecated	NAME update-directory-autoloads
@@ -593,7 +554,6 @@ vc-root-version-diff	2	fatal: not a git repository (or any of the parent directo
 vc-switch-working-tree	9	MATCH (51 52 #<killed buffer>)	MATCH (0 0)
 vc-version-diff	3	"TEXT \warning: refname 'a' is ambiguous."""	"TEXT \\"""""
 vc-version-ediff	2		NAME vc-version-ediff
-vhdl-mode	10	MATCH nil	MATCH (0 8 0 8 8 8)
 view-buffer	2	"TEXT \\"""""	"TEXT \alpha beta"""
 view-emacs-FAQ	2	"TEXT #(\File: efaq.info,  Node: Top,  Next: FAQ notation,  Up: (dir)"""	"TEXT \alpha beta"""
 view-emacs-debugging	2	"TEXT #(\Debugging GNU Emacs"""	"TEXT \alpha beta"""
@@ -602,7 +562,6 @@ view-emacs-todo	2	"TEXT #(\Emacs TODO List                                      
 view-external-packages	2	"TEXT #(\File: efaq.info,  Node: Packages that do not come with Emacs,  Next: Spell-checkers,  Prev: Finding a package with particular functionality,  Up: Finding Emacs and related packages"""	"TEXT \alpha beta"""
 view-hello-file	1	Enriched: decoding document...	NAME view-hello-file
 view-order-manuals	2	"TEXT #(\File: emacs.info,  Node: Distrib,  Next: Intro,  Prev: Top,  Up: Top"""	"TEXT \alpha beta"""
-viper-mode	9	MATCH nil	MATCH (4 7 4 7)
 which-key-dump-bindings	1	Prefix: NAME which-key-dump-bindings	NAME which-key-dump-bindings
 which-key-show-full-minor-mode-keymap	3	 a (1 of 26) [C-h paging/help]	 a (1 of 28) [C-h paging/help]
 which-key-show-minor-mode-keymap	3	 a (1 of 26) [C-h paging/help]	 a (1 of 28) [C-h paging/help]
