@@ -3,7 +3,7 @@
 ## Progress
 
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
-- Executable result groups compared: 9; equal: 8; different: 1; fixed: 1; known differences left in the sampled groups: 0.
+- Executable result groups compared: 11; equal: 10; different: 1; fixed: 1; known differences left in the sampled groups: 0.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
 
 ## Finished
@@ -13,6 +13,7 @@
 - Buffer size, point bounds, substring values, reversed bounds, wrong argument data, multibyte text, and narrowing match in 2 further output groups (`par-cxman3-buffer`).
 - Forward/backward search, not-found behavior, invalid regexp type/count, multibyte text, and narrowing match in 2 more groups (`par-cxman3-search`).
 - `syntax-ppss` nesting, comment state, buffer boundaries, wrong position type, and narrowing match in 2 groups (`par-cxman3-syntax`).
+- Marker insertion types, movement on insertion, detaching, and wrong marker type match in 2 groups (`par-cxman3-markers`).
 
 ## Next
 
