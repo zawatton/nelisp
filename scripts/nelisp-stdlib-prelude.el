@@ -1292,7 +1292,7 @@ incremental and non-transactional."
   "Read a color without exposing the completion parser's regexp match."
   (save-match-data (apply original args)))
 
-(eval-after-load 'faces
+(eval-after-load 'nadvice
   '(advice-add 'read-color :around
                #'nelisp--read-color-preserve-match-data))
 
