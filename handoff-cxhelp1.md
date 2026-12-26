@@ -8,7 +8,7 @@
 - Dedicated source attribution row: 1 compared, 1 equal.
 - `describe-mode` fundamental-mode buffer row: 1 compared, 0 equal (268/318 lines match); GNU source header attribution fixed, remaining minor-mode listing and text differences remain.
 - Apropos row: 1 compared, 1 equal for `apropos-command` and `apropos-variable` on controlled symbols; other variants not covered.
-- Face row: 1 compared, 0 equal; `default` source attribution fixed, one `Fontset` value mismatch remains. Symbol row: `describe-symbol fill-column` matches (1/1).
+- Face row: `default` source attribution fixed, one `Fontset` value mismatch remains. Symbol and text-property rows match (1/1 each). `describe-char` failed twice in runtime; minimal `(with-temp-buffer (insert "x") (describe-char 1))` signals `coding-system-error (emacs-internal)` during help-buffer encoding.
 - Other numbered command families: not yet compared (0/0/0); see parity ledger.
 
 ## Commits
