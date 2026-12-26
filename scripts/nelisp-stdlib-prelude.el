@@ -24235,6 +24235,17 @@ without the `charset' property, `plain' to print the string without intervals."
                 " to " (number-to-string (nelisp-overlay-end obj))
                 " in " (nelisp-buffer-name (nelisp-overlay-buffer obj)) ">")
       "#<overlay in no buffer>"))
+   ;; A window is a record of the whole tree; print.c prints it opaquely,
+   ;; with the buffer of a live one.
+   ((and (fboundp 'emacs-window-p) (emacs-window-p obj))
+    (concat "#<window " (number-to-string (emacs-window-id obj))
+            (let ((buffer (and (emacs-window-leaf-p obj)
+                               (emacs-window-buffer obj))))
+              (if (and buffer (buffer-name buffer)
+                       (not (emacs-window-deleted-p obj)))
+                  (concat " on " (buffer-name buffer))
+                ""))
+            ">"))
    ((and (fboundp 'bool-vector-p) (bool-vector-p obj))
     (nelisp--prn-bool-vector obj))
    ((and (fboundp 'nelisp--native-sub-char-table-p)
