@@ -4,9 +4,9 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Safety-corrected census: 2,372 compared, 1,783 equal, 589 left; 23 tree-sitter commands that attempted repository clones moved to the network skip list; focused source rows par-cxcmd1-kill-buffer-missing and par-cxcmd1-read-buffer-prompt also pass; 61 additional match-data differences (including 20 file and buffer commands) cleared by preserving interactive-argument evaluation; one harness fixture difference cleared; tabulated-list column commands and two package-command differences also cleared, and 43 commands skipped for process, network, file, window-system, or unavailable optional-build requirements.
-- Left = 465 output differences plus 124 process failures
-- Fixed commands: 243 (three region commands resolved by preserving marks in `translate-region-internal` and `replace-region-contents`)
+- Current matrix: 2,372 compared, 1,740 equal, 397 fixed, 632 left (505 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
+- Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
 - Safety-skipped commands: 749, listed by name and reason in tools/ai/command-sweep-skipped.tsv
 - Remaining first differing line per command: tools/ai/command-sweep-differences.tsv
