@@ -131,3 +131,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-macs control macros | `cl-case`, `cl-ecase`, `cl-typecase`, `cl-dolist`, `cl-dotimes`, `cl-psetq`, `cl-shiftf`, `cl-callf` | 12 | 12 | 0 | Includes normalized expansion, default/error branches, list/type dispatch, loops and parallel/destructive place updates; all match. |
 
 | cl-macs binding macros | `cl-progv`, `cl-flet*`, `cl-letf*`, `cl-once-only`, `cl-multiple-value-setq`, `cl-callf2`, `cl-remf` | 11 | 11 | 0 | Covers dynamic binding, local functions, generalized places, once-only evaluation, value assignment and plist mutation; all match. |
+
+| url-util extra helpers | entity escaping, hex decoding, percentages, URL date/path/encoding helpers | 12 | 12 | 0 | Covers hex digit cases, nil/path queries, normalization, truncation and fixed-time date output; all match. |

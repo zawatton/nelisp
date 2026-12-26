@@ -292,3 +292,6 @@ Additional `seq` API row: 12 calls cover `seq-doseq` normalized expansion and be
 
 
 `cl-macs` binding row added: 11 cases cover `cl-progv`, `cl-flet*`, `cl-letf*`, `cl-once-only`, `cl-multiple-value-setq`, `cl-callf2`, and `cl-remf`, including evaluation and mutation. Runtime and Anvil golden check pass. Counts: 861 files, 847 runnable, 157,391 compared, 157,386 equal, 5 left.
+
+
+Additional `url-util` row: 12 guarded calls cover `url-insert-entities-in-string`, `url-unhex`, `url-percentage`, `url-file-directory`, `url-encode-url`, `url-truncate-url-for-viewing`, and fixed-time `url-get-normalized-date`. Runtime and Anvil golden checks pass. Counts: 862 files, 848 runnable, 157,403 compared, 157,398 equal, 5 left.
