@@ -7255,28 +7255,25 @@ path, which asks for a NUMBER first and only then for an integer."
     ;; Emacs checks FROM, then IN, then TO -- and the offender it names is
     ;; the first one that is wrong in THAT order.  Checking in argument order
     ;; reported a different argument for the same call.
-    (nelisp--check-string from)
-    (when (= (length from) 0) (signal 'wrong-length-argument (list 0)))
-    (nelisp--check-string in)
-    (if (= (length from) 0) in
-      ;; GNU's algorithm (vendor/staged-emacs-lisp/subr.el `string-replace'):
-      ;; find each match with `string-search', collect
-      ;; the unmatched slices and TO in order, and concatenate once.  The old
-      ;; character-at-a-time loop re-concatenated the whole result for every
-      ;; input character: O(n^2) bytes of garbage that exhausted the address
-      ;; space on a 120k-character string.
-      (let ((start 0) (result nil) pos)
-        (while (setq pos (string-search from in start))
-          (unless (= start pos)
-            (setq result (cons (substring in start pos) result)))
-          (setq result (cons to result))
-          (setq start (+ pos (length from))))
-        (if (null result)
-            ;; No replacement was made: answer the original string.
-            in
-          (unless (= start (length in))
-            (setq result (cons (substring in start) result)))
-          (apply #'concat (nreverse result)))))))
+    ;; The checks are written out: a call costs as much as a short search.
+    (unless (stringp from) (signal 'wrong-type-argument (list 'stringp from)))
+    (when (eq (length from) 0) (signal 'wrong-length-argument (list 0)))
+    (unless (stringp in) (signal 'wrong-type-argument (list 'stringp in)))
+    ;; GNU's algorithm (vendor/staged-emacs-lisp/subr.el `string-replace'):
+    ;; find each match with `string-search', collect the unmatched slices and
+    ;; TO in order, and concatenate once.
+    (let ((start 0) (result nil) pos)
+      (while (setq pos (string-search from in start))
+        (unless (= start pos)
+          (setq result (cons (substring in start pos) result)))
+        (setq result (cons to result))
+        (setq start (+ pos (length from))))
+      (if (null result)
+          ;; No replacement was made: answer the original string.
+          in
+        (unless (= start (length in))
+          (setq result (cons (substring in start) result)))
+        (apply #'concat (nreverse result))))))
 
 ;; Doc 143: purecopy (no pure space -> identity), destructive nconc (setcdr),
 ;; princ/terpri (via the wired printer + nelisp--write-stdout-bytes).
