@@ -1277,7 +1277,7 @@ binary's own digest.  Returns the digest as a hex string."
   (let* ((sections (plist-get unit :sections))
          (bss (assq 'bss sections))
          (offset (logand (+ (cdr bss) 7) -8)))
-    (setcdr bss (+ offset 288))
+    (setcdr bss (+ offset 320))
     (plist-put unit :symbols
                (append (plist-get unit :symbols)
                        (list (nelisp-link-symbol "nl_strings_state" offset
@@ -12053,6 +12053,9 @@ REPL-facing module it feeds."
     ;; Discard only complete, page-aligned interiors of an already validated
     ;; free block.  The header and free-list link (first 16 bytes) remain
     ;; mapped.  Platform code supplies a safe no-op or madvise implementation.
+    ;; The first `nl_strings_state'+312 bytes of them stay resident: the next
+    ;; period allocates from the start of a free block and would only fault
+    ;; the same pages in again.  An explicit collection keeps none.
     (defun nl_gc_discard_free_block (hdr end)
       (let* ((bt (nl_hdr_bt hdr))
              (block-end (+ hdr bt))
@@ -12063,9 +12066,16 @@ REPL-facing module it feeds."
         (if (= (nl_gc_bt_ok hdr bt end) 0)
             0
           (if (= (nl_hdr_mark hdr) 2)
-              (if (and (< start finish) (>= (- finish start) 65536))
-                  (nl_os_discard_free_pages start (- finish start))
-                0)
+              (seq
+               (if (< start finish)
+                   (let* ((left (heap-read-u64 (data-addr nl_strings_state) 312))
+                          (keep (if (< left (- finish start)) left (- finish start))))
+                     (seq (ptr-write-u64 (data-addr nl_strings_state) 312 (- left keep))
+                          (setq start (+ start keep))))
+                 0)
+               (if (and (< start finish) (>= (- finish start) 65536))
+                   (nl_os_discard_free_pages start (- finish start))
+                 0))
             0))))
     (defun nl_gc_relink_free_chunk (chunk)
       (let* ((hdr (heap-read-u64 (+ chunk 24) 0))
