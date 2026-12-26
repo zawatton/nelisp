@@ -1,0 +1,12 @@
+;;; cxman2 function binding calls -*- lexical-binding: t; -*-
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk) (error (list 'ERR (car err) (cdr err)))))
+(prin1 (list 'fboundp-normal (fboundp 'car))) (terpri)
+(prin1 (list 'fboundp-edge (fboundp 'cxman2-fboundp-missing))) (terpri)
+(prin1 (list 'fboundp-wrong (cxman2-capture (lambda () (fboundp nil nil))))) (terpri)
+(prin1 (list 'fset-normal (fset 'cxman2-fset-fn '(lambda (x) x)))) (terpri)
+(prin1 (list 'fset-edge (fset 'cxman2-fset-alias 'car))) (terpri)
+(prin1 (list 'fset-wrong (cxman2-capture (lambda () (fset 17 nil))))) (terpri)
+(prin1 (list 'fmakunbound-normal (progn (fset 'cxman2-fmakunbound-fn #'identity) (fmakunbound 'cxman2-fmakunbound-fn)))) (terpri)
+(prin1 (list 'fmakunbound-edge (fmakunbound 'cxman2-fmakunbound-missing))) (terpri)
+(prin1 (list 'fmakunbound-wrong (cxman2-capture (lambda () (fmakunbound nil t))))) (terpri)
