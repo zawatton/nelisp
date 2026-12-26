@@ -445,7 +445,7 @@
                      (setq status-code 1))
                    event)))
               ((symbol-function 'nelisp-process-read-output)
-               (lambda (_process _limit)
+               (lambda (_process _limit &optional _raw)
                  (prog1 output
                    (setq output nil)))))
       (let ((proc (emacs-process-make-process
@@ -678,7 +678,7 @@
     (cl-letf (((symbol-function 'nelisp-process-start)
                (lambda (program &rest _args) (list 'proc program)))
               ((symbol-function 'nelisp-process-read-output)
-               (lambda (_proc _n) (pop chunks)))
+               (lambda (_proc _n &optional _raw) (pop chunks)))
               ((symbol-function 'nelisp-process-wait)
                (lambda (_proc) (setq waited t) 0)))
       (with-temp-buffer
@@ -694,7 +694,7 @@
     (cl-letf (((symbol-function 'nelisp-process-start)
                (lambda (&rest args) (setq command args) 'proc))
               ((symbol-function 'nelisp-process-read-output)
-               (lambda (_proc _n) (pop chunks)))
+               (lambda (_proc _n &optional _raw) (pop chunks)))
               ((symbol-function 'nelisp-process-wait)
                (lambda (_proc) 0)))
       (with-temp-buffer
@@ -713,7 +713,7 @@
     (cl-letf (((symbol-function 'nelisp-process-start)
                (lambda (&rest args) (setq command args) 'proc))
               ((symbol-function 'nelisp-process-read-output)
-               (lambda (_proc _n) (pop chunks)))
+               (lambda (_proc _n &optional _raw) (pop chunks)))
               ((symbol-function 'nelisp-process-wait)
                (lambda (_proc) 0)))
       (with-temp-buffer
@@ -731,7 +731,7 @@
     (cl-letf (((symbol-function 'nelisp-process-start)
                (lambda (&rest args) (setq command args) 'proc))
               ((symbol-function 'nelisp-process-read-output)
-               (lambda (_proc _n) (pop chunks)))
+               (lambda (_proc _n &optional _raw) (pop chunks)))
               ((symbol-function 'nelisp-process-wait)
                (lambda (_proc) 0)))
       (with-temp-buffer
@@ -746,7 +746,7 @@
   "nil DESTINATION discards stdout but the non-zero exit code survives."
   (let ((chunks (list "noise-should-be-dropped")))
     (cl-letf (((symbol-function 'nelisp-process-start) (lambda (&rest _) 'p))
-              ((symbol-function 'nelisp-process-read-output) (lambda (_p _n) (pop chunks)))
+              ((symbol-function 'nelisp-process-read-output) (lambda (_p _n &optional _raw) (pop chunks)))
               ((symbol-function 'nelisp-process-wait) (lambda (_p) 3)))
       (with-temp-buffer
         (let ((rc (emacs-process--standalone-call-process "/bin/false" nil nil '())))
@@ -782,7 +782,7 @@
         (default-directory nil))
     (cl-letf (((symbol-function 'nelisp-process-start)
                (lambda (&rest command) (setq captured command) 'p))
-              ((symbol-function 'nelisp-process-read-output) (lambda (_p _n) nil))
+              ((symbol-function 'nelisp-process-read-output) (lambda (_p _n &optional _raw) nil))
               ((symbol-function 'nelisp-process-wait) (lambda (_p) 0)))
       (should (eq (emacs-process--standalone-call-process
                    "/bin/cat" "/tmp/input.txt" nil '("--flag"))
@@ -836,7 +836,7 @@ in `fake-command'."
                 (lambda (&rest command) (setq fake-command command) 'fake-proc))
                ((symbol-function 'nelisp-process-wait) (lambda (_p) 0))
                ((symbol-function 'nelisp-process-read-output)
-                (lambda (_p _n) (pop chunks))))
+                (lambda (_p _n &optional _raw) (pop chunks))))
        ,@body)))
 
 (ert-deftest emacs-process-builtins-test/standalone-capture-inserts-at-point ()
