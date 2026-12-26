@@ -1,4 +1,4 @@
-;;; par-cxman4-format-time.el --- Explicit time formatting parity -*- lexical-binding: t; -*-
+;;; par-cxman4-format-time-string.el --- Explicit time formatting parity -*- lexical-binding: t; -*-
 
 (prin1 (format-time-string "%Y-%m-%d %H:%M:%S %z" 0 t))
 (terpri)
