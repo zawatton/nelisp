@@ -1,0 +1,16 @@
+;;; par-cxman4-make-temp-file.el --- make-temp-file parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(let ((file (make-temp-file "cxman4-temp-file-" nil))
+      (empty (make-temp-file "" nil))
+      (directory (make-temp-file "cxman4-temp-dir-" t)))
+  (unwind-protect
+      (prin1 (list (file-regular-p file)
+                   (file-regular-p empty)
+                   (file-directory-p directory)
+                   (cxman4-capture-call #'make-temp-file 17)))
+    (when (file-exists-p file) (delete-file file))
+    (when (file-exists-p empty) (delete-file empty))
+    (when (file-directory-p directory) (delete-directory directory t))))
+(terpri)
