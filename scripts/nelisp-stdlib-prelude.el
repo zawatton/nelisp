@@ -21935,6 +21935,19 @@ filter it already wrote."
     (vector 'pipe-process
             (or (plist-get plist :name) "pipe")
             'open -1 nil (plist-get plist :filter) "")))
+(unless (fboundp 'nelisp--process-result)
+  (defun nelisp--process-result (status)
+    "Turn a synchronous child STATUS into `call-process's value.
+A negative STATUS is minus a signal number; answer its strsignal text."
+    (if (and (integerp status) (< status 0))
+        (or (nth (- -1 status)
+                 '("Hangup" "Interrupt" "Quit" "Illegal instruction"
+                   "Trace/breakpoint trap" "Aborted" "Bus error"
+                   "Floating point exception" "Killed" "User defined signal 1"
+                   "Segmentation fault" "User defined signal 2" "Broken pipe"
+                   "Alarm clock" "Terminated"))
+            (format "Signal %d" (- status)))
+      status)))
 (unless (fboundp 'call-process)
   (defun nelisp--process-redirection (stdout stderr cwd)
     (vector 'nelisp--process-redirection-v1 stdout stderr cwd))
