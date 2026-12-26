@@ -89,6 +89,10 @@
     (when mode (setq command-sweep-mode (intern mode)))
     (let ((text (getenv "COMMAND_SWEEP_TEXT")))
       (when text (setq command-sweep-text text)))
+    (when (equal name "eval-last-sexp")
+      (setq command-sweep-mode 'emacs-lisp-mode
+            command-sweep-text "(+ 1 2)\n")
+      (setenv "COMMAND_SWEEP_POINT" "8"))
     (setq command-sweep-prefix
           (command-sweep--read-env "COMMAND_SWEEP_PREFIX" command-sweep-prefix)
           command-sweep-input

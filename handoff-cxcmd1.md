@@ -618,3 +618,6 @@ gamma delta
 
 - 2026-12-27: Fixed match-data leakage in `global-font-lock-mode` by preserving match data around its global state update, hooks, and mode-line refresh. The focused source-loaded comparison row passes 13/13. Counts: 2,422 compared, 1,795 equal, 444 fixed, 596 left (472 output differences, 114 process failures); 754 skipped. Next: check whether other safe global mode mismatches share this owner-level cause, then continue source-backed differences.
 - anvil: `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-create`, and `anvil-golden` helped. No anvil patches written.
+
+- 2026-12-27: Corrected the sweep fixture for `eval-last-sexp`: it needs `emacs-lisp-mode`, a valid form `(+ 1 2)`, and point after the form. With the generic text-mode buffer, the census compared an eval error to a real result. The harness now prepares that mode, form, and point; the focused row passes 11/11. Counts: 2,423 compared, 1,796 equal, 445 fixed, 595 left (471 output differences, 114 process failures); 754 skipped. Next: resolve remaining source-backed differences; `eval-defun` still has a message formatting difference under a valid Lisp buffer.
+- anvil: `file-replace-string`, `file-create`, `anvil-golden`, and `anvil-rowdiff` helped. No anvil patches written.
