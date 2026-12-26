@@ -3,10 +3,10 @@
 ## Progress
 
 - Census: measured 8 of 40 operation/table/size groups: `all-completions` on list, alist, obarray, and hash table at 100 and 20,000 entries, using short prefix `item-0`. Long and multibyte prefixes remain for these groups.
-- Speed change: 1 function fixed. For no-predicate hash completion, the helper now uses `hash-table-keys` plus the existing list completion path; predicate calls retain the old callback behavior. The paired source-loaded Callgrind comparison fell from 4,154,037.3 to 1,720,819.2 instructions at 100 entries and from 596,917,479 to 153,790,457 at 20,000. GNU counts are 45,925.6 and 8,392,998, so ratios remain 37.46x and 18.33x.
-- Comparison: new `par-cxspeed5-hash-completions` row passed 12/12 outputs, covering both sizes, short/long/multibyte prefixes, raw hash result order, predicate behavior, and errors. Four related rows also passed (24/24 outputs).
-- Prior sweep: 20 rows / 944 outputs; 18 rows matched. `par-sort-predicate` differs in 2/137 outputs; `par-file-names2` differs in 5/419 outputs. No fixes yet for those mismatches.
-- Left: 32 of the 40 operation/table/size groups are unmeasured, plus long/multibyte prefix variants for the 8 measured groups. The remaining completion styles, commands, and sort operations are also open. No other speed fixes yet.
+- Speed changes: 2 functions fixed. No-predicate hash completion uses `hash-table-keys` plus the list completion path, preserving key order and cons-key filtering. Custom obarray completion uses the existing native prefix-filtered walker for ASCII prefixes and falls back for unsupported multibyte prefixes, case folding, regexps, predicates, and try-completion. Hash ratio fell from 90.46x to 37.46x at 100 entries and 71.13x to 18.33x at 20,000. The obarray fast-path profile fell from 0.97x to 0.30x at 100 entries and 9.75x to 3.24x at 20,000.
+- Comparisons: `par-cxspeed5-hash-completions` passed 12/12 outputs; `par-cxspeed5-obarray-completions` passed 18/18. Both cover 100/20,000 entries, short/long/multibyte prefixes, exact result order, predicate/fallback behavior, and errors. Four related completion rows passed 24/24 outputs.
+- Prior sweep: 22 rows / 974 outputs; 20 rows matched. `par-sort-predicate` differs in 2/137 outputs; `par-file-names2` differs in 5/419 outputs. No fixes yet for those mismatches.
+- Left: 32 of the 40 operation/table/size groups are unmeasured, plus long/multibyte profiling variants for the measured groups. Completion styles, commands, and sort operations remain open.
 
 ## Blocker and next step
 
@@ -14,4 +14,4 @@
 
 Anvil initially failed because batch Emacs tried to create `/home/agent/.emacs.d` on a read-only filesystem. Setting `HOME=/tmp/cxspeed5-home` fixes it. `defs-index-rebuild` succeeded (1,547 files, 33,684 definitions).
 
-Profiler access is now available; the setup `memcheck` banner is unrelated, and Callgrind profiles work. Next: profile the long and multibyte all-completions shapes, starting with the 20,000-entry obarray row (151.41x in the current census table), then fix the largest evidenced gap. Revisit the two observed correctness mismatches after the speed census.
+Profiler access is available. A dynamic build succeeded, but two attempts to run comparison rows with `target/nelisp-dynamic` failed: `build/nemacs-runtime.dump` is not a complete version-6 packed image for that binary, and using `target/nelisp-dynamic.cold` as the dump is also rejected. Direct dynamic startup reports `(obarrayp (make-vector 17 0))` as nil, so comparisons continue against `target/nelisp` with the changed Lisp source loaded. Next, take the largest remaining measured ratio (hash / 20,000, 18.33x), reduce its per-key work, and then profile long/multibyte shapes. The remaining 3.24x obarray gap is dominated by `wf_map_intern_table_w` and `wf_cb_lean_call`; a state-aware native completion entry is the next design if the existing walker cannot close it. Expected target is at or below GNU's 8.94M instructions for 20,000 symbols.

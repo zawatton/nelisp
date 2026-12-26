@@ -183,15 +183,32 @@ primitive to distinguish standalone execution from host Emacs."
     (nelisp--intern-table-symbols string t request)))
 
 (defun emacs-minibuffer-builtins--obarray-completions (string collection predicate try)
-  (let ((result (if (and (eq collection nelisp--initial-obarray)
-                         (null predicate)
-                         (null completion-ignore-case)
-                         (null completion-regexp-list))
-                    (nelisp--intern-table-symbols string (if try 1 t))
-                  1)))
-    (if (eq result 1)
-        (emacs-minibuffer-builtins--obarray-completions-slow string collection predicate try)
-      result)))
+  (let ((initial (eq collection nelisp--initial-obarray)))
+    (cond
+     ((and (not initial) (not try) (null predicate)
+           (null completion-ignore-case)
+           (null completion-regexp-list))
+      (let ((filter (emacs-minibuffer-builtins--update-obarray-filter
+                     (vector nil nil) string)))
+        (if (aref filter 0)
+            (let (matches)
+              (nelisp--walk-obarray
+               (lambda (symbol) (push (symbol-name symbol) matches))
+               collection filter)
+              (nreverse matches))
+          (emacs-minibuffer-builtins--obarray-completions-slow
+           string collection predicate try))))
+     ((and initial (null predicate)
+           (null completion-ignore-case)
+           (null completion-regexp-list))
+      (let ((result (nelisp--intern-table-symbols string (if try 1 t))))
+        (if (eq result 1)
+            (emacs-minibuffer-builtins--obarray-completions-slow
+             string collection predicate try)
+          result)))
+     (t
+      (emacs-minibuffer-builtins--obarray-completions-slow
+       string collection predicate try)))))
 
 (defconst emacs-minibuffer-builtins--ascii-case-probe
   (apply #'unibyte-string (number-sequence 0 127)))
