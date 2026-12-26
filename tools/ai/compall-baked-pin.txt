@@ -1031,3 +1031,6 @@ nelisp-module--with-cstring
 nelisp-module--word-bytes
 nelisp-module--write-bytes
 nelisp-module--write-word
+emacs-syntax-table--forward-comment-lisp
+emacs-syntax-table--nothing-to-skip-p
+emacs-process--image-args

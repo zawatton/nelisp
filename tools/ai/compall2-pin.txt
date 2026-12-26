@@ -497,3 +497,5 @@ nlre--anchor-bol-p
 nelisp--errno-text
 nelisp-backtrace--note-signal
 nelisp-backtrace--records
+nelisp--forward-comment-fast
+nelisp--forward-comment-run
