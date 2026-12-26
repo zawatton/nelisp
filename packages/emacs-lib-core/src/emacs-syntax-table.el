@@ -1273,7 +1273,10 @@ comments.  Whitespace is skipped only while looking for the next comment."
     (= remaining 0)))
 
 (when (emacs-syntax-table--install-function-p 'forward-comment)
-  (defalias 'forward-comment #'emacs-syntax-table-forward-comment))
+  (defun forward-comment (&rest args)
+    (unless (= (length args) 1)
+      (signal 'wrong-number-of-arguments (list 'forward-comment (length args))))
+    (emacs-syntax-table-forward-comment (car args))))
 
 (when (emacs-syntax-table--install-function-p 'syntax-table-p)
   (defun syntax-table-p (object)
