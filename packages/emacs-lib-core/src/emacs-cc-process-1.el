@@ -117,9 +117,10 @@ the order of the list, until one of them returns non-nil."
   (defun list-system-processes ()
     "Return a list of numerical process IDs of all running processes.
 If this functionality is unsupported, return nil."
-    (condition-case nil
-        (delq nil (mapcar #'process-id (process-list)))
-      (error nil))))
+    ;; sysdep.c list_system_processes: the numeric entries of /proc.
+    (and (file-directory-p "/proc")
+         (mapcar #'string-to-number
+                 (directory-files "/proc" nil "\\`[0-9]+\\'")))))
 
 (unless (fboundp 'make-serial-process)
   (defun make-serial-process (&rest args)
