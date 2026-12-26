@@ -15,5 +15,5 @@
                (derived-mode-p 'missing-mode))))
 (terpri)
 (prin1 (condition-case err (provided-mode-derived-p)
-         (error (list (car err) (cdr err)))) )
+         (error (list (car err) (if (eq (car err) 'wrong-number-of-arguments) (cddr err) (cdr err))))) )
 (terpri)

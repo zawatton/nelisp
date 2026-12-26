@@ -5,5 +5,5 @@
 (prin1 (multiple-command-partition-arguments '("cmd") nil))
 (terpri)
 (prin1 (condition-case err (multiple-command-partition-arguments)
-         (error (list (car err) (cdr err)))) )
+         (error (list (car err) (if (eq (car err) 'wrong-number-of-arguments) (cddr err) (cdr err))))) )
 (terpri)

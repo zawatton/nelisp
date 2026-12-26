@@ -13,5 +13,5 @@
            major-mode)))
 (terpri)
 (prin1 (condition-case err (set-auto-mode nil nil)
-         (error (list (car err) (cdr err)))))
+         (error (list (car err) (if (eq (car err) 'wrong-number-of-arguments) (cddr err) (cdr err))))))
 (terpri)
