@@ -895,13 +895,28 @@ REQUIRED means the package policy selected this source over bytecode."
                     nemacs-runtime-dump-reinit--save-doc-path
                     nemacs-runtime-dump-reinit--finish-path-state
                     nemacs-runtime-dump-reinit--package-paths
+                    ;; The bootstrap keeps these definitions as source for FXIR
+                    ;; rows that the metadata ceiling leaves out: compile them, or
+                    ;; every call runs interpreted (newline, process accessors).
+                    continue-process emacs-buffer-builtins-invisible-p
+                    emacs-edit--gnu-newline file-newer-than-file-p
+                    files--auto-coding files--excerpt files--file-read-coding
+                    files--utf-8-p find-operation-coding-system
+                    internal--set-buffer-modified-tick module-function-p
+                    newline process-command process-datagram-address
+                    process-filter process-get process-id process-list
+                    process-live-p process-name process-put
+                    process-running-child-p process-sentinel process-tty-name
+                    process-type set-process-datagram-address
+                    set-process-filter set-process-sentinel stop-process
+                    user-ptrp
                     nemacs-runtime-dump-reinit))
       (let* ((fn (symbol-function name))
              (body (and (fboundp 'nelisp--closure-cons)
                         (nthcdr 3 (nelisp--closure-cons fn))))
              (record (and body (boundp 'nelisp--fx-table)
                           (gethash body nelisp--fx-table))))
-        (unless (or (member (symbol-name name) pinned)
+        (unless (or (null fn) (member (symbol-name name) pinned)
                     (and (vectorp record) (<= (aref record 1) -16))
                     (subrp fn) (byte-code-function-p fn))
           (unless (byte-code-function-p (byte-compile name))
