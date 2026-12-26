@@ -32179,16 +32179,64 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; `nl_ht_put_leaf' with one walk of the chain in `eq' and `eql' tables: the probe's -1 means
     ;; that no entry has the hash, so the pair is inserted without searching again.
     (defun wf_vl_ht_store (h table key value)
+      ;; An eq or eql table, or a fixnum or direct string key in an `equal' table: probe, then replace the value or link a new entry, with the
+      ;; four vectors, the hash and the bucket read once (GNU Fputhash: hash_lookup, hash_put).
+      ;; Other keys of an `equal' table, a vector that is not direct, a legacy operand, a hash match under
+      ;; another word and a full table take the shared entries.
       (let* ((mode (- -101 (sar (ptr-read-u64 h 48) 2)))
-             (i (if (= mode 0) -2 (wf_vl_ht_probe h table key mode))))
-        (if (= i -2) (nl_ht_put_leaf h table key value)
-          (seq (wf_dirty_escape)
-               (if (< i 0)
-                   (nl_ht_hash_put table key value
-                                   (if (= (logand key 3) 1) (logand (sar key 2) 1073741823)
-                                     (nl_ht_identity_key_hash key mode)))
-                 (nl_val_clone_into value (+ (nl_word_payload (ptr-read-u64 h 96)) (+ 16 (* i 16)))))
-               value))))
+             (pairs (ptr-read-u64 h 96)) (hashes (ptr-read-u64 h 104))
+             (next (ptr-read-u64 h 120)) (index (ptr-read-u64 (- table 6) 16)))
+        (if (if (if (= mode 0) (if (= (logand key 3) 1) 0 (/= (logand key 7) 4)) 0) 1
+              (if (/= (logand pairs 7) 6) 1
+                (if (/= (logand hashes 7) 6) 1
+                  (if (/= (logand next 7) 6) 1
+                    (if (/= (logand index 7) 6) 1
+                      (if (= (logand key 7) 0) 1 (= (logand value 7) 0)))))))
+            (nl_ht_put_leaf h table key value)
+          (let* ((hash (if (= (logand key 3) 1)
+                           (logand (sar key 2) (if (= mode 0) 2147483647 1073741823))
+                         (if (= mode 0) (nl_ht_str_hash key) (nl_ht_identity_key_hash key mode))))
+                 (at (+ (+ index 2)
+                        (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- index 6) 0) 8)))))
+                 (head (ptr-read-u64 at 0)) (i (sar head 2)) (found -1))
+            (seq
+             (while (if (>= i 0) (= found -1) 0)
+               (let* ((other (ptr-read-u64 (+ pairs 2) (* 16 i))))
+                 (if (= key other)
+                     (setq found i)
+                   (if (= mode 0)
+                       ;; `equal': a fixnum or a direct string is decided here.
+                       (if (= (logand other 7) 4)
+                           (let* ((same (if (= hash (sar (ptr-read-u64 (+ hashes 2) (* 8 i)) 2))
+                                            (if (= (logand key 7) 4)
+                                                (nl_ht_dstr_eq (- key 4) (- other 4)) 0)
+                                          0)))
+                             ;; 2: unibyte against multibyte, the shared entry compares.
+                             (if (= same 0) (setq i (sar (ptr-read-u64 (+ next 2) (* 8 i)) 2))
+                               (setq found (if (= same 1) i -2))))
+                         (if (= (logand other 3) 1)
+                             (setq i (sar (ptr-read-u64 (+ next 2) (* 8 i)) 2))
+                           (setq found -2)))
+                     (if (= hash (sar (ptr-read-u64 (+ hashes 2) (* 8 i)) 2))
+                         (setq found -2)
+                       (setq i (sar (ptr-read-u64 (+ next 2) (* 8 i)) 2)))))))
+             (if (= found -2) (nl_ht_put_leaf h table key value)
+               (seq
+                (wf_dirty_escape)
+                (if (>= found 0)
+                    (ptr-write-u64 (+ pairs 10) (* found 16) value)
+                  (let* ((free (ptr-read-u64 h 112)) (count (ptr-read-u64 h 16)))
+                    (if (if (< free 0) 1 (/= (logand count 3) 1))
+                        (nl_ht_hash_put table key value hash)
+                      (seq (setq i (sar free 2))
+                           (ptr-write-u64 h 112 (ptr-read-u64 (+ next 2) (* 8 i)))
+                           (ptr-write-u64 (+ pairs 2) (* i 16) key)
+                           (ptr-write-u64 (+ pairs 10) (* i 16) value)
+                           (ptr-write-u64 (+ hashes 2) (* 8 i) (+ (* hash 4) 1))
+                           (ptr-write-u64 (+ next 2) (* 8 i) head)
+                           (ptr-write-u64 at 0 free)
+                           (ptr-write-u64 h 16 (+ count 4))))))
+                value)))))))
     (defun wf_vl_ht_put (base)
       (let* ((key (ptr-read-u64 base 0)) (value (ptr-read-u64 base 8)) (table (ptr-read-u64 base 16))
              (h (wf_vl_ht_hdr table)))
@@ -32197,14 +32245,32 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             1
           (seq (ptr-write-u64 (- base 8) 0 (wf_vl_ht_store h table key value)) 0))))
     ;; (nelisp--maphash-step TABLE INDEX CELL) from the VM; token 164.
+    ;; A table whose metadata, hashes and pairs are direct vectors is stepped here; every other
+    ;; one goes to `nl_mh_next'.
     (defun wf_vl_mh (base)
-      (let ((table (ptr-read-u64 base 0)) (iw (ptr-read-u64 base 8)) (cell (ptr-read-u64 base 16)))
-        (if (if (/= (logand iw 3) 1) 1
-              (if (< (sar iw 2) 0) 1
-                (if (/= (logand cell 7) 2) 1
-                  (if (/= (wf_vl_ht_hdr table) 0) 0 (= (bf_hash_table_p_raw table) 0)))))
-            1
-          (seq (ptr-write-u64 (- base 8) 0 (nl_mh_next table (sar iw 2) cell)) 0))))
+      (let* ((table (ptr-read-u64 base 0)) (iw (ptr-read-u64 base 8)) (cell (ptr-read-u64 base 16))
+             (h (if (= (logand table 7) 6)
+                    (if (= (logand (ptr-read-u8 (- table 6) 0) 127) 22) (- (ptr-read-u64 (- table 6) 8) 6) 1)
+                  1)))
+        (if (if (/= (logand iw 3) 1) 1 (if (< iw 0) 1 (/= (logand cell 7) 2))) 1
+          (if (if (/= (logand h 7) 0) 1
+                (let* ((hd (ptr-read-u64 h 0)))
+                  (if (/= (logand hd 63) 8) 1
+                    (if (< (sar hd 8) 15) 1
+                      (if (/= (logand (ptr-read-u64 h 96) 7) 6) 1
+                        (/= (logand (ptr-read-u64 h 104) 7) 6))))))
+              (if (if (/= (wf_vl_ht_hdr table) 0) 0 (= (bf_hash_table_p_raw table) 0)) 1
+                (seq (ptr-write-u64 (- base 8) 0 (nl_mh_next table (sar iw 2) cell)) 0))
+            (let* ((hashes (- (ptr-read-u64 h 104) 6)) (i (sar iw 2))
+                   (n (sar (ptr-read-u64 h 32) 2)) (at (+ (+ hashes 8) (* i 8))))
+              (seq
+               (while (if (< i n) (< (ptr-read-u64 at 0) 0) 0)
+                 (seq (setq i (+ i 1)) (setq at (+ at 8))))
+               (ptr-write-u64 (- base 8) 0
+                              (if (>= i n) 3
+                                (let* ((pair (+ (+ (ptr-read-u64 h 96) 2) (* i 16))))
+                                  (nl_mh_put cell (ptr-read-u64 pair 0) (ptr-read-u64 pair 8) (+ i 1)))))
+               0))))))
     (defun wf_vl_ht (env base argc id)
       ;; The mode bits `wf_bytecode_call_leaf' tests for these three read-only ids, and bit 2 as
       ;; `wf_vl_call20'.  Bit 20 (watched variables) does not matter: none of them assigns a variable.
