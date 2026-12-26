@@ -106,7 +106,7 @@
 ## Current checkpoint
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across all eight requested chapters. This census is complete.
-- Current test inventory: 146 `par-cxman3-*` rows. Latest source-loaded sweep: 146 compared, 146 equal, 0 different. GNU portable sweep from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`: 146 compared, 146 byte-identical.
+- Current test inventory: 147 `par-cxman3-*` rows. Latest full source-loaded and GNU portable sweeps passed 146/146; `fill-paragraph` then passed a focused four-case comparison and portable golden check.
 - Distinct documented names referenced by current rows: 264. Of 541 callable/command definition forms, 264 distinct names are referenced; required three-call coverage for every callable/macro is incomplete. The 74 extracted manual example forms have not all been run individually yet.
 - Difference fixes recorded through this checkpoint: 53 mismatch groups fixed, 0 open in the checked focused rows. `insert-into-buffer` had a host primitive that skipped the runtime guard; the package now installs a named arity wrapper in standalone mode. Source-loaded range and bad-arity cases match GNU.
 - Skipped only commands that require a window system. Tree-sitter examples that need a grammar or node setup are not yet covered.
