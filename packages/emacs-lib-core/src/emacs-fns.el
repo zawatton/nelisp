@@ -412,13 +412,18 @@ whole file, then this shim slices the string when offsets are supplied."
     "Polyfill: do nothing, return nil regardless of arguments."
     nil))
 
-;; Some NeLisp eval paths look up function symbols as values too;
-;; defvar them as nil so `symbol-value' / bare-symbol-eval succeed.
+;; GNU's `null' is a C subr with no variable cell.
 (when (fboundp 'nl-ffi-call)
-  (defvar null nil
-    "Polyfill alias of nil — works around NeLisp eval paths that fall
-back to `symbol-value' lookup for symbols whose function cell is
-bound but value cell is unbound."))
+  (when (boundp 'null)
+    (makunbound 'null))
+  (when (boundp 'nelisp--special-variables)
+    (remhash 'null nelisp--special-variables))
+  (let ((plist (symbol-plist 'null)) out)
+    (while plist
+      (unless (eq (car plist) 'variable-documentation)
+        (setq out (cons (cadr plist) (cons (car plist) out))))
+      (setq plist (cddr plist)))
+    (setplist 'null (nreverse out))))
 
 
 ;;;; --- list iteration -----------------------------------------------------
