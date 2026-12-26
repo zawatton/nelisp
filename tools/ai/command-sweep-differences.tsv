@@ -59,7 +59,6 @@ comint-redirect-send-command	1	Command: NAME comint-redirect-send-command	NAME c
 comint-run	2	"TEXT \alpha beta"""	"TEXT \\"""""
 complete-tag	9	MATCH (45 46 #<killed buffer>)	MATCH nil
 compose-last-chars	12	"ERROR \compose-last-chars must be bound to an event with parameters\"""""	ERROR nil
-conf-space-keywords	1	Conf Space keyword regexp: NAME conf-space-keywords	NAME conf-space-keywords
 context-menu-mode	10	MATCH nil	MATCH (0 19 18 19)
 context-menu-open	9	MATCH (17 18 #<killed buffer>)	MATCH (1 6 #<buffer *command-sweep*>)
 cperl-mode	9	MATCH nil	MATCH (8 13 10 13)

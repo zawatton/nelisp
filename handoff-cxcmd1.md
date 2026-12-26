@@ -3,10 +3,10 @@
 ## Counts
 
 - Bounded text batch: 41 compared, 41 equal
-- One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers.
-- Filtered census: 2,478 compared, 1,561 equal, 917 left
-- Left = 793 output differences plus 124 process failures
-- Fixed commands: 30 (delete-char, delete-backward-char, transpose-words, base64-decode-region, abort-recursive-edit, add-name-to-file, describe-coding-system, prefer-coding-system, revert-buffer-with-coding-system, set-clipboard-coding-system, set-file-name-coding-system, set-selection-coding-system, encode-coding-region, decode-coding-region, make-symbolic-link, add-change-log-entry, base64-encode-region, clone-indirect-buffer, transpose-sexps, defining-kbd-macro, kmacro-start-macro, kmacro-start-macro-or-insert-counter, start-kbd-macro, copy-to-buffer, display-time-world, world-clock, word-search-forward, word-search-backward, word-search-forward-lax, word-search-backward-lax)
+- One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords` matches with a prepared prompt answer.
+- Filtered census: 2,478 compared, 1,562 equal, 916 left
+- Left = 792 output differences plus 124 process failures
+- Fixed commands: 31 (delete-char, delete-backward-char, transpose-words, base64-decode-region, abort-recursive-edit, add-name-to-file, describe-coding-system, prefer-coding-system, revert-buffer-with-coding-system, set-clipboard-coding-system, set-file-name-coding-system, set-selection-coding-system, encode-coding-region, decode-coding-region, make-symbolic-link, add-change-log-entry, base64-encode-region, clone-indirect-buffer, transpose-sexps, defining-kbd-macro, kmacro-start-macro, kmacro-start-macro-or-insert-counter, start-kbd-macro, copy-to-buffer, display-time-world, world-clock, word-search-forward, word-search-backward, word-search-forward-lax, word-search-backward-lax, conf-space-keywords)
 - GNU command universe discovered: 3,121
 - Safety-skipped commands: 643, listed by name and reason in tools/ai/command-sweep-skipped.tsv
 - Remaining first differing line per command: tools/ai/command-sweep-differences.tsv
@@ -33,6 +33,7 @@
 - Invalid base64 region is rejected without mutation: par-cxcmd1-base64-invalid (1 row)
 - Base64 encode/decode preserve GNU point and mark positions: par-cxcmd1-base64-region-point-mark (2 rows).
 - Word search with a prepared answer: par-cxcmd1-word-search-answer (1 row)
+- Conf Space keyword prompt with prepared answer: par-cxcmd1-conf-space-keywords-answer (1 row)
 - abort-recursive-edit outside a recursive edit signals GNU's user-error: par-cxcmd1-abort-recursive-edit (1 row)
 - Typed face-name answer in the harness clears 13 invalid-answer false differences; two face commands still expose a match-data buffer difference.
 - Deterministic user and mail variables clear the add-change-log-entry environment difference and keep host identity out of harness output. The harness also accepts per-command buffer text, point, and mark overrides.
