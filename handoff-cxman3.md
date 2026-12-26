@@ -9,7 +9,7 @@
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
 - Custom inventory: 109 `par-cxman3-*` rows; all 109 pass.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
-- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 108 fixtures reproduced byte-for-byte.
+- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 109 fixtures reproduced byte-for-byte.
 - Gates passed: `unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-gate`, `ns-inventory`, and `tier-precheck`. `preflight.sh` and the complete required ERT set remain to run.
 
 ## Finished
@@ -111,3 +111,4 @@
 
 - Latest item: field boundary and string functions match marked and unmarked field positions, constrained movement, and invalid argument behavior.
 - Next: continue buffer and text behavior coverage; per-name three-call coverage remains incomplete.
+- Parallel regression sweep: 25 rows rerun with changed source or fixture loads as needed; 25 passed, 0 failed.
