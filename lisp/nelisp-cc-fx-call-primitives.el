@@ -7737,14 +7737,15 @@
           (let* ((r (- b 6)))
             (if (= (nl_gb_ok r) 0) 0
               (if (/= (ptr-read-u64 r 48) table) 0
-                (let* ((pend (ptr-read-u64 r 104))
+                (let* ((m (- marker 6))
+                       (pend (ptr-read-u64 r 104))
                        (pos (if (= pend 3) (+ (shl (+ (sar (ptr-read-u64 r 112) 2) 1) 2) 1)
                               (if (= (logand pend 3) 1) pend 0))))
                   (if (= pos 0) 0
                     (seq
                      (wf_dirty_escape)
-                     (ptr-write-u64 (- marker 6) 16 cur)
-                     (ptr-write-u64 (- marker 6) 24 pos)
+                     (ptr-write-u64 m 16 cur)
+                     (ptr-write-u64 m 24 pos)
                      (ptr-write-u64 (data-addr nl_ed_words) 8 0)
                      marker)))))))))
     ;; 1 when MARKER, leaving TABLE of record R, becomes the idle one.

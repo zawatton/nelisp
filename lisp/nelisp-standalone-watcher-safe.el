@@ -186,7 +186,9 @@ the returned cons is the table of defined functions."
 
 (defun nelisp-watcher-safe-function-p (function)
   "Return non-nil when FUNCTION is defined in the collected sources and safe."
-  (unless (eq (car nelisp-watcher-safe--result) nelisp-watcher-safe--sources)
+  ;; Without collected sources (the analysis never ran) nothing is safe.
+  (unless (and nelisp-watcher-safe--result
+               (eq (car nelisp-watcher-safe--result) nelisp-watcher-safe--sources))
     (setq nelisp-watcher-safe--result
           (cons nelisp-watcher-safe--sources
                 (nelisp-watcher-safe-analyze nelisp-watcher-safe--sources))))
