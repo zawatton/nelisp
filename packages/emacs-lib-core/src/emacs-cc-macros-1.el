@@ -227,8 +227,14 @@ The selected-window buffer is made current before execution."
 
 (unless (fboundp 'start-kbd-macro)
   (defun start-kbd-macro (append &optional no-exec)
-    "Record subsequent keyboard input, defining a keyboard macro."
+    "Record subsequent keyboard input, defining a keyboard macro.
+With APPEND non-nil add to `last-kbd-macro', replaying it first unless
+NO-EXEC is non-nil."
     (when defining-kbd-macro (error "Already defining kbd macro"))
+    (when append
+      (unless (or (stringp last-kbd-macro) (vectorp last-kbd-macro))
+        (signal 'wrong-type-argument (list 'arrayp last-kbd-macro)))
+      (unless no-exec (execute-kbd-macro last-kbd-macro)))
     (setq defining-kbd-macro t
           emacs-cc-macros-1--events (if append (append last-kbd-macro nil) nil))
     (message (if append "Appending to kbd macro..." "Defining kbd macro..."))
