@@ -61,7 +61,7 @@
              ;; choice), table bytes RW, payload, trailer ESZ and the 48 bytes.
              (regexp-quote
               (concat "(wf_write_int_w 0 (+ ,(if (nelisp-standalone--cold-mapped-p) "
-                      "'(if (= dense 1) 64 5120) 64) "
+                      "`(if (= dense 1) 64 ,(nelisp-standalone--cold-content-off)) 64) "
                       "(+ rw (+ ctotal (+ esz 48)))))"))
              body))
     (should (string-match-p "(nl_dump_oor_error_w oor)" body))))

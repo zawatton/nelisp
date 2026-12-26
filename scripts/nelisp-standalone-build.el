@@ -505,19 +505,32 @@ only for the identical unit.")
 
 
 
-;; Doc 242 S2: fixed bases of chunk 0 and the intern region (linux-x86_64 only).
-(defconst nelisp-standalone--cold-fixed-base #x200000000000
-  "Preferred chunk-0 base (32 TiB); reserved with MAP_FIXED_NOREPLACE.")
-(defconst nelisp-standalone--cold-fixed-ib #x200040000000
-  "Preferred intern-region base (chunk 0 + 1 GiB).")
-(defconst nelisp-standalone--cold-content-off 5120
-  "File offset of the content in a version-5 cold image (== 1024 mod 4096).")
+;; Doc 242 S2: fixed bases of chunk 0 and the intern region (Linux only).
+(defun nelisp-standalone--cold-fixed-base ()
+  "Preferred chunk-0 base; reserved with MAP_FIXED_NOREPLACE.
+32 TiB on x86-64.  An arm64 kernel may give a process only 39 bits (512 GiB)
+of address space, so 128 GiB there; where even that is not free, the loader
+relocates."
+  (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64)
+      #x2000000000 #x200000000000))
+(defun nelisp-standalone--cold-fixed-ib ()
+  "Preferred intern-region base (chunk 0 + 1 GiB)."
+  (+ (nelisp-standalone--cold-fixed-base) #x40000000))
+(defun nelisp-standalone--cold-page ()
+  "Unit in which a cold image is laid out and mapped.
+arm64 kernels use pages of 4, 16 or 64 KiB; a multiple of the largest can be
+mapped under each of them, so one image serves all three."
+  (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64) 65536 4096))
+(defun nelisp-standalone--cold-content-off ()
+  "File offset of the content in a mapped cold image.
+Congruent to 1024, the offset of the content in chunk 0, modulo the page."
+  (+ 1024 (nelisp-standalone--cold-page)))
 (defconst nelisp-standalone--cold-mapped-version 6)
 (defconst nelisp-standalone--cold-mapped-magic #x36425553) ; SUB6
 
 (defun nelisp-standalone--cold-mapped-p ()
-  "Non-nil when the target uses the Linux x86-64 mapped image format."
-  (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64))
+  "Non-nil when the target uses the Linux mapped image format."
+  (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64)))
 
 (defconst nelisp-standalone--linux-arena-size
   (let* ((env (getenv "NELISP_LINUX_ARENA_SIZE"))
@@ -4046,9 +4059,13 @@ twice appears twice; readers keep the last occurrence of each unit."
 ;; meaning, as openat 56 and close 57 do in the forms written for arm64.
 (defconst nelisp-standalone--linux-aarch64-syscall-table
   '((1 (2) 64)                          ; write to stderr
+    (2 nil 56 :before (-100))           ; open = openat (AT_FDCWD)
+    (3 nil 57)                          ; close
+    (8 nil 62)                          ; lseek
     (9 nil 222)                         ; mmap
     (11 nil 215)                        ; munmap
     (16 nil 29)                         ; ioctl
+    (18 nil 68)                         ; pwrite64
     (39 (0 0 0 0 0 0) 172)              ; getpid
     (56 (768) 220)                      ; clone (thread; no tid pointers)
     (57 (0 0 0 0 0 0) 220 :args (17 0 0 0 0 0)) ; fork = clone (SIGCHLD)
@@ -4058,8 +4075,10 @@ twice appears twice; readers keep the last occurrence of each unit."
     (186 (0 0 0 0 0 0) 178)             ; gettid
     (231 nil 94)                        ; exit_group
     (272 nil 97))                       ; unshare
-  "Rows (X86-NUMBER SHAPE ARM64-NUMBER [:args ARGS]).
-SHAPE is a list that the call's first arguments must equal, or nil.")
+  "Rows (X86-NUMBER SHAPE ARM64-NUMBER [:args ARGS] [:before ARGS]).
+SHAPE is a list that the call's first arguments must equal, or nil.
+:args replaces the arguments; :before goes in front of them, and as many
+unused ones at the end are dropped.")
 
 (defun nelisp-standalone--linux-aarch64-syscalls (source)
   "Return SOURCE with x86-64 system call numbers made arm64 ones.
@@ -4081,7 +4100,9 @@ walk keeps its own stack, as `nelisp-standalone--n5-syscall-dispatch' does."
                             (cl-subseq args 0 (length (nth 1 row)))))
             (setq node `(syscall-direct
                          ,(nth 2 row)
-                         ,@(or (plist-get (nthcdr 3 row) :args) args))))
+                         ,@(or (plist-get (nthcdr 3 row) :args)
+                               (let ((before (plist-get (nthcdr 3 row) :before)))
+                                 (append before (butlast args (length before))))))))
           (let ((value (if (consp node) (cons nil nil) node)))
             (when (consp node)
               (push (list (cdr node) value t) work)
@@ -8815,7 +8836,7 @@ it shares with cons and symbol blocks.")
     ;; literals are < arena base so they stay literal.  Called from
     ;; `nl_arena_init' AFTER nl_arena_base is seeded.
     (defun nl_intern_region_init ()
-      (let ((rbase (let ((fx (nl_os_alloc_fixed ,nelisp-standalone--cold-fixed-ib ,(nelisp-intern-layout :intern-bytes))))
+      (let ((rbase (let ((fx (nl_os_alloc_fixed ,(nelisp-standalone--cold-fixed-ib) ,(nelisp-intern-layout :intern-bytes))))
                      (if (= fx 0) (syscall-direct 9 0 ,(nelisp-intern-layout :intern-bytes) 3 34 -1 0) fx))))
         (if (< rbase 4096)
             0
@@ -8983,7 +9004,7 @@ This is the linux completion of Stage 8: pressure is bounded by chunk growth,
 addressing by a runtime base, never by a fixed reservation."
   (let ((size nelisp-standalone--linux-arena-size))
     `(defun nl_arena_init ()
-       (let ((base (nl_os_alloc_first ,nelisp-standalone--cold-fixed-base ,size)))
+       (let ((base (nl_os_alloc_first ,(nelisp-standalone--cold-fixed-base) ,size)))
          (if (= base 0)
              (nl_os_alloc_fail)
            (seq
@@ -9144,13 +9165,23 @@ addressing by a runtime base, never by a fixed reservation."
 Same shape as `nelisp-standalone--linux-alloc-chunk-form' but with the
 aarch64 Linux syscall numbers (mmap=222, munmap=215, exit_group=94 —
 arm64 Linux has no legacy x86 numbering)."
-  '((defun nl_os_alloc_chunk (size)
+  `((defun nl_os_alloc_chunk (size)
       (let ((p (syscall-direct 222 0 size 3 34 -1 0)))
         (if (< p 4096) 0 p)))
+    ;; The fixed reservations a mapped cold image needs, as on x86-64.
+    ,@(cl-remove-if-not (lambda (form)
+                          (memq (cadr form) '(nl_os_alloc_fixed nl_os_alloc_first)))
+                        (nelisp-standalone--linux-alloc-chunk-form))
     (defun nl_os_free_chunk (base size)
       (syscall-direct 215 base size 0 0 0 0))  ; munmap(base, size)
+    ;; madvise rounds the length UP to whole pages, so with 64 KiB pages a
+    ;; 32 KiB block would take its neighbour along.  An empty request at the
+    ;; end fails (EINVAL) unless the end lies on a page boundary.
     (defun nl_os_discard_free_pages (base size)
-      (syscall-direct 233 base size 4 0 0 0))
+      (if (if (= (logand (+ base size) 65535) 0) 1
+            (= (syscall-direct 233 (+ base size) 0 4 0 0 0) 0))
+          (syscall-direct 233 base size 4 0 0 0)
+        -22))
     (defun nl_os_empty_chunk_reclaim_p () 0)
     (defun nl_os_reclaim_empty_chunk (_base _size) 1)
     ;; mmap demand-pages on first touch, so explicit range commit is a no-op.
@@ -9158,16 +9189,6 @@ arm64 Linux has no legacy x86 numbering)."
     ;; Exit code 88 = standalone arena allocation failure.
     (defun nl_os_alloc_fail ()
       (syscall-direct 94 88 0 0 0 0 0))))
-
-(defun nelisp-standalone--linux-aarch64-intern-region-init-form ()
-  "Return arm64 Linux `nl_intern_region_init' (mmap=222)."
-  `(defun nl_intern_region_init ()
-     (let ((rbase (syscall-direct 222 0 ,(nelisp-intern-layout :intern-bytes) 3 34 -1 0)))
-       (if (< rbase 4096)
-           0
-         (seq
-          (ptr-write-u64 ,(nelisp-intern-layout :base-address) 0 rbase)
-          (ptr-write-u64 ,(nelisp-intern-layout :cursor-address) 0 (+ rbase ,(nelisp-intern-layout :table-bytes))))))))
 
 (defun nelisp-standalone--windows-arena-init-form ()
   "Return the Windows `nl_arena_init' form using VirtualAlloc(NULL, ...)."
@@ -9466,7 +9487,6 @@ leaves the previous dispatch intact.  The final 32 bytes retain GC telemetry."
                           ((or 'windows-x86_64 'windows-aarch64)
                            (nelisp-standalone--windows-intern-region-init-form))
                           ('macos-aarch64 (nelisp-standalone--macos-intern-region-init-form))
-                          ('linux-aarch64 (nelisp-standalone--linux-aarch64-intern-region-init-form))
                           (_ nil)))
            (try-alloc-form (pcase (nelisp-standalone-arena-rewrite-target)
                              ((or 'windows-x86_64 'windows-aarch64)
@@ -21395,7 +21415,7 @@ list groups retain the original leaves/default exactly."
       (seq
 
       (let* ((cpath (nl_bi_make_cpath (wf_arg_ptr args 0)))
-             (hdr (alloc-bytes ,(if (nelisp-standalone--cold-mapped-p) 5120 64) 8))   ; alloc the header FIRST so all used/total
+             (hdr (alloc-bytes ,(if (nelisp-standalone--cold-mapped-p) (nelisp-standalone--cold-content-off) 64) 8))   ; alloc the header FIRST so all used/total
                                         ; computations below see a stable cursor (no
                                         ; alloc between computing `total' and writing
                                         ; the regions -- otherwise the 64B header bump
@@ -21461,7 +21481,7 @@ list groups retain the original leaves/default exactly."
                  (wf_write_int_w 0 -1))
           (seq
            (nl_build_digest_trailer trl)
-           ,@(when (nelisp-standalone--cold-mapped-p) '((nl_cold_zero hdr 5120)))
+           ,@(when (nelisp-standalone--cold-mapped-p) `((nl_cold_zero hdr ,(nelisp-standalone--cold-content-off))))
            ;; Version 2: the stream dump writes only included blocks with their
            ;; marks cleared, so the image has no free block and no hole run.
            ;; Doc 241 S1/S3: version 4 = sparse intern section + packed relocation
@@ -21473,13 +21493,13 @@ list groups retain the original leaves/default exactly."
            (ptr-write-u64 hdr 16 isz)
            (ptr-write-u64 hdr 32 goff) (ptr-write-u64 hdr 40 foff) (ptr-write-u64 hdr 48 uoff)
            ,@(if (nelisp-standalone--cold-mapped-p)
-                 `((ptr-write-u64 hdr 56 (if (= dense 1) ib ,nelisp-standalone--cold-fixed-ib))
+                 `((ptr-write-u64 hdr 56 (if (= dense 1) ib ,(nelisp-standalone--cold-fixed-ib)))
                    ;; Linux sub-header at offset 64 (dense v2 writes none).
                    (if (= dense 1) 0
                      (seq (ptr-write-u64 hdr 64 ,nelisp-standalone--cold-mapped-magic)
-                          (ptr-write-u64 hdr 72 ,nelisp-standalone--cold-fixed-base)
-                          (ptr-write-u64 hdr 80 ,nelisp-standalone--cold-fixed-ib)
-                          (ptr-write-u64 hdr 88 ,nelisp-standalone--cold-content-off))))
+                          (ptr-write-u64 hdr 72 ,(nelisp-standalone--cold-fixed-base))
+                          (ptr-write-u64 hdr 80 ,(nelisp-standalone--cold-fixed-ib))
+                          (ptr-write-u64 hdr 88 ,(nelisp-standalone--cold-content-off)))))
                '((ptr-write-u64 hdr 56 ib)))
            (setq fd (nl_os_open_write_truncate cpath))
            (if (< fd 0)
@@ -21590,7 +21610,7 @@ list groups retain the original leaves/default exactly."
                    ;; AOT arithmetic evaluates the right operand first.
                    ;; Keep stream writes in separate statements.
                    ,@(if (nelisp-standalone--cold-mapped-p)
-                         `((setq written (nl_fa_write_all fd hdr (if (= dense 1) 64 5120) 0))
+                         `((setq written (nl_fa_write_all fd hdr (if (= dense 1) 64 ,(nelisp-standalone--cold-content-off)) 0))
                            ;; dense: raw table first; v5: the packed relocation
                            ;; section follows the trailer (fast loads never read it).
                            (setq rw (if (= dense 1) (nl_fa_write_all fd tbl (* tlen 8) 0) 1))
@@ -21600,7 +21620,7 @@ list groups retain the original leaves/default exactly."
                            (setq written (+ written cw))
                            (setq iw (if (= dense 1)
                                         (nl_fa_write_all fd ib isz 0)
-                                      (nl_cold_sparse_write fd ib isz (- ,nelisp-standalone--cold-fixed-ib ib))))
+                                      (nl_cold_sparse_write fd ib isz (- ,(nelisp-standalone--cold-fixed-ib) ib))))
                            (setq esz (if (= dense 1) isz (if (= iw 0) isz iw)))
                            (setq written (+ written iw))
                            (setq written (+ written (nl_fa_write_all fd trl 48 0)))
@@ -21649,11 +21669,11 @@ list groups retain the original leaves/default exactly."
                   (nl_dump_oor_error_w oor)
               (if (= cok 0)
                   (wf_write_int_w 0 -1)
-                (if (and (= written (+ ,(if (nelisp-standalone--cold-mapped-p) '(if (= dense 1) 64 5120) 64) (+ rw (+ ctotal (+ esz 48)))))
+                (if (and (= written (+ ,(if (nelisp-standalone--cold-mapped-p) `(if (= dense 1) 64 ,(nelisp-standalone--cold-content-off)) 64) (+ rw (+ ctotal (+ esz 48)))))
                          ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                               '(/= crc 0)
                             '(>= crc 0)))
-                    (wf_write_int_w 0 (+ ,(if (nelisp-standalone--cold-mapped-p) '(if (= dense 1) 64 5120) 64) (+ rw (+ ctotal (+ esz 48)))))
+                    (wf_write_int_w 0 (+ ,(if (nelisp-standalone--cold-mapped-p) `(if (= dense 1) 64 ,(nelisp-standalone--cold-content-off)) 64) (+ rw (+ ctotal (+ esz 48)))))
                   ;; S2.12: a short write or failed close is a file-error,
                   ;; never a byte count.
                   (nl_dump_file_error_w 5 1 (wf_arg_ptr args 0))))))))))
@@ -69623,10 +69643,10 @@ Keep this source-only boundary usable by Windows preflight and host controls."
       (if (= snap 0) 0 (nl_os_free_chunk snap (+ (ptr-read-u64 snap 0) 16))))
     ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
          '(defun nl_cold_reject_restore (_base _ds _snap _ml) 0)
-       '(defun nl_cold_reject_restore (base ds snap ml)
+       `(defun nl_cold_reject_restore (base ds snap ml)
           (seq
            (if (> ml 0)
-               (syscall-direct 9 (+ base 4096) ml 3 50 -1 0)
+               (syscall-direct 9 (+ base ,(nelisp-standalone--cold-page)) ml 3 50 -1 0)
              0)
            (if (= snap 0) 0
              (let ((n8 (ptr-read-u64 snap 0)) (i 0))
@@ -69674,7 +69694,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
     ,@(unless (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 windows-x86_64))
         (nelisp-standalone--cold-domain-forms))
     ,@(when (nelisp-standalone--cold-mapped-p)
-        `(;; Linux mapped cold image (x86-64): see the layout note
+        `(;; Linux mapped cold image: see the layout note
           ;; at `nl_cold_load_arena'.
           (defun nl_cold_force_reloc_p ()
             (let ((sp (heap-read-u64 268435600 0)) (i 0) (hit 0))
@@ -69731,6 +69751,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                 (seq (ptr-write-u64 (+ b ,(nelisp-intern-layout :control-base)) 0 rb)
                      (ptr-write-u64 (+ b ,(nelisp-intern-layout :control-cursor)) 0 (+ rb ,(nelisp-intern-layout :table-bytes)))
                      0))))
+          ;; The numbers below are those of 4 KiB; arm64 lays the image out in
+          ;; units of 64 KiB (`nelisp-standalone--cold-page').
           ;; Content of a version-5 image at file offset FCO.  FAST = 1: bytes
           ;; [0,3072) are read (the first page of chunk 0 also holds the control
           ;; block), whole pages from content byte 3072 are mapped MAP_PRIVATE|
@@ -69739,9 +69761,9 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           ;; FCO+SLEN, so no mapped page lies beyond EOF.  1 = ok, 0 = failed.
           (defun nl_cold_read_content (fd base ds slen fco fast image-end ib)
             (let* ((sz (syscall-direct 8 fd 0 2 0 0 0)) (ok 1)
-                   (head (if (< slen 3072) slen 3072))
+                   (head (if (< slen ,(- (nelisp-standalone--cold-page) 1024)) slen ,(- (nelisp-standalone--cold-page) 1024)))
                    (r (- slen head))
-                   (l (* (/ r 4096) 4096)))
+                   (l (* (/ r ,(nelisp-standalone--cold-page)) ,(nelisp-standalone--cold-page))))
               (seq
                ;; Substrate images have one additional, sealed footer. The
                ;; artifact bootstrap checks its checksum before this restore.
@@ -69758,8 +69780,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                        (seq
                         (if (< (nl_fa_read_all fd ds head 0) head) (setq ok 0) 0)
                         (if (and (= ok 1) (> l 0))
-                            (if (= (syscall-direct 9 (+ base 4096) l 3 18 fd (+ fco head))
-                                   (+ base 4096))
+                            (if (= (syscall-direct 9 (+ base ,(nelisp-standalone--cold-page)) l 3 18 fd (+ fco head))
+                                   (+ base ,(nelisp-standalone--cold-page)))
                                 (if (< (syscall-direct 8 fd (+ fco (+ head l)) 0 0 0 0) 0)
                                     (setq ok 0) 0)
                               (setq ok 0))
@@ -69776,7 +69798,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           ;; 96 and 104 locate this page-aligned extent, with no bytes after it.
           (defun nl_cold_write_slots (fd ib hdr)
             (let* ((end (syscall-direct 8 fd 0 1 0 0 0))
-                   (off (nl_align_up end 4096))
+                   (off (nl_align_up end ,(nelisp-standalone--cold-page)))
                    (len ,(nelisp-intern-layout :table-bytes)))
               (if (< end 0) 0
                 (seq
@@ -69789,12 +69811,12 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           ;; The normal writer already has absolute name pointers at the
           ;; preferred base. Only a relocated writer rebiases the file copy.
           (defun nl_cold_bias_slots (fd off from)
-            (if (= from ,nelisp-standalone--cold-fixed-ib) 1
+            (if (= from ,(nelisp-standalone--cold-fixed-ib)) 1
               (let* ((len ,(nelisp-intern-layout :table-bytes))
                      (m (syscall-direct 9 0 len 3 1 fd off)))
                 (if (< m 4096) 0
                   (let ((p m) (end (+ m len))
-                        (delta (- ,nelisp-standalone--cold-fixed-ib from)))
+                        (delta (- ,(nelisp-standalone--cold-fixed-ib) from)))
                     (seq
                      (while (< p end)
                        (seq (if (= (ptr-read-u64 p 0) 0) 0
@@ -69808,7 +69830,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
             (if (= (syscall-direct 9 ib ,(nelisp-intern-layout :table-bytes) 3 18 fd off) ib)
                 1 0))
           (defun nl_cold_slots_follow_p (end slots-off)
-            (if (and (> end 0) (= (nl_align_up end 4096) slots-off)) 1 0))
+            (if (and (> end 0) (= (nl_align_up end ,(nelisp-standalone--cold-page)) slots-off)) 1 0))
           (defun nl_cold_read_mapped_relocations (fd tbl tlen slots-off fast)
             (if (= fast 0)
                 (let ((status (nl_cold_reloc_read fd tbl tlen)))
@@ -69833,7 +69855,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
             (let ((fd (syscall-direct 2 cpath 2 0 0 0 0)))
               (if (< fd 0) 0
                 (let* ((len (+ 1024 ctotal))
-                       (m (syscall-direct 9 0 len 3 1 fd 4096)))
+                       (m (syscall-direct 9 0 len 3 1 fd ,(nelisp-standalone--cold-page))))
                   (if (< m 4096) (seq (syscall-direct 3 fd 0 0 0 0 0) 0)
                     (let ((cb (+ m 1024)) (i 0) (ok 1))
                       (seq
@@ -69847,8 +69869,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                     (raw (- o ptag)))
                                (ptr-write-u64 fa 0
                                               (if (< raw ctotal)
-                                                  (+ o ,(+ nelisp-standalone--cold-fixed-base 1024))
-                                                (+ (- o ctotal) ,nelisp-standalone--cold-fixed-ib))))))
+                                                  (+ o ,(+ (nelisp-standalone--cold-fixed-base) 1024))
+                                                (+ (- o ctotal) ,(nelisp-standalone--cold-fixed-ib)))))))
                          (setq i (+ i 1)))
                        (syscall-direct 11 m len 0 0 0 0)
                        (if (= ok 1) (setq ok (nl_cold_bias_slots fd slots-off ib)) 0)
@@ -69948,12 +69970,12 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                               (slots-len (heap-read-u64 ib0 104))
                               (bad-layout
                                (if (or (/= (heap-read-u64 ib0 64) ,nelisp-standalone--cold-mapped-magic)
-                                       (/= fco ,nelisp-standalone--cold-content-off)
+                                       (/= fco ,(nelisp-standalone--cold-content-off))
                                        (/= fixi oldib)
-                                       (/= fixi ,nelisp-standalone--cold-fixed-ib)
-                                       (/= fixb ,nelisp-standalone--cold-fixed-base)
+                                       (/= fixi ,(nelisp-standalone--cold-fixed-ib))
+                                       (/= fixb ,(nelisp-standalone--cold-fixed-base))
                                        (/= slots-len ,(nelisp-intern-layout :table-bytes))
-                                       (/= (logand slots-off 4095) 0)
+                                       (/= (logand slots-off ,(1- (nelisp-standalone--cold-page))) 0)
                                        (<= slots-off (+ fco slen))
                                        (> slots-off 17179869184))
                                    1 0)))
@@ -70012,8 +70034,10 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                         '(if (and (= force 0) (= base fixb) (= ib fixi)) 1 0)
                                       0))
                              ;; bytes `nl_cold_read_content' maps at BASE+4096
-                             (ml (if (and (= fast 1) (> slen 3072))
-                                     (* (/ (- slen 3072) 4096) 4096)
+                             (ml (if (and (= fast 1) (> slen ,(- (nelisp-standalone--cold-page) 1024)))
+                                     (* (/ (- slen ,(- (nelisp-standalone--cold-page) 1024))
+                                           ,(nelisp-standalone--cold-page))
+                                        ,(nelisp-standalone--cold-page))
                                    0))
                              ;; live pre-load allocations in [DS, cursor)
                              ;; are saved only when no new chunk was made
@@ -70082,8 +70106,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                     (if (= ,(if (nelisp-standalone--cold-mapped-p)
                                                  `(if (= fast 1) 1
                                                     (nl_cold_reloc_rebase tbl tlen ds slen ib
-                                                                          ,(+ nelisp-standalone--cold-fixed-base 1024)
-                                                                          ,nelisp-standalone--cold-fixed-ib))
+                                                                          ,(+ (nelisp-standalone--cold-fixed-base) 1024)
+                                                                          ,(nelisp-standalone--cold-fixed-ib)))
                                                '(nl_cold_reloc_unpack tbl tlen ds slen ib)) 0) 1 0))
                                   (seq (nl_cold_reject_scrub ds slen tbl tlen ib isz)
                                      (if (= base base0) (nl_cold_reject_restore base ds snap ml) 0)
@@ -82238,7 +82262,7 @@ BINARY embeds the substrate source, so any change to the substrate, the prelude
 or the runtime sources changes the digest and the loader rejects the old image;
 the driver then falls back to the source path.  (The substrate text is not
 byte-deterministic across generations, so it cannot key the image itself.)
-Linux hosts only; NELISP_STANDALONE_ARTIFACT_IMAGE=0 skips it.  A failed dump
+Linux targets only; NELISP_STANDALONE_ARTIFACT_IMAGE=0 skips it.  A failed dump
 is reported and leaves no image (never a build failure)."
   (let ((image (nelisp-standalone--substrate-image-path binary)))
     (when (file-exists-p image) (delete-file image))
@@ -82246,7 +82270,7 @@ is reported and leaves no image (never a build failure)."
             (equal (getenv "NELISP_STANDALONE_COLD_IMAGE") "0")
             (not (memq (nelisp-standalone-arena-rewrite-target)
                        '(linux-x86_64 linux-aarch64)))
-            (not (nelisp-standalone--target-runnable-on-host-p)))
+            (not (nelisp-standalone--cold-command binary)))
         (message "[standalone-reader] artifact boot image skipped")
       (let* ((default-directory temporary-file-directory)
              (form
@@ -82258,8 +82282,11 @@ is reported and leaves no image (never a build failure)."
                     (nelisp-standalone--cold-build-environment)))
              (status nil) (output nil))
         (with-temp-buffer
-          (setq status (call-process (expand-file-name binary) nil t nil
-                                     "exec-elisp-artifact" "--boot-image-build" form))
+          (setq status
+                (let ((command (nelisp-standalone--cold-command binary)))
+                  (apply #'call-process (car command) nil t nil
+                         (append (cdr command)
+                                 (list "exec-elisp-artifact" "--boot-image-build" form)))))
           (setq output (string-trim (buffer-string))))
         (if (and (eql status 0)
                  (string-match-p "\\`[0-9]+\\'" output)
@@ -82329,6 +82356,27 @@ The Wine prefix selects the coordinator's target OS and is never dumped."
            (list "WINEDEBUG=-all"
                  (concat "WINEPREFIX=" (nelisp-standalone--cold-wine-prefix))))))
     (list "NELISP_NO_RUNTIME_DUMP=1" "PATH=/usr/bin:/bin" "LANG=C.UTF-8" "HOME=/nonexistent")))
+
+;; An arm64 reader built on another machine dumps its images under qemu's
+;; user emulation: the image is the heap that the target's own start-up
+;; builds, so it is made by the target's code, never by a host simulation.
+(defun nelisp-standalone--cold-command (binary)
+  "Command (PROGRAM ARG...) that runs BINARY here, or nil when nothing can.
+NELISP_STANDALONE_COLD_RUNNER names the program: \"wine\" for Windows, or a
+qemu for arm64 Linux, which is otherwise searched for on `exec-path'."
+  (let ((binary (expand-file-name binary))
+        (target (nelisp-standalone-arena-rewrite-target))
+        (runner (getenv "NELISP_STANDALONE_COLD_RUNNER")))
+    (cond
+     ((nelisp-standalone--target-runnable-on-host-p) (list binary))
+     ((eq target 'windows-x86_64)
+      (and (equal runner "wine") (list "wine" binary)))
+     ((eq target 'linux-aarch64)
+      (let ((qemu (if (member runner '(nil ""))
+                      (or (executable-find "qemu-aarch64-static")
+                          (executable-find "qemu-aarch64"))
+                    (executable-find runner))))
+        (and qemu (list qemu binary)))))))
 
 (defun nelisp-standalone--build-cold-image (binary)
   "Dump BINARY's post-prelude heap to `nelisp-standalone--cold-image-path'.
@@ -82450,12 +82498,14 @@ files and directories read by `build-cold-image-2'."
   "Original body of the cold dump (see `nelisp-standalone--build-cold-image')."
   (progn
     (if (or (equal (getenv "NELISP_STANDALONE_COLD_IMAGE") "0")
-            (and (not (nelisp-standalone--target-runnable-on-host-p))
-                 (not (and (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
-                           (equal (getenv "NELISP_STANDALONE_COLD_RUNNER") "wine")))))
+            (not (nelisp-standalone--cold-command binary)))
         (if (member (getenv "NELISP_STANDALONE_NATIVE_COMPILER_COLD") '("1" "template"))
-            (error "Requested cold image needs the target host or NELISP_STANDALONE_COLD_RUNNER=wine")
-          (message "[standalone-reader] cold image skipped"))
+            (error "Requested cold image needs the target host, or wine or qemu (NELISP_STANDALONE_COLD_RUNNER)")
+          (message "[standalone-reader] cold image skipped%s"
+                   (if (and (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64)
+                            (not (nelisp-standalone--cold-command binary)))
+                       ": NO qemu-aarch64 ON THIS HOST, the arm64 reader will start slowly"
+                     "")))
       (let* ((default-directory temporary-file-directory)
              (native-compiler-cold
               (member (getenv "NELISP_STANDALONE_NATIVE_COMPILER_COLD") '("1" "template")))
@@ -82472,7 +82522,6 @@ files and directories read by `build-cold-image-2'."
                   (load (expand-file-name "scripts/nelisp-native-optimizer-bytecode.el"
                                           nelisp-standalone--repo-root) nil t t))
                 (nelisp-standalone--target-file "nelisp-optimizer-bytecode.el")))
-             (runner (getenv "NELISP_STANDALONE_COLD_RUNNER"))
              (form
               (if native-compiler-cold
                   (format
@@ -82511,9 +82560,9 @@ files and directories read by `build-cold-image-2'."
              (status nil) (output nil))
         (with-temp-buffer
           (setq status
-                (if (equal runner "wine")
-                    (call-process "wine" nil t nil (expand-file-name binary) "--eval" form)
-                  (call-process (expand-file-name binary) nil t nil "--eval" form)))
+                (let ((command (nelisp-standalone--cold-command binary)))
+                  (apply #'call-process (car command) nil t nil
+                         (append (cdr command) (list "--eval" form)))))
           (setq output (string-trim (buffer-string))))
         (unless (eql status 0)
           (when (file-exists-p image) (delete-file image))

@@ -3388,16 +3388,18 @@ A name that the headers lack gives nil."
   (skip-unless (and (executable-find "gcc")
                     (executable-find "aarch64-linux-gnu-gcc")
                     (string-prefix-p "x86_64" system-configuration)))
-  (let ((names '("write" "mmap" "munmap" "ioctl" "getpid" "clone" "fork" "exit"
+  (let ((names '("write" "open" "close" "lseek" "mmap" "munmap" "ioctl" "pwrite64" "getpid" "clone" "fork" "exit"
                  "pivot_root" "mount" "gettid" "exit_group" "unshare")))
     (should (equal (mapcar #'car nelisp-standalone--linux-aarch64-syscall-table)
                    (nelisp-standalone-target-test--syscall-numbers "gcc" names)))
     (should (equal (mapcar (lambda (row) (nth 2 row))
                            nelisp-standalone--linux-aarch64-syscall-table)
-                   ;; arm64 has no fork; clone does its work.
+                   ;; arm64 has no fork and no open; clone and openat do their work.
                    (nelisp-standalone-target-test--syscall-numbers
-                    "aarch64-linux-gnu-gcc" (cl-substitute "clone" "fork" names
-                                                           :test #'equal))))))
+                    "aarch64-linux-gnu-gcc"
+                    (cl-substitute "openat" "open"
+                                   (cl-substitute "clone" "fork" names :test #'equal)
+                                   :test #'equal))))))
 
 (ert-deftest nelisp-standalone-target/linux-aarch64-syscall-walk ()
   (let* ((call '(syscall-direct 9 0 n 3 34 -1 0))
@@ -3405,6 +3407,7 @@ A name that the headers lack gives nil."
                          (syscall-direct 57 0 0 0 0 0 0)
                          (syscall-direct 56 -100 path 0 0 0 0)
                          (syscall-direct 56 768 sp 0 0 0 0)
+                         (syscall-direct 2 path 2 0 0 0 0)
                          (syscall-direct nr 9 0 0 0 0 0))
                        . ,(make-list 3000 call)))
          (copy (copy-tree source)))
@@ -3418,6 +3421,7 @@ A name that the headers lack gives nil."
                           (syscall-direct 220 17 0 0 0 0 0)
                           (syscall-direct 56 -100 path 0 0 0 0)
                           (syscall-direct 220 768 sp 0 0 0 0)
+                          (syscall-direct 56 -100 path 2 0 0 0)
                           (syscall-direct nr 9 0 0 0 0 0))))
         (should (equal (car (last actual)) '(syscall-direct 222 0 n 3 34 -1 0)))
         ;; Doing it twice changes nothing more.

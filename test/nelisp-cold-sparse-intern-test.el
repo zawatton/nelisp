@@ -47,7 +47,7 @@
             "bf_arena_dump_image_stream_body_w")))
     (should (nelisp-cold-sparse-intern-test--has
              w "(nl_cold_sparse_write fd ib isz 0)" "(nl_cold_fmt_dense_p)"
-             "(nl_cold_sparse_write fd ib isz (- ,nelisp-standalone--cold-fixed-ib ib))"
+             "(nl_cold_sparse_write fd ib isz (- ,(nelisp-standalone--cold-fixed-ib) ib))"
              "(ptr-write-u64 trl 8 (if (= dense 1) 2 ,(if (nelisp-standalone--cold-mapped-p) nelisp-standalone--cold-mapped-version 4)))"
              "(nl_fa_write_all fd ib isz 0)"))))
 
