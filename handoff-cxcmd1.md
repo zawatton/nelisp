@@ -304,3 +304,8 @@ gamma delta
 
 - Updated kill-buffer's golden after switching it from source-loaded callint helpers to the generic b-spec answer in command-sweep. GNU and runtime still match 1/1, now with the same default-buffer prompt from the shared harness. Counts do not change.
 - Next: verify another file or completion code only when its concrete mismatch is actionable.
+
+## Count correction (2026-06-10)
+
+- Corrected the cumulative totals: the kill-buffer row and both kill-matching rows each close one command difference. Latest totals are 2,372 compared, 1,796 equal, 256 fixed, 576 left (452 output differences, 124 process failures); 749 skipped.
+- The earlier kill-matching entry undercounted the three just-closed rows by one. No new code or comparison rerun.
