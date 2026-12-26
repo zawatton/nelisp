@@ -676,8 +676,11 @@
              (nelisp_reader_escape_base src at n escaped) mods control mode)))))
 
     (defun nelisp_reader_string_push_code (src next n scratch code raw)
-      (if (= raw 1)
-          (nelisp_reader_string_push_raw_byte src next n scratch code)
+      ;; A raw-byte character (from 4194176) is its byte, as in GNU: the
+      ;; string stays unibyte unless something else makes it multibyte.
+      (if (or (= raw 1) (>= code 4194176))
+          (nelisp_reader_string_push_raw_byte
+           src next n scratch (if (= raw 1) code (- code 4194048)))
         (if (< code 128)
             (nelisp_reader_prog2 (mut-str-push-byte scratch code)
                                 (nelisp_reader_string_body src next n scratch))
@@ -691,7 +694,14 @@
                (seq (mut-str-push-byte scratch (+ 224 (/ code 4096)))
                     (mut-str-push-byte scratch (+ 128 (logand (/ code 64) 63)))
                     (mut-str-push-byte scratch (+ 128 (logand code 63)))))
-              (t (seq (mut-str-push-byte scratch (+ 240 (/ code 262144)))
+              ((< code 2097152)
+               (seq (mut-str-push-byte scratch (+ 240 (/ code 262144)))
+                    (mut-str-push-byte scratch (+ 128 (logand (/ code 4096) 63)))
+                    (mut-str-push-byte scratch (+ 128 (logand (/ code 64) 63)))
+                    (mut-str-push-byte scratch (+ 128 (logand code 63)))))
+              ;; Beyond the four-byte range: F8 and four tails.
+              (t (seq (mut-str-push-byte scratch 248)
+                      (mut-str-push-byte scratch (+ 128 (logand (/ code 262144) 63)))
                       (mut-str-push-byte scratch (+ 128 (logand (/ code 4096) 63)))
                       (mut-str-push-byte scratch (+ 128 (logand (/ code 64) 63)))
                       (mut-str-push-byte scratch (+ 128 (logand code 63))))))

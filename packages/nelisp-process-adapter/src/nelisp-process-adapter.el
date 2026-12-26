@@ -2387,6 +2387,22 @@ either ends the connection; nothing goes round TRANSPORT."
             (nelisp-net--set proc :datagram (nelisp-net--read-octets p n))
             (ptr-read-bytes buffer got)))))))
 
+(defconst nelisp-net--collect-first (* 24 1024 1024)
+  "Bytes received on a connection before the first extra garbage collection.
+A large body leaves dead read strings and dead buffer text behind, one copy
+per growth of the buffer, and the collector's own budget lets them pile up.
+Collecting each time the received total doubles keeps the peak near half
+for a fixed share of the time.")
+
+(defun nelisp-net--received (proc count)
+  "Note COUNT more bytes received on PROC; collect at each doubling."
+  (let ((total (+ count (or (nelisp-net--get proc :received) 0))))
+    (nelisp-net--set proc :received total)
+    (when (>= total (or (nelisp-net--get proc :collect-at)
+                        nelisp-net--collect-first))
+      (nelisp-net--set proc :collect-at (* 2 total))
+      (garbage-collect))))
+
 (defun nelisp-net--read (proc)
   "Read once from PROC.  Return t if output was delivered, `eof' at the end."
   (let ((bytes (if (= (nelisp-net--socktype proc) 2)
@@ -2394,9 +2410,11 @@ either ends the connection; nothing goes round TRANSPORT."
                  (nelisp-net--input proc))))
     (cond
      ((and (stringp bytes) (> (length bytes) 0))
-      (let ((text (nelisp-net--decode proc bytes nil)))
+      (let ((count (length bytes))
+            (text (nelisp-net--decode proc bytes nil)))
         (when (> (length text) 0)
           (nelisp-net--deliver proc text)
+          (nelisp-net--received proc count)
           t)))
      ;; EAGAIN, EINTR
      ((memql bytes '(-11 -4)) nil)
