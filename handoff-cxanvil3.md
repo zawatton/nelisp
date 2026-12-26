@@ -42,3 +42,10 @@ Anvil section: tools used include `file-read`, `file-replace-string`, `nested-de
 The supplied `ert-run-distilled` harness is the correct runner. It confirmed the old test file fails to load because of legacy `should-error FORM 'CONDITION` syntax. A separate test file was added under `/tmp/anvil.el/tests/`, but its expanded three-tool form has an unmatched parenthesis (check-parens points to line 8); therefore item 1 remains open. A minimal direct `file-replace-string` ERT case did pass once, but it did not cover `file-batch` and `nested-defun-replace`.
 Counts: compared 2 focused harness attempts, equal 1 minimal direct case, fixed 0 items, left 8. Next: repair the standalone test fixture and cover all three tools; then item 2. No item commit or patch artifact yet.
 Anvil: `ert-run-distilled` worked and correctly surfaced concise failures. `anvil-log` was missing (tool not found); `file-read` read its log. Patches written: none.
+
+### Next anvil round update
+
+Counts: compared 3 cases (file-replace-string, file-batch, nested-defun-replace); equal 3; fixed 1; left 7.
+Item 1 patch: `anvil-patch/0001-Guard-Lisp-edit-tools-against-unbalanced-writes.patch` (anvil develop commit 5a78524). The guard snapshots balanced files, restores and errors with line/column when an edit breaks balance, and accepts `force=t`. Test: `ert-run-distilled` 3/3 passed. `bash tests/anvil-call-list-test.sh`: 50/50 passed.
+Anvil tools used: `file-read`, `file-replace-string`, `file-batch`, `nested-defun-read`, `nested-defun-replace`, `ert-run-distilled`, `anvil-call --list`. The direct ERT tool-function call obscured nested replacement because it ran without the MCP wrapper context; using the batch MCP tool verified it. The initial copied module path was also not the server load path; copied to `/tmp/nelisp-cloud/anvil.el` for integration checks. No remaining item 1 blocker.
+Next: item 2, quoted/nested/one-line definitions.

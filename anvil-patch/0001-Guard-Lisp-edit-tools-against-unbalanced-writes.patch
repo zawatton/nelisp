@@ -1,0 +1,286 @@
+From 5a78524da534991c99d7984e851ee247fb8d81a7 Mon Sep 17 00:00:00 2001
+From: Takahiro FUJISAWA <kurozawawo@gmail.com>
+Date: Sat, 26 Dec 2026 22:25:32 +0900
+Subject: [PATCH] Guard Lisp edit tools against unbalanced writes
+
+---
+ anvil-file.el                     |  55 +++++++-------
+ anvil-sexp.el                     | 120 ++++++++++++++++++------------
+ tests/anvil-balance-guard-test.el |  50 +++++++++++++
+ 3 files changed, 147 insertions(+), 78 deletions(-)
+ create mode 100644 tests/anvil-balance-guard-test.el
+
+diff --git a/anvil-file.el b/anvil-file.el
+index 0bd65a5..ddf8506 100644
+--- a/anvil-file.el
++++ b/anvil-file.el
+@@ -1439,20 +1439,24 @@ is unreliable in Emacs 30."
+ (defvar anvil-file--server-id "emacs-eval"
+   "Server ID under which anvil-file MCP tools are registered.")
+ 
+-(defun anvil-file--tool-replace-string (path old-string new-string &optional max-count)
+-  "Replace literal OLD-STRING with NEW-STRING in file at PATH.
+-Returns the number of replacements made.  Errors if no match found.
++(defun anvil-file--tool-replace-string (path old-string new-string &optional max-count force)
++  "Replace literal OLD-STRING with NEW-STRING in PATH.
++Returns the number of replacements made.
+ 
+ MCP Parameters:
+-  path - Absolute path to the file to edit
+-  old-string - The exact text to search for (literal, not regexp)
+-  new-string - The replacement text
+-  max-count - Maximum replacements to make (optional, e.g. \"1\" for single match)"
++  path - The absolute file path.
++  old-string - The exact text to search for.
++  new-string - Replacement text.
++  max-count - Optional maximum replacements.
++  force - Non-nil permits breaking previously balanced Emacs Lisp."
+   (anvil-server-with-error-handling
+-    (let ((count (if (and max-count (not (string-empty-p max-count)))
+-                     (string-to-number max-count)
+-                   nil)))
+-      (format "%S" (anvil-file-replace-string path old-string new-string count)))))
++   (require 'anvil-sexp)
++   (anvil-sexp--with-balance-guard
++    path force
++    (lambda ()
++      (let ((count (if (and max-count (not (string-empty-p max-count)))
++                       (string-to-number max-count) nil)))
++        (format "%S" (anvil-file-replace-string path old-string new-string count)))))))
+ 
+ (defun anvil-file--tool-replace-regexp (path pattern replacement &optional max-count)
+   "Replace PATTERN (regexp) with REPLACEMENT in file at PATH.
+@@ -1700,29 +1704,20 @@ Returns (:ok t :operations N :file PATH :warnings LIST) on success.
+       (anvil--write-current-buffer-to abs))
+     (list :ok t :operations op-count :file abs :warnings warnings)))
+ 
+-(defun anvil-file--tool-batch (path operations)
++(defun anvil-file--tool-batch (path operations &optional force)
+   "Execute multiple file operations on PATH in a single call.
+-OPERATIONS is a JSON array of operation objects.  Each object must have
+-an \"op\" field and operation-specific fields.
+-
+-Supported operations:
+-  {\"op\": \"replace\", \"old\": \"text\", \"new\": \"replacement\", \"max-count\": 1}
+-  {\"op\": \"replace-regexp\", \"pattern\": \"re\", \"replacement\": \"str\"}
+-  {\"op\": \"insert-at-line\", \"line\": 10, \"content\": \"text to insert\"}
+-  {\"op\": \"delete-lines\", \"start\": 5, \"end\": 8}
+-  {\"op\": \"append\", \"content\": \"text to add at end\"}
+-  {\"op\": \"prepend\", \"content\": \"text to add at start\"}
+-
+-All operations run sequentially on the same buffer.  Line numbers in
+-later operations reflect changes from earlier ones.  The file is
+-written atomically once at the end.
+ 
+ MCP Parameters:
+-  path - Absolute path to the file to edit
+-  operations - JSON array of operation objects (as a string)"
++  path - Absolute path to the file to edit.
++  operations - JSON array of operation objects (as a string).
++  force - Non-nil permits breaking previously balanced Emacs Lisp."
+   (anvil-server-with-error-handling
+-    (let ((ops (json-parse-string operations :object-type 'alist :array-type 'list)))
+-      (format "%S" (anvil-file-batch path ops)))))
++   (require 'anvil-sexp)
++   (anvil-sexp--with-balance-guard
++    path force
++    (lambda ()
++      (let ((ops (json-parse-string operations :object-type 'alist :array-type 'list)))
++        (format "%S" (anvil-file-batch path ops)))))))
+ 
+ ;;;; --- JSON object editing -------------------------------------------------
+ ;;
+diff --git a/anvil-sexp.el b/anvil-sexp.el
+index bf1f55a..5580366 100644
+--- a/anvil-sexp.el
++++ b/anvil-sexp.el
+@@ -1565,58 +1565,82 @@ MCP Parameters:
+             (format "%s%s" head
+                     (if (symbolp name) (format " %s" name) ""))))
+       (error nil))))
+-(defun anvil-sexp--tool-nested-replace (file name new_form &optional reindent)
+-  "Replace NAME in FILE with NEW_FORM, optionally reindenting it in place.
+-
+-REINDENT indents the replacement in the surrounding Emacs Lisp form.
+-Malformed input is rejected with the first form's name and line before
+-FILE is written.
++(defun anvil-sexp--balance-error-at-file (file) "Return (LINE COLUMN) if FILE has unmatched Lisp delimiters, else nil." (with-temp-buffer (emacs-lisp-mode) (insert-file-contents file) (condition-case nil (progn (check-parens) nil) (error (list (line-number-at-pos) (1+ (current-column)))))))
++
++(defun anvil-sexp--with-balance-guard (file force function)
++  "Call FUNCTION on FILE, restoring a formerly balanced file on damage.
++FORCE permits the edit to leave FILE unbalanced."
++  (let* ((force-p (or (eq force t)
++                      (and (stringp force)
++                           (member (downcase (string-trim force))
++                                   '("t" "true" "1" "yes")))))
++         (before (unless (anvil-sexp--balance-error-at-file file)
++                   (with-temp-buffer
++                     (insert-file-contents file)
++                     (buffer-string))))
++         (answer (funcall function)))
++    (when (and before (not force-p))
++      (let ((problem (anvil-sexp--balance-error-at-file file)))
++        (when problem
++          (with-temp-buffer
++            (insert before)
++            (write-region (point-min) (point-max) file nil 'silent))
++          (error "Edit refused: unbalanced Lisp at line %d, column %d; pass force=t to override"
++                 (car problem) (cadr problem)))))
++    answer))
++(defun anvil-sexp--tool-nested-replace (file name new_form &optional reindent force)
++  "Replace NAME in FILE with NEW_FORM, optionally reindenting it.
+ 
+ MCP Parameters:
+   file     - Absolute path of the .el file.
+-  name     - Name of the function, macro or variable to replace; NAME@LINE
+-             among several.
+-  new_form - Source text: one or more complete forms, comments allowed.
+-  reindent - Non-nil to indent the replacement at its new location."
++  name     - Definition name, optionally NAME@LINE.
++  new_form - Replacement source text.
++  reindent - Non-nil to indent at the destination.
++  force    - Non-nil permits unbalanced replacement text and output."
+   (anvil-server-with-error-handling
+-   (with-temp-buffer
+-     (insert new_form)
+-     (emacs-lisp-mode)
+-     (goto-char (point-min))
+-     (let ((n 0))
+-       (while (< (point) (point-max))
+-         (skip-chars-forward " \t\r\n")
+-         (forward-comment (point-max))
+-         (skip-chars-forward " \t\r\n")
+-         (unless (eobp)
+-           (let ((start (point)))
+-             (condition-case err
+-                 (progn (read (current-buffer)) (setq n (1+ n)))
+-               (end-of-file
+-                (error "Unbalanced %s at line %d"
+-                       (or (anvil-sexp--nested-form-label start) "form")
+-                       (line-number-at-pos start)))
+-               (error
+-                (error "Malformed %s at line %d: %s"
+-                       (or (anvil-sexp--nested-form-label start) "form")
+-                       (line-number-at-pos start)
+-                       (error-message-string err)))))))
+-       (when (zerop n) (error "new_form holds no form"))))
+-   (anvil-sexp--with-nested-file file
+-     (let* ((b (anvil-sexp--nested-bounds name))
+-            (line (line-number-at-pos (car b)))
+-            (old (count-lines (car b) (cdr b)))
+-            (coding-system-for-write 'utf-8-unix))
+-       (goto-char (car b))
+-       (delete-region (car b) (cdr b))
+-       (insert (string-trim new_form))
+-       (when reindent
+-         (let ((end (point)))
+-           (emacs-lisp-mode)
+-           (indent-region (car b) end)))
+-       (let ((new (count-lines (car b) (point))))
+-         (write-region nil nil file nil 'silent)
+-         (format "replaced %s at line %d: %d lines, now %d" name line old new))))))
++   (require 'anvil-file)
++   (anvil-sexp--with-balance-guard
++    file force
++    (lambda ()
++      (unless force
++        (with-temp-buffer
++          (insert new_form)
++          (emacs-lisp-mode)
++          (goto-char (point-min))
++          (let ((n 0))
++            (while (< (point) (point-max))
++              (skip-chars-forward " \t\r\n")
++              (forward-comment (point-max))
++              (skip-chars-forward " \t\r\n")
++              (unless (eobp)
++                (let ((start (point)))
++                  (condition-case err
++                      (progn (read (current-buffer)) (setq n (1+ n)))
++                    (end-of-file
++                     (error "Unbalanced %s at line %d"
++                            (or (anvil-sexp--nested-form-label start) "form")
++                            (line-number-at-pos start)))
++                    (error
++                     (error "Malformed %s at line %d: %s"
++                            (or (anvil-sexp--nested-form-label start) "form")
++                            (line-number-at-pos start)
++                            (error-message-string err)))))))
++            (when (zerop n) (error "new_form holds no form")))))
++	(anvil-sexp--with-nested-file file
++          (let* ((b (anvil-sexp--nested-bounds name))
++		 (line (line-number-at-pos (car b)))
++		 (old (count-lines (car b) (cdr b)))
++		 (coding-system-for-write 'utf-8-unix))
++            (goto-char (car b))
++            (delete-region (car b) (cdr b))
++            (insert (string-trim new_form))
++            (when reindent
++              (let ((end (point)))
++		(emacs-lisp-mode)
++		(indent-region (car b) end)))
++            (let ((new (count-lines (car b) (point))))
++              (write-region nil nil file nil 'silent)
++              (format "replaced %s at line %d: %d lines, now %d" name line old new))))))))
+ 
+ (defun anvil-sexp--register-tools ()
+   "Register sexp-* MCP tools under `anvil-sexp--server-id'."
+diff --git a/tests/anvil-balance-guard-test.el b/tests/anvil-balance-guard-test.el
+new file mode 100644
+index 0000000..0cbffeb
+--- /dev/null
++++ b/tests/anvil-balance-guard-test.el
+@@ -0,0 +1,50 @@
++(require 'ert)
++(require 'anvil-file)
++(require 'anvil-sexp)
++
++(defun balance-test--set-file (file)
++  (with-temp-file file (insert "(defun balance-target () 42)\n")))
++
++(defun balance-test--refused-and-restored (file thunk)
++  (let ((err (condition-case e (progn (funcall thunk) nil) (error e))))
++    (should err)
++    (should (or (string-match-p "column [0-9]+" (error-message-string err))
++                (string-match-p "[0-9]+, [0-9]+" (error-message-string err))))
++    (should (equal "(defun balance-target () 42)\n"
++                   (with-temp-buffer (insert-file-contents file) (buffer-string))))))
++
++(ert-deftest balance-test-file-replace-string ()
++  (let ((file (make-temp-file "balance-test-" nil ".el")))
++    (unwind-protect
++        (progn
++          (balance-test--set-file file)
++          (balance-test--refused-and-restored
++           file (lambda () (anvil-file--tool-replace-string file "42)" "42))" "1")))
++          (anvil-file--tool-replace-string file "42)" "42))" "1" "t")
++          (should (anvil-sexp--balance-error-at-file file)))
++      (delete-file file))))
++
++(ert-deftest balance-test-file-batch ()
++  (let ((file (make-temp-file "balance-test-" nil ".el"))
++        (ops "[{\"op\":\"append\",\"content\":\")\"}]"))
++    (unwind-protect
++        (progn
++          (balance-test--set-file file)
++          (balance-test--refused-and-restored
++           file (lambda () (anvil-file--tool-batch file ops)))
++          (anvil-file--tool-batch file ops "t")
++          (should (anvil-sexp--balance-error-at-file file)))
++      (delete-file file))))
++
++(ert-deftest balance-test-nested-replace ()
++  (let ((file (make-temp-file "balance-test-" nil ".el")))
++    (unwind-protect
++        (progn
++          (balance-test--set-file file)
++          (balance-test--refused-and-restored
++           file (lambda () (anvil-sexp--tool-nested-replace
++                            file "balance-target" "(defun balance-target () 42))")))
++          (anvil-sexp--tool-nested-replace
++           file "balance-target" "(defun balance-target () 42))" nil "t")
++          (should (anvil-sexp--balance-error-at-file file)))
++      (delete-file file))))
+-- 
+2.56.1
+
