@@ -74,7 +74,14 @@
       (par-n3--close-all)
       (par-n3--row 'no-keep-alive
         (let ((url-http-attempt-keepalives nil))
-          (dotimes (_ 3) (par-n3--sync "/connection"))
+          (dotimes (_ 3)
+            (par-n3--sync "/connection")
+            ;; The server closes after the answer.  A request made before
+            ;; url.el's sentinel has dropped that connection finds it in the
+            ;; pool, dead, and fails with `stringp nil' from then on.
+            (par-n3--wait
+             (lambda () (not (cl-some #'process-live-p (process-list)))))
+            (accept-process-output nil 0.05))
           (length (delete-dups (mapcar (lambda (r) (car (split-string r)))
                                        (par-n3--requests))))))
       (par-n3--close-all)
