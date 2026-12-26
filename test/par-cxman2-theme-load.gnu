@@ -1,0 +1,6 @@
+(load-theme-normal t)
+(load-theme-edge t)
+(load-theme-wrong (ERR wrong-type-argument (symbolp 17)))
+(require-theme-normal cxman2-theme-case-theme)
+(require-theme-edge cxman2-theme-case-theme)
+(require-theme-wrong nil)
