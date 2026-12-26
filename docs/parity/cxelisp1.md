@@ -9,18 +9,30 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | json (`json.el`, native) | `json-parse-string` and row-covered parser surface | 19 | 19 | 0 | No differences in `par-json-parse`; this row does not cover every public function or native entry. |
 | subr-x / compiler bridge | `comp-subr-arities-h` initialization via `nelisp-comp` | 1 | 1 | 1 | Fixed: initialize the C-declared unbound variable when its `defvar` initializer was skipped. `par-comp-subr-x-census` passes with the changed owner loaded. |
 | generator / condition-case | Uninterned error-variable binding used by `iter-do` | 3 | 3 | 1 | Fixed: native condition matching now binds uninterned symbols. `par-cxelisp1-uninterned-condition` passes on the rebuilt dynamic runtime. |
+| cl-lib and seq | Selected sequence, mutation, and keyword-argument probes | 80 | 80 | 0 | These are direct edge probes, not a census of each public function. |
+| cl-generic | Generic dispatch, eql/type methods, defaults, and setf | 10 | 10 | 0 | No differences in these probes. |
+| map | Selected alist/plist/vector/hash operations | 17 | 14 | 0 | Left: 3 quoted dotted alist cases report different error data (`invalid-function` vs `void-function`). |
+| pcase, ansi-color, format-spec | Selected valid patterns, color sequences, and specifiers | 32 | 32 | 0 | No differences in these probes. |
+| ring | Ring creation, mutation, traversal, and errors | 20 | 20 | 0 | No differences in these probes. |
+| rx | Long route sweeps | 34 | 34 | 0 | `par-rx-route-zero` and `par-rx-route-zero3` matched with longer time limits. |
+| iso8601 and parse-time | Date, time, zone, duration, interval, and invalid input | 15 | 15 | 0 | No differences in these probes. |
+| xml and dom | Parsing, lookup, text, and mutation | 20 | 20 | 0 | No differences in these probes. |
+| base64 | Encode/decode, whitespace, invalid input, bytes | 10 | 10 | 0 | No differences in these probes. |
+| let-alist | Selected nested, nil, and shadowing cases | 5 | 5 | 0 | No differences in these probes. |
+| generator | Resume, send, close, iteration, and delegation | 10 | 7 | 1 | Fixed `iter-do` condition binding; 3 cleanup cases remain because runtime `make-finalizer` is missing. |
 
 ## Requested library inventory
 
-The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `map`, `subr-x`, `pcase`, `gv`, `generator`, `thunk`, `ring`, `avl-tree`, `rx`, `let-alist`, `inline`, `nadvice`, `eieio`, `cl-generic`, `cl-print`, `text-property-search`, `time-date`, `iso8601`, `parse-time`, `json`, `xml`, `dom`, `url-parse`, `url-util`, `base64`, `color`, `format-spec`, `ansi-color`, `ansi-osc`, comint helpers, `tabulated-list`, `ewoc`, `wid-edit`, and `button`. No exhaustive per-function census was completed in this session; the 19 rows above are the only measured coverage claimed here.
+The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `map`, `subr-x`, `pcase`, `gv`, `generator`, `thunk`, `ring`, `avl-tree`, `rx`, `let-alist`, `inline`, `nadvice`, `eieio`, `cl-generic`, `cl-print`, `text-property-search`, `time-date`, `iso8601`, `parse-time`, `json`, `xml`, `dom`, `url-parse`, `url-util`, `base64`, `color`, `format-spec`, `ansi-color`, `ansi-osc`, comint helpers, `tabulated-list`, `ewoc`, `wid-edit`, and `button`. The measured rows below are a partial sample; they are not an exhaustive per-function census.
 
 ## Difference grouping and decisions
 
 | Cause | Comparison rows | Fixed | Left with reason |
 |---|---|---:|---|
-| Unobserved mismatch | `par-json-parse` (19 rows) | 0 | No repair needed for these inputs. |
+| No observed mismatch | `par-json-parse` (19 rows) and listed probe sets | 0 | No repair needed for these inputs. |
 | Uninitialized compiler variable | `par-comp-subr-x-census` (1 row) | 1 | Fixed in `emacs-cc-comp-2.el`: a host-declared uninitialized variable can make `defvar` skip its initializer, so the owner now initializes it unless it is already a hash table. |
 | Uninterned condition variable not bound | `par-cxelisp1-uninterned-condition` (3 rows) | 1 | Fixed in `nelisp-cc-evalport-env-leaves-logic.el`: the condition matcher now accepts tag 16 uninterned symbols as binding targets. This makes generator `iter-do` resume and terminate correctly. |
+| Missing `make-finalizer` dependency | Generator delegation and cleanup probes | 0 | Three generator cases return `void-function make-finalizer`. The existing NeLisp GC registry is not equivalent to GNU finalizer object semantics. |
 | Unmeasured library surface | All listed libraries beyond the rows above | 0 | Per-function docstring/test/edge sweeps, argument mutation, macroexpansion, and compiled/interpreted comparisons remain incomplete. |
 
 ## Method and session notes
@@ -28,4 +40,4 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 - Ran `python3 tools/ai/selfgate/run-par-dump-rows.py --tag x --root . --binary target/nelisp --dump build/nemacs-runtime.dump --row par-json-parse --evidence /tmp/ev`: `complete=True`, `rows=19/19`, `match=True`.
 - Rebuilt the anvil definition index over `lisp`, `packages`, and `scripts`: 1,547 files, 33,684 definitions, 1,501,267 references.
 - Anvil initially failed because its batch Emacs tried to create `/home/agent/.emacs.d` on a read-only filesystem. Setting `HOME=/tmp/nelisp-cloud/home` resolved it.
-- Decision: leave runtime definitions unchanged because no failing case was established. This artifact is a partial report, not a completion claim for the requested breadth.
+- Fixed two measured causes: the compiler bridge's uninitialized `comp-subr-arities-h` and native condition-case's failure to bind uninterned condition variables. Other direct probes found the `map-put` error-data mismatch and missing generator finalizer support, both recorded above. Macroexpansion and byte-compiled/interpreted parity are still incomplete.

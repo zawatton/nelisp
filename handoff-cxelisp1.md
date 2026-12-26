@@ -11,8 +11,14 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Direct seq and CL edge probes | 80 forms | 80 | 0 | No differences in these probes. |
 | Direct pcase, ansi-color, format-spec probes | 32 forms | 32 | 0 | No differences in valid-pattern and formatting probes. |
 | Direct ring probes | 20 forms | 20 | 0 | No differences in ring operations and error cases. |
-| Direct generator lifecycle probes | 10 forms | 7 | 1 | `iter-yield-from` and cleanup paths still fail because `make-finalizer` is absent; see open issue below. |
-| Direct map probes | 17 core forms plus dotted-map variants | 15 core forms | 0 | `map-put` on quoted dotted alist returns GNU `invalid-function (a . 1)`, runtime `void-function a`. Requiring both `gv` and `map` makes macroexpansion comparisons equal. |
+| Direct RX route sweeps | 34 rows | 34 | 0 | `par-rx-route-zero` and `par-rx-route-zero3` passed with longer caps. |
+| Direct iso8601/parse-time probes | 15 forms | 15 | 0 | No differences in valid dates, zones, durations, intervals, or malformed input. |
+| Direct XML/DOM probes | 20 forms | 20 | 0 | No differences in the selected parse and traversal cases. |
+| Direct base64 probes | 10 forms | 10 | 0 | No differences in encoding, decoding, unibyte, or invalid-input cases. |
+| Direct let-alist probes | 5 forms | 5 | 0 | No differences in the selected nested and nil cases. |
+| Direct generator lifecycle probes | 10 forms | 7 | 1 | `iter-do` was fixed; `iter-yield-from` and cleanup still fail because `make-finalizer` is absent. |
+| Direct map probes | 17 core forms plus dotted-map variants | 14 core forms | 0 | Three quoted dotted alist cases report GNU `invalid-function (a . 1)`, runtime `void-function a`. Requiring both `gv` and `map` makes valid macroexpansion comparisons equal. |
+| Direct cl-generic probes | 10 forms | 10 | 0 | No differences in dispatch, methods, defaults, or setf probes. |
 
 ## Failed step (skip to next)
 
