@@ -15,13 +15,13 @@
 (unless (fboundp 'insert-byte)
   (defun insert-byte (byte count &optional inherit)
     "Insert COUNT copies of BYTE (0..255), optionally inheriting properties."
-    (unless (and (integerp byte) (<= 0 byte 255))
+    (unless (fixnump byte) (signal 'wrong-type-argument (list 'fixnump byte)))
+    (unless (<= 0 byte 255)
       (signal 'args-out-of-range (list byte 0 255)))
-    (unless (integerp count) (signal 'wrong-type-argument (list 'integerp count)))
-    (let ((char (if (and (>= byte 128) (multibyte-string-p (buffer-substring (point-min) (point-min))))
-                    (decode-char 'eight-bit byte) byte)))
-      (if inherit (insert-before-markers-and-inherit (make-string (max 0 count) char))
-        (insert (make-string (max 0 count) char))))))
+    (insert-char (if (and (>= byte 128) enable-multibyte-characters)
+                     (+ #x3FFF00 byte)
+                   byte)
+                 count inherit)))
 
 (defun emacs-cc-editfns-2--message-or-box (format-string args)
   "Format FORMAT-STRING with ARGS, echo it, and return the text.
@@ -138,15 +138,26 @@ message line to stderr, whatever the text is."
         (while (< pos end)
           (let* ((old (char-after pos))
                  (new (if (stringp table) (and (< old (length table)) (aref table old)) (aref table old))))
-            (when (and new (/= old new))
+            ;; A char-table value is a character or a vector of characters
+            ;; that replaces this one; any other value changes nothing.
+            (when (or (vectorp new) (and (characterp new) (/= old new)))
               (unless checked
                 (when (fboundp 'emacs-buffer-builtins--barf-if-buffer-read-only)
                   (emacs-buffer-builtins--barf-if-buffer-read-only pos end))
                 (setq checked t))
               (let ((props (text-properties-at pos)) (inhibit-read-only t)
                     (inhibit-modification-hooks t))
-                (goto-char pos) (delete-char 1) (insert new)
-                (set-text-properties pos (1+ pos) props))
+                (goto-char pos) (delete-char 1)
+                (if (vectorp new)
+                    (let ((added (1- (length new))))
+                      (insert (concat new))
+                      (set-text-properties pos (point) props)
+                      (when (> saved pos) (setq saved (+ saved added)))
+                      ;; The count is of the characters put in.
+                      (setq end (+ end added) pos (+ pos added)
+                            count (+ count added)))
+                  (insert new)
+                  (set-text-properties pos (1+ pos) props)))
               (when (fboundp 'emacs-buffer-builtins--run-change-hook)
                 (emacs-buffer-builtins--run-change-hook
                  'after-change-functions pos (1+ pos) 1))

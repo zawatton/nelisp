@@ -1124,8 +1124,7 @@ every plain deletion sets up."
          pt pt (emacs-buffer-builtins--insert-arg-length arg)
          (lambda () (funcall orig arg)))))
     (unless (or (stringp arg) (characterp arg))
-      ;; Let ORIG signal exactly as before for a bad argument.
-      (let ((inhibit-modification-hooks t)) (funcall orig arg))))
+      (signal 'wrong-type-argument (list 'char-or-string-p arg))))
   nil)
 
 (defun emacs-buffer-builtins--insert-interval (args)
@@ -1456,8 +1455,9 @@ adjustments as it shifts the native buffer's markers."
 
 (defun emacs-buffer-builtins--public-insert-char (orig char &optional count inherit)
   "Run ORIG (`insert-char') with change hooks."
-  (if (not (characterp char))
-      (funcall orig char count inherit)
+  (progn
+    (unless (characterp char)
+      (signal 'wrong-type-argument (list 'characterp char)))
     ;; editfns.c Finsert_char: CHECK_CHARACTER, then CHECK_FIXNUM on COUNT.
     (let ((n (or count 1)))
       (unless (fixnump n)

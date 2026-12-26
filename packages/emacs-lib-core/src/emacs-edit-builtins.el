@@ -446,7 +446,7 @@ Native commands use `current-buffer' and its change hooks/undo.  The shared
 pure-buffer adapter records changes in its ec-buffer undo history."
     (interactive "*P\np")
     (let ((count (prefix-numeric-value n)))
-      (when (< count 0) (error "Negative repetition argument %d" count))
+      (when (< count 0) (error "Repetition argument has to be non-negative"))
       (if (not (emacs-edit--pure-buffer-p))
           (emacs-edit--gnu-newline n interactive)
         (let ((beg (nelisp-ec-point)))

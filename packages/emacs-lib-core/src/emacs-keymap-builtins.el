@@ -1692,6 +1692,13 @@ interactive command because no GUI menu adapter is active here."
 (when (fboundp 'emacs-command-loop--ensure-translation-maps)
   (emacs-command-loop--ensure-translation-maps))
 
+;; keyboard.c: the terminal's `local-function-key-map' inherits
+;; `function-key-map'; `read-quoted-char' binds and reads it.
+(unless (and (boundp 'local-function-key-map) local-function-key-map)
+  (when (and (boundp 'function-key-map) (keymapp function-key-map))
+    (setq local-function-key-map (make-sparse-keymap))
+    (set-keymap-parent local-function-key-map function-key-map)))
+
 ;; GNU Emacs 31.1's global keymap tree (subr.el) is in the native image;
 ;; GNU bindings.el's key bindings are the generated emacs-bindings-gnu.el,
 ;; which the bootstrap loads after this file.
