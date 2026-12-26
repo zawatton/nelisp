@@ -9125,7 +9125,7 @@
          (if (/= (logand sym 7) 6) 0
            (let* ((v (nl_rxentry_value env sym)))
              (if (/= (nl_val_tag v) 8) 0
-               (if (< (nl_vector_length v) 51) 0 v)))))))
+               (if (< (nl_vector_length v) 52) 0 v)))))))
     (defun nl_fl_w (args env id)
       (let* ((st (nl_fl_state env)))
         (if (= st 0)
@@ -9292,21 +9292,29 @@
              (zv (if (= (ptr-read-u64 r 72) 3) (+ (sar (ptr-read-u64 r 120) 2) 1)
                    (sar (ptr-read-u64 r 72) 2)))
              (to (if (< zv (+ from len)) zv (+ from len)))
+             ;; The read-only check is made before the before hooks: one which
+             ;; sets `buffer-read-only' does not stop this change.
+             (readonly (= (nl_ec_nil env (nl_vector_slot_word st 0) 1 out) 0))
              (name (alloc-bytes 32 8)))
         (seq
          (if (/= kind 2) 0
            (seq (ptr-write-u64 roots 56 (nl_ec_cons (+ (shl to 2) 1) 3))
                 (ptr-write-u64 roots 56 (nl_ec_cons (+ (shl from 2) 1) (ptr-read-u64 roots 56)))))
-         (nl_sym_view_into (nl_vector_slot_word (nl_vector_slot_word st 0) 8) name)
          ;; del_range_1: a hook which left for a buffer where nothing of
          ;; the range remains deletes nothing and reports nothing.
          (if (if (= kind 2) (<= to from) 0) 3
-           (if (/= (extern-call wf_bytecode_varbind env name 7) 0) 0
-             (let* ((answer (nl_fl_w (ptr-read-u64 roots 56) env id)))
-               (seq
-                (extern-call wf_bytecode_unbind (+ env 32) 1)
-                (if (= answer 0) 0
-                  (if (= (nl_fl_after kind env out from to roots) 0) 0 answer)))))))))
+           (seq
+            (nl_sym_view_into (nl_vector_slot_word (nl_vector_slot_word st 0) 8) name)
+            (if (/= (extern-call wf_bytecode_varbind env name 7) 0) 0
+              (let* ((binds (if (= readonly 0) 1
+                              (seq
+                               (nl_sym_view_into (nl_vector_slot_word st 51) name)
+                               (if (/= (extern-call wf_bytecode_varbind env name 7) 0) 1 2))))
+                     (answer (nl_fl_w (ptr-read-u64 roots 56) env id)))
+                (seq
+                 (extern-call wf_bytecode_unbind (+ env 32) binds)
+                 (if (= answer 0) 0
+                   (if (= (nl_fl_after kind env out from to roots) 0) 0 answer))))))))))
     ;; The after notifications of the change which started at FROM.
     (defun nl_fl_after (kind env out from to roots)
       (let* ((st (nl_fl_state env))
