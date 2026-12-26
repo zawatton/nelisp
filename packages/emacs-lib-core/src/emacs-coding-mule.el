@@ -169,8 +169,8 @@ Return (CHAR CHARSET-ID . REST), nil for invalid data, or t for a short tail."
 OLD-STATE is the state of an old-style composition, or 0 outside one.  While it
 reads a character (1), the leading byte may be raised by #x20; in another state
 a byte from #xA0 is a component of its own, such as a composition rule.
-Return (CHAR CHARSET-ID END COMPONENT), nil for invalid data, or t for a short
-tail."
+Return (CHAR CHARSET-ID END COMPONENT), nil for invalid data, t for a short
+tail, or `stop' for invalid data before which the decoder starts again."
   (let* ((n (length bytes))
          (lead (aref bytes start))
          (p (1+ start))
@@ -178,11 +178,25 @@ tail."
     (when (and (>= lead #xA0) (= old-state 1))
       (cond ((/= lead #xA0) (setq lead (- lead #x20) component t))
             ((>= p n) (setq lead t))
-            ;; #xA0 #x80 would be a NUL component; GNU takes neither byte.
-            ((= (aref bytes p) #x80) (setq lead -1))
+            ;; #xA0 #x80 is the leading code 0, the emacs-mule id of ASCII:
+            ;; the component is the next byte, without its eighth bit.
+            ((= (aref bytes p) #x80)
+             (setq component (cond ((>= (1+ p) n) t)
+                                   ((< (aref bytes (1+ p)) #xA0) nil)
+                                   (t (logand (aref bytes (1+ p)) #x7F)))
+                   lead 0
+                   p (+ p 2)))
             (t (setq lead (- (aref bytes p) #x80) p (1+ p) component t))))
     (cond
      ((eq lead t) t)
+     ;; GNU returns the component negated, where -1 also says "invalid" and
+     ;; -2 "stop here": neither component 1 nor 2 can be read.
+     ((and component (eql lead 1)) nil)
+     ((and component (eql lead 2)) 'stop)
+     ;; Leading code 0: COMPONENT holds the character, nil when it is invalid.
+     ((eql lead 0)
+      (cond ((eq component t) t)
+            (component (list component emacs-cc-charset--id-ascii p t))))
      ((and (>= lead #xA0) (> old-state 1))
       (list lead emacs-cc-charset--id-ascii p t))
      ((or (< lead 0) (and (>= lead #xA0) (not component))) nil)
@@ -237,7 +251,10 @@ Return the decoded text with its `composition' and `charset' properties."
                    (progn
                      (aset cb (+ h 2) nchars)
                      (when (and (= method 1) (= state 1))
-                       (aset cb (- i 2) (+ (aref cb (- i 1)) #x3FFFA0))
+                       ;; GNU's sum can pass the largest character, which
+                       ;; then reads back from its multibyte form wrapped.
+                       (aset cb (- i 2) (logand (+ (aref cb (- i 1)) #x3FFFA0)
+                                                #x3FFFFF))
                        (aset cb (- i 1) -1)
                        (setq offset (1+ offset))))
                  (aset cb h (raw #x80))
@@ -314,6 +331,9 @@ Return the decoded text with its `composition' and `charset' properties."
               (when (= c ?\r)
                 (cond ((eq eol 'mac) (setq c ?\n))
                       ((and (eq eol 'dos) (< p n) (eq (aref src p) ?\n))
+                       ;; CR LF is joined after decoding, and fills two
+                       ;; elements of the work area until then.
+                       (setq chunk (1- chunk))
                        (setq c ?\n p (1+ p)))))
               (setq id emacs-cc-charset--id-ascii)
               (when (/= state 0)
@@ -324,6 +344,7 @@ Return the decoded text with its `composition' and `charset' properties."
                            src base (if old state 0))))
                 (cond ((eq read t) (setq done t skip t))
                       ((not read) (setq invalid t))
+                      ((eq read 'stop) (flush) (setq invalid t base (1- p)))
                       (t (setq c (car read) id (cadr read) p (nth 2 read)
                                component (nth 3 read))
                          (when (>= state 3)
@@ -449,7 +470,12 @@ Return the decoded text with its `composition' and `charset' properties."
          (run-start 0)
          (chars nil)
          (runs nil)
-         (composed nil))
+         (composed nil)
+         ;; decode_coding's work area holds one element per source byte, a
+         ;; `charset' run taking four; when it is full the run ends, and the
+         ;; decoder starts again.
+         (room (min (string-bytes string) (- #x4000 16)))
+         (used 0))
     (when (multibyte-string-p string)
       ;; ONE_MORE_BYTE reads byte8 characters as bytes, but passes through
       ;; the other multibyte characters.
@@ -463,6 +489,10 @@ Return the decoded text with its `composition' and `charset' properties."
             composed (emacs-coding-mule--decode-composed bytes eol)
             bytes nil))
     (while bytes
+      (when (>= used room)
+        (unless (= id ascii)
+          (push (list run-start offset id) runs))
+        (setq id ascii run-start offset used 0))
       (let* ((lead (pop bytes))
              ;; Only cache complete, ordinary three-byte sequences.  A
              ;; cached pair contains no reference to this input's tail.
@@ -481,6 +511,8 @@ Return the decoded text with its `composition' and `charset' properties."
           (when (= lead ?\r)
             (cond ((eq eol 'mac) (setq char ?\n))
                   ((and (eq eol 'dos) (eq (car bytes) ?\n))
+                   ;; CR LF fills two elements of the work area.
+                   (setq used (1+ used))
                    (setq char (pop bytes))))))
          (known
           (setq char (car known) next-id (cdr known) bytes (cddr bytes)))
@@ -490,13 +522,19 @@ Return the decoded text with its `composition' and `charset' properties."
           (setq char (car seq) next-id (cadr seq) bytes (cddr seq)))
          (t
           (setq char (+ lead #x3FFF00))
-          ;; An incomplete final sequence is copied after the last charset run.
-          (when (eq seq t) (setq next-id ascii))))
+          ;; The bytes of an incomplete final sequence are copied after the
+          ;; last charset run.
+          (when (eq seq t)
+            (setq next-id ascii
+                  bytes (mapcar (lambda (byte) (if (< byte #x80) (- byte) (- (+ byte #x3FFF00))))
+                                bytes)))))
         (unless (= next-id id)
-          (unless (= id ascii) (push (list run-start offset id) runs))
+          (unless (= id ascii)
+            (push (list run-start offset id) runs)
+            (setq used (+ used 4)))
           (setq id next-id run-start offset))
         (push char chars)
-        (setq offset (1+ offset))))
+        (setq offset (1+ offset) used (1+ used))))
     (unless (= id ascii) (push (list run-start offset id) runs))
     (setq last-coding-system-used (emacs-cc-coding-4--eol-name coding eol))
     (cond
