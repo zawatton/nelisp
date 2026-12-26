@@ -4,3 +4,4 @@
 ((24 6) (13) (955) "")
 (1 134217729 67109819 (wrong-number-of-arguments (event-convert-list 0)))
 (t nil nil (wrong-number-of-arguments (keymapp 0)))
+(forward-char nil (keymap (120 . forward-char)) (wrong-number-of-arguments ((2 . 5) 1)))

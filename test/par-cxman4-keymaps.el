@@ -51,3 +51,12 @@
              (condition-case err (keymapp)
                (error (list (car err) (cdr err))))))
 (terpri)
+
+(let ((map (make-sparse-keymap)))
+  (define-key map (kbd "C-c x") 'forward-char)
+  (prin1 (list (keymap-lookup map "C-c x")
+               (keymap-lookup map "C-c z")
+               (keymap-lookup map "C-c")
+               (condition-case err (keymap-lookup map)
+                 (error (list (car err) (cdr err))))))
+  (terpri))
