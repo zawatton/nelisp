@@ -120,22 +120,82 @@ def inventory(source: Path, chapters: list[str]) -> dict:
     return {"examples": examples, "definitions": definitions}
 
 
+def emit_chapter_tests(data: dict, outdir: Path) -> int:
+    """Emit one bounded parity row file per chapter for non-interactive forms."""
+    outdir.mkdir(parents=True, exist_ok=True)
+    excluded = re.compile(
+        r"\b(?:read-key|read-event|read-char|read-quoted-char|read-string|"
+        r"read-from-minibuffer|completing-read|read-file-name|read-buffer|"
+        r"yes-or-no-p|y-or-n-p|sleep-for|sit-for|accept-process-output|"
+        r"start-process|make-process|run-at-time|current-time|find-file|"
+        r"write-file|save-buffer|switch-to-buffer|with-current-buffer|"
+        r"selected-window|selected-frame|other-window|x-popup-menu|"
+        r"message|display-prefix|create-file-buffer|make-temp-name|"
+        r"make-auto-save-file-name|make-backup-file-name|set-file-modes|"
+        r"file-truename|expand-file-name|substitute-in-file-name|"
+        r"file-name-|network-interface-list|network-lookup-address-info|"
+        r"load-average|time-convert|time-add|time-subtract|format-time-string|"
+        r"lisp-mode-map|current-global-map|current-local-map|keymap-local-set|"
+        r"keymap-global-set|user-login-name|user-full-name|system-name|"
+        r"execute-extended-command|add-name-to-file|default-directory|"
+        r"make-temp-file|make-nearby-temp-file|directory-files)\b"
+    )
+    by_chapter: dict[str, list[str]] = {}
+    skipped = 0
+    for item in data["examples"]:
+        chapter = item["chapter"]
+        for entry in item["forms"]:
+            form = entry["form"]
+            if not form or excluded.search(form):
+                skipped += 1
+                continue
+            by_chapter.setdefault(chapter, []).append(form)
+    for chapter, forms in by_chapter.items():
+        lines = [";;; generated manual candidates; one process per chapter\n"]
+        for index, form in enumerate(forms, 1):
+            lines.extend([
+                "(let (value condition printed)\n",
+                "  (with-temp-buffer\n",
+                "    (let ((standard-output (current-buffer)))\n",
+                "      (condition-case err\n",
+                f"          (setq value (eval '{form}))\n",
+                "        (error (setq condition err))))\n",
+                "    (setq printed (buffer-string)))\n",
+                "  (let ((print-escape-newlines t)\n",
+                "        (print-escape-control-characters t))\n",
+                "    (prin1 (list ", str(index),
+                " (if condition\n",
+                "             (list :error (car condition)\n",
+                "                   (prin1-to-string (cdr condition)) printed)\n",
+                "           (list :ok (prin1-to-string value) printed))))\n",
+                "    (terpri)))\n",
+            ])
+        (outdir / f"par-cxman4-{chapter}.el").write_text("".join(lines), encoding="utf-8")
+    return skipped
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", default=os.environ.get("GNU_SRC"))
     ap.add_argument("--chapters", nargs="*", default=CHAPTERS)
     ap.add_argument("--summary", action="store_true")
+    ap.add_argument("--emit-dir", type=Path,
+                    help="write one generated parity file per chapter")
     args = ap.parse_args()
     if not args.source:
         ap.error("--source or GNU_SRC is required")
     data = inventory(Path(args.source), args.chapters)
+    skipped = emit_chapter_tests(data, args.emit_dir) if args.emit_dir else None
     if args.summary:
-        print(json.dumps({"examples": len(data["examples"]),
+        summary = {"examples": len(data["examples"]),
                           "definitions": len(data["definitions"]),
                           "forms": sum(len(e["forms"]) for e in data["examples"]),
                           "unparsed": sum(1 for e in data["examples"]
                                           for f in e["forms"] if f["form"] is None),
-                          "chapters": args.chapters}))
+                          "chapters": args.chapters}
+        if skipped is not None:
+            summary["skipped_for_interaction"] = skipped
+        print(json.dumps(summary))
     else:
         print(json.dumps(data, ensure_ascii=False, indent=2))
 
