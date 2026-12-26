@@ -398,15 +398,16 @@ DOS enables the decoder's lookahead after a source CR byte."
           (t result)))
   (defun emacs-cc-coding-4--decode-coding-string (string coding-system &rest rest)
     "`decode-coding-string' with the charset-type systems of coding.c."
-    (if (and (null rest) (stringp string)
+    (if (and (null (cdr rest)) (stringp string)
              (or (eq coding-system 'utf-8-unix)
                  (and (eq coding-system 'utf-8)
                       (not (string-search "\n" string))
                       (not (string-search "\r" string)))))
-        ;; The common case: no line end to detect or to convert.
+        ;; The common case: no line end to detect or to convert.  NOCOPY is
+        ;; allowed here: the process drain passes it for every output chunk.
         (let ((text (emacs-cc-coding-4--decode-next string 'utf-8-unix)))
           (setq last-coding-system-used coding-system)
-          (if (eq text string) (copy-sequence text) text))
+          (emacs-cc-coding-4--identity string text (car rest)))
     (let* ((known (and (stringp string) coding-system (symbolp coding-system)
                        (coding-system-p coding-system)))
            (base (and known (coding-system-base coding-system)))

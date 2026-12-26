@@ -211,7 +211,9 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
       (let ((process (emacs-process-builtins--initialize-command
                       (apply #'emacs-process-make-process args) command args)))
         (when (plist-get args :noquery)
-          (set-process-query-on-exit-flag process nil))
+          ;; fns.c sets the field: no call of the Lisp function, so
+          ;; advice on it (core buffer pipes install one) does not run.
+          (emacs-process-set-process-query-on-exit-flag process nil))
         process)))
   ;; The facade passes the directory straight to its POSIX spawn provider.
   ;; Prevent the adapter wrapper below from adding a second chdir via sh.
