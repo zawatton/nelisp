@@ -6784,12 +6784,15 @@ GNU Emacs a window that is scrolled horizontally never wraps lines."
       (when (and (not (and pixel-row-p emacs-redisplay--pixel-truncation-glyph
                            (eq indicator ?$)))
                  indicator)
-        (while (< col width)
-          (aset vec col (emacs-redisplay--mint-glyph
-                         :char indicator :width 1 :face 'escape-glyph
-                         :synthetic t
-                         :realized-face (emacs-redisplay-realize-face 'escape-glyph)))
-          (setq col (1+ col))))
+        ;; A terminal shows its continuation and truncation glyphs in the
+        ;; default face.
+        (let ((face (if emacs-redisplay--xcb-window-p 'escape-glyph 'default)))
+          (while (< col width)
+            (aset vec col (emacs-redisplay--mint-glyph
+                           :char indicator :width 1 :face face
+                           :synthetic t
+                           :realized-face (emacs-redisplay-realize-face face)))
+            (setq col (1+ col)))))
     ;; Keep `used' as occupied cells; nil wide-glyph tails remain in the vector.
     (if (or marker-added (= col width)) vec
       (let ((out (make-vector col nil)))
