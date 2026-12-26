@@ -592,11 +592,6 @@ emacs-buffer-builtins--case-after-change
 emacs-buffer-builtins--casify-word
 emacs-buffer-builtins-run-first-change
 emacs-cc-fns-1--replace-region
-emacs-cc-print-1--call-with-overrides
-emacs-cc-print-1--prin1-to-string-overridden
 emacs-process--result-value
-emacs-process--unique-name
-emacs-process-builtins-check-call-arguments
-emacs-subr-extras--process-id-syscall
 files--lock-for-modified
 files--splice-at-offset

@@ -146,3 +146,11 @@ emacs-cc-fns-1--base64-value	deleted; the base64 region functions use the string
 emacs-process-builtins--check-call-arguments	deleted; renamed emacs-process-builtins-check-call-arguments
 nelisp--version-rank	deleted; string-version-lessp is a port of filevercmp
 files--annotate-region	runs only with write-region-annotate-functions set; its recompile differs from the live code (a lambda in it), so it gets no native row
+emacs-cc-print-1--call-with-overrides	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+emacs-cc-print-1--prin1-to-string-overridden	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+emacs-process-builtins-check-call-arguments	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+nelisp--lock-owner	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+emacs-process--unique-name	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+emacs-subr-extras--process-id-syscall	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+nelisp--lock-file-name	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+nelisp--lock-host	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
