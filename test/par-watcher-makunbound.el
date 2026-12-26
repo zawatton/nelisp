@@ -1,0 +1,10 @@
+(defvar wm-x 1)
+(defvar wm-log nil)
+(defun wm-watch (symbol value operation where)
+  (push (list symbol value operation (and where t)) wm-log))
+(add-variable-watcher 'wm-x #'wm-watch)
+(with-temp-buffer
+  (make-local-variable 'wm-x)
+  (set 'wm-x 9)
+  (kill-local-variable 'wm-x))
+(princ (format "%S\n" (reverse wm-log)))
