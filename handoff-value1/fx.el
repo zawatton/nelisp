@@ -1,0 +1,5 @@
+(setq load-prefer-newer t max-lisp-eval-depth 100000)
+(load "nelisp-standalone-build" nil t)
+(let ((print-length nil) (print-level nil) (out (pop command-line-args-left)) (src nelisp-cc-fxir-native--source))
+  (when (fboundp 'nelisp-value-layout-lower) (setq src (nelisp-value-layout-lower src)))
+  (with-temp-file out (dolist (f (cdr src)) (prin1 f (current-buffer)) (insert "\n"))))

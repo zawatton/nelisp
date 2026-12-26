@@ -7676,15 +7676,15 @@ it shares with cons and symbol blocks.")
       (if (vw-is immediate w)
           (if (vw-is fixnum w) (sar w 2) 0)
         (if (vw-is string w)
-            (let* ((header ,(nelisp-value-width-lp64-reference-address 'w 4)))
+            (let* ((header (vw-addr string w)))
               (if (< (heap-read-u64 header 8) 0) header
                 (logior header 4611686018427387904)))
           (if (vw-is view w) (heap-read-u64 w 8)
-            ,(nelisp-value-width-lp64-reference-address 'w '(vw-bits w))))))
+            (- w (vw-bits w))))))
     (defun nl_word_data (w)
       (if (vw-is string w)
           (,(nelisp-value-width-constant lp64 :pointer-heap-read)
-           ,(nelisp-value-width-lp64-reference-address 'w 4) 24)
+           (vw-addr string w) 24)
       ;; Reader fast path: a legacy String/UnibyteStr view (tag byte 5 or 14,
       ;; the shape the native reader parses) keeps its data pointer at +16.
       ;; Same answer as the general arms below, in two loads and no kind scan.
@@ -8324,9 +8324,9 @@ it shares with cons and symbol blocks.")
                              (let* ((nm (nl_symname_word buf n)))
                                (if (= nm 0) 0
                                  (seq (ptr-write-u64 b 8 nm)
-                                      (nl_symobj_link mp nm ,(nelisp-value-width-lp64-reference-word 'b 6) h)
-                                      (nl_symobj_cell_store mp buf n ,(nelisp-value-width-lp64-reference-word 'b 6))
-                                      ,(nelisp-value-width-lp64-reference-word 'b 6)))))))))))))))))
+                                      (nl_symobj_link mp nm (vw-ref vectorlike b) h)
+                                      (nl_symobj_cell_store mp buf n (vw-ref vectorlike b))
+                                      (vw-ref vectorlike b)))))))))))))))))
     ;; The reader's and `intern''s hook: W is the WORD they answer.  An
     ;; interned symbol's view gets its object here, so the symbol is complete
     ;; when it is first used; any other value passes through.

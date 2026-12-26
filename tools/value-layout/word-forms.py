@@ -312,7 +312,7 @@ def scan(text):
                    src(f), name)
         elif head == "+" and len(f) == 3 and num(f[2]) == 6 and f.end \
                 and (atom(f[1]) not in COUNTS if atom(f[1]) else
-                     atom(f[1][0]) not in ("*", "-", "shl")):
+                     atom(f[1][0]) not in ("*", "shl")):
             yield f.start, f.end, "ref", f"(vw-ref vectorlike {whole(f[1])})", src(f), name
         elif head == "if" and len(f) == 4 and {num(f[2]), num(f[3])} == {3, 7} \
                 and name != "nl_rxc_dec":

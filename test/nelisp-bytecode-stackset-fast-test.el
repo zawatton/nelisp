@@ -14,9 +14,10 @@
                          (sst--find (cdr tree) predicate)))))
 
 (defun sst--function (name)
-  (cl-find-if (lambda (form) (and (eq (car-safe form) 'defun)
-                                (eq (cadr form) name)))
-              nelisp-standalone--applyfn-bytecode-helpers))
+  (nelisp-value-layout-lower
+   (cl-find-if (lambda (form) (and (eq (car-safe form) 'defun)
+                                 (eq (cadr form) name)))
+               nelisp-standalone--applyfn-bytecode-helpers)))
 
 (defun sst--starter-mask ()
   (cadr (sst--find (sst--function 'wf_bytecode_execute_frame)

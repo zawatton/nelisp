@@ -21356,8 +21356,6 @@ nelisp-only      nelisp-value-layout-word-kind                lisp/nelisp-value-
 nelisp-only      nelisp-value-layout-word-test                lisp/nelisp-value-layout.el
 nelisp-only      nelisp-value-width--profiles                 lisp/nelisp-value-width.el
 nelisp-only      nelisp-value-width-constant                  lisp/nelisp-value-width.el
-nelisp-only      nelisp-value-width-lp64-reference-address    lisp/nelisp-value-width.el
-nelisp-only      nelisp-value-width-lp64-reference-word       lisp/nelisp-value-width.el
 nelisp-only      nelisp-variable-boundp                       src/nelisp-eval.el
 nelisp-only      nelisp-variable-canonical-symbol             src/nelisp-eval.el
 nelisp-only      nelisp-variable-get                          src/nelisp-eval.el

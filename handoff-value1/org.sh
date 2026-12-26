@@ -1,0 +1,1 @@
+cd $1; for i in 1 2; do HOME=$(mktemp -d) NELISP_HOME=$PWD ./target/nelisp --cold-load-from build/nemacs-runtime.dump --eval '(progn (nemacs-runtime-dump-reinit) (load "/tmp/org.el" nil t t))' 2>&1 | grep -E "ORG|GC|Rss|RSS"; done

@@ -1,0 +1,5 @@
+ok bcm fixture compiled with /usr/local/bin/emacs-31.1
+# repeat	row	iterations	old	measured	seconds	a	b
+1	call1-bc1	50000	314	299	30	301080149	316069411
+ir-wall repeat=1 seconds=30 fixtures=1
+ir-total seconds=31

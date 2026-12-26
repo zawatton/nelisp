@@ -254,5 +254,12 @@ It needs the status and collector migrations (step 0 and step B)."
     (error "Value layout %S needs step 0 and step B; generators only"
            nelisp-value-layout-profile)))
 
+;; On the host the forms are macros with the same lowering, so a test can
+;; evaluate a definition taken from a native unit as it is written.
+(dolist (head nelisp-value-layout-forms)
+  (defalias head
+    (cons 'macro
+          (lambda (&rest args) (nelisp-value-layout-lower (cons head args))))))
+
 (provide 'nelisp-value-layout)
 ;;; nelisp-value-layout.el ends here

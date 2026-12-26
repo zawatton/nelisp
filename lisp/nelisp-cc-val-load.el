@@ -239,7 +239,7 @@
       (let* ((limbs (heap-read-u64 v 16)) (cnt (heap-read-u64 v 24))
              (sign (heap-read-u64 v 8)))
         (if (= (heap-read-u64 (- limbs 8) 0) (+ 13 (+ (* sign 64) (* cnt 256))))
-            (+ (- limbs 8) 6)
+            (vw-ref vectorlike (- limbs 8))
           (nl_bignum_write_w sign limbs cnt 0))))
     ;; Doc 216 S5: a Cell is a header-first object [header | value WORD] (kind 11;
     ;; header bit 8 is N3's pair-backed flag, which a legacy view keeps in its word

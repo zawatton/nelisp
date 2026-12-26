@@ -1,0 +1,5 @@
+ok bcm fixture compiled with /usr/local/bin/emacs-31.1
+# repeat	row	iterations	old	measured	seconds	a	b
+1	sexp1-el-forward-sexp	2000	143181	142803	26	243296304	528902784
+ir-wall repeat=1 seconds=26 fixtures=0
+ir-total seconds=26

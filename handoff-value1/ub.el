@@ -1,0 +1,7 @@
+(let* ((f (pop command-line-args-left)) (nm (pop command-line-args-left)) (o (pop command-line-args-left)) (coding-system-for-write 'no-conversion)
+ (u (with-temp-buffer (set-buffer-multibyte nil) (insert-file-contents-literally f) (goto-char 1) (forward-line 1) (read (current-buffer))))
+ (b (base64-decode-string (plist-get (cdr (assq 'text (plist-get u :sections))) :nelisp-cache-bytes-base64)))
+ (v (plist-get (seq-find (lambda (s) (equal (plist-get s :name) nm)) (plist-get u :symbols)) :value))
+ (e (apply #'min (length b) (delq nil (mapcar (lambda (s) (and (eq (plist-get s :section) 'text) (> (plist-get s :value) v) (plist-get s :value))) (plist-get u :symbols))))))
+ (write-region (substring b v e) nil o nil 'silent)
+ (with-temp-file (concat o ".rel") (dolist (r (plist-get u :relocs)) (when (<= v (or (plist-get r :offset) 0) e) (insert (format "%x %S\n" (- (plist-get r :offset) v) r))))))
