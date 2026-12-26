@@ -53,6 +53,7 @@
 (nelisp-wasm-lisp-test--deftest "format")
 (nelisp-wasm-lisp-test--deftest "hash")
 (nelisp-wasm-lisp-test--deftest "record")
+(nelisp-wasm-lisp-test--deftest "bignum")
 (nelisp-wasm-lisp-test--deftest "dynamic")
 (nelisp-wasm-lisp-test--deftest "sequence")
 
@@ -72,8 +73,8 @@
         (module (make-temp-file "nlw" nil ".wasm")))
     (unwind-protect
         (let ((count (nelisp-wasm-lisp-compile
-                      '((nlw-test (+ 2305843009213693951 1))
-                        (nlw-test (* 4611686018427 4611686018427))
+                      '((nlw-test (expt 2.0 2))
+                        (nlw-test (split-string "a1b" "[0-9]"))
                         (nlw-test (funcall 'current-time-string)))
                       module)))
           (should (equal (with-temp-buffer
@@ -82,7 +83,7 @@
                                          "tools/wasm-lisp-driver.mjs"
                                          module (number-to-string count))
                            (buffer-string))
-                         "declined 1\ndeclined 1\ndeclined 7\n")))
+                         "declined 15\ndeclined 18\ndeclined 7\n")))
       (delete-file module))))
 
 (provide 'nelisp-wasm-lisp-test)

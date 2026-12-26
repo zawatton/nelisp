@@ -129,10 +129,8 @@ export function fmod(a, b) {
 // A/B rounded by MODE (0 truncate, 1 floor, 2 ceiling, 3 to even), exactly,
 // as a decimal string; null when there is no integer result.
 export function quotient(a, aIsInteger, b, bIsInteger, mode) {
-  const x = aIsInteger ? Number(a) : toDouble(a);
-  const y = bIsInteger ? Number(b) : toDouble(b);
-  if (!Number.isFinite(x)) return null;
-  if (!Number.isFinite(y)) return Number.isNaN(y) ? null : 0n;
+  if (!aIsInteger && !Number.isFinite(toDouble(a))) return null;
+  if (!bIsInteger && !Number.isFinite(toDouble(b))) return Number.isNaN(toDouble(b)) ? null : 0n;
   const [an, num, den] = rational(a, aIsInteger);
   const [bn, num2, den2] = rational(b, bIsInteger);
   const n = num * den2;

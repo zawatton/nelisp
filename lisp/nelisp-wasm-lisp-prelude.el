@@ -26,6 +26,10 @@
 
 (defun nlw--zerop (x) (= x 0))
 
+(defun nlw--lognot (n)
+  (unless (integerp n) (signal 'wrong-type-argument (list 'integerp n)))
+  (- -1 n))
+
 (defun nlw--abs (x)
   (unless (numberp x) (signal 'wrong-type-argument (list 'numberp x)))
   (if (floatp x)
