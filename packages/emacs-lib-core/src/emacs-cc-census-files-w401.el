@@ -14,27 +14,22 @@
   (let ((os (nelisp--target-os-code))
         (arch (nelisp--target-arch-code)))
     (cond
-     ((= os 0)
+     ;; macOS takes the numbers of Linux x86-64.
+     ((or (= os 0) (= os 1))
       (cond
        ((eq operation 'open)
-        (if (= arch 1)
+        (if (and (= os 0) (= arch 1))
             (syscall-direct 56 -100 a b c 0 0)
           (syscall-direct 2 a b c 0 0 0)))
        ((eq operation 'write)
-        (syscall-direct (if (= arch 1) 64 1) a b c 0 0 0))
+        (syscall-direct (if (and (= os 0) (= arch 1)) 64 1) a b c 0 0 0))
        ((eq operation 'close)
-        (syscall-direct (if (= arch 1) 57 3) a 0 0 0 0 0))))
-     ((= os 1)
-      (syscall-direct (cond ((eq operation 'open) #x2000005)
-                            ((eq operation 'write) #x2000004)
-                            ((eq operation 'close) #x2000006))
-                      a b c 0 0 0))
+        (syscall-direct (if (and (= os 0) (= arch 1)) 57 3) a 0 0 0 0 0))))
      (t (error "Dribble file descriptors are unavailable on this target")))))
 
 (defun emacs-cc-census-files-w401--open-error (rc path)
   "Signal GNU's opening error for negative errno RC and PATH."
-  (let* ((darwin (= (nelisp--target-os-code) 1))
-         (errno (- rc))
+  (let* ((errno (- rc))
          ;; The basic POSIX errors have the same numbers on both targets.
          (message
           (or (cdr (assq errno
@@ -57,11 +52,11 @@
                            (28 . "No space left on device")
                            (30 . "Read-only file system"))))
               (cond
-               ((= errno (if darwin 63 36)) "File name too long")
-               ((= errno (if darwin 62 40)) "Too many levels of symbolic links")
-               ((= errno (if darwin 69 122)) "Disk quota exceeded")
-               ((= errno (if darwin 84 75)) "Value too large for defined data type")
-               ((= errno (if darwin 45 95)) "Operation not supported")
+               ((= errno 36) "File name too long")
+               ((= errno 40) "Too many levels of symbolic links")
+               ((= errno 122) "Disk quota exceeded")
+               ((= errno 75) "Value too large for defined data type")
+               ((= errno 95) "Operation not supported")
                (t (format "Unknown error %d" errno))))))
     (signal (if (= errno 2) 'file-missing 'file-error)
             (list "Opening dribble" message path))))
@@ -170,10 +165,9 @@ are excluded.  The descriptor is also closed by the OS at process exit."
                            (and (boundp 'default-file-name-coding-system)
 				default-file-name-coding-system)
                            'utf-8-unix))
-               (bytes (encode-coding-string path coding))
-               (darwin (= (nelisp--target-os-code) 1)))
+               (bytes (encode-coding-string path coding)))
           (when (>= (length bytes) 4096)
-            (emacs-cc-census-files-w401--open-error (if darwin -63 -36) path))
+            (emacs-cc-census-files-w401--open-error -36 path))
           (unless emacs-cc-census-files-w401--bytes
             (setq emacs-cc-census-files-w401--bytes (alloc-bytes 4096 1)))
           (let ((index 0))
@@ -185,7 +179,7 @@ are excluded.  The descriptor is also closed by the OS at process exit."
                      'open emacs-cc-census-files-w401--bytes
                      ;; GNU creates private files and prevents inheritance
                      ;; of the descriptor by subsequently exec'd children.
-                     (if darwin #x1000601 #o2001101) #o600)))
+                     #o2001101 #o600)))
             (when (< fd 0)
               (emacs-cc-census-files-w401--open-error fd path))
             (setq emacs-cc-census-files-w401--fd fd)

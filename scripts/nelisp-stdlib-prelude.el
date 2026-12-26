@@ -5516,7 +5516,7 @@ GNU fileio.c keeps the mask in `realumask' as well; the C runtime's starts at 0.
         nelisp--windows-file-modes
       (let* ((os (nelisp--target-os-code))
              (arch (nelisp--target-arch-code))
-             (number (cond ((= os 1) #x200003c)
+             (number (cond ((= os 1) 95)
                            ((= os 0) (if (= arch 1) 166 95))
                            (t (error "The process creation mask is unavailable"))))
              (mask (syscall-direct number 0 0 0 0 0 0)))
@@ -5533,7 +5533,7 @@ GNU fileio.c keeps the mask in `realumask' as well; the C runtime's starts at 0.
         (setq nelisp--windows-file-modes (logand mode #o777))
       (let* ((os (nelisp--target-os-code))
              (arch (nelisp--target-arch-code))
-             (number (cond ((= os 1) #x200003c)
+             (number (cond ((= os 1) 95)
                            ((= os 0) (if (= arch 1) 166 95))
                            (t (error "The process creation mask is unavailable")))))
         (syscall-direct number (logand (lognot mode) #o777) 0 0 0 0 0)))
@@ -27785,11 +27785,14 @@ See the Doc-comment above for the dropped file-name-handler dispatch."
   (defun delete-file (filename &optional _trash) (nelisp--syscall-path 87 filename) nil))
 (defun nelisp--file-errno-message (errno)
   "Return the OS message for ERRNO, including during early bootstrap."
+  ;; System calls answer the numbers of Linux on macOS as well, which its C
+  ;; library does not know.
   (or (and (fboundp 'ptr-call) (fboundp 'require)
+           (not (eq system-type 'darwin))
            (ignore-errors
              (require 'nl-ffi)
              (let ((handle (nl-ffi--dlopen
-                            (if (eq system-type 'darwin) "libSystem.B.dylib" "libc.so.6"))))
+                            "libc.so.6")))
                (unwind-protect
                    (let ((address (nl-ffi--dlsym handle "strerror")))
                      (when (> address 0)
@@ -27797,7 +27800,7 @@ See the Doc-comment above for the dropped file-name-handler dispatch."
                  (nl-ffi--call-checked 'nelisp--file-errno-message "dlclose" handle)))))
       ;; A static Linux reader may have no dynamic loader.  These are the
       ;; C-locale glibc strerror strings indexed by Linux errno.
-      (and (eq system-type 'gnu/linux) (<= 0 errno 133)
+      (and (memq system-type '(gnu/linux darwin)) (<= 0 errno 133)
            (aref '[
             "Success" "Operation not permitted"
             "No such file or directory" "No such process"
@@ -27880,9 +27883,9 @@ See the Doc-comment above for the dropped file-name-handler dispatch."
                             (30 . "Read-only file system")
                             (31 . "Too many links"))))
           (cond
-           ((= errno (if (eq system-type 'darwin) 66 39)) "Directory not empty")
-           ((= errno (if (eq system-type 'darwin) 63 36)) "File name too long")
-           ((= errno (if (eq system-type 'darwin) 62 40)) "Too many levels of symbolic links")
+           ((= errno 39) "Directory not empty")
+           ((= errno 36) "File name too long")
+           ((= errno 40) "Too many levels of symbolic links")
            (t (format "Unknown error %d" errno))))))
 
 (defun nelisp--signal-file-errno (operation status paths)
@@ -28145,7 +28148,6 @@ Keep the original precision rather than reducing a timestamp's frequency."
           (sort names #'string-lessp))))
     (defun nelisp--directory-files-error (status path)
       (let* ((errno (abs status))
-             (darwin (eq system-type 'darwin))
              (message
               (or (cdr (assq errno
                              '((1 . "Operation not permitted")
@@ -28160,10 +28162,10 @@ Keep the original precision rather than reducing a timestamp's frequency."
                                (23 . "Too many open files in system")
                                (24 . "Too many open files"))))
                   (cond
-                   ((= errno (if darwin 63 36)) "File name too long")
-                   ((= errno (if darwin 62 40)) "Too many levels of symbolic links")
-                   ((= errno (if darwin 70 116)) "Stale file handle")
-                   ((= errno (if darwin 84 75)) "Value too large for defined data type")
+                   ((= errno 36) "File name too long")
+                   ((= errno 40) "Too many levels of symbolic links")
+                   ((= errno 116) "Stale file handle")
+                   ((= errno 75) "Value too large for defined data type")
                    (t (format "Unknown error %d" errno))))))
         (signal (cond ((= errno 2) 'file-missing)
                       ((= errno 13) 'permission-denied)
@@ -28378,8 +28380,9 @@ through an undecoded unibyte buffer, so every byte value survives.
     (when (integerp ok-if-already-exists)
       (error "copy-file: integer OK-IF-ALREADY-EXISTS (interactive confirmation) is not supported"))
     (when (and keep-time
-               (not (and (eq system-type 'gnu/linux)
-                         (string-prefix-p "x86_64" system-configuration))))
+               (not (or (eq system-type 'darwin)
+                        (and (eq system-type 'gnu/linux)
+                             (string-prefix-p "x86_64" system-configuration)))))
       (error "copy-file: KEEP-TIME is not supported on this system"))
     (when preserve-uid-gid
       (error "copy-file: PRESERVE-UID-GID is not supported (no chown primitive)"))
@@ -34106,7 +34109,7 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
   "Set SIGPIPE to HANDLER (0 default, 1 ignore) through the existing OS bridge."
   (if (eq system-type 'windows-nt) 0
     (nelisp-sigaction-set
-     (cond ((eq system-type 'darwin) #x200002e)
+     (cond ((eq system-type 'darwin) 13)
            ((= (nelisp--target-arch-code) 1) 134)
            (t 13))
      13 handler)))

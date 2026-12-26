@@ -361,7 +361,8 @@ encoded values according to `locale-coding-system'."
 
 (defun emacs-process-posix-spawn-pty (command &optional separate-stderr directory)
   "Create a controlling PTY using the existing raw OS primitives."
-  (unless (eq system-type 'gnu/linux) (error "PTY spawn is qualified only on Linux"))
+  (unless (memq system-type '(gnu/linux darwin))
+    (error "PTY spawn is qualified only on Linux and macOS"))
   (emacs-process-posix--retry-memory-releases)
   (let ((emacs-process-posix--spawn-memory nil)
         (emacs-process-posix--spawn-arena nil)

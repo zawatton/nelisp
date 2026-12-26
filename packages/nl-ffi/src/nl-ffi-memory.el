@@ -29,11 +29,13 @@
 (defconst nl-ffi-memory--max-size 9223372036854771712)
 
 (defun nl-ffi-memory--supported-p ()
-  (and (boundp 'system-configuration)
-       (stringp system-configuration)
-       (string-match-p "\\`\\(x86_64\\|amd64\\)" system-configuration)
-       (or (and (eq system-type 'gnu/linux) (fboundp 'syscall-direct))
-           (and (eq system-type 'windows-nt) (fboundp 'nl-ffi-call)))))
+  (or (and (boundp 'system-configuration)
+           (stringp system-configuration)
+           (string-match-p "\\`\\(x86_64\\|amd64\\)" system-configuration)
+           (or (and (eq system-type 'gnu/linux) (fboundp 'syscall-direct))
+               (and (eq system-type 'windows-nt) (fboundp 'nl-ffi-call))))
+      ;; The runtime translates the calls of Linux x86-64.
+      (and (eq system-type 'darwin) (fboundp 'syscall-direct))))
 
 (defun nl-ffi-memory--map (size)
   "Map SIZE external bytes; return an address or a negative OS error."
