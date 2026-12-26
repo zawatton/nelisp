@@ -35,4 +35,5 @@
          :sources (list (expand-file-name "windows-shared.el" (getenv "BINLIB1_FIXTURES")))
          :imports '(("KERNEL32.dll" GetCurrentProcessId))
          :exports '((:name evaluate :args (i64) :return i64)
-                    (:name fault :args (pointer) :return u64)))))
+                    (:name fault :args (pointer) :return u64)
+                    (:name answer :args () :return i64)))))

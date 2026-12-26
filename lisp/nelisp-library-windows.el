@@ -2,6 +2,7 @@
 
 (require 'nelisp-library)
 (require 'nelisp-pe-write)
+(require 'nelisp-coff-archive)
 (require 'nelisp-static-linker)
 
 (defun nelisp-library--unwind-info (frame allocation-end saves prologue-end)
@@ -64,16 +65,31 @@
 (defun nelisp-library--windows-relocatable (plan output)
   "Write the Win64 object or static archive in PLAN to staged OUTPUT."
   (let* ((archive (eq (plist-get plan :kind) 'static))
-         (object (if archive (concat (plist-get plan :name) ".obj") output)))
-    (nelisp-library--coff-object object (nelisp-library--windows-unit plan))
-    (when archive (nelisp-library--run "ar" "rcsD" output object))))
+         (object (if archive (concat (plist-get plan :name) ".obj") output))
+         (unit (nelisp-library--windows-unit plan)))
+    (nelisp-library--coff-object object unit)
+    (when archive
+      (nelisp-coff-write-file
+       output
+       (nelisp-coff-archive-bytes
+        (list (cons object
+                    (cons (with-temp-buffer
+                            (set-buffer-multibyte nil)
+                            (insert-file-contents-literally object)
+                            (buffer-string))
+                          (mapcar (lambda (export) (plist-get export :name))
+                                  (plist-get plan :exports))))))))))
 
 (defun nelisp-library--import-lib-name (output)
-  "Return the MinGW import archive filename for DLL OUTPUT."
+  "Return the import library filename for DLL OUTPUT."
   (concat output ".lib"))
 
+(defun nelisp-library--module-definition-name (output)
+  "Return the module-definition filename for DLL OUTPUT."
+  (concat (file-name-sans-extension output) ".def"))
+
 (defun nelisp-library--windows-shared (plan output)
-  "Write the DLL and its MinGW import library from PLAN at staged OUTPUT."
+  "Write the DLL, import library and .def file from PLAN at staged OUTPUT."
   (let* ((imports (nelisp-library--imports (plist-get plan :imports)))
          (exports (mapcar (lambda (e) (plist-get e :name)) (plist-get plan :exports)))
          (unit (nelisp-library--windows-unit plan))
@@ -96,15 +112,10 @@
     (nelisp-link-units-pe32-dll
      output (list (nelisp-link-unit-from-aot (plist-get plan :name) unit)) exports
      imports (list :entry entry :dll-name dll-name :unwind (plist-get unit :unwind)))
-    (with-temp-file "exports.def"
-      (insert "EXPORTS\n")
-      (dolist (name exports) (insert "  \"" name "\"\n")))
-    (let ((dlltool (or (executable-find "x86_64-w64-mingw32-dlltool")
-                       (executable-find "dlltool")
-                       (error "MinGW dlltool is required for the Windows import library"))))
-      (nelisp-library--run dlltool "-m" "i386:x86-64"
-                           "-D" dll-name "-d" "exports.def"
-                           "-l" (nelisp-library--import-lib-name output)))))
+    (nelisp-coff-write-file (nelisp-library--module-definition-name output)
+                            (nelisp-coff-module-definition dll-name exports))
+    (nelisp-coff-write-file (nelisp-library--import-lib-name output)
+                            (nelisp-coff-import-library-bytes dll-name exports))))
 
 (provide 'nelisp-library-windows)
 

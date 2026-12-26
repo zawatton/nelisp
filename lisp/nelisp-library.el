@@ -8,6 +8,7 @@
 (declare-function nelisp-library--windows-relocatable "nelisp-library-windows" (plan output))
 (declare-function nelisp-library--windows-shared "nelisp-library-windows" (plan output))
 (declare-function nelisp-library--import-lib-name "nelisp-library-windows" (output))
+(declare-function nelisp-library--module-definition-name "nelisp-library-windows" (output))
 
 (defconst nelisp-library--types
   '((i8 . "int8_t") (u8 . "uint8_t") (i16 . "int16_t") (u16 . "uint16_t")
@@ -379,7 +380,10 @@ grammar and examples. Return the absolute path of the primary artifact."
           (let* ((import (and (eq target 'windows-x86_64) (eq kind 'shared)
                               (nelisp-library--import-lib-name filename)))
                  (companions (nelisp-library--write-metadata plan filename import))
-                 (files (append companions (and import (list import)) (list filename))))
+                 (files (append companions
+                                (and import
+                                     (list import (nelisp-library--module-definition-name filename)))
+                                (list filename))))
             (nelisp-library--publish files destination))
           (expand-file-name filename destination))
       (delete-directory stage t))))
