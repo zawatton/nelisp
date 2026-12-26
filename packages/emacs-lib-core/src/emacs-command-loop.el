@@ -2671,11 +2671,22 @@ non-menu mirror)."
                      (and (null emacs-command-loop--unread-events)
                           (boundp 'unread-command-events)
                           (symbol-value 'unread-command-events))))
+         ;; Typed input, for a macro being defined: the queue frontends fill.
+         (typed (and (bound-and-true-p defining-kbd-macro)
+                     emacs-command-loop--unread-events
+                     (not (bound-and-true-p unread-post-input-method-events))))
          (ev (if (emacs-command-loop-pending-p)
                  (emacs-command-loop--pop-event)
                ;; Internal readers use this condition to finish timed reads
                ;; or signal EOF.  Public bridges translate timeouts to nil.
                (signal 'emacs-command-loop-no-input nil))))
+    ;; keyboard.c read_char stores what was typed into the macro being
+    ;; defined, never what a playing macro or `unread-command-events'
+    ;; supplies.
+    (when (and typed
+               (not (bound-and-true-p executing-kbd-macro))
+               (fboundp 'store-kbd-macro-event))
+      (store-kbd-macro-event ev))
     (when (and ev (fboundp 'emacs-timer-reset-idle)) (emacs-timer-reset-idle))
     ;; Input that no keyboard macro replays counts towards auto-saving.
     ;; Like keyboard.c, an event given back through `unread-command-events'
