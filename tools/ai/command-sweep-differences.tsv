@@ -35,10 +35,6 @@ cheat-sheet	16	MATCH (62 63 #<killed buffer>)	MATCH nil
 check-declare-directory	9	MATCH nil	MATCH (18 21)
 checkdoc-dired	12	"ERROR \Symbol\u2019s function definition is void: dired-marker-regexp\"""""	"ERROR \No file on this line\"""""
 checkdoc-eval-current-buffer	1	Warning (files): Missing \u2018lexical-binding\u2019 cookie in #<buffer *command-sweep*>.	NAME checkdoc-eval-current-buffer
-checkdoc-interactive	3	"TEXT \alpha beta"""	"TEXT \\"""""
-checkdoc-ispell-interactive	4	"TEXT \alpha beta"""	"TEXT \\"""""
-checkdoc-ispell-message-interactive	4	"TEXT \alpha beta"""	"TEXT \\"""""
-checkdoc-message-interactive	3	"TEXT \alpha beta"""	"TEXT \\"""""
 clean-buffer-list	1	[2026-12-26 16:42:24] \u2018*scratch*\u2019 [0 259200]	[2026-12-26 16:44:02] \u2018*scratch*\u2019 [0 259200]
 close-display-connection	12	"ERROR \Symbol\u2019s function definition is void: x-close-connection\"""""	"ERROR \Wrong type argument: frame-live-p, \\\""a\\\""\"""""
 cmake-ts-mode	1	NAME cmake-ts-mode	Cloning repository
