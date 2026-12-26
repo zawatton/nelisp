@@ -1058,3 +1058,4 @@ nelisp-module--thread-id
 nelisp-module--timespec
 nelisp-module--unmap
 nelisp-module--windows-p
+emacs-command-loop--now

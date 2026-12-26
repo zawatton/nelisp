@@ -188,3 +188,6 @@ A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t 
 ### srecode-templates-missing
 
 `(srecode-load-tables-for-mode 'srecode-template-mode)` finds nothing: `vendor/emacs-etc` has no `srecode/` directory.
+### regexp-caret-after-repetition
+
+`^` in the middle of a regexp, not at its start or at the start of a group or branch, is a literal in GNU Emacs; NeLisp still reads it as a line anchor. `(string-match ".*?^b" "a^b")` is 0 in GNU Emacs and nil in NeLisp.
