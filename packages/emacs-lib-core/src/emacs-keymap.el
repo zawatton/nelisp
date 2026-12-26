@@ -1310,11 +1310,10 @@ buffer supplies the remaining maps."
 (defun emacs-keymap-key-binding (key &optional accept-default no-remap position)
   "Return the binding for KEY in the active keymap chain.
 ACCEPT-DEFAULT — see `emacs-keymap-lookup-key'.
-NO-REMAP — accepted for arity compatibility, currently no-op (= remap is
-deferred per non-goal).  POSITION — the buffer position used for
+Unless NO-REMAP is non-nil, a symbol binding goes through command
+remapping, as in GNU.  POSITION — the buffer position used for
 text-property / overlay slot resolution when
 `emacs-keymap-chain-with-textprop' is non-nil."
-  (ignore no-remap)
   (let ((chain (emacs-keymap-active-maps-at position))
         (result nil))
     (catch 'found
@@ -1323,7 +1322,12 @@ text-property / overlay slot resolution when
           (when (and b (not (numberp b)))
             (setq result b)
             (throw 'found t)))))
-    (if (and (consp result) (eq (car result) 'menu-item)) (nth 2 result) result)))
+    (when (and (consp result) (eq (car result) 'menu-item))
+      (setq result (nth 2 result)))
+    (or (and result (symbolp result) (not no-remap)
+             (fboundp 'command-remapping)
+             (command-remapping result nil chain))
+        result)))
 
 ;;;###autoload
 (defun emacs-keymap-map-keymap (function keymap)

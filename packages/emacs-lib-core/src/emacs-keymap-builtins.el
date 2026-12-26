@@ -787,11 +787,12 @@ Resolve keymap-valued function symbols and reject cyclic inheritance."
   (defalias 'lookup-key #'emacs-keymap-builtins--lookup-key))
 
 (defun emacs-keymap-builtins--key-binding
-    (key &optional accept-default _no-remap position)
+    (key &optional accept-default no-remap position)
   "Return KEY's binding in the active keymaps (GNU keymap.c Fkey_binding).
 Each active map is searched with the same lookup as `lookup-key', so a
 prefix bound to a symbol (`Control-X-prefix') and char-table slots are
-followed as in GNU.  POSITION may be a mouse position, whose clicked
+followed as in GNU.  Unless NO-REMAP is non-nil, a symbol binding goes
+through command remapping.  POSITION may be a mouse position, whose clicked
 string and window buffer supply the maps as in `current-active-maps'."
   (let ((result nil))
     (catch 'found
@@ -800,7 +801,10 @@ string and window buffer supply the maps as in `current-active-maps'."
           (when (and b (not (numberp b)))
             (setq result b)
             (throw 'found t)))))
-    result))
+    (or (and result (symbolp result) (not no-remap)
+             (fboundp 'command-remapping)
+             (command-remapping result position))
+        result)))
 
 (when (emacs-keymap-builtins--install-function-p 'key-binding)
   (defalias 'key-binding #'emacs-keymap-builtins--key-binding))
