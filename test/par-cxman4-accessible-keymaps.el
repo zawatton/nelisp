@@ -1,0 +1,12 @@
+;;; par-cxman4-accessible-keymaps.el --- reachable keymaps parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(let ((map (make-sparse-keymap))
+      (child (make-sparse-keymap)))
+  (define-key map (kbd "C-c") child)
+  (define-key child (kbd "C-x") (make-sparse-keymap))
+  (prin1 (list (length (accessible-keymaps map))
+               (length (accessible-keymaps map (kbd "C-c")))
+               (cxman4-capture-call #'accessible-keymaps 17)))
+  (terpri))
