@@ -144,6 +144,7 @@ nelisp--network-process-populate	replaced by the portable socket adapter and GNU
 nelisp--network-process-signal-refused	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
 nelisp-process-adapter--drain-and-fire-network	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
 nelisp-process-adapter--network-process-close	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+emacs-cc-census-process-w301--check-mutex	deleted with the inert thread stubs; emacs-cc-thread-1.el implements threads and checks mutexes itself
 emacs-cc-comp-2--snapshot-subr-arities	runs once, when the compiler file loads, not on a hot path
 emacs-cc-census-buffer-w101--capitalize	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
 emacs-cc-census-buffer-w101--word-character-p	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
