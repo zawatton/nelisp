@@ -1,0 +1,38 @@
+diff --git a/anvil-defs.el b/anvil-defs.el
+index 2f13284..fe4282f 100644
+--- a/anvil-defs.el
++++ b/anvil-defs.el
+@@ -435,7 +435,9 @@ Delegates to `nelisp-defs-index--extract-docstring' when available."
+       (nelisp-defs-index--extract-docstring sexp)
+     (when (consp sexp)
+       (let ((op (car sexp))
+-            (rest (cddr sexp)))
++            ;; Quoted data can look like a definition: `(defvar . 1)'.  An
++            ;; error here drops every definition of the file from the index.
++            (rest (cdr-safe (cdr-safe sexp))))
+         (cond
+          ((memq op '(defun defmacro defsubst cl-defun cl-defmacro
+                       cl-defgeneric cl-defmethod
+diff --git a/b/tests/anvil-defs-dotted-test.el b/tests/anvil-defs-dotted-test.el
+new file mode 100644
+index 0000000..bbb24db
+--- /dev/null
++++ b/tests/anvil-defs-dotted-test.el
+@@ -0,0 +1,17 @@
++;;; anvil-defs-dotted-test.el --- dotted data must not drop a file -*- lexical-binding: t; -*-
++(require 'ert)
++(require 'anvil-defs)
++
++(ert-deftest anvil-defs-scan-keeps-file-with-dotted-definer-data ()
++  "A quoted alist keyed by `defvar' or `defun' is data, not an error."
++  (let ((file (make-temp-file "anvil-defs-dotted" nil ".el")))
++    (unwind-protect
++        (progn
++          (with-temp-file file
++            (insert "(defvar types\n '((defvar . 1)))\n"
++                    "(unless (fboundp 'inner) (defun inner () 1))\n"))
++          (should (member "inner"
++                          (mapcar (lambda (d) (plist-get d :name))
++                                  (plist-get (anvil-defs--scan-elisp-file file)
++                                             :defs)))))
++      (delete-file file))))
