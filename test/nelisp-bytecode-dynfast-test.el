@@ -64,6 +64,7 @@ Return plist :rc :unwinds (remaining event names) :writes :dirty :lean-calls."
                 ;; binding-write note before a plain cell store.
                 ((symbol-function 'wf_dirty_escape) (lambda () (cl-incf dirty) 1))
                 ((symbol-function 'nl_fx_note_binding_write) #'ignore)
+                ((symbol-function 'wf_bytecode_w_lean_notify) (lambda (&rest _) 0))
                 ((symbol-function 'nl_word_canon) #'identity)
                 ((symbol-function 'wf_bytecode_w_lean_unbind)
                  (lambda (_e ev) (cl-incf lean)
