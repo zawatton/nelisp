@@ -13884,6 +13884,11 @@ in between, plus one when the region does not end at a line start (`count-lines'
     col))
 (unless (fboundp 'nelisp--gb-column)
   (fset 'nelisp--gb-column (symbol-function 'nelisp--gb-column-reference)))
+(defun nelisp--gb-move-column-reference (_b _goal _width _display _cwt)
+  "Nil: `nelisp--gb-move-column' has declined, and the caller scans in Lisp."
+  nil)
+(unless (fboundp 'nelisp--gb-move-column)
+  (fset 'nelisp--gb-move-column (symbol-function 'nelisp--gb-move-column-reference)))
 (defun nelisp--gb-splice-char (b index replacement)
   "Replace the one character at logical INDEX of B by the string REPLACEMENT.
 The point follows the text it was after (GNU replace_range adjusts PT)."
@@ -18229,7 +18234,7 @@ and CLASSES contains the dynamic class names. Cache the last spec."
          (or (marker-position limit) (error "Marker does not point anywhere")))
         (t (signal 'wrong-type-argument (list 'integer-or-marker-p limit)))))
 
-(defun nelisp--motion-skip-forward (spec lim)
+(defun nelisp--motion-skip-forward (spec &optional lim)
   "Move point forward while it matches SPEC; return the distance moved
 \(0 or positive\).  LIM caps the position point may reach."
   (nelisp--check-string spec)
@@ -18271,7 +18276,7 @@ and CLASSES contains the dynamic class names. Cache the last spec."
     (nelisp-goto-char cur b)
     (- cur start)))
 
-(defun nelisp--motion-skip-backward (spec lim)
+(defun nelisp--motion-skip-backward (spec &optional lim)
   "Move point backward while the character before it matches SPEC;
 return the distance moved (0 or negative).  LIM floors the position
 point may reach."
@@ -31011,7 +31016,7 @@ any other -- to find the final function binding and return it."
        nelisp--gb-find-nonascii
        nelisp--tp-find)
     (4 nelisp--native-pin-copy-v2 nelisp--pbkdf2-sha256 nelisp--syntax-scan-run)
-    (5 nelisp--gb-find-char nelisp--gb-insert-file)
+    (5 nelisp--gb-find-char nelisp--gb-insert-file nelisp--gb-move-column)
     (7 ptr-call)
     (9 nelisp--syntax-parse-run))
   "Fixed argument counts shared by introspection and native reader dispatch.

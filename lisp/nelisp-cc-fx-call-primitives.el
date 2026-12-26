@@ -1429,7 +1429,10 @@
         (seq
          (while (> v 0) (seq (setq inc (+ inc 4)) (setq v (sar v 1))))
          inc)))
-    ;; Plain string insert: overlays, intervals, and gap growth use Lisp.
+    ;; 1 when the word W is an ASCII character.
+    (defun nl_gb_ascii_char_p (w)
+      (if (= (logand w 3) 1) (if (>= (sar w 2) 0) (if (< (sar w 2) 128) 1 0) 0) 0))
+    ;; Plain string and ASCII character insert: overlays, intervals, and gap growth use Lisp.
     (defun nl_gb_insert_leaf (stk sp argc resw r h)
       (let* ((ne (ptr-read-u64 r 72)) (tick (ptr-read-u64 r 96))
              (pend (ptr-read-u64 r 104)))
@@ -1445,11 +1448,14 @@
                   (w (nl_gb_strw w0)))
              (seq
               (if (/= w w0) (ptr-write-u64 (+ stk (* (+ (- sp argc) i) 8)) 0 w) 0)
-              (if (/= (logand w 7) 4) (setq ok 0)
-                (let* ((h2 (- w 4)))
-                  (if (/= (ptr-read-u64 h2 16) 0) (setq ok 0)
-                    (seq (setq total (+ total (nl_gb_need h2 uni)))
-                         (setq i (+ i 1)))))))))
+              ;; An ASCII character is one byte in either representation.
+              (if (= (nl_gb_ascii_char_p w) 1)
+                  (seq (setq total (+ total 1)) (setq i (+ i 1)))
+                (if (/= (logand w 7) 4) (setq ok 0)
+                  (let* ((h2 (- w 4)))
+                    (if (/= (ptr-read-u64 h2 16) 0) (setq ok 0)
+                      (seq (setq total (+ total (nl_gb_need h2 uni)))
+                           (setq i (+ i 1))))))))))
          (if (= ok 0) -3
            (let* ((len (sar (ptr-read-u64 r 120) 2)) (zb (sar (ptr-read-u64 r 152) 2))
                   (cap (logand (ptr-read-u64 h 0) 9223372036854775807))
@@ -1468,13 +1474,18 @@
                     (seq
                      (while (if (= bad 0) (< j argc) 0)
                        (let* ((w (heap-read-u64 (+ stk (* (+ (- sp argc) j) 8)) 0))
-                              (n (nl_gb_put d (+ p k) (- w 4) uni)))
+                              (char (nl_gb_ascii_char_p w))
+                              (n (if (= char 1)
+                                     (seq (ptr-write-u8 d (+ p k) (sar w 2)) 1)
+                                   (nl_gb_put d (+ p k) (- w 4) uni))))
                          (if (< n 0) (setq bad 1)
                            (seq (setq k (+ k n))
-                                (let* ((nc (logand (ptr-read-u64 (- w 4) 0) 9223372036854775807)))
+                                (let* ((nc (if (= char 1) 1
+                                             (logand (ptr-read-u64 (- w 4) 0) 9223372036854775807))))
                                   (seq (setq kc (+ kc nc)) (setq mt (+ mt (nl_gb_modiff nc)))))
                                 (setq j (+ j 1))
-                                (if (= uni 1) 0 (if (= (nl_gb_wide_p (- w 4)) 1) (setq wd 1) 0))))))
+                                (if (if (= uni 1) 1 (= char 1)) 0
+                                  (if (= (nl_gb_wide_p (- w 4)) 1) (setq wd 1) 0))))))
                      (if (= bad 1) -3
                        (seq (wf_dirty_escape)
                             (if (= wd 1) (ptr-write-u64 r 136 7) 0)
@@ -1804,6 +1815,88 @@
                            (seq (setq col (+ col 2)) (setq i (+ i 3)))
                          (seq (setq ok 0) (setq i e))))))
                  (if (= ok 1) (+ (shl col 2) 1) 0))))))))
+    ;; The width GNU scan_for_column gives the non-ASCII character C of a multibyte buffer:
+    ;; its entry in `char-width-table' CWT, or without one (nil) 2 for the kana and ideograph
+    ;; bytes of `nl_gb_wide3' (here WIDE).  -1 when this cannot say.
+    (defun nl_gb_char_width (cwt c wide env)
+      (if (= cwt 3) (if (= wide 1) 2 -1)
+        (let* ((entry (nk_chars_table_ref cwt c env)))
+          (if (= entry 0) -1
+            (if (= (nl_val_tag entry) 2) (nl_word_payload entry) -1)))))
+    ;; (nelisp--gb-move-column B GOAL WIDTH DISPLAY CWT): GNU indent.c scan_for_column.  Move
+    ;; the point of B from the start of its line until the column reaches GOAL or the line or
+    ;; the narrowing ends, and answer the column.  A tab advances to a multiple of |WIDTH|; a
+    ;; control character takes 2 columns, or 4 when WIDTH is negative (`ctl-arrow' nil); a
+    ;; unibyte byte from 128 takes 4.  DISPLAY is the active display table or nil: a character
+    ;; it has an entry for declines, as does any state not read here: 0, nothing moved.
+    (defun nl_gb_move_column (args env)
+      (if (/= (m5_list_len args 0) 5) 0
+        (let* ((b (nl_gb_record (wf_arg_word args 0))))
+          (if (= b 0) 0
+            (let* ((r (- b 6)) (h (nl_gb_ok r))
+                   (gw (wf_arg_word args 1)) (ww (wf_arg_word args 2)))
+              (if (or (= h 0) (/= (logand gw 3) 1) (/= (logand ww 3) 1)) 0
+                (let* ((goal (sar gw 2)) (wv (sar ww 2))
+                       (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+                       (pend (ptr-read-u64 r 104)))
+                  (if (or (< goal 0) (= wv 0)
+                          (if (= ns 3) 0 (/= (logand ns 3) 1))
+                          (if (= ne 3) 0 (/= (logand ne 3) 1))
+                          (if (= pend 3) 0 (/= (logand pend 3) 1)))
+                      0
+                    (let* ((len (sar (ptr-read-u64 r 120) 2))
+                           (gap (sar (ptr-read-u64 r 112) 2))
+                           (pt (if (= pend 3) gap (- (sar pend 2) 1)))
+                           (lo (if (= ns 3) 1 (sar ns 2)))
+                           (zv (if (= ne 3) len (- (sar ne 2) 1))))
+                      (if (or (< pt 0) (> pt len) (< lo 1) (> zv len) (< pt (- lo 1))) 0
+                        (nl_gb_move_column_scan
+                         r (ptr-read-u64 h 24) goal wv
+                         (- (nl_gb_bol r (ptr-read-u64 h 24) (+ pt 1) lo) 1)
+                         zv pt (wf_arg_word args 3) (wf_arg_word args 4) env)))))))))))
+    (defun nl_gb_move_column_scan (r d goal wv bol zv pt table cwt env)
+      (let* ((width (if (< wv 0) (- 0 wv) wv))
+             (ctl (if (< wv 0) 4 2))
+             (i (nl_gb_c2b r d bol)) (e (nl_gb_c2b r d zv))
+             (gb (sar (ptr-read-u64 r 144) 2))
+             (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807)
+                      (sar (ptr-read-u64 r 152) 2)))
+             (uni (if (= (ptr-read-u64 r 32) 3) 0 1))
+             (col 0) (n 0) (go 1))
+        (seq
+         (while (if (= go 1) (if (< i e) (< col goal) 0) 0)
+           (let* ((p (if (< i gb) i (+ i gapb)))
+                  (x (ptr-read-u8 d p))
+                  (c x) (size 1) (w 1))
+             (if (= x 10) (setq go 0)
+               (seq
+                (if (if (>= x 128) (= uni 0) 0)
+                    (let* ((dec (nl_gb_dec d p (+ p 8))))
+                      (seq (setq c (sar dec 3)) (setq size (logand dec 7))))
+                  0)
+                (if (/= table 3)
+                    (let* ((entry (nk_chars_table_ref table c env)))
+                      (if (= entry 0) (setq go -1)
+                        (if (/= (nl_val_tag entry) 0) (setq go -1) 0)))
+                  0)
+                (if (= x 9) (setq w (- (* width (+ 1 (/ col width))) col))
+                  (if (< x 128)
+                      (if (or (< x 32) (= x 127)) (setq w ctl) 0)
+                    (if (= uni 1) (setq w 4)
+                      (seq
+                       (setq w (nl_gb_char_width cwt c (if (= size 3) (nl_gb_wide3 d i gb gapb x e) 0) env))
+                       (if (< w 0) (setq go -1) 0)))))
+                (if (= go 1)
+                    (seq (setq col (+ col w)) (setq n (+ n 1)) (setq i (+ i size)))
+                  0)))))
+         (if (< go 0) 0
+           (let* ((new (+ bol n)))
+             (seq
+              (if (/= new pt)
+                  (seq (wf_dirty_escape)
+                       (ptr-write-u64 r 104 (if (= new (sar (ptr-read-u64 r 112) 2)) 3 (+ (shl (+ new 1) 2) 1))))
+                0)
+              (+ (shl col 2) 1)))))))
     ;; The record word V when it is a record of the 20 slots of `nelisp-buffer', else 0.
     (defun nl_gb_record (v)
       (if (= (logand v 7) 6)
@@ -2220,6 +2313,9 @@
     ;; The reference route of the ids 50-60, 70-78 and 82: the Lisp reference defun of the prelude on ARGS.
     (defun nl_gb_slow_w (id args env)
       (let* ((buf (alloc-bytes 72 8)))
+        (if (= id 82)
+            (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 3271150925299671655) (ptr-write-u64 (+ buf 16) 0 8227353510676295523) (ptr-write-u64 (+ buf 24) 0 7305804402515076709)
+                 (nl_buf_delegate args env buf 32))
         (if (= id 50)
                 (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 8387498203844536419) (ptr-write-u64 (+ buf 16) 0 8243107278864872037) (ptr-write-u64 (+ buf 24) 0 1701015141)
                  (nl_buf_delegate args env buf 28))
@@ -2308,7 +2404,7 @@
                 (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 8243121611019739751) (ptr-write-u64 (+ buf 16) 0 8227343610574941556) (ptr-write-u64 (+ buf 24) 0 7305804402515076709)
                  (nl_buf_delegate args env buf 32))
               (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 7887329548070380135) (ptr-write-u64 (+ buf 16) 0 7310016635638787438) (ptr-write-u64 (+ buf 24) 0 6644590)
-                 (nl_buf_delegate args env buf 27)))))))))))))))))))))))))))))))))
+                 (nl_buf_delegate args env buf 27))))))))))))))))))))))))))))))))))
     ;; The leaf bodies as builtins (ids 50-61), ARGS a list of any length.
     (defun nl_gb_prim_w (id args env)
       (let* ((argc (m5_list_len args 0)) (stk (alloc-bytes (+ 8 (* argc 8)) 8)) (res (alloc-bytes 8 8)) (i 0))
@@ -2344,7 +2440,7 @@
                                 (if (= w 0) (nl_gb_slow_w id args env) w)))))))))))))))
     ;; The store operations as builtins (ids 70-80).
     (defun nl_gb_wprim_w (id args env)
-      (let* ((v (nl_gb_wprim id args env)))
+      (let* ((v (if (= id 82) (nl_gb_move_column args env) (nl_gb_wprim id args env))))
         (if (= v 0) (nl_gb_slow_w id args env) v)))
     ;; (nelisp--var-probe OP SYMBOL MARK): read one fact about a variable
     ;; without the operation-name dispatch of `nelisp--env-globals-op'.
@@ -6672,6 +6768,182 @@
                              (if (= answer 2) (nl_rxbuf_prime regexp env) 0))
                       0)
                     result)))))))
+    ;; `search-forward' and `-backward' (GNU search.c search_command).  A string
+    ;; without regexp specials is what GNU's trivial regexp is, so the regexp
+    ;; leaf answers it, conversions and case tables included.  Any other string
+    ;; is compared byte for byte in the gap buffer; nothing quotes it.
+    (defun nl_ls_plain_p (p n spaces)
+      (let* ((i 0) (ok 1))
+        (seq
+         (while (if (= ok 1) (< i n) 0)
+           (let* ((c (ptr-read-u8 p i)))
+             (seq (if (or (= c 46) (= c 42) (= c 43) (= c 63) (= c 91) (= c 94)
+                          (= c 36) (= c 92) (and (= c 32) (= spaces 1)))
+                      (setq ok 0) 0)
+                  (setq i (+ i 1)))))
+         ok)))
+    ;; The byte position of the N bytes at P which lie between LO and HI, the
+    ;; first from LO, or with BACK 1 the last below HI; -1 when there is none.
+    ;; FOLD 1 compares ASCII letters without case.
+    (defun nl_ls_find (r d p n lo hi back fold)
+      (let* ((gb (sar (ptr-read-u64 r 144) 2))
+             (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807)
+                      (sar (ptr-read-u64 r 152) 2)))
+             (b (if (= back 1) (- hi n) lo))
+             (found -1) (go 1))
+        (seq
+         (while (if (= go 1) (if (>= b lo) (<= (+ b n) hi) 0) 0)
+           (let* ((k 0) (same 1))
+             (seq
+              (while (if (= same 1) (< k n) 0)
+                (let* ((q (+ b k))
+                       (x (ptr-read-u8 d (if (< q gb) q (+ q gapb))))
+                       (y (ptr-read-u8 p k)))
+                  (seq
+                   (if (= x y) 0
+                     (if (= fold 1)
+                         (let* ((l (logior x 32)))
+                           (if (if (= l (logior y 32)) (if (>= l 97) (<= l 122) 0) 0) 0
+                             (setq same 0)))
+                       (setq same 0)))
+                   (setq k (+ k 1)))))
+              (if (= same 1) (seq (setq found b) (setq go 0))
+                (setq b (if (= back 1) (- b 1) (+ b 1)))))))
+         found)))
+    ;; 1 when the ASCII letters may be folded as ASCII: an ASCII letter is in P.
+    (defun nl_ls_letters_p (p n)
+      (let* ((i 0) (found 0))
+        (seq
+         (while (if (= found 0) (< i n) 0)
+           (let* ((l (logior (ptr-read-u8 p i) 32)))
+             (seq (if (if (>= l 97) (<= l 122) 0) (setq found 1) 0)
+                  (setq i (+ i 1)))))
+         found)))
+    ;; The literal scan: the answer word, or 0 with nothing done when this
+    ;; cannot say, or when the failed search has to be signalled.
+    (defun nl_ls_scan (string bound noerror count backward env)
+      (let* ((buffer (nl_la_value env 3)) (record (nl_gb_record buffer))
+             (word (nl_rxbuf_bound_word bound))
+             (p (nl_bi_strptr string)) (n (m5_strlen string))
+             (caps (nl_la_value env 1)) (quiet (nl_la_value env 6))
+             (fold-symbol (nl_la_value env 4)))
+        (if (or (= record 0) (if (= word 3) 0 (/= (logand word 3) 1)) (< n 1)
+                (= (nl_la_vector_p caps) 0) (= (nl_la_bound env quiet) 0)
+                (= (nl_la_bound env fold-symbol) 0)) 0
+          (let* ((r (- record 6)) (pend (ptr-read-u64 r 104))
+                 (start (if (= pend 3) (sar (ptr-read-u64 r 112) 2) (- (sar pend 2) 1)))
+                 (chars (sar (ptr-read-u64 r 120) 2))
+                 (times (if (= count 3) 1 (sar count 2)))
+                 (back (if (< times 0) (- 1 backward) backward))
+                 (times (if (< times 0) (- 0 times) times))
+                 (cb (nl_rxbuf_edge (ptr-read-u64 r 64) 0))
+                 (ce (nl_rxbuf_edge (ptr-read-u64 r 72) chars))
+                 (limit (if (= word 3) (if (= back 1) cb ce) (- (sar word 2) 1)))
+                 (uni (if (= (ptr-read-u64 r 32) 3) 0 1))
+                 (ascii (nl_gb_ascii_p p 0 n))
+                 (fold (if (= fold-symbol 3) 0 (nl_ls_letters_p p n)))
+                 (h (nl_gb_ok r)))
+            (if (or (= h 0) (< cb 0) (< ce cb) (> ce chars) (< start cb) (> start ce)
+                    (if (= times 0)
+                        (if (= word 3) 0 (> limit start))
+                      (if (= back 1) (> limit start) (< limit start)))
+                    ;; Beyond ASCII the bytes compare only without folding,
+                    ;; in one representation.
+                    (and (= ascii 0)
+                         (or (/= fold-symbol 3) (= uni 1)
+                             (= (m5_unibyte_tag_p (nl_val_tag string)) 1)))
+                    (and (= fold 1) (/= (nl_la_fold_ok env (nl_la_value env 3)) 1))) 0
+              (if (= times 0) (nl_rxbuf_empty r start env)
+                (let* ((d (ptr-read-u64 h 24))
+                       (clip (if (< limit cb) cb (if (> limit ce) ce limit)))
+                       (from (nl_gb_c2b r d start)) (edge (nl_gb_c2b r d clip))
+                       (at from) (hit -1) (left times) (length 0) (i 0))
+                  (seq
+                   (while (> left 0)
+                     (let* ((b (nl_ls_find r d p n (if (= back 1) edge at)
+                                           (if (= back 1) at edge) back fold)))
+                       (if (< b 0) (setq left (- 0 1))
+                         (seq (setq hit b)
+                              (setq at (if (= back 1) b (+ b n)))
+                              (setq left (- left 1))))))
+                   (while (< i n)
+                     (seq (if (= (logand (ptr-read-u8 p i) 192) 128) 0 (setq length (+ length 1)))
+                          (setq i (+ i 1))))
+                   (if (= uni 1) (setq length n) 0)
+                   ;; As in GNU the match data keeps the last success.
+                   (let* ((s (if (< hit 0) -1 (nl_gb_b2c r d hit)))
+                          (e (+ s length))
+                          (published
+                           (if (if (< hit 0) 1 (/= quiet 3)) 7
+                             (nl_la_publish env (+ (* s 2147483648) e) 1 chars caps buffer))))
+                     (if (= published 0) 0
+                       (if (= left 0)
+                           (nl_rxbuf_point r (+ 1 (if (= back 1) s e)))
+                         (cond ((= noerror 3) (nl_rx_search_failed string))
+                               ((= noerror 7) 3)
+                               (t (seq (nl_rxbuf_point r (+ clip 1)) 3))))))))))))))
+    ;; 1 for a multibyte STRING with a non-ASCII character in a unibyte
+    ;; buffer: GNU searches for its low bytes, the regexp leaf does not.
+    (defun nl_ls_foreign_p (string env)
+      (if (= (m5_unibyte_tag_p (nl_val_tag string)) 1) 0
+        (if (= (nl_gb_ascii_p (nl_bi_strptr string) 0 (m5_strlen string)) 1) 0
+          (let* ((record (nl_gb_record (nl_la_value env 3))))
+            (if (= record 0) 0 (if (= (ptr-read-u64 (- record 6) 32) 3) 0 1))))))
+    ;; 1 when the COUNT word asks for more than one occurrence.  A failure
+    ;; after some were found leaves match data that only `nl_ls_scan' and the
+    ;; Lisp reference get right; the regexp leaf keeps the last one found.
+    (defun nl_ls_repeats_p (count)
+      (if (= count 3) 0
+        (let* ((n (sar count 2))) (if (> n 1) 1 (if (< n -1) 1 0)))))
+    ;; The `search-forward' and `-backward' entries (BACKWARD 1).
+    (defun nl_ls_leaf (string bound noerror count backward env)
+      (if (or (= (m5_string_tag_p (nl_val_tag string)) 0)
+              (= (nl_sym_direct_env_p env) 0)
+              (if (= count 3) 0 (/= (logand count 3) 1))) 0
+        (seq
+         (nl_la_symbols 0)
+         (if (or (/= (nl_la_value env 34) 3) (/= (nl_la_value env 8) 7)) 0
+           (let* ((spaces (nl_rx_spaces env string)))
+             (if (= (nl_ls_foreign_p string env) 1) 0
+               (if (if (= (nl_ls_plain_p (nl_bi_strptr string) (m5_strlen string)
+                                         (if (= spaces 3) 0 1))
+                          1)
+                       (= (nl_ls_repeats_p count) 0)
+                     0)
+                   (nl_rxbuf_leaf string bound noerror count backward env)
+                 (nl_ls_scan string bound noerror count backward env))))))))
+    (defun nl_ls_delegate (args env backward)
+      (let* ((buf (alloc-bytes 40 8))
+             (at (+ (data-addr nl_smd_cache) 712)))
+        (seq
+         (ptr-write-u64 at 0 (+ (ptr-read-u64 at 0) 1))
+         (ptr-write-u64 (+ buf 0) 0 3255381746650998126)
+         (if (= backward 1)
+             (seq (ptr-write-u64 (+ buf 8) 0 7074425365998953843)
+                  (ptr-write-u64 (+ buf 16) 0 3270864992318743393)
+                  (ptr-write-u64 (+ buf 24) 0 7164775599194924402)
+                  (ptr-write-u64 (+ buf 32) 0 101)
+                  (nl_buf_delegate args env buf 33))
+           (seq (ptr-write-u64 (+ buf 8) 0 7362655742150665587)
+                (ptr-write-u64 (+ buf 16) 0 8227342536700031599)
+                (ptr-write-u64 (+ buf 24) 0 7305804402515076709)
+                (nl_buf_delegate args env buf 32))))))
+    (defun nl_ls_w (args env backward)
+      (let* ((argc (m5_list_len args 0)))
+        (if (or (< argc 1) (> argc 4)) (nl_ls_delegate args env backward)
+          (let* ((string (wf_arg_word args 0))
+                 (answer (nl_ls_leaf string
+                                     (if (>= argc 2) (wf_arg_word args 1) 3)
+                                     (if (>= argc 3) (wf_arg_word args 2) 3)
+                                     (if (>= argc 4) (wf_arg_word args 3) 3)
+                                     backward env)))
+            (cond
+             ((and (/= answer 0) (/= answer 2)) answer)
+             ((= (nl_rx_overflowed 0) 1) 0)
+             (t (let* ((result (nl_ls_delegate args env backward)))
+                  ;; The regexp leaf answered 2: its program is still missing.
+                  (seq (if (if (/= result 0) (= answer 2) 0) (nl_rxbuf_prime string env) 0)
+                       result))))))))
     ;; bufnative: the buffer read path as leaf WORD bodies (native-surface clause 1: tagged
     ;; object access, a record's slots).  GNU buffer.h/editfns.c: PT is the buffer's point,
     ;; BEGV/ZV its narrowing, Z its size; here the `nelisp-buffer' record keeps the pending
@@ -6853,73 +7125,409 @@
                          (if (< c 128) (logand high (shl 1 (- c 64))) 0))))
              (if (= hit 0) (setq go 0) (setq i (+ i 1)))))
          (- i start))))
-    ;; Bskip_chars_forward with a short positive literal ASCII set and
-    ;; a fixnum or nil limit. The Lisp scanner handles the full set syntax.
-    (defun nl_buf_skip_ascii (stk sp resw b)
-      (let* ((spec (heap-read-u64 stk (* (- sp 2) 8)))
-             (lim (heap-read-u64 stk (* (- sp 1) 8))))
-        (if (or (/= (logand spec 7) 4)
-                (if (= lim 3) 0 (/= (logand lim 3) 1)))
-            -3
-          (let* ((sh (- spec 4)) (chars (logand (ptr-read-u64 sh 0) 9223372036854775807))
-                 (bytes (ptr-read-u64 sh 8)))
-            (if (or (> chars 8) (if (< bytes 0) 0 (/= chars bytes))) -3
-              (let* ((d (ptr-read-u64 sh 24)) (i 0) (low 0) (high 0) (ok 1))
-                (seq
-                 (while (if (= ok 1) (< i chars) 0)
-                   (let* ((c (ptr-read-u8 d i)))
-                     (seq
-                      (if (or (>= c 128) (= c 45) (= c 91) (= c 92)
-                              (and (= i 0) (= c 94)))
-                          (setq ok 0)
-                        (if (< c 64) (setq low (logior low (shl 1 c)))
-                          (setq high (logior high (shl 1 (- c 64))))))
-                      (setq i (+ i 1)))))
-                 (if (= ok 1) (nl_buf_skip_ascii_set resw (- b 6) lim low high) -3))))))))
-    (defun nl_buf_skip_ascii_set (resw r lim low high)
-      (let* ((h (nl_gb_ok r)) (ne (ptr-read-u64 r 72)) (pend (ptr-read-u64 r 104)))
-        (if (or (= h 0) (if (= ne 3) 0 (/= (logand ne 3) 1))
-                (if (= pend 3) 0 (/= (logand pend 3) 1)))
-            -3
-          (let* ((len (sar (ptr-read-u64 r 120) 2))
-                 (gap (sar (ptr-read-u64 r 112) 2))
-                 (pt (if (= pend 3) gap (- (sar pend 2) 1)))
-                 (end (if (= ne 3) len (- (sar ne 2) 1)))
-                 (l (if (= lim 3) end (- (sar lim 2) 1)))
-                 (limit (if (< l end) l end)))
-            (if (or (< pt 0) (> limit len)) -3
-              (let* ((n 0))
-                (seq
-                 (if (and (< pt limit) (or (/= low 0) (/= high 0)))
-                     (let* ((d (ptr-read-u64 h 24))
-                            (lb (nl_gb_c2b r d pt))
-                            (gb (sar (ptr-read-u64 r 144) 2))
-                            (zb (sar (ptr-read-u64 r 152) 2))
-                            (gapb (- (logand (ptr-read-u64 h 0) 9223372036854775807) zb)))
-                       (seq
-                        (if (< lb gb)
-                            (let* ((stop (+ lb (- limit pt))))
-                              (setq n (nl_gb_skip_ascii_span d lb (if (< gb stop) gb stop) low high)))
-                          0)
-                        (if (and (>= (+ lb n) gb) (< (+ pt n) limit))
-                            (let* ((start (+ lb n gapb))
-                                   (stop (+ start (- limit (+ pt n)))))
-                              (setq n (+ n (nl_gb_skip_ascii_span d start stop low high))))
-                          0)))
-                   0)
-                 (if (> n 0)
-                     (let* ((new (+ pt n)))
-                       (seq (wf_dirty_escape)
-                            (ptr-write-u64 r 104 (if (= new gap) 3 (+ (shl (+ new 1) 2) 1)))))
-                   0)
-                 (ptr-write-u64 resw 0 (+ (shl n 2) 1))
-                 0)))))))
+    ;; skip-chars-forward and -backward (GNU syntax.c skip_chars).  OUT is the
+    ;; parsed spec: ASCII members of 0..63 and 64..127 (0, 8), bytes 128..255
+    ;; of a unibyte spec (16, 24), leading bytes C0..FF of the multibyte
+    ;; characters (32), class bits (40), 1 when a multibyte spec has
+    ;; characters beyond ASCII (48), 1 for `^' (56).  Class bits follow
+    ;; `nelisp-nk-class-bits' (1 alpha, 2 alnum, 4 word, 8 upper, 16 lower, 32
+    ;; space, 64 punct, 128 nonascii, 512 graph, 1024 print, 2048 blank), and
+    ;; 256 multibyte, 4096 digit, 8192 xdigit, 16384 ascii, 32768 cntrl,
+    ;; 65536 unibyte.
+    (defun nl_sk_class_bit (len w)
+      (cond ((= len 4) (if (= w 1685221239) 4 0))
+            ((= len 5)
+             (cond ((= w 470121606241) 2) ((= w 418364025953) 1) ((= w 435459027059) 32)
+                   ((= w 499984591204) 4096) ((= w 461413379170) 2048) ((= w 491328139381) 8)
+                   ((= w 491328597868) 16) ((= w 499884389744) 64) ((= w 452739691361) 16384)
+                   ((= w 448562033255) 512) ((= w 500068610672) 1024) ((= w 465776701027) 32768)
+                   (t 0)))
+            ((= len 6) (if (= w 127996055348344) 8192 0))
+            ((= len 7) (if (= w 28557037338717813) 65536 0))
+            ((= len 8) (if (= w 7595711593744068462) 128 0))
+            ((= len 9) (if (= w 8392847585645983085) 256 0))
+            (t 0)))
+    ;; The end of the "[:name:]" starting at byte I, as `re_wctype_parse': the
+    ;; byte index of its ":]", or -1 when there is none.
+    (defun nl_sk_class_end (p n i)
+      (if (or (> (+ i 4) n) (/= (ptr-read-u8 p i) 91) (/= (ptr-read-u8 p (+ i 1)) 58)) -1
+        (let* ((j (+ i 2)) (at -1))
+          (seq
+           (while (and (< at 0) (<= j (- n 2)))
+             (if (and (= (ptr-read-u8 p j) 58) (= (ptr-read-u8 p (+ j 1)) 93))
+                 (setq at j)
+               (setq j (+ j 1))))
+           at))))
+    ;; The class bit of the name between the bytes START and END, 0 when unknown.
+    (defun nl_sk_class_name (p start end)
+      (let* ((len (- end start)) (w 0) (i 0))
+        (seq
+         (while (and (< i len) (< i 8))
+           (seq (setq w (logior w (shl (ptr-read-u8 p (+ start i)) (* i 8))))
+                (setq i (+ i 1))))
+         (nl_sk_class_bit len w))))
+    ;; The character at byte I of the spec, as `nl_gb_dec' answers: code*8+width.
+    (defun nl_sk_char (p n i multi)
+      (if (= multi 1) (nl_gb_dec p i n) (+ (shl (ptr-read-u8 p i) 3) 1)))
+    ;; Set the members LO..HI (byte codes, 0..255) in OUT.
+    (defun nl_sk_add (out lo hi)
+      (let* ((c lo))
+        (seq
+         (while (<= c hi)
+           (let* ((at (+ out (cond ((< c 64) 0) ((< c 128) 8) ((< c 192) 16) (t 24)))))
+             (seq (ptr-write-u64 at 0 (logior (ptr-read-u64 at 0) (shl 1 (logand c 63))))
+                  (setq c (+ c 1)))))
+         1)))
+    ;; Enable the leading bytes FROM..TO.
+    (defun nl_sk_lead (out from to)
+      (let* ((b from))
+        (seq
+         (while (<= b to)
+           (seq (if (>= b 192)
+                    (ptr-write-u64 out 32 (logior (ptr-read-u64 out 32) (shl 1 (- b 192))))
+                  0)
+                (setq b (+ b 1))))
+         1)))
+    ;; The leading byte of the multibyte form of C.
+    (defun nl_sk_leading (c)
+      (cond ((>= c 4194176) (+ 192 (logand (sar (- c 4194176) 6) 1)))
+            ((< c 2048) (+ 192 (sar c 6)))
+            ((< c 65536) (+ 224 (sar c 12)))
+            ((< c 2097152) (+ 240 (sar c 18)))
+            (t 248)))
+    ;; Walk the N bytes of the spec at P (MULTI 1 for a multibyte string with
+    ;; characters beyond ASCII).  With QUERY negative fill OUT; otherwise
+    ;; answer 1 when the character QUERY is in a range of the spec.  -3 for an
+    ;; unknown class name.
+    (defun nl_sk_walk (p n multi out query)
+      (let* ((i 0) (res 0))
+        (seq
+         (if (and (< 0 n) (= (ptr-read-u8 p 0) 94))
+             (seq (setq i 1) (if (< query 0) (ptr-write-u64 out 56 1) 0))
+           0)
+         (while (and (= res 0) (< i n))
+           (let* ((end (nl_sk_class_end p n i)))
+             (if (>= end 0)
+                 (let* ((bit (nl_sk_class_name p (+ i 2) end)))
+                   (if (= bit 0) (setq res -3)
+                     (seq (if (< query 0) (ptr-write-u64 out 40 (logior (ptr-read-u64 out 40) bit)) 0)
+                          (setq i (+ end 2)))))
+               (let* ((lead (ptr-read-u8 p i)) (go 1))
+                 (seq
+                  (if (= lead 92)
+                      (seq (setq i (+ i 1))
+                           (if (>= i n) (setq go 0) (setq lead (ptr-read-u8 p i))))
+                    0)
+                  (if (= go 1)
+                      (let* ((d (nl_sk_char p n i multi)) (c (sar d 3)))
+                        (seq
+                         (setq i (+ i (logand d 7)))
+                         (if (and (< (+ i 1) n) (= (ptr-read-u8 p i) 45))
+                             (let* ((lead2 (ptr-read-u8 p (+ i 1)))
+                                    (d2 (nl_sk_char p n (+ i 1) multi))
+                                    (c2 (sar d2 3)))
+                               (seq
+                                (setq i (+ i 1 (logand d2 7)))
+                                (if (and (= c2 92) (< i n))
+                                    (seq (setq lead2 (ptr-read-u8 p i))
+                                         (setq d2 (nl_sk_char p n i multi))
+                                         (setq c2 (sar d2 3))
+                                         (setq i (+ i (logand d2 7))))
+                                  0)
+                                (cond
+                                 ((> c c2) 0)
+                                 ((= multi 0) (if (< query 0) (nl_sk_add out c c2) 0))
+                                 (t
+                                  (seq
+                                   (if (< c 128)
+                                       (seq (if (< query 0) (nl_sk_add out c (if (< c2 127) c2 127)) 0)
+                                            (setq c 128)
+                                            (setq lead 194))
+                                     0)
+                                   (if (>= c2 128)
+                                       (if (< query 0)
+                                           (seq (nl_sk_lead out lead lead2)
+                                                (if (<= c c2) (ptr-write-u64 out 48 1) 0))
+                                         (if (and (>= query c) (<= query c2)) (setq res 1) 0))
+                                     0))))))
+                           (if (or (= multi 0) (< c 128))
+                               (if (< query 0) (nl_sk_add out c c) 0)
+                             (if (< query 0)
+                                 (seq (nl_sk_lead out lead lead) (ptr-write-u64 out 48 1))
+                               (if (= query c) (setq res 1) 0))))))
+                    0))))))
+         res)))
+    ;; Add to the ASCII words of OUT the members of the fixed classes of MASK,
+    ;; and, with standard case tables, of [:upper:] and [:lower:].
+    (defun nl_sk_fixed_classes (out mask)
+      (seq
+       (if (/= (logand mask (logior 1 2 4096 8192)) 0)
+           (seq (if (/= (logand mask (logior 2 4096 8192)) 0) (nl_sk_add out 48 57) 0)
+                (if (/= (logand mask (logior 1 2)) 0)
+                    (seq (nl_sk_add out 65 90) (nl_sk_add out 97 122)) 0)
+                (if (/= (logand mask 8192) 0)
+                    (seq (nl_sk_add out 65 70) (nl_sk_add out 97 102)) 0))
+         0)
+       (if (/= (logand mask 8) 0) (nl_sk_add out 65 90) 0)
+       (if (/= (logand mask 16) 0) (nl_sk_add out 97 122) 0)
+       (if (/= (logand mask 2048) 0) (seq (nl_sk_add out 9 9) (nl_sk_add out 32 32)) 0)
+       (if (/= (logand mask 32768) 0) (nl_sk_add out 0 31) 0)
+       (if (/= (logand mask 512) 0) (nl_sk_add out 33 126) 0)
+       (if (/= (logand mask 1024) 0) (nl_sk_add out 32 126) 0)
+       (if (/= (logand mask 64) 0)
+           (seq (nl_sk_add out 33 47) (nl_sk_add out 58 64)
+                (nl_sk_add out 91 96) (nl_sk_add out 123 126))
+         0)
+       (if (/= (logand mask (logior 16384 65536)) 0) (nl_sk_add out 0 127) 0)
+       1))
+    ;; CTX: OUT 0, spec bytes 8, length 16, multi 24, syntax table 32, case
+    ;; table 40, env 48, unibyte buffer 56.  1 when the character C is skipped,
+    ;; 0 when not, -1 when this cannot say.
+    (defun nl_sk_match (ctx c)
+      (let* ((out (ptr-read-u64 ctx 0)) (mask (ptr-read-u64 out 40))
+             (negate (ptr-read-u64 out 56)) (hit 0) (bad 0))
+        (seq
+         (if (< c 128)
+             (seq
+              (setq hit (if (< c 64) (logand (ptr-read-u64 out 0) (shl 1 c))
+                          (logand (ptr-read-u64 out 8) (shl 1 (- c 64)))))
+              (if (/= hit 0) (setq hit 1)
+                (if (/= (logand mask (logior 4 32)) 0)
+                    (let* ((code (nk_chars_syntax_code (ptr-read-u64 ctx 32) c (ptr-read-u64 ctx 48))))
+                      (if (< code 0) (setq bad 1)
+                        (if (or (and (/= (logand mask 4) 0) (= code 2))
+                                (and (/= (logand mask 32) 0) (= code 0)))
+                            (setq hit 1) 0)))
+                  0)))
+           (let* ((raw (if (>= c 4194176) 1 0))
+                  (ubuf (ptr-read-u64 ctx 56))
+                  (multi (ptr-read-u64 ctx 24)))
+             (seq
+              (if (or (/= (logand mask 128) 0)
+                      (and (/= (logand mask 256) 0) (>= c 256))
+                      (and (/= (logand mask 65536) 0) (< c 256)))
+                  (setq hit 1) 0)
+              (if (and (= hit 0) (< c 256)
+                       (or (and (/= (logand mask 512) 0) (> c 160))
+                           (and (/= (logand mask 1024) 0) (>= c 160))))
+                  (setq hit 1) 0)
+              (if (= hit 0)
+                  (if (= raw 1)
+                      (if (/= (logand mask (logior 4 32 64)) 0)
+                          (let* ((code (nk_chars_syntax_code (ptr-read-u64 ctx 32) c (ptr-read-u64 ctx 48))))
+                            (if (< code 0) (setq bad 1)
+                              (if (or (and (/= (logand mask 4) 0) (= code 2))
+                                      (and (/= (logand mask 32) 0) (= code 0))
+                                      (and (/= (logand mask 64) 0) (/= code 2)))
+                                  (setq hit 1) 0)))
+                        0)
+                    (let* ((bits (logand mask (logior 1 2 4 8 16 32 64 2048
+                                                      (if (< c 256) 0 (logior 512 1024))))))
+                      (if (= bits 0) 0
+                        (let* ((r (nk_chars_posix c bits 0 (ptr-read-u64 ctx 32) 3
+                                                  (ptr-read-u64 ctx 40) (ptr-read-u64 ctx 48))))
+                          (if (< r 0) (setq bad 1) (setq hit r))))))
+                0)
+              (if (= hit 0)
+                  (if (= multi 0)
+                      (let* ((byte (if (= ubuf 1) c (if (= raw 1) (- c 4194048) -1))))
+                        (if (< byte 128) 0
+                          (if (/= (logand (ptr-read-u64 out (if (< byte 192) 16 24))
+                                          (shl 1 (logand byte 63)))
+                                  0)
+                              (setq hit 1) 0)))
+                    (if (= (ptr-read-u64 out 48) 1)
+                        (if (= ubuf 1)
+                            (setq hit (nl_sk_walk (ptr-read-u64 ctx 8) (ptr-read-u64 ctx 16) 1 out
+                                                  (+ c 4194048)))
+                          (if (or (= negate 1)
+                                  (/= (logand (ptr-read-u64 out 32)
+                                              (shl 1 (- (nl_sk_leading c) 192)))
+                                      0))
+                              (setq hit (nl_sk_walk (ptr-read-u64 ctx 8) (ptr-read-u64 ctx 16) 1 out c))
+                            0))
+                      0))
+                0))))
+         (if (= bad 1) -1 (if (= hit negate) 0 1)))))
+    ;; Bytes from I down to LO (physical, exclusive of I) that are members.
+    (defun nl_gb_skip_ascii_back (d lo end low high)
+      (let* ((i end) (go 1))
+        (seq
+         (while (if (= go 1) (> i lo) 0)
+           (let* ((c (ptr-read-u8 d (- i 1)))
+                  (hit (if (< c 64) (logand low (shl 1 c))
+                         (if (< c 128) (logand high (shl 1 (- c 64))) 0))))
+             (if (= hit 0) (setq go 0) (setq i (- i 1)))))
+         (- end i))))
+    ;; Count the characters skipped from PT towards LIMIT (0-based positions of
+    ;; the record R, store data D).  LOW and HIGH are the ASCII members when no
+    ;; class needs a lookup (FAST 1).  -1 when a character cannot be decided.
+    (defun nl_sk_scan (ctx r d pt limit back fast)
+      (let* ((out (ptr-read-u64 ctx 0))
+             (flip (if (= (ptr-read-u64 out 56) 1) -1 0))
+             (low (logxor (ptr-read-u64 out 0) flip))
+             (high (logxor (ptr-read-u64 out 8) flip))
+             (ubuf (ptr-read-u64 ctx 56))
+             (gb (sar (ptr-read-u64 r 144) 2))
+             (zb (sar (ptr-read-u64 r 152) 2))
+             (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807) zb))
+             (bi (nl_gb_c2b r d pt))
+             (max (if (= back 1) (- pt limit) (- limit pt)))
+             (n 0) (go 1))
+        (seq
+         (while (if (= go 1) (< n max) 0)
+           (if (= back 0)
+               (let* ((p (if (< bi gb) bi (+ bi gapb)))
+                      (b (ptr-read-u8 d p)))
+                 (if (and (< b 128) (= fast 1))
+                     (let* ((seg (- (if (< bi gb) gb zb) bi))
+                            (room (- max n))
+                            (run (nl_gb_skip_ascii_span d p (+ p (if (< seg room) seg room)) low high)))
+                       (seq (setq n (+ n run)) (setq bi (+ bi run))
+                            (if (= run 0) (setq go 0) 0)))
+                   (let* ((dec (if (= ubuf 1) (+ (shl b 3) 1) (nl_gb_dec d p (+ p 8))))
+                          (m (nl_sk_match ctx (sar dec 3))))
+                     (if (= m 1) (seq (setq n (+ n 1)) (setq bi (+ bi (logand dec 7))))
+                       (setq go m)))))
+             (let* ((q (- bi 1))
+                    (p (if (< q gb) q (+ q gapb)))
+                    (b (ptr-read-u8 d p)))
+               (if (and (< b 128) (= fast 1))
+                   (let* ((seg (- bi (if (<= bi gb) 0 gb)))
+                          (room (- max n))
+                          (run (nl_gb_skip_ascii_back d (- (+ p 1) (if (< seg room) seg room)) (+ p 1) low high)))
+                     (seq (setq n (+ n run)) (setq bi (- bi run))
+                          (if (= run 0) (setq go 0) 0)))
+                 (seq
+                  (if (= ubuf 1) 0
+                    (while (and (> q 0) (= (logand (ptr-read-u8 d (if (< q gb) q (+ q gapb))) 192) 128))
+                      (setq q (- q 1))))
+                  (let* ((pq (if (< q gb) q (+ q gapb)))
+                         (c (if (= ubuf 1) b (sar (nl_gb_dec d pq (+ pq 8)) 3)))
+                         (m (nl_sk_match ctx c)))
+                    (if (= m 1) (seq (setq n (+ n 1)) (setq bi q))
+                      (setq go m))))))))
+         (if (< go 0) -1 n))))
+    ;; The standard downcase table, for [:upper:] and [:lower:] beyond ASCII.
+    (defun nl_sk_case_table (env)
+      (let* ((name (alloc-bytes 24 1)) (view (alloc-bytes 32 8)))
+        (seq (ptr-write-u64 name 0 7146491824699106670)
+             (ptr-write-u64 name 8 3255366276362892129)
+             (ptr-write-u64 name 16 7237954635114312819)
+             (nl_alloc_symbol name 24 view)
+             (nl_sym_find_value_w env view 0))))
+    ;; Skip over SPEC from point towards LIM in the buffer record word B, BACK
+    ;; 1 for backward: 0 with the distance word in RESW, -3 with nothing done.
+    (defun nl_skip_chars (env b spec lim resw back)
+      (if (= (m5_string_tag_p (nl_val_tag spec)) 0) -3
+        (let* ((out (alloc-bytes 64 8))
+               (ctx (alloc-bytes 64 8))
+               (p (nl_bi_strptr spec))
+               (n (m5_strlen spec))
+               (multi (if (= (m5_unibyte_tag_p (nl_val_tag spec)) 1) 0
+                        (if (= (nl_gb_ascii_p p 0 n) 1) 0 1))))
+          (seq
+           (ptr-write-u64 out 0 0) (ptr-write-u64 out 8 0) (ptr-write-u64 out 16 0)
+           (ptr-write-u64 out 24 0) (ptr-write-u64 out 32 0) (ptr-write-u64 out 40 0)
+           (ptr-write-u64 out 48 0) (ptr-write-u64 out 56 0)
+           (if (/= (nl_sk_walk p n multi out -1) 0) -3
+             (let* ((mask (ptr-read-u64 out 40))
+                    (syntax (if (= (logand mask (logior 4 32 64)) 0) 3
+                              (seq (nl_la_symbols 0) (nl_rx_syntax_table env))))
+                    (casetbl (if (= (logand mask (logior 8 16)) 0) 3
+                               (seq (nl_la_symbols 0)
+                                    (if (= (nl_la_fold_ok env (nl_la_value env 3)) 0) 0
+                                      (nl_sk_case_table env))))))
+               (if (or (= syntax 0) (= casetbl 0) (= casetbl 2)
+                       (and (/= (logand mask (logior 8 16)) 0) (= casetbl 3)))
+                   -3
+                 (let* ((r (- b 6))
+                        (h (nl_gb_ok r))
+                        (l (nl_rxbuf_bound_word lim)))
+                   (if (or (= h 0) (if (= l 3) 0 (/= (logand l 3) 1))) -3
+                     (let* ((ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+                            (pend (ptr-read-u64 r 104)))
+                       (if (or (if (= ns 3) 0 (/= (logand ns 3) 1))
+                               (if (= ne 3) 0 (/= (logand ne 3) 1))
+                               (if (= pend 3) 0 (/= (logand pend 3) 1)))
+                           -3
+                         (let* ((len (sar (ptr-read-u64 r 120) 2))
+                                (gap (sar (ptr-read-u64 r 112) 2))
+                                (pt (if (= pend 3) gap (- (sar pend 2) 1)))
+                                (begv (if (= ns 3) 0 (- (sar ns 2) 1)))
+                                (zv (if (= ne 3) len (- (sar ne 2) 1)))
+                                (want (if (= l 3) (if (= back 1) begv zv) (- (sar l 2) 1)))
+                                (limit (if (< want begv) begv (if (> want zv) zv want))))
+                           (if (or (< pt 0) (> pt len) (< begv 0) (> zv len)) -3
+                             (seq
+                              (nl_sk_fixed_classes out mask)
+                              (ptr-write-u64 ctx 0 out) (ptr-write-u64 ctx 8 p)
+                              (ptr-write-u64 ctx 16 n) (ptr-write-u64 ctx 24 multi)
+                              (ptr-write-u64 ctx 32 syntax) (ptr-write-u64 ctx 40 casetbl)
+                              (ptr-write-u64 ctx 48 env)
+                              (ptr-write-u64 ctx 56 (if (= (ptr-read-u64 r 32) 3) 0 1))
+                              (let* ((moved (if (if (= back 1) (< limit pt) (> limit pt))
+                                                (nl_sk_scan ctx r (ptr-read-u64 h 24) pt limit back
+                                                            (if (= (logand mask (logior 4 32)) 0) 1 0))
+                                              0)))
+                                (if (< moved 0) -3
+                                  (let* ((new (if (= back 1) (- pt moved) (+ pt moved))))
+                                    (seq
+                                     (if (> moved 0)
+                                         (seq (wf_dirty_escape)
+                                              (ptr-write-u64 r 104 (if (= new gap) 3 (+ (shl (+ new 1) 2) 1))))
+                                       0)
+                                     (ptr-write-u64 resw 0
+                                                    (+ (shl (if (= back 1) (- 0 moved) moved) 2) 1))
+                                     0))))))))))))))))))
+    ;; The `skip-chars-forward' and `-backward' entries (BACK 1): the Lisp
+    ;; reference answers what `nl_skip_chars' declines, and signals.
+    (defun nl_skip_w (args env back)
+      (let* ((argc (m5_list_len args 0))
+             (primed (if (>= argc 1) (nl_skip_prime (wf_arg_word args 0) env) 0))
+             (b (nl_buf_current env))
+             (res (alloc-bytes 8 8)))
+        (if (and (>= argc 1) (<= argc 2) (/= b 0)
+                 (= (nl_skip_chars env b (wf_arg_word args 0)
+                                   (if (= argc 2) (wf_arg_word args 1) 3) res back)
+                    0))
+            (heap-read-u64 res 0)
+          (let* ((buf (alloc-bytes 40 8)))
+            (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126)
+                 (ptr-write-u64 (+ buf 8) 0 8299411113103355757)
+                 (if (= back 1)
+                     (seq (ptr-write-u64 (+ buf 16) 0 7738135659049675115)
+                          (ptr-write-u64 (+ buf 24) 0 1685217655)
+                          (nl_buf_delegate args env buf 28))
+                   (seq (ptr-write-u64 (+ buf 16) 0 8607064322498128235)
+                        (ptr-write-u64 (+ buf 24) 0 6582881)
+                        (nl_buf_delegate args env buf 27))))))))
+    ;; [:upper:] and [:lower:] need the current buffer's case memo; an entry
+    ;; with a frame may fill it, a byte-op leaf may not.
+    (defun nl_skip_prime (spec env)
+      (if (= (m5_string_tag_p (nl_val_tag spec)) 0) 0
+        (let* ((p (nl_bi_strptr spec)) (n (m5_strlen spec)) (i 0) (cased 0))
+          (seq
+           (while (and (= cased 0) (< (+ i 2) n))
+             (seq (if (and (= (ptr-read-u8 p i) 91) (= (ptr-read-u8 p (+ i 1)) 58)
+                           (or (= (ptr-read-u8 p (+ i 2)) 117) (= (ptr-read-u8 p (+ i 2)) 108)))
+                      (setq cased 1) 0)
+                  (setq i (+ i 1))))
+           (if (= cased 0) 0
+             (seq (nl_la_symbols 0)
+                  (nl_la_fold_ok_lisp env (nl_la_value env 3))
+                  0))))))
+    ;; The byte ops: STK holds SPEC and LIM.
+    (defun nl_buf_skip (stk sp resw b env back)
+      (nl_skip_chars env b (heap-read-u64 stk (* (- sp 2) 8))
+                     (heap-read-u64 stk (* (- sp 1) 8)) resw back))
     (defun nl_buf_leaf_run (id stk sp argc resw env)
       (if (>= id 69) (if (= id 69) (nl_tp_find_run stk sp resw) (if (= id 70) (nl_tp_attach_run stk sp resw) (if (= id 71) (nl_tp_span_run stk sp resw) (nl_tp_seek_run stk sp resw))))
       (let* ((b (nl_buf_current env)))
         (if (= b 0) -3
           (if (= id 67) (nl_buf_forward_char stk sp resw b)
-          (if (= id 68) (nl_buf_skip_ascii stk sp resw b)
+          (if (= id 68) (nl_buf_skip stk sp resw b env 0)
+          (if (= id 63) (nl_buf_skip stk sp resw b env 1)
           (if (>= id 50) (nl_gb_leaf_run id stk sp argc resw b)
           (let* ((r (- b 6)))
             (if (<= id 42)
@@ -6944,7 +7552,7 @@
                     (if (= argc 0)
                         (if (= (logand len 3) 1) (seq (ptr-write-u64 resw 0 len) 0) -3)
                       -3))
-                (nl_buf_leaf_more id stk sp argc resw b)))))))))))
+                (nl_buf_leaf_more id stk sp argc resw b))))))))))))
     ;; 43 goto-char, 46 bobp, 47 eobp, 48 narrow-to-region, 49 widen: B the buffer record.
     (defun nl_buf_leaf_more (id stk sp argc resw b)
       (let* ((pend (ptr-read-u64 (- b 6) 104)) (blen (ptr-read-u64 (- b 6) 112))

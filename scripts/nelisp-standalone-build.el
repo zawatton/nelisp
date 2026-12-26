@@ -1127,10 +1127,10 @@ The codes are those of nelisp-cc-regexp-compile."
   '((row-canon . 616) (string-properties . 624) (syn-key . 632) (maps-table . 640)
     (maps-epoch . 648) (maps-caps . 656) (spaces-prepare . 664)
     (failed-regexp . 672) (compile-arena . 680) (compile-arena-size . 688)
-    (lisp-allowed . 696) (lisp-asked . 704))
+    (lisp-allowed . 696) (lisp-asked . 704) (literal-delegated . 712))
   "Offsets of the words of `nl_smd_cache' above the older fixed ones (up to 608).")
 
-(defconst nelisp-standalone--smd-cache-bytes 712
+(defconst nelisp-standalone--smd-cache-bytes 720
   "Size of `nl_smd_cache'.  The symbol placed after it uses the same constant,
 so a lane that grows the cache cannot leave the next one overlapping it.")
 
@@ -15998,6 +15998,9 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "delete-char") :word . (nl_buf_prim_w 66 args env))
     ;; native word scan (explicit user instruction; GNU: syntax.c Fforward_word/scan_words)
     ((:lit "forward-word") :word . (nl_fw_prim_w 67 args env))
+    ;; GNU syntax.c skip_chars (see `nl_skip_chars').
+    ((:lit "skip-chars-forward") :word . (nl_skip_w args env 0))
+    ((:lit "skip-chars-backward") :word . (nl_skip_w args env 1))
     ((:lit "nelisp--gb-count-lines") :word . (nl_gb_wprim_w 79 args env))
     ((:lit "nelisp--gb-column") :word . (nl_gb_wprim_w 80 args env))
     ((:lit "buffer-substring") :word . (nl_gb_bufsub_w 62 args env))
@@ -16025,6 +16028,8 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "looking-at-p") :word . (nl_la_p_w args env))
     ((:lit "re-search-forward") :word . (nl_rxbuf_w args env 0))
     ((:lit "re-search-backward") :word . (nl_rxbuf_w args env 1))
+    ((:lit "search-forward") :word . (nl_ls_w args env 0))
+    ((:lit "search-backward") :word . (nl_ls_w args env 1))
     ((:lit "string-match") :word . (nl_rxsm_w args env 0))
     ((:lit "string-match-p") :word . (nl_rxsm_w args env 1))
     ((:lit "nelisp--replace-match-same-capture") :word . (nl_rxreplace_w args env))
@@ -16033,6 +16038,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "match-end") :word . (nl_rxentry_match_position_w args env 149))
     ((:lit "nelisp--gb-overwrite") :word . (nl_gb_wprim_w 78 args env))
     ((:lit "nelisp--gb-insert-file") :word . (nl_gb_wprim_w 81 args env))
+    ((:lit "nelisp--gb-move-column") :word . (nl_gb_wprim_w 82 args env))
     ;; Private fixture for the opaque byte-code object storage tests. This
     ;; clones a RecordBox-backed value and changes only its public tag.
     ((:lit "nelisp--byte-code-wrap-test") :word .
@@ -18640,10 +18646,12 @@ list groups retain the original leaves/default exactly."
           (nl_imm_int (nl_gc_area_make))
         (nl_imm_int (nl_string_header_p (logxor (nl_word_payload (wf_arg_word args 1)) 1537228672809129301)))))
     ;; (nelisp--debug-switch 87): regexp calls the native leaves declined and
-    ;; Lisp answered; 88: calls Lisp answered to compile a program first.
+    ;; Lisp answered; 88: calls Lisp answered to compile a program first;
+    ;; 89: `search-forward' and `-backward' calls their entries declined.
     (defun bf_debug_switch_w (args env)
-      (if (if (= (wf_argval args 0) 87) 1 (= (wf_argval args 0) 88))
-          (nl_imm_int (ptr-read-u64 (data-addr nl_smd_cache) (if (= (wf_argval args 0) 87) 560 568)))
+      (if (if (= (wf_argval args 0) 87) 1 (if (= (wf_argval args 0) 88) 1 (= (wf_argval args 0) 89)))
+          (nl_imm_int (ptr-read-u64 (data-addr nl_smd_cache)
+                                    (if (= (wf_argval args 0) 87) 560 (if (= (wf_argval args 0) 88) 568 712))))
       (if (if (= (wf_argval args 0) 85) 1 (if (= (wf_argval args 0) 86) 1
                                             (if (>= (wf_argval args 0) 90) (<= (wf_argval args 0) 99) 0)))
           (nl_debug_switch_hi_w args)
@@ -31613,7 +31621,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_bufleaf (raw)
       (cond ((= raw 96) 40) ((= raw 98) 43) ((= raw 100) 42) ((= raw 101) 41) ((= raw 109) 47) ((= raw 111) 46)
             ((= raw 125) 48) ((= raw 126) 49) ((= raw 102) 50) ((= raw 103) 52) ((= raw 104) 53) ((= raw 108) 57)
-            ((= raw 110) 56) ((= raw 117) 67) ((= raw 119) 68) ((= raw 121) 64) (t 0)))
+            ((= raw 110) 56) ((= raw 117) 67) ((= raw 119) 68) ((= raw 120) 63) ((= raw 121) 64) (t 0)))
     ;; vm1: thin arms.  The loop's handlers for the buffer reads (point, point-min/max, char-after,
     ;; following/preceding-char, eolp/eobp/bolp/bobp, goto-char), current-buffer and aset call this
     ;; directly, without the block save/restore of the generic arm.  Same routes and order as the
@@ -35048,11 +35056,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                      (if (or (= base 121) (= base 122) (= base 127)) 1 2))))
                         (if (or (< sp argc) (and (= argc 0) (>= sp depth)))
                             (seq (setq bad-op raw) (setq done 2))
-                          (if (or (and (= base 119)
-                                       (= (nl_buf_leaf_run 68 mem sp 2 (+ mem (* (- sp 2) 8)) env) 0))
+                          (if (or (and (or (= base 119) (= base 120))
+                                       (= (nl_buf_leaf_run (if (= base 119) 68 63) mem sp 2 (+ mem (* (- sp 2) 8)) env) 0))
                                   ;; mode /= 0: the lean arm's leaf table (frames the fast loop does not run)
                                   (and (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
-                                       (/= base 119) (/= (wf_vl_bufleaf base) 0)
+                                       (/= base 119) (/= base 120) (/= (wf_vl_bufleaf base) 0)
                                        (= (nl_buf_leaf_run (wf_vl_bufleaf base) mem sp argc (+ mem (* (- sp argc) 8)) env) 0))
                                   (= (wf_bytecode_buffer_u4c env mem sp base) 0))
                               (setq sp (+ sp (- 1 argc)))
@@ -51552,9 +51560,12 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--intern-table-symbols nelisp--match-data-words match-data)
     ((1 . 1) nelisp--nconc-tail nelisp--looking-at-p-words looking-at-p)
     ((1 . 2)
-      nelisp--set-match-data set-match-data nelisp--looking-at looking-at nelisp--profiler-control)
+      nelisp--set-match-data set-match-data nelisp--looking-at looking-at nelisp--profiler-control
+      skip-chars-forward skip-chars-backward)
     ((1 . 4) nelisp--re-search-forward-words re-search-forward
-              nelisp--re-search-backward-words re-search-backward)
+              nelisp--re-search-backward-words re-search-backward
+              nelisp--search-forward-words search-forward
+              nelisp--search-backward-words search-backward)
     ((2 . 4) nelisp--string-match-words string-match)
     ((2 . 3) nelisp--string-match-p-words string-match-p)
     ((1 . 1) nelisp--replace-match-same-capture)
@@ -51677,7 +51688,8 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((4 . many)
       make-byte-code)
     ((5 . 5)
-      nelisp--syscall-mount nelisp-thread-spawn nelisp--gb-find-char nelisp--gb-insert-file)
+      nelisp--syscall-mount nelisp-thread-spawn nelisp--gb-find-char nelisp--gb-insert-file
+      nelisp--gb-move-column)
     ((7 . 7)
       nelisp--rx-exec ptr-call syscall-direct nelisp--tp-seek)
     ((6 . 6)
@@ -59069,9 +59081,9 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; bufedit: the gap buffer text
     "char-after" "char-before" "following-char" "preceding-char" "line-beginning-position"
     "line-end-position" "bolp" "eolp" "insert" "pos-bol" "pos-eol" "delete-region"
-    "buffer-substring" "buffer-substring-no-properties" "forward-line" "forward-word" "nelisp--gb-count-lines" "nelisp--gb-column" "insert-char" "delete-char"
+    "buffer-substring" "buffer-substring-no-properties" "forward-line" "forward-word" "skip-chars-forward" "skip-chars-backward" "nelisp--gb-count-lines" "nelisp--gb-column" "insert-char" "delete-char"
     "nelisp--gb-char" "nelisp--gb-move" "nelisp--gb-reserve" "nelisp--gb-insert" "nelisp--gb-delete"
-    "nelisp--gb-substring" "nelisp--gb-find-char" "nelisp--gb-count-nl" "nelisp--gb-overwrite" "nelisp--gb-insert-file"
+    "nelisp--gb-substring" "nelisp--gb-find-char" "nelisp--gb-count-nl" "nelisp--gb-overwrite" "nelisp--gb-insert-file" "nelisp--gb-move-column"
     "nelisp--gb-find-nonascii"
     "nelisp--var-probe"
     "nelisp--syntax-parse-run"
@@ -59081,6 +59093,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; match state
     "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at" "nelisp--looking-at-p-words" "nelisp--string-match-words"
     "nelisp--re-search-forward-words" "nelisp--re-search-backward-words"
+    "nelisp--search-forward-words" "nelisp--search-backward-words"
     "nelisp--string-match-p-words" "nelisp--replace-match-same-capture"
     "nelisp--syntax-plain-subject"
     "nelisp--match-beginning-words" "nelisp--match-end-words"
@@ -61784,6 +61797,8 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
             "(when (fboundp 'nelisp--looking-at-p-words)\n  (fset 'looking-at-p (symbol-function 'nelisp--looking-at-p-words)))\n"
             "(when (fboundp 'nelisp--re-search-forward-words)\n  (fset 're-search-forward (symbol-function 'nelisp--re-search-forward-words)))\n"
             "(when (fboundp 'nelisp--re-search-backward-words)\n  (fset 're-search-backward (symbol-function 'nelisp--re-search-backward-words)))\n"
+            "(when (fboundp 'nelisp--search-forward-words)\n  (fset 'search-forward (symbol-function 'nelisp--search-forward-words)))\n"
+            "(when (fboundp 'nelisp--search-backward-words)\n  (fset 'search-backward (symbol-function 'nelisp--search-backward-words)))\n"
             (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
             (nelisp-standalone--regexp-split-replace-src)
             ;; fix/small-primitives-parity: `current-time' derived from the
@@ -63199,6 +63214,8 @@ src', defensively, even though that path never actually loads
    "(when (fboundp 'nelisp--looking-at-p-words)\n  (fset 'looking-at-p (symbol-function 'nelisp--looking-at-p-words)))\n"
    "(when (fboundp 'nelisp--re-search-forward-words)\n  (fset 're-search-forward (symbol-function 'nelisp--re-search-forward-words)))\n"
    "(when (fboundp 'nelisp--re-search-backward-words)\n  (fset 're-search-backward (symbol-function 'nelisp--re-search-backward-words)))\n"
+   "(when (fboundp 'nelisp--search-forward-words)\n  (fset 'search-forward (symbol-function 'nelisp--search-forward-words)))\n"
+   "(when (fboundp 'nelisp--search-backward-words)\n  (fset 'search-backward (symbol-function 'nelisp--search-backward-words)))\n"
    "(unless (fboundp 'save-match-data)\n"
    (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
    ")\n"
@@ -65162,6 +65179,8 @@ has none."
     ("nelisp--looking-at-p-words" . "looking-at-p")
     ("nelisp--re-search-forward-words" . "re-search-forward")
     ("nelisp--re-search-backward-words" . "re-search-backward")
+    ("nelisp--search-forward-words" . "search-forward")
+    ("nelisp--search-backward-words" . "search-backward")
     ("nelisp--string-match-words" . "string-match")
     ("nelisp--string-match-p-words" . "string-match-p"))
   "(PRIVATE . PUBLIC): builtins installed under PRIVATE whose Subr is named PUBLIC.

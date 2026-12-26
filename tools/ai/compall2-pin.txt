@@ -44,8 +44,6 @@ beginning-of-line
 end-of-line
 forward-char
 backward-char
-skip-chars-forward
-skip-chars-backward
 split-string
 mapconcat
 string-trim
@@ -474,3 +472,4 @@ nlre--nat-canon-ast
 nlre--nat-canon-others
 nlre--nat-case-owner-ensure
 nlre--nat-unspill
+nelisp--gb-move-column-reference
