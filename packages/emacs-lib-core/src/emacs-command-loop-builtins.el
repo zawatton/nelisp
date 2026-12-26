@@ -334,7 +334,8 @@ KEYS, when non-nil, must be a vector of invoking events."
       (signal 'wrong-type-argument (list 'commandp function)))
     (let* ((form (interactive-form function))
            (emacs-command-loop--current-prefix-arg current-prefix-arg)
-           (args (emacs-command-loop--build-args (cadr form))))
+           (args (save-match-data
+                    (emacs-command-loop--build-args (cadr form)))))
       (unless (listp args)
         (signal 'wrong-type-argument (list 'listp args)))
       (when record-flag

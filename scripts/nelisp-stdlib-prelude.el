@@ -1241,9 +1241,18 @@ incremental and non-transactional."
   "Call package initialization without exposing compiler match data."
   (save-match-data (apply original args)))
 
+(defun nelisp--package-command-preserve-match-data (original &rest args)
+  "Call a package command without exposing its internal regexp match."
+  (save-match-data (apply original args)))
+
 (eval-after-load 'package
-  '(advice-add 'package-initialize :around
-               #'nelisp--package-initialize-preserve-match-data))
+  '(progn
+     (advice-add 'package-initialize :around
+                 #'nelisp--package-initialize-preserve-match-data)
+     (advice-add 'package-autosuggest :around
+                 #'nelisp--package-command-preserve-match-data)
+     (advice-add 'package-report-bug :around
+                 #'nelisp--package-command-preserve-match-data)))
 
 (defun nelisp--cycle-spacing-preserve-match-data (original &rest args)
   "Call `cycle-spacing' without exposing its internal regexp match."
