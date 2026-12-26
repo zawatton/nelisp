@@ -1142,7 +1142,9 @@ ns-prefix-violation 2449
 #   --more, emacs-cc-coding-6--detect-for-decoding) instead of copying them,
 #   and files-standalone-buffer.el calls `internal--set-buffer-modified-tick'.
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
-ns-private-escape 4727
+# 2026-12-26 (net3): 4727 -> 4728: the pipe-process constructor numbers a taken
+# name with `emacs-process--unique-name', as subprocesses do.
+ns-private-escape 4728
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
