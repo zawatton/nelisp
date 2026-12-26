@@ -10601,15 +10601,9 @@ FN returns non-nil to stop.  COLLECTION is a list, a hash table or an obarray."
        ((hash-table-p collection) (funcall predicate tem arg))
        (t (funcall predicate tem)))))
 
-  (unless (fboundp 'try-completion)
-    (defun try-completion (string collection &optional predicate)
-      (nelisp--try-completion-slow string collection predicate)))
   (unless (fboundp 'all-completions)
     (defun all-completions (string collection &optional predicate)
       (nelisp--all-completions-slow string collection predicate)))
-  (unless (fboundp 'test-completion)
-    (defun test-completion (string collection &optional predicate)
-      (nelisp--test-completion-slow string collection predicate)))
 
 (unless (fboundp 'regexp-opt)
   (defun nelisp--common-prefix (strings)
