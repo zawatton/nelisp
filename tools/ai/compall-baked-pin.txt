@@ -652,3 +652,7 @@ emacs-process--result-value
 files--lock-for-modified
 files--splice-at-offset
 emacs-process-coding-argument-encoder
+emacs-process-posix--exec-gate
+emacs-process-posix--await-exec
+emacs-process-posix--close-gate
+nelisp-buffer--convert-intervals

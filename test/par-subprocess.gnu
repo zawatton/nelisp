@@ -96,6 +96,8 @@ Process p3 exited abnormally with code 2
 ") signal 9 nil))
 (async-interrupt (("interrupt
 ") signal 2))
+((async-interrupt-at-once pty) ((signal 2)))
+((async-interrupt-at-once pipe) ((signal 2)))
 (async-delete (("killed
 ") signal 9 nil))
 (async-send ("hi

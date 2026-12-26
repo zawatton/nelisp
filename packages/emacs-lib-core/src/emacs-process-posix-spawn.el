@@ -359,13 +359,42 @@ encoded values according to `locale-coding-system'."
     (ptr-write-u64 vector (* 8 (length offsets)) 0)
     vector))
 
+(defun emacs-process-posix--exec-gate ()
+  "Return (READ . WRITE), a close-on-exec pipe to make before forking.
+GNU spawns with `vfork', whose parent resumes only once the child has executed
+its program or exited.  After `fork' the parent must wait for that itself:
+until then the child has no session of its own, and a signal to its process
+group, as `interrupt-process' sends, would find none."
+  (let ((word (emacs-process-posix--allocate 8)))
+    ;; pipe2 with O_CLOEXEC.
+    (unless (= (syscall-direct 293 word #x80000 0 0 0 0) 0)
+      (error "Cannot create spawn pipe"))
+    (let ((pair (ptr-read-u64 word 0)))
+      (cons (logand pair #xffffffff) (ash pair -32)))))
+
+(defun emacs-process-posix--await-exec (gate)
+  "In the parent, wait until the child holds no end of GATE, then close it."
+  (syscall-direct 3 (cdr gate) 0 0 0 0 0)
+  (setcdr gate -1)
+  ;; Nothing is written: the read ends at end of file.  -4 is EINTR.
+  (let ((byte (emacs-process-posix--allocate 8)))
+    (while (= (syscall-direct 0 (car gate) byte 1 0 0 0) -4)))
+  (syscall-direct 3 (car gate) 0 0 0 0 0)
+  (setcar gate -1))
+
+(defun emacs-process-posix--close-gate (gate)
+  "Close whatever ends of GATE are still open."
+  (when gate
+    (when (>= (car gate) 0) (syscall-direct 3 (car gate) 0 0 0 0 0))
+    (when (>= (cdr gate) 0) (syscall-direct 3 (cdr gate) 0 0 0 0 0))))
+
 (defun emacs-process-posix-spawn-pty (command &optional separate-stderr directory)
   "Create a controlling PTY using the existing raw OS primitives."
   (unless (eq system-type 'gnu/linux) (error "PTY spawn is qualified only on Linux"))
   (emacs-process-posix--retry-memory-releases)
   (let ((emacs-process-posix--spawn-memory nil)
         (emacs-process-posix--spawn-arena nil)
-        (master -1) (input -1) (handed-off nil)
+        (master -1) (input -1) (handed-off nil) (gate nil)
         (error-read -1) (error-write -1))
     (unwind-protect
       (progn
@@ -393,6 +422,7 @@ encoded values according to `locale-coding-system'."
           (setq input (syscall-direct 32 master 0 0 0 0 0))
           (when (< input 0)
             (error "Cannot duplicate PTY master"))
+          (setq gate (emacs-process-posix--exec-gate))
           (setq pid (syscall-direct 57 0 0 0 0 0 0))
           (cond
            ((< pid 0)
@@ -435,8 +465,10 @@ encoded values according to `locale-coding-system'."
                 (setq error-write -1)
                 (syscall-direct 72 error-read 4 2048 0 0 0)
                 (emacs-process--native-set-metadata process :stderr-fd error-read))
+              (emacs-process-posix--await-exec gate)
               (setq handed-off t)
               process))))))
+      (emacs-process-posix--close-gate gate)
       (unless handed-off
         (when (>= input 0) (syscall-direct 3 input 0 0 0 0 0))
         (when (>= master 0) (syscall-direct 3 master 0 0 0 0 0)))
@@ -459,7 +491,7 @@ encoded values according to `locale-coding-system'."
   (emacs-process-posix--retry-memory-releases)
   (let ((emacs-process-posix--spawn-memory nil)
         (emacs-process-posix--spawn-arena nil)
-        (error-read -1) (error-write -1) (handed-off nil))
+        (error-read -1) (error-write -1) (handed-off nil) (gate nil))
     (unwind-protect
       (progn
         (when separate-stderr
@@ -483,7 +515,8 @@ encoded values according to `locale-coding-system'."
             (error "Cannot create input pipe"))
           (let* ((pair (ptr-read-u64 in 0))
                  (child-input (logand pair #xffffffff)) (parent-input (ash pair -32))
-                 (pid (syscall-direct 57 0 0 0 0 0 0)))
+                 (pid (progn (setq gate (emacs-process-posix--exec-gate))
+                             (syscall-direct 57 0 0 0 0 0 0))))
             (cond
              ((< pid 0)
               (dolist (fd (list readfd writefd child-input parent-input))
@@ -523,8 +556,10 @@ encoded values according to `locale-coding-system'."
                   (setq error-write -1)
                   (syscall-direct 72 error-read 4 2048 0 0 0)
                   (emacs-process--native-set-metadata process :stderr-fd error-read))
+                (emacs-process-posix--await-exec gate)
                 (setq handed-off t)
                 process)))))))
+      (emacs-process-posix--close-gate gate)
       (when (>= error-write 0) (syscall-direct 3 error-write 0 0 0 0 0))
       (when (and (not handed-off) (>= error-read 0))
         (syscall-direct 3 error-read 0 0 0 0 0))
