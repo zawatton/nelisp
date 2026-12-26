@@ -3609,31 +3609,32 @@ nil here: `region-indistinguishable-p' is not ported."))
   (defun transpose-subr (mover arg &optional special)
     "Transpose the objects MOVER moves over, ARG of them.
 With ARG zero, exchange the object at point with the one at the mark."
-    (let ((aux (if special mover
-		 (lambda (x)
-                   (cons (progn (funcall mover x) (point))
-			 (progn (funcall mover (- x)) (point))))))
-          pos1 pos2)
-      (cond
-       ((= arg 0)
-	(save-excursion
-          (setq pos1 (funcall aux 1))
-          (goto-char (or (mark) (error "No mark set in this buffer")))
-          (setq pos2 (funcall aux 1))
-          (transpose-subr-1 pos1 pos2))
-	(exchange-point-and-mark))
-       ((> arg 0)
-	(setq pos1 (funcall aux -1))
-	(setq pos2 (funcall aux arg))
-	(transpose-subr-1 pos1 pos2)
-	(goto-char (car pos2)))
-       (t
-	(setq pos1 (funcall aux -1))
-	(goto-char (car pos1))
-	(setq pos2 (funcall aux arg))
-	(transpose-subr-1 pos1 pos2)
-	(goto-char (+ (car pos2) (- (cdr pos1) (car pos1))))))
-      nil)))
+    (save-match-data
+      (let ((aux (if special mover
+                   (lambda (x)
+                     (cons (progn (funcall mover x) (point))
+                           (progn (funcall mover (- x)) (point))))))
+            pos1 pos2)
+	(cond
+	 ((= arg 0)
+          (save-excursion
+            (setq pos1 (funcall aux 1))
+            (goto-char (or (mark) (error "No mark set in this buffer")))
+            (setq pos2 (funcall aux 1))
+            (transpose-subr-1 pos1 pos2))
+          (exchange-point-and-mark))
+	 ((> arg 0)
+          (setq pos1 (funcall aux -1))
+          (setq pos2 (funcall aux arg))
+          (transpose-subr-1 pos1 pos2)
+          (goto-char (car pos2)))
+	 (t
+          (setq pos1 (funcall aux -1))
+          (goto-char (car pos1))
+          (setq pos2 (funcall aux arg))
+          (transpose-subr-1 pos1 pos2)
+          (goto-char (+ (car pos2) (- (cdr pos1) (car pos1))))))
+	nil))))
 
 (defvar emacs-edit--line-goal-column nil
   "Display column retained across consecutive vertical motion commands.")
