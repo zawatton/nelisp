@@ -14,8 +14,12 @@ mkdir -p "$WORK/src" "$WORK/log"
 rm -f "$WORK/gnu-test-status.tsv" "$WORK/runtime-test-status.tsv"
 
 declare -A DIRS
+PACKAGES=()
 while IFS=$'\t' read -r package repo tag commit entry feature; do
   [[ -z "${package:-}" || "$package" == \#* ]] && continue
+  if [[ -n "${PACKAGE_CHECK_PACKAGES:-}" && ",${PACKAGE_CHECK_PACKAGES}," != *",${package},"* ]]; then
+    continue
+  fi
   dir="$WORK/src/$package"
   if [[ ! -d "$dir/.git" ]]; then
     git clone -q --depth 1 --branch "$tag" "https://github.com/$repo.git" "$dir" >"$WORK/log/$package-fetch.log" 2>&1 || {
@@ -27,10 +31,17 @@ while IFS=$'\t' read -r package repo tag commit entry feature; do
     printf '%s pin=FAIL expected=%s got=%s\n' "$package" "$commit" "$actual"; continue
   fi
   DIRS[$package]=$dir
+  PACKAGES+=("$package")
 done < tools/ai/package-check.tsv
 
 load_args=()
-for dir in "${DIRS[@]}"; do load_args+=( -L "$dir" ); done
+for package in "${PACKAGES[@]}"; do
+  dir=${DIRS[$package]}
+  entry=$(awk -F '\t' -v p="$package" '$1==p{print $5;exit}' tools/ai/package-check.tsv)
+  load_args+=( -L "$dir" )
+  entry_dir=$(dirname "$entry")
+  [[ "$entry_dir" == . ]] || load_args+=( -L "$dir/$entry_dir" )
+done
 while IFS=$'\t' read -r dependency repo tag commit; do
   [[ -z "${dependency:-}" || "$dependency" == \#* ]] && continue
   dir="$WORK/src/.dependency-$dependency"
@@ -56,9 +67,12 @@ if [[ -n "${PACKAGE_CHECK_RUNTIME_LOAD_SOURCES:-}" ]]; then
     [[ -f "$file" ]] && runtime_setup+=( --eval "(load \"$file\" nil t)" )
   done
 fi
-for package in vertico consult orderless marginalia embark corfu cape company flycheck lsp-mode helm ivy hydra use-package; do
+for package in "${PACKAGES[@]}"; do
   dir=${DIRS[$package]:-}
   [[ -n "$dir" ]] || continue
+  if [[ -n "${PACKAGE_CHECK_PACKAGES:-}" && ",${PACKAGE_CHECK_PACKAGES}," != *",${package},"* ]]; then
+    continue
+  fi
   entry=$(awk -F '\t' -v p="$package" '$1==p{print $5;exit}' tools/ai/package-check.tsv)
   feature=$(awk -F '\t' -v p="$package" '$1==p{print $6;exit}' tools/ai/package-check.tsv)
   source="$dir/$entry"
@@ -99,12 +113,13 @@ for package in vertico consult orderless marginalia embark corfu cape company fl
     [[ -n "$testfile" ]] || continue
     testname=${testfile#"$dir"/}
     testname=${testname//\//_}
-    helper="$(find "$dir/test" "$dir/tests" -type f -name '*helper*.el' \
+    helper="$(find "$dir/test" "$dir/tests" "$dir/t" -type f -name '*helper*.el' \
       ! -path '*/resources/*' 2>/dev/null | sort | head -1)"
     test_load_args=("${load_args[@]}")
     [[ -d "$dir/test" ]] && test_load_args+=( -L "$dir/test" )
     [[ -d "$dir/test/specs" ]] && test_load_args+=( -L "$dir/test/specs" )
     [[ -d "$dir/tests" ]] && test_load_args+=( -L "$dir/tests" )
+    [[ -d "$dir/t" ]] && test_load_args+=( -L "$dir/t" )
     testform="(progn ${helper:+(load \"$helper\" nil t)} (load \"$testfile\" nil t) (if (featurep 'buttercup) (buttercup-run) (ert-run-tests-batch-and-exit t)))"
     timeout "$LIMIT" "$GNU" -Q --batch "${test_load_args[@]}" \
       --eval "$testform" >"$WORK/log/$package-$testname-gnu-test.log" 2>&1
@@ -113,7 +128,7 @@ for package in vertico consult orderless marginalia embark corfu cape company fl
     selector=$(python3 - "$WORK/log/$package-$testname-gnu-test.log" <<'PYSEL'
 import re,sys
 s=open(sys.argv[1],errors='replace').read()
-names=re.findall(r'^\s*passed\s+\d+/\d+\s+([A-Za-z0-9_-]+)',s,re.M)
+names=list(dict.fromkeys(re.findall(r'^\s*passed\s+\d+/\d+\s+([^\s()]+)',s,re.M)))
 print('(member '+' '.join(names)+')' if names else '')
 PYSEL
 )
@@ -129,9 +144,9 @@ PYSEL
       printf '%s\t%s\t%s\n' "$package" "$testname" "$rtest" >>"$WORK/runtime-test-status.tsv"
     fi
   done < <(find "$dir" -type f -name '*.el' \
-    \( -path '*/test/*' -o -path '*/tests/*' \) \
-    ! -path '*/resources/*' ! -name '*helper*.el' \
-    \( -name 'test-*.el' -o -name '*-test.el' -o -name '*-tests.el' \) | sort)
+    ! -path '*/doc/*' ! -path '*/resources/*' ! -name '*helper*.el' \
+    \( -path '*/test/*' -o -path '*/tests/*' -o -path '*/t/*' \
+       -o -name 'test-*.el' -o -name '*-test.el' -o -name '*-tests.el' \) | sort -u)
 done
 
 python3 - "$WORK" <<'PY'
@@ -149,7 +164,7 @@ for p in sorted({k[0] for k in g}):
     gn=rn=eligible_files=0
     for _,name in [k for k in g if k[0]==p]:
         text=(root/'log'/f'{p}-{name}-gnu-test.log').read_text(errors='replace')
-        passed=re.findall(r'^\s*passed\s+\d+/\d+\s+[A-Za-z0-9_-]+',text,re.M)
+        passed=re.findall(r'^\s*passed\s+\d+/\d+\s+[^\s()]+',text,re.M)
         if passed:
             gn+=len(passed); eligible_files+=1
         m=re.findall(r'Ran (\d+) tests?, (\d+) results as expected, (\d+) unexpected',text)
@@ -161,7 +176,7 @@ for p in sorted({k[0] for k in g}):
         if (p,name) in r:
             text=(root/'log'/f'{p}-{name}-runtime-test.log').read_text(errors='replace')
             m=re.findall(r'Ran (\d+) tests?, (\d+) results as expected, (\d+) unexpected',text)
-            passed=re.findall(r'^\s*passed\s+\d+/\d+\s+[A-Za-z0-9_-]+',text,re.M)
+            passed=re.findall(r'^\s*passed\s+\d+/\d+\s+[^\s()]+',text,re.M)
             if passed: rn+=len(passed)
             elif m: rn+=int(m[-1][1])
             else:
