@@ -1463,15 +1463,13 @@ pinned-collision ns-collision-divergent	string-equal	lisp/nelisp-stdlib-plist-st
 # locale.  The package copy is an (unless (fboundp ...)) fallback, inert
 # wherever the prelude loads first.
 # Batch F (2026-10-22): eval/gnu-semantics-20261022 ports GNU definitions into the prelude and the canonical sources,
-# and the library packages define the same names.  Seven identities are new against batch E's 1290 unpinned:
+# and the library packages define the same names.  Five identities (two more, the skip-syntax pair, were native on 2026-12-26) are new against batch E's 1290 unpinned:
 #   backward-prefix-chars: GNU syntax.c:3091-3133, ported into the prelude (gnu-semantics S1.7).  emacs-cc-syntax-1.el defines it under (unless (fboundp ...)), so it is inert now.
-#   skip-syntax-backward: GNU syntax.c:2107-2265 skip_syntaxes, ported into the prelude (gnu-semantics S1.7).  emacs-cc-census-buffer-w204.el defines it under (unless (fboundp ...)), so it is inert now.
-#   skip-syntax-forward: The same port and the same guard as skip-syntax-backward.
 #   error: GNU subr.el:519-537 (error through format-message), ported into the canonical source and the prelude (gnu-semantics S1.2).  emacs-stub.el keeps its fallback under (unless (fboundp 'error)).
 #   macroexpand: GNU eval.c:1283-1354 macroexpand loop, the lexical reference of eager macroexpansion in load (gnu-semantics S1.5), baked into the prelude.  emacs-parity-macroexpand.el deliberately shadows the native entry points to route through the library macro table (its shim audit of 2026-09-29), so this is a live override, not a fallback.
 #   float-output-format: The prelude's printer port defines it (gnu-semantics S1.6); emacs-cc-print-1.el only defvars it, which keeps the bound value.
 #   nelisp--setf-1: The setf unknown-place boundary (GNU gv.el:108-120, gnu-semantics S1.5), held in the canonical source and in the prelude.
-# The library can defer to the runtime's native skip-syntax-forward, skip-syntax-backward and backward-prefix-chars.
+# The library can defer to the runtime's native backward-prefix-chars.
 # 2026-10-20 native alias facades versus the legacy library providers.
 # Same t initializer, guarded on native-provider / library startup respectively.
 # gc-port merge (7b8916b7f), dry run: the prelude gained its own copies of the marker record
@@ -2598,8 +2596,6 @@ pinned-collision ns-collision-divergent	set-window-configuration	packages/emacs-
 pinned-collision ns-collision-divergent	setenv	lisp/nelisp-build-host.el packages/emacs-lib-core/src/emacs-callproc.el scripts/nelisp-stdlib-prelude.el	73b867d840d7
 pinned-collision ns-collision-divergent	setf	lisp/nelisp-cl-macros.el lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-parity-setf-places.el	fc27520eb4da
 pinned-collision ns-collision-divergent	shell-file-name	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	a43f4d8488a3
-pinned-collision ns-collision-divergent	skip-syntax-backward	packages/emacs-lib-core/src/emacs-cc-census-buffer-w204.el packages/emacs-lib-core/src/emacs-syntax-table.el scripts/nelisp-stdlib-prelude.el	d5623a3a6721
-pinned-collision ns-collision-divergent	skip-syntax-forward	packages/emacs-lib-core/src/emacs-cc-census-buffer-w204.el packages/emacs-lib-core/src/emacs-syntax-table.el scripts/nelisp-stdlib-prelude.el	39b460ad9a70
 pinned-collision ns-collision-divergent	special-event-map	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-command-loop.el packages/emacs-lib-core/src/emacs-parity-core-vars.el	3f733d0134ae
 pinned-collision ns-collision-divergent	special-mode-map	packages/emacs-lib-core/src/emacs-mode-builtins.el scripts/nelisp-stdlib-prelude.el	e3bc1a76ed77
 pinned-collision ns-collision-divergent	sqlite-close	packages/emacs-lib-core/src/emacs-sqlite-ffi.el packages/emacs-lib-core/src/emacs-sqlite.el	72d7f289606d

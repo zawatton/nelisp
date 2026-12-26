@@ -7517,6 +7517,205 @@
              (seq (nl_la_symbols 0)
                   (nl_la_fold_ok_lisp env (nl_la_value env 3))
                   0))))))
+    ;; skip-syntax-forward and -backward (GNU syntax.c skip_syntaxes).  The
+    ;; class of the designator byte B as `syntax_spec_code': 16 stands for its
+    ;; 0377 (no class), and the bytes above 127 are 0, whitespace.
+    (defun nl_ss_letter (b)
+      (cond ((= b 119) 2) ((= b 32) 0) ((= b 95) 3) ((= b 45) 0) ((= b 62) 12)
+            ((= b 40) 4) ((= b 41) 5) ((= b 46) 1) ((= b 34) 7) ((= b 39) 6)
+            ((= b 60) 11) ((= b 92) 9) ((= b 47) 10) ((= b 36) 8) ((= b 33) 14)
+            ((= b 124) 15) ((= b 64) 13) ((= b 87) 2) ((>= b 128) 0) (t 16)))
+    ;; The class set of the N bytes at P (MULTI 1: characters beyond ASCII,
+    ;; each read as its low byte like string_make_unibyte): bits 0..15 the
+    ;; classes, 16 the class 0377, 17 a leading `^'.
+    (defun nl_ss_spec (p n multi)
+      (let* ((i 0) (mask 0))
+        (seq
+         (while (< i n)
+           (let* ((d (nl_sk_char p n i multi))
+                  (b (logand (sar d 3) 255)))
+             (seq
+              (if (and (= i 0) (= b 94)) (setq mask 131072)
+                (setq mask (logior mask (shl 1 (nl_ss_letter b)))))
+              (setq i (+ i (logand d 7))))))
+         mask)))
+    ;; 1 when the raw class CODE (0..255) is skipped by the class set MASK.
+    (defun nl_ss_member (mask code)
+      (let* ((bit (if (< code 16) code (if (= code 255) 16 31))))
+        (if (= (logand (sar mask bit) 1) (logand (sar mask 17) 1)) 0 1)))
+    ;; What a `syntax-table' property VALUE means: 0 the buffer's table, 1 a
+    ;; raw descriptor, 2 a syntax table, -1 left to Lisp.
+    (defun nl_ss_kind (value)
+      (if (= value 3) 0
+        (let* ((tag (nl_val_tag value)))
+          (cond ((= tag 7) 1)
+                ((= tag 8) (nl_rx_syntax_table_kind value))
+                ((or (= tag 9) (= tag 12)) -1)
+                (t 0)))))
+    ;; CTX: class set 0, syntax table 8, env 16, 1 with syntax properties 24,
+    ;; interval tree 32, default property 40, interval memo 48, unibyte buffer
+    ;; 56; ASCII characters already looked up in the buffer's table 64 and 72,
+    ;; and those of them that are skipped 80 and 88.  1 when the character C at
+    ;; the 0-based position POS is skipped, 0 when not, -1 when this cannot say.
+    (defun nl_ss_match (ctx c pos)
+      (let* ((env (ptr-read-u64 ctx 16))
+             (value (if (= (ptr-read-u64 ctx 24) 0) 3
+                      (nl_syntax_override_at (ptr-read-u64 ctx 32) pos (ptr-read-u64 ctx 40)
+                                             env (ptr-read-u64 ctx 48))))
+             (kind (nl_ss_kind value))
+             (code (cond ((< kind 0) -1)
+                         ((= kind 1)
+                          (let* ((w (nl_cons_car_word value)))
+                            (if (= (logand w 3) 1) (logand (sar w 2) 255) -1)))
+                         (t (nk_chars_syntax_code (if (= kind 2) value (ptr-read-u64 ctx 8)) c env)))))
+        (if (< code 0) -1
+          (let* ((hit (nl_ss_member (ptr-read-u64 ctx 0) code)))
+            (seq
+             (if (and (= kind 0) (< c 128))
+                 (let* ((at (if (< c 64) 64 72)) (bit (shl 1 (logand c 63))))
+                   (seq (ptr-write-u64 ctx at (logior (ptr-read-u64 ctx at) bit))
+                        (if (= hit 1)
+                            (ptr-write-u64 ctx (+ at 16) (logior (ptr-read-u64 ctx (+ at 16)) bit)) 0)))
+               0)
+             hit)))))
+    ;; Count the characters skipped from PT towards LIMIT (0-based positions of
+    ;; the record R, store data D); -1 when a character cannot be decided.
+    (defun nl_ss_scan (ctx r d pt limit back)
+      (let* ((ubuf (ptr-read-u64 ctx 56))
+             (props (ptr-read-u64 ctx 24))
+             (gb (sar (ptr-read-u64 r 144) 2))
+             (zb (sar (ptr-read-u64 r 152) 2))
+             (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807) zb))
+             (bi (nl_gb_c2b r d pt))
+             (max (if (= back 1) (- pt limit) (- limit pt)))
+             (n 0) (go 1))
+        (seq
+         (while (if (= go 1) (< n max) 0)
+           (let* ((q (if (= back 1) (- bi 1) bi)))
+             (seq
+              (if (and (= back 1) (= ubuf 0))
+                  (while (and (> q 0) (= (logand (ptr-read-u8 d (if (< q gb) q (+ q gapb))) 192) 128))
+                    (setq q (- q 1)))
+                0)
+              (let* ((p (if (< q gb) q (+ q gapb)))
+                     (b (ptr-read-u8 d p))
+                     (bit (shl 1 (logand b 63)))
+                     (at (if (< b 64) 64 72)))
+                (if (and (= props 0) (< b 128) (/= (logand (ptr-read-u64 ctx at) bit) 0))
+                    (if (= (logand (ptr-read-u64 ctx (+ at 16)) bit) 0) (setq go 0)
+                      (seq (setq n (+ n 1)) (setq bi (if (= back 1) q (+ q 1)))))
+                  (let* ((dec (if (or (< b 128) (= ubuf 1)) (+ (shl b 3) 1) (nl_gb_dec d p (+ p 8))))
+                         (m (nl_ss_match ctx (sar dec 3) (if (= back 1) (- (- pt n) 1) (+ pt n)))))
+                    (if (= m 1)
+                        (seq (setq n (+ n 1))
+                             (setq bi (if (= back 1) q (+ q (logand dec 7)))))
+                      (setq go m))))))))
+         (if (< go 0) -1 n))))
+    ;; OUT: point 0, BEGV 8, ZV 16, length 24 of the record R, 0-based.  1, or
+    ;; 0 when a slot has an unusual value.
+    (defun nl_ss_bounds (r out)
+      (let* ((ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72)) (pend (ptr-read-u64 r 104)))
+        (if (or (if (= ns 3) 0 (/= (logand ns 3) 1))
+                (if (= ne 3) 0 (/= (logand ne 3) 1))
+                (if (= pend 3) 0 (/= (logand pend 3) 1)))
+            0
+          (let* ((len (sar (ptr-read-u64 r 120) 2))
+                 (pt (if (= pend 3) (sar (ptr-read-u64 r 112) 2) (- (sar pend 2) 1)))
+                 (begv (if (= ns 3) 0 (- (sar ns 2) 1)))
+                 (zv (if (= ne 3) len (- (sar ne 2) 1))))
+            (seq (ptr-write-u64 out 0 pt) (ptr-write-u64 out 8 begv)
+                 (ptr-write-u64 out 16 zv) (ptr-write-u64 out 24 len)
+                 (if (or (< pt 0) (> pt len) (< begv 0) (> zv len) (< zv begv)) 0 1))))))
+    ;; Prepare the property part of CTX for the record R of LEN characters,
+    ;; with `parse-sexp-lookup-properties' non-nil.  1, or 0 to decline.
+    (defun nl_ss_props (ctx r len env)
+      (let* ((root (ptr-read-u64 r 80))
+             (defaults (nl_la_value env 22))
+             (aliases (nl_la_value env 21))
+             (fallback (if (= (logand defaults 7) 2) (nl_rx_default_syntax defaults) 3))
+             (memo (alloc-bytes 32 8)))
+        (if (if (= root 3) 0
+              (if (/= (nl_tp_vec_len root) 6) 1 (/= (nl_tp_slot root 4) (+ (shl len 2) 1))))
+            0
+          (seq
+           (ptr-write-u64 memo 0 0) (ptr-write-u64 memo 8 0) (ptr-write-u64 memo 16 3)
+           (ptr-write-u64 memo 24 (if (= (logand aliases 7) 2) (nl_rx_syntax_aliases aliases) 3))
+           (ptr-write-u64 ctx 32 root) (ptr-write-u64 ctx 40 fallback) (ptr-write-u64 ctx 48 memo)
+           (ptr-write-u64 ctx 24 (if (and (= root 3) (= fallback 3)) 0 1))
+           1))))
+    ;; How far a scan from PT to LIMIT may go before `syntax-propertize' has
+    ;; to run (GNU parse_sexp_propertize), or -1 when it has to run first.
+    (defun nl_ss_ready (env pt limit zv back)
+      (let* ((function (nl_la_value env 19)) (done (nl_la_value env 20)))
+        (if (or (= function 3) (= (nl_la_bound env function) 0) (= (nl_la_bound env done) 0)) limit
+          (if (/= (logand done 3) 1) -1
+            (let* ((edge (- (sar done 2) 1)))
+              (if (>= edge zv) limit
+                (if (= back 1) (if (> pt edge) -1 limit)
+                  (if (>= pt edge) -1 (if (< limit edge) limit edge)))))))))
+    ;; Skip the classes SPEC from point towards LIM in the buffer record word
+    ;; B, BACK 1 for backward: 0 with the distance word in RESW, -3 with
+    ;; nothing done.
+    (defun nl_skip_syntax (env b spec lim resw back)
+      (let* ((ready (nl_la_symbols 0)) (r (- b 6)) (h (nl_gb_ok r)) (l (nl_rxbuf_bound_word lim))
+             (edges (alloc-bytes 32 8)))
+        (if (or (= ready 0) (= h 0) (= (m5_string_tag_p (nl_val_tag spec)) 0)
+                (if (= l 3) 0 (/= (logand l 3) 1))
+                (= (nl_ss_bounds r edges) 0))
+            -3
+          (let* ((pt (ptr-read-u64 edges 0)) (begv (ptr-read-u64 edges 8)) (zv (ptr-read-u64 edges 16))
+                 (want (if (= l 3) (if (= back 1) begv zv) (- (sar l 2) 1)))
+                 (limit (if (< want begv) begv (if (> want zv) zv want))))
+            (if (if (= back 1) (<= pt limit) (>= pt limit))
+                (seq (ptr-write-u64 resw 0 1) 0)
+              (let* ((lookup (nl_la_value env 18)) (table (nl_rx_syntax_table env))
+                     (ctx (alloc-bytes 96 8)) (i 24))
+                (if (or (= table 0) (= (nl_la_bound env lookup) 0)) -3
+                  (seq
+                   (while (< i 96) (seq (ptr-write-u64 ctx i 0) (setq i (+ i 8))))
+                   (let* ((p (nl_bi_strptr spec)) (n (m5_strlen spec)))
+                     (ptr-write-u64 ctx 0
+                                    (nl_ss_spec p n (if (= (m5_unibyte_tag_p (nl_val_tag spec)) 1) 0
+                                                      (if (= (nl_gb_ascii_p p 0 n) 1) 0 1)))))
+                   (ptr-write-u64 ctx 8 table) (ptr-write-u64 ctx 16 env)
+                   (ptr-write-u64 ctx 56 (if (= (ptr-read-u64 r 32) 3) 0 1))
+                   (let* ((stop (if (= lookup 3) limit
+                                  (if (= (nl_ss_props ctx r (ptr-read-u64 edges 24) env) 0) -1
+                                    (nl_ss_ready env pt limit zv back))))
+                          (moved (if (< stop 0) -1
+                                   (nl_ss_scan ctx r (ptr-read-u64 h 24) pt stop back))))
+                     ;; A scan that reached unpropertized text starts again in Lisp.
+                     (if (or (< moved 0)
+                             (and (= back 0) (< stop limit) (= (+ pt moved) stop)))
+                         -3
+                       (let* ((new (if (= back 1) (- pt moved) (+ pt moved))))
+                         (seq
+                          (if (> moved 0)
+                              (seq (wf_dirty_escape)
+                                   (ptr-write-u64 r 104 (if (= new (sar (ptr-read-u64 r 112) 2)) 3
+                                                          (+ (shl (+ new 1) 2) 1))))
+                            0)
+                          (ptr-write-u64 resw 0 (+ (shl (if (= back 1) (- 0 moved) moved) 2) 1))
+                          0))))))))))))
+    ;; The `skip-syntax-forward' and `-backward' entries (BACK 1): the Lisp
+    ;; reference answers what `nl_skip_syntax' declines, and signals.
+    (defun nl_skip_syntax_w (args env back)
+      (let* ((argc (m5_list_len args 0)) (b (nl_buf_current env)) (res (alloc-bytes 8 8)))
+        (if (and (>= argc 1) (<= argc 2) (/= b 0)
+                 (= (nl_skip_syntax env b (wf_arg_word args 0)
+                                    (if (= argc 2) (wf_arg_word args 1) 3) res back)
+                    0))
+            (heap-read-u64 res 0)
+          (let* ((buf (alloc-bytes 32 8)))
+            (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126)
+                 (ptr-write-u64 (+ buf 8) 0 7960520455350741875)
+                 (if (= back 1)
+                     (seq (ptr-write-u64 (+ buf 16) 0 7738135659050197364)
+                          (ptr-write-u64 (+ buf 24) 0 1685217655)
+                          (nl_buf_delegate args env buf 28))
+                   (seq (ptr-write-u64 (+ buf 16) 0 8607064322498650484)
+                        (ptr-write-u64 (+ buf 24) 0 6582881)
+                        (nl_buf_delegate args env buf 27))))))))
     ;; The byte ops: STK holds SPEC and LIM.
     (defun nl_buf_skip (stk sp resw b env back)
       (nl_skip_chars env b (heap-read-u64 stk (* (- sp 2) 8))

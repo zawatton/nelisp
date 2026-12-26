@@ -13,3 +13,4 @@ nelisp--json-serialize-fast - Deleted: the native JSON reader and writer replace
 string-match-p nelisp--string-match-p-words The predicate is a C-level builtin; its Lisp body keeps its own row (nlre--string-match-p-entry).
 skip-chars-forward skip-chars-forward The motion is a C-level builtin (nl_skip_w); what it declines goes to nelisp--motion-skip-forward, which keeps its row.
 skip-chars-backward skip-chars-backward The motion is a C-level builtin (nl_skip_w); what it declines goes to nelisp--motion-skip-backward, which keeps its row.
+emacs-syntax-table--skip-syntaxes - Deleted: skip-syntax-forward and -backward are C-level builtins (nl_skip_syntax_w); what they decline goes to nelisp--skip-syntaxes.

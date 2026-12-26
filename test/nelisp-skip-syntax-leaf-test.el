@@ -1,0 +1,165 @@
+;;; nelisp-skip-syntax-leaf-test.el --- native skip_syntaxes on a memory model -*- lexical-binding: t; -*-
+
+;; `nl_skip_syntax' (lisp/nelisp-cc-fx-call-primitives.el) runs in the host on
+;; the gap buffer model of nelisp-skip-chars-leaf-test.el; its answers are
+;; compared with the host `skip-syntax-forward' and `-backward' for the class
+;; strings and texts of test/par-skip-syntax-all.el.
+
+(require 'ert)
+(require 'cl-lib)
+(require 'nelisp-skip-chars-leaf-test)
+
+(defconst nss--directory
+  (file-name-directory (or load-file-name buffer-file-name)))
+
+;; That file prints its rows when loaded, so only its texts are read here.
+(with-temp-buffer
+  (insert-file-contents (expand-file-name "par-skip-syntax-all.el" nss--directory))
+  (dolist (name '(par-ss-specs par-ss-texts par-ss-buffer))
+    (goto-char (point-min))
+    (re-search-forward (format "^(defun %s " name))
+    (goto-char (match-beginning 0))
+    (eval (read (current-buffer)) t)))
+
+(defconst nss--functions
+  '(nl_ss_letter nl_ss_spec nl_ss_member nl_ss_kind nl_ss_match nl_ss_scan
+    nl_ss_bounds nl_ss_props nl_ss_ready nl_skip_syntax))
+
+(defvar nss--values nil "Word -> property value.")
+
+(defun nss--word (value)
+  "The word of the property VALUE in the model."
+  (if (null value) 3
+    (let ((word (+ 950000 (* 8 (hash-table-count nss--values)))))
+      (puthash word value nss--values)
+      word)))
+
+(defun nss--tag (word)
+  (let ((value (gethash word nss--values)))
+    (cond ((consp value) 7) ((char-table-p value) 8)
+          (value 4)
+          ((gethash word nsk--strings) (if (nth 2 (gethash word nsk--strings)) 14 5))
+          (t 0))))
+
+(defun nss--code (table c _env)
+  (let ((entry (aref (if (= table 99) (syntax-table) (gethash table nss--values)) c)))
+    (if (consp entry) (logand (car entry) 255) 0)))
+
+;; `ndc--host' leaves the operands of `or' and `and' as they are, but a 0 there
+;; is false in native code.
+(defun nss--host (form)
+  "Adapt FORM like `ndc--host', with 0 false in `or' and `and' as well."
+  (cl-labels ((walk (x)
+                (cond ((atom x) x)
+                      ((memq (car x) '(or and))
+                       (cons (car x) (mapcar (lambda (y) `(ndc--truth ,(walk y))) (cdr x))))
+                      (t (mapcar #'walk x)))))
+    (walk (ndc--host form))))
+
+(defmacro nss--with (&rest body)
+  `(nsk--with
+    (let ((nss--values (make-hash-table :test #'eql)))
+      (cl-letf (((symbol-function 'nl_val_tag) #'nss--tag)
+                ((symbol-function 'nk_chars_syntax_code) #'nss--code)
+                ((symbol-function 'nl_rx_syntax_table_kind) (lambda (_) 2))
+                ((symbol-function 'nl_rx_default_syntax) (lambda (_) 3))
+                ((symbol-function 'nl_rx_syntax_aliases) (lambda (_) 3))
+                ((symbol-function 'nl_la_bound) (lambda (_ _) 1))
+                ((symbol-function 'nl_la_value)
+                 (lambda (_ i) (if (and (= i 18) parse-sexp-lookup-properties) 7 3)))
+                ((symbol-function 'nl_tp_vec_len) (lambda (_) 6))
+                ((symbol-function 'nl_tp_slot) (lambda (_ _) (nsk--read64 200000 120)))
+                ((symbol-function 'nl_cons_car_word)
+                 (lambda (w) (let ((x (car (gethash w nss--values))))
+                               (if (integerp x) (nsk--fix x) 3))))
+                ((symbol-function 'nl_syntax_override_at)
+                 (lambda (_root pos _defaults _env _memo)
+                   (nss--word (get-text-property (1+ pos) 'syntax-table))))
+                ((symbol-function 'nl_skip_chars)
+                 (lambda (env b spec lim resw back)
+                   (puthash (+ b -6 80) 960006 nsk--words)
+                   (nl_skip_syntax env b spec lim resw back))))
+        (dolist (name nss--functions)
+          (let ((def (ndc--find name (cdr nelisp-cc-fx-call-primitives--source))))
+            (fset name (eval (nss--host (cons 'lambda (cddr def))) t))))
+        (unwind-protect (progn ,@body)
+          (mapc #'fmakunbound nss--functions))))))
+
+(defun nss--differences (spec narrow)
+  "The starts, limits and directions for which the model differs from the host."
+  (when (and narrow (> (buffer-size) 8))
+    (narrow-to-region (+ (point-min) 3) (- (point-max) 4)))
+  (let ((lo (point-min)) (hi (point-max)) (word (nsk--spec spec)) bad)
+    (dolist (back '(nil t))
+      (dolist (start (list lo (+ lo 2) (+ lo (/ (- hi lo) 2)) hi))
+        (dolist (limit (list nil (- hi 5) (+ lo 4) 0))
+          (goto-char (max lo (min hi start)))
+          (let* ((from (point))
+                 (expected (if back (skip-syntax-backward spec limit)
+                             (skip-syntax-forward spec limit)))
+                 (end (point))
+                 got)
+            (goto-char from)
+            (setq got (nsk--run word limit back))
+            (unless (and (equal got expected) (= (point) end))
+              (push (list start limit back expected got) bad))))))
+    (widen)
+    bad))
+
+(ert-deftest nss-skip-syntax-matches-the-host ()
+  (nss--with
+   (let (failures (cases 0))
+     (dolist (entry (par-ss-texts))
+       (let ((buffer (par-ss-buffer (car entry) (cdr entry))))
+         (dolist (narrow '(nil t))
+           (let ((s 0))
+             (dolist (spec (par-ss-specs))
+               (with-current-buffer buffer
+                 (cl-incf cases)
+                 (let ((bad (nss--differences spec narrow)))
+                   (when bad (push (list (car entry) narrow s spec (car (last bad))) failures))))
+               (cl-incf s))))
+         (kill-buffer buffer)))
+     (should (> cases 1300))
+     (should-not (last failures 5)))))
+
+;; Before the scan enters text that `syntax-propertize-function' has not seen,
+;; the leaf leaves everything to the Lisp reference.
+(ert-deftest nss-unpropertized-text-is-declined ()
+  (nss--with
+   (with-temp-buffer
+     (insert "abcdefgh ij")
+     (let* ((parse-sexp-lookup-properties t)
+            (done 4)
+            (word (nsk--spec "w"))
+            (at (lambda (start limit back)
+                  (goto-char start)
+                  (nsk--run word limit back))))
+       (cl-letf (((symbol-function 'nl_la_value)
+                  (lambda (_ i) (pcase i (18 7) (19 11) (20 (nsk--fix done)) (_ 3)))))
+         (should (eq (funcall at 1 nil nil) 'declined))
+         (should (= (point) 1))
+         (should (eql (funcall at 1 3 nil) 2))
+         (should (eq (funcall at 4 nil nil) 'declined))
+         (should (eq (funcall at 6 nil t) 'declined))
+         (should (eql (funcall at 3 nil t) -2))
+         (setq done 12)
+         (should (eql (funcall at 1 nil nil) 8)))))))
+
+(ert-deftest nss-designators-match-the-host ()
+  (nss--with
+   (dotimes (b 256)
+     (let ((class (nl_ss_letter b))
+           (host (with-temp-buffer
+                   (insert "x")
+                   (let ((table (make-syntax-table)))
+                     (cl-loop for code below 16
+                              do (aset table ?x (list code))
+                              when (progn (set-syntax-table table) (goto-char 1)
+                                          (= 1 (skip-syntax-forward
+                                                (concat "a" (unibyte-string b)))))
+                              return code)))))
+       (should (= class (or host 16)))))))
+
+(provide 'nelisp-skip-syntax-leaf-test)
+;;; nelisp-skip-syntax-leaf-test.el ends here

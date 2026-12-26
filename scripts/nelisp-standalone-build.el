@@ -16001,6 +16001,9 @@ argument (reachability + in-arena bounds checks).")
     ;; GNU syntax.c skip_chars (see `nl_skip_chars').
     ((:lit "skip-chars-forward") :word . (nl_skip_w args env 0))
     ((:lit "skip-chars-backward") :word . (nl_skip_w args env 1))
+    ;; GNU syntax.c skip_syntaxes (see `nl_skip_syntax').
+    ((:lit "skip-syntax-forward") :word . (nl_skip_syntax_w args env 0))
+    ((:lit "skip-syntax-backward") :word . (nl_skip_syntax_w args env 1))
     ((:lit "nelisp--gb-count-lines") :word . (nl_gb_wprim_w 79 args env))
     ((:lit "nelisp--gb-column") :word . (nl_gb_wprim_w 80 args env))
     ((:lit "buffer-substring") :word . (nl_gb_bufsub_w 62 args env))
@@ -51561,7 +51564,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((1 . 1) nelisp--nconc-tail nelisp--looking-at-p-words looking-at-p)
     ((1 . 2)
       nelisp--set-match-data set-match-data nelisp--looking-at looking-at nelisp--profiler-control
-      skip-chars-forward skip-chars-backward)
+      skip-chars-forward skip-chars-backward skip-syntax-forward skip-syntax-backward)
     ((1 . 4) nelisp--re-search-forward-words re-search-forward
               nelisp--re-search-backward-words re-search-backward
               nelisp--search-forward-words search-forward
@@ -59081,7 +59084,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; bufedit: the gap buffer text
     "char-after" "char-before" "following-char" "preceding-char" "line-beginning-position"
     "line-end-position" "bolp" "eolp" "insert" "pos-bol" "pos-eol" "delete-region"
-    "buffer-substring" "buffer-substring-no-properties" "forward-line" "forward-word" "skip-chars-forward" "skip-chars-backward" "nelisp--gb-count-lines" "nelisp--gb-column" "insert-char" "delete-char"
+    "buffer-substring" "buffer-substring-no-properties" "forward-line" "forward-word" "skip-chars-forward" "skip-chars-backward" "skip-syntax-forward" "skip-syntax-backward" "nelisp--gb-count-lines" "nelisp--gb-column" "insert-char" "delete-char"
     "nelisp--gb-char" "nelisp--gb-move" "nelisp--gb-reserve" "nelisp--gb-insert" "nelisp--gb-delete"
     "nelisp--gb-substring" "nelisp--gb-find-char" "nelisp--gb-count-nl" "nelisp--gb-overwrite" "nelisp--gb-insert-file" "nelisp--gb-move-column"
     "nelisp--gb-find-nonascii"
@@ -85471,6 +85474,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                   (setq tail (nl_cons_cdr_word tail))
                   (setq budget (- budget 1)))))
          answer)))
+    ;; Is the vector VALUE a char-table of subtype `syntax-table' (GNU
+    ;; Fsyntax_table_p)?  2 when it is, 0 when it is another object.
+    (defun nl_rx_syntax_table_kind (value)
+      (if (= (bf_nemacs_char_table_owned_vector_p value) 0) 0
+        (if (= (bf_eq2 (nl_vector_slot_word value 1) 'syntax-table) 1) 2 0)))
         (defun nl_interval_plist_at (root pos sc)
       (let* ((node root) (rel pos) (answer 3) (done 0) (start 0) (end 1099511627776))
         (seq

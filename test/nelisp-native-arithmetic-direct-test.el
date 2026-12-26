@@ -58,11 +58,12 @@
     ;; printer settings need env, and later editing short paths),
     ;; nelisp--native-substring (41a1fa63c, character positions) and
     ;; nelisp--rx-exec (52e25fd1e and later regexp work).
-    ;; 2026-12-26: +5 native search, skip-chars and move-column rows.
+    ;; 2026-12-26: +5 native search, skip-chars and move-column rows,
+    ;; then +2 for skip-syntax-forward and -backward.
     (should (eq (cadar table) :word))
-    (should (= (length table) 221))
+    (should (= (length table) 223))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "2e58d5cc12c5d58697e11e661cf8c63db96004602e9c3434835f4ab81d7fe8b4"))))
+                   "42bea9d4c822fd6597a82d87917e4fe360c2fb59b54a11a50c9403dd3a5a9afa"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)

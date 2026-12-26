@@ -19649,13 +19649,12 @@ If POS is outside the buffer's accessible portion, return nil."
 (defun nelisp--syntax-entry-at (table text pos)
   "Raw syntax entry at POS in TEXT, using TABLE and syntax properties.
 GNU syntax.c:410-428 selects a property table, a descriptor cons, or the
-buffer table; syntax.h:98-121 then reads that entry without losing flags."
+buffer table; syntax.h:98-121 then reads that entry without losing flags.
+The property is a text property; GNU's scanners do not look at overlays."
   (let ((prop (and parse-sexp-lookup-properties
-                   (if (fboundp 'get-char-property)
-                       (get-char-property pos 'syntax-table)
-                     (get-text-property pos 'syntax-table)))))
+                   (get-text-property pos 'syntax-table))))
     (cond ((consp prop) prop)
-          ((and prop (nelisp--syntax-native-table-p prop))
+          ((and prop (syntax-table-p prop))
            (aref prop (if (stringp text) (aref text (1- pos)) (nelisp--gb-char text (1- pos)))))
           (t (aref table (if (stringp text) (aref text (1- pos)) (nelisp--gb-char text (1- pos))))))))
 
@@ -19682,7 +19681,7 @@ The 256-entry class map, argument order, bounds, and signed result follow GNU."
       (let* ((fastmap (make-vector 256 0))
              (n (length syntax)) (i 0) (negate nil)
              (text (nelisp--syntax-buffer-subject buf))
-             (table (nelisp--syntax-current-table))
+             (table (syntax-table))
              (pos start) (step (if forward 1 -1)))
         (when (and (> n 0) (= (logand (aref syntax 0) 255) ?^))
           (setq negate t i 1))
@@ -19690,7 +19689,10 @@ The 256-entry class map, argument order, bounds, and signed result follow GNU."
           ;; GNU's string_make_unibyte/copy_text keeps each character's
           ;; low byte (fns.c:1341, insdel.c:624), even above U+00FF.
           (let* ((char (logand (aref syntax i) 255))
-                 (code (or (cdr (assq char nelisp--syntax-spec-codes)) 255)))
+                 ;; `syntax_spec_code' has explicit entries for ASCII only; the
+                 ;; other 128 are 0, whitespace.
+                 (code (if (> char 127) 0
+                         (or (cdr (assq char nelisp--syntax-spec-codes)) 255))))
             (aset fastmap code 1))
           (setq i (1+ i)))
         (when negate
@@ -19709,23 +19711,33 @@ The 256-entry class map, argument order, bounds, and signed result follow GNU."
         (nelisp-goto-char pos buf)
         (- pos start)))))
 
+;; The standalone reader's `skip-syntax-forward' and `skip-syntax-backward' are
+;; native (`nl_skip_syntax_w'); these two answer what it declines, and signal.
+(defun nelisp--skip-syntax-forward (syntax &optional lim)
+  "Lisp reference of `skip-syntax-forward': skip SYNTAX from point up to LIM."
+  (if (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
+      (nelisp--syntax-skip-forward #'nelisp--skip-syntaxes syntax lim)
+    (nelisp--skip-syntaxes t syntax lim)))
+
+(defun nelisp--skip-syntax-backward (syntax &optional lim)
+  "Lisp reference of `skip-syntax-backward': skip SYNTAX from point down to LIM."
+  (when (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
+    (nelisp--syntax-ready-before (point)))
+  (nelisp--skip-syntaxes nil syntax lim))
+
 (unless (fboundp 'skip-syntax-forward)
   (defun skip-syntax-forward (syntax &optional lim)
     "Move forward across chars in syntax classes SYNTAX, stopping at LIM.
 If SYNTAX starts with ^, skip classes absent from the rest of SYNTAX.
 Return the distance traveled, either zero or positive."
-    (if (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
-        (nelisp--syntax-skip-forward #'nelisp--skip-syntaxes syntax lim)
-      (nelisp--skip-syntaxes t syntax lim))))
+    (nelisp--skip-syntax-forward syntax lim)))
 
 (unless (fboundp 'skip-syntax-backward)
   (defun skip-syntax-backward (syntax &optional lim)
     "Move backward across chars in syntax classes SYNTAX, stopping at LIM.
 If SYNTAX starts with ^, skip classes absent from the rest of SYNTAX.
 Return the distance traveled, either zero or negative."
-    (when (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
-      (nelisp--syntax-ready-before (point)))
-    (nelisp--skip-syntaxes nil syntax lim)))
+    (nelisp--skip-syntax-backward syntax lim)))
 
 (defun nelisp--syntax-char-quoted-p (table text pos beg)
   "GNU syntax.c:534-556 `char_quoted': escape parity before POS.

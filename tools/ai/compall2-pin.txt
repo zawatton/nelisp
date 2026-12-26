@@ -473,3 +473,6 @@ nlre--nat-canon-others
 nlre--nat-case-owner-ensure
 nlre--nat-unspill
 nelisp--gb-move-column-reference
+nelisp--skip-syntax-forward
+nelisp--skip-syntax-backward
+nelisp--skip-syntaxes
