@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,372 compared, 1,740 equal, 397 fixed, 632 left (505 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,373 compared, 1,741 equal, 397 fixed, 632 left (505 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -445,3 +445,11 @@ gamma delta
 - Counts remain 2,372 compared, 1,740 equal, 397 fixed, 632 left (505 output differences, 127 process failures); 749 skipped.
 - Next: return to the largest remaining text and process group; checkdoc, Ediff, and Org rows need separate source-backed fixtures.
 - anvil: `defs-search`, `nested-defun-read`, `file-create`, `anvil-golden`, and `anvil-rowdiff` helped. No patch.
+
+## Current mode match-data recheck (2026-12-26)
+
+- Added `par-cxcmd1-column-number-mode` to exercise the command-sweep fixture after loading the current `emacs-command-loop` and `emacs-command-loop-builtins` owners into the older prebuilt runtime. GNU and runtime match across 13 output fields. This confirms the mode-command match-data wrapper for this command; the raw census remains unchanged and still includes old-prebuilt evidence.
+- Counts: 2,373 compared, 1,741 equal, 397 fixed, 632 left (505 output differences, 127 process failures); 749 skipped.
+- Setup rerun from `origin/lane/cloud-base-r188d`; GNU Emacs 31.1 was available. Valgrind reported that its `memcheck` tool is missing, so instruction profiling was not checked.
+- Next: add current-owner rows for the next repeatable mode-command cluster, then revisit checkdoc and other text differences with per-command fixtures.
+- anvil: `nested-defun-read`, `nested-defun-list`, `file-create`, `file-replace-string`, and `file-read` helped. A `nested-defun-list` query against one guessed GNU source file returned no definition; searching the GNU `lisp` directory found the correct source. No anvil patches.
