@@ -842,12 +842,31 @@ Without POSITION a mouse click in KEY, or after a fake prefix key, supplies it."
 
 (when (emacs-keymap-builtins--install-function-p 'key-binding)
   (defalias 'key-binding #'emacs-keymap-builtins--key-binding))
-(defun key-description (&rest arguments)
-  "Return a pretty description of KEYS, optionally preceded by PREFIX."
-  (unless (<= 1 (length arguments) 2)
-    (signal 'wrong-number-of-arguments
-            (list 'key-description (length arguments))))
-  (apply nelisp-keymap-builtins--key-description-implementation arguments))
+(when (emacs-keymap-builtins--install-function-p 'key-description)
+  (defun key-description (keys &optional prefix)
+    "Return a pretty description of KEYS, preceded by PREFIX."
+    (if (and (not prefix) (vectorp keys) (= (length keys) 1))
+        (copy-sequence (emacs-keymap-builtins--describe-event (aref keys 0)))
+      (let ((events (append (emacs-keymap-builtins--description-events prefix)
+                            (emacs-keymap-builtins--description-events keys)))
+            pending parts)
+        (dolist (event events)
+          (cond
+           ((eq event meta-prefix-char)
+            (when pending
+              (push (emacs-keymap-builtins--describe-event event) parts))
+            (setq pending t))
+           (t
+            (when pending
+              (if (and (integerp event) (= 0 (logand event #x8000000)))
+                  (setq event (logior event #x8000000))
+                (push (emacs-keymap-builtins--describe-event meta-prefix-char)
+                      parts))
+              (setq pending nil))
+            (push (emacs-keymap-builtins--describe-event event) parts))))
+        (when pending
+          (push (emacs-keymap-builtins--describe-event meta-prefix-char) parts))
+        (mapconcat #'identity (nreverse parts) " ")))))
 
 ;; GNU keymap.el's `kbd', `key-parse', `key-valid-p', `keymap-set',
 ;; `keymap-lookup', `keymap-unset' and the global/local set/unset commands
@@ -1712,6 +1731,12 @@ menu adapter can show."
 
 (defvar nelisp-keymap-builtins--key-description-implementation
   (symbol-function 'key-description))
+(defun key-description (&rest arguments)
+  "Return a pretty description of KEYS, optionally preceded by PREFIX."
+  (unless (<= 1 (length arguments) 2)
+    (signal 'wrong-number-of-arguments
+            (list 'key-description (length arguments))))
+  (apply nelisp-keymap-builtins--key-description-implementation arguments))
 
 ;; T92: `input-decode-map' / `function-key-map' / `key-translation-map'
 ;; are real, always-bound sparse keymaps on host Emacs (`keyboard.c' /
