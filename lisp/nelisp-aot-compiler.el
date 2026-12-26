@@ -25021,7 +25021,7 @@ no manual align is needed.  Returns the view pointer in x0."
   (nelisp-aot-compiler--emit-vectorlike-payload buf 'x0 'x0)
   (nelisp-heap-accessors-arm64-ldr-imm buf 'x0 'x0 0)
   (nelisp-asm-arm64-mov-imm64 buf 'x9 8)
-  (nelisp-asm-arm64-lsrv buf 'x0 'x0 'x9))
+  (nelisp-asm-arm64-asrv buf 'x0 'x0 'x9))
 
 (defun nelisp-aot-compiler--emit-record-slot-ref-ptr-arm64 (node buf)
   "Emit `record-slot-ref-ptr' for aarch64."
@@ -25094,7 +25094,7 @@ vectorlike WORD and reads the packed header's logical length."
      (nelisp-aot-compiler--emit-vectorlike-payload buf 'x0 'x0)
      (nelisp-heap-accessors-arm64-ldr-imm buf 'x0 'x0 0)
      (nelisp-asm-arm64-mov-imm64 buf 'x9 8)
-     (nelisp-asm-arm64-lsrv buf 'x0 'x0 'x9))
+     (nelisp-asm-arm64-asrv buf 'x0 'x0 'x9))
     (_ (signal 'nelisp-aot-compiler-error
                (list :unsupported-arm64-vector-value-convention
                      nelisp-aot-compiler--vector-value-convention)))))
@@ -25285,11 +25285,25 @@ immediate WORD 3, so load the full word (not a tag byte) and compare to 3."
     (nelisp-asm-arm64-define-label buf done)))
 
 (defun nelisp-aot-compiler--emit-sexp-int-unwrap-arm64 (node buf)
-  "Emit `sexp-int-unwrap' for aarch64 — x0 = i64 payload at [ptr+8].
-No tag check; caller guarantees :ptr is a `Sexp::Int'."
-  (nelisp-aot-compiler--emit-value
-   (nelisp-aot-compiler--ir-get node :ptr) buf)
-  (nelisp-heap-accessors-arm64-sexp-payload buf 'x0 'x0))
+  "Emit `sexp-int-unwrap' for aarch64 — x0 = the i64 of an Int word.
+An immediate Int, low bit 1, is `(n<<2)|1' and is decoded in place; any other
+word points to a slot with the payload at +8, as on x86-64.  The caller
+guarantees that :ptr is an Int."
+  (let* ((id (nelisp-aot-compiler--gensym "sexp-int-unwrap-a64"))
+         (slot-lbl (intern (format "%s-slot" id)))
+         (done-lbl (intern (format "%s-done" id))))
+    (nelisp-aot-compiler--emit-value
+     (nelisp-aot-compiler--ir-get node :ptr) buf)
+    (nelisp-asm-arm64-mov-imm64 buf 'x9 1)
+    (nelisp-asm-arm64-and-reg-reg buf 'x9 'x0 'x9)
+    (nelisp-asm-arm64-cmp-imm buf 'x9 0)
+    (nelisp-asm-arm64-b-cond buf 'eq slot-lbl)
+    (nelisp-asm-arm64-mov-imm64 buf 'x9 2)
+    (nelisp-asm-arm64-asrv buf 'x0 'x0 'x9)
+    (nelisp-asm-arm64-b buf done-lbl)
+    (nelisp-asm-arm64-define-label buf slot-lbl)
+    (nelisp-heap-accessors-arm64-sexp-payload buf 'x0 'x0)
+    (nelisp-asm-arm64-define-label buf done-lbl)))
 
 (defun nelisp-aot-compiler--emit-string-word-fields-arm64 (buf word len ptr tmp hdr)
   "Emit LEN = the byte length and PTR = the data pointer of the String whose
