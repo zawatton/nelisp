@@ -1928,7 +1928,10 @@ The elements before the error are removed first, as there."
 (unless (fboundp 'min) (defalias 'min #'nelisp--min-reference))
 (defun abs (x)
   (nelisp--check-number x)
-  (if (< x 0) (- 0 x) x))
+  (if (floatp x)
+      ;; 0.0 - -0.0 is 0.0, so that the sign of a zero goes too.
+      (if (<= x 0) (- 0.0 x) x)
+    (if (< x 0) (- 0 x) x)))
 
 ;; SEQ may be a list, a vector or a string, as in Emacs.  The vector and
 ;; string forms used to be documented as out of scope, and out of scope
@@ -4402,8 +4405,8 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
   (let* ((r (or radix 10))
          (n (length s))
          (i 0))
-    ;; Skip leading whitespace.
-    (while (and (< i n) (nelisp-stdlib--whitespace-p (aref s i)))
+    ;; GNU string_to_number skips spaces and tabs only, not newlines.
+    (while (and (< i n) (memq (aref s i) '(?\s ?\t)))
       (setq i (1+ i)))
     (let ((sign 1))
       (cond
@@ -29599,6 +29602,25 @@ A half is rounded to the even neighbour, as in Emacs."
   (if (nelisp-marker-buffer x)
       (nelisp-marker-position x)
     (signal 'error (list "Marker does not point anywhere"))))
+(defun nelisp--float-mod (a b)
+  "Return GNU fmod_float of the floats A and B.
+The remainder is exact (C fmod) and then takes B's sign."
+  (cond
+   ((or (/= a a) (/= b b)) (+ a b))
+   ((or (= b 0.0) (= a 1.0e+INF) (= a -1.0e+INF)) (/ 0.0 0.0))
+   (t
+    (let ((r a))
+      (unless (or (= a 0.0) (= b 1.0e+INF) (= b -1.0e+INF))
+        (let* ((x (if (< a 0) (- a) a))
+               (y (if (< b 0) (- b) b))
+               (scaled y))
+          (while (<= (* scaled 2.0) x) (setq scaled (* scaled 2.0)))
+          ;; Every subtraction is exact: SCALED <= X < 2*SCALED.
+          (while (>= scaled y)
+            (when (>= x scaled) (setq x (- x scaled)))
+            (setq scaled (/ scaled 2.0)))
+          (setq r (if (< a 0) (* -1.0 x) x))))
+      (if (if (< b 0) (> r 0) (< r 0)) (+ r b) r)))))
 (defun mod (a b)
   ;; Types before arithmetic: (mod :key 0) is a TYPE error in Emacs, not an
   ;; arithmetic one -- checking the divisor first reported "Arithmetic
@@ -29613,9 +29635,7 @@ A half is rounded to the even neighbour, as in Emacs."
         (setq b (nelisp--marker-num b))
       (signal 'wrong-type-argument (list 'number-or-marker-p b))))
   (if (or (floatp a) (floatp b))
-      (if (= b 0)
-          (/ 0.0 0.0)
-        (- a (* b (floor (/ a b)))))
+      (nelisp--float-mod (float a) (float b))
     (progn
       ;; Emacs signals the CONDITION `arith-error', not a generic `error'
       ;; whose message happens to say so -- a handler keys on the condition.
