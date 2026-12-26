@@ -443,7 +443,23 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
                       'process-file-shell-command))))
   (advice-add 'process-file-shell-command :around
               #'emacs-process-builtins--process-file-shell-command-arity-advice))
+(defun emacs-process-builtins--call-shell-region-arity-advice
+    (original &rest arguments)
+  "Restore GNU arity data for staged `call-shell-region'."
+  (unless (<= 3 (length arguments) 5)
+    (signal 'wrong-number-of-arguments
+            (list (cons 3 5) (length arguments))))
+  (apply original arguments))
+(when (and (fboundp 'advice-add)
+           (fboundp 'call-shell-region)
+           (not (and (fboundp 'advice-member-p)
+                     (advice-member-p
+                      #'emacs-process-builtins--call-shell-region-arity-advice
+                      'call-shell-region))))
+  (advice-add 'call-shell-region :around
+              #'emacs-process-builtins--call-shell-region-arity-advice))
 (provide 'emacs-process-builtins)
+
 
 
 
