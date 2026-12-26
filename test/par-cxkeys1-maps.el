@@ -1,9 +1,25 @@
 ;;; par-cxkeys1-maps.el --- Canonical keymap compatibility snapshot -*- lexical-binding: t; -*-
 
+(defun par-cxkeys1--stable (value)
+  (cond
+   ((or (null value) (eq value t) (symbolp value) (stringp value)
+        (numberp value)) value)
+   ((bufferp value) '<buffer>)
+   ((keymapp value) '<keymap>)
+   ((functionp value) '<function>)
+   ((consp value)
+    (if (proper-list-p value)
+        (mapcar #'par-cxkeys1--stable value)
+      (cons (par-cxkeys1--stable (car value))
+            (par-cxkeys1--stable (cdr value)))))
+   ((vectorp value)
+    (cons 'vector (mapcar #'par-cxkeys1--stable (append value nil))))
+   (t (format "<%s>" (type-of value)))))
+
 (defun par-cxkeys1--binding-name (binding)
   (cond ((keymapp binding) "<keymap>")
         ((symbolp binding) (symbol-name binding))
-        (t (prin1-to-string binding))))
+        (t (prin1-to-string (par-cxkeys1--stable binding)))))
 
 (defun par-cxkeys1--walk (map prefix)
   (let (rows)

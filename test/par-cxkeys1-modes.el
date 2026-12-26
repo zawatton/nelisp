@@ -14,8 +14,8 @@
         (condition-case err
             (progn
               (funcall mode)
-              (princ (format "mode %s major=%s hook-ran=%s locals=%S\n"
-                             mode major-mode (if ran t nil)
+              (princ (format "mode %s fn-type=%s major=%s hook-ran=%s locals=%S\n"
+                             mode (type-of (symbol-function mode)) major-mode (if ran t nil)
                              (mapcar (lambda (var) (cons var (symbol-value var)))
                                      '(indent-tabs-mode tab-width fill-column
                                        comment-start comment-end comment-use-syntax
@@ -39,3 +39,11 @@
 (dolist (mode '(fundamental-mode text-mode prog-mode emacs-lisp-mode
                 lisp-interaction-mode c-mode python-mode org-mode))
   (par-cxkeys1-mode-snapshot mode))
+
+(define-derived-mode par-cxkeys1-derived-mode nil "CXProbe")
+(with-temp-buffer
+  (par-cxkeys1-derived-mode)
+  (princ (format "derived abbrev=%s\n"
+                 (and local-abbrev-table
+                      (abbrev-table-name local-abbrev-table)))))
+

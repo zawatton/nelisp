@@ -62,6 +62,38 @@
     "Base keymap inherited by text modes, initialized before text-mode loads."))
 
 ;;;; --- vc: vc-find-root / vc-git-root / vc-hg-root (vc-hooks/*.el) ----
+;; GNU's two-column autoload installs these prefix keys before the
+;; library itself is loaded.  Seed the same keymap in the headless image.
+(unless (and (boundp '2C-mode-map) (keymapp 2C-mode-map))
+  (defvar 2C-mode-map (make-sparse-keymap)
+    "Keymap for commands that start two-column editing."))
+(when (fboundp 'define-key)
+  (dolist (entry '(("2" . 2C-two-columns)
+                   ("<f2>" . 2C-two-columns)
+                   ("b" . 2C-associate-buffer)
+                   ("s" . 2C-split)))
+    (unless (lookup-key 2C-mode-map (kbd (car entry)))
+      (define-key 2C-mode-map (kbd (car entry)) (cdr entry))))
+  (unless (fboundp '2C-command)
+    (fset '2C-command 2C-mode-map))
+  (when (and (boundp 'ctl-x-map) (keymapp ctl-x-map)
+             (null (lookup-key ctl-x-map "6")))
+    (define-key ctl-x-map "6" '2C-command))
+  (when (and (boundp 'global-map) (keymapp global-map)
+             (null (lookup-key global-map (kbd "<f2>"))))
+;; `expand.el' declares these abbrev-expansion jump keys in `abbrev-map'.
+;; The headless preloaded C-x prefix already has the abbrev submap, so seed
+;; only the two standard holes when that submap exists.
+(when (and (boundp 'ctl-x-map) (keymapp ctl-x-map))
+  (let ((prefix (lookup-key ctl-x-map "a")))
+    (when (keymapp prefix)
+      (unless (lookup-key prefix "n")
+        (define-key prefix "n" 'expand-jump-to-next-slot))
+      (unless (lookup-key prefix "p")
+        (define-key prefix "p" 'expand-jump-to-previous-slot)))))
+
+    (define-key global-map (kbd "<f2>") '2C-command)))
+
 
 (unless (boundp 'vc-ignore-dir-regexp)
   (defvar vc-ignore-dir-regexp
