@@ -1,0 +1,16 @@
+;;; par-cxman2-batch-byte-compile.el --- batch-byte-compile calls -*- lexical-binding: t; -*-
+(require 'bytecomp)
+(defun cxman2-batch-stop-kill (&rest args)
+  (throw 'cxman2-batch-exit (cadr args)))
+(defun cxman2-run-batch-byte (args noforce)
+  (let ((command-line-args-left args))
+    (advice-add 'kill-emacs :around #'cxman2-batch-stop-kill)
+    (unwind-protect
+        (catch 'cxman2-batch-exit (batch-byte-compile noforce))
+      (advice-remove 'kill-emacs #'cxman2-batch-stop-kill))))
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'ERR (car err) (cdr err)))))
+(prin1 (list 'batch-byte-normal (cxman2-run-batch-byte nil nil))) (terpri)
+(prin1 (list 'batch-byte-edge (cxman2-run-batch-byte nil t))) (terpri)
+(prin1 (list 'batch-byte-wrong (cxman2-capture (lambda () (cxman2-run-batch-byte '(17) nil))))) (terpri)
