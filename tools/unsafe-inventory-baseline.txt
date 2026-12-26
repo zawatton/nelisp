@@ -714,7 +714,8 @@ pinned-kernel-call scripts/nelisp-gc-pause-growth.el 2
 # patterns with more than 101 groups, and the native signal of compile errors.
 # 2026-12-26 (r187): 102 -> 103, reviewed.  One read of the 128 case bytes behind the syntax codes, C < 128; the arena
 # reserves 256 bytes for both tables.
-pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 103
+# 2026-12-26 (gnutest1 on r190): reviewed. 103 -> 104.  One pattern byte read below the pattern length.
+pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 104
 # 2026-12-26 (r187): 7154 -> 7156, the two reads in `m5_rx_first_map' described at the total.
 # 2026-12-26 (r187): 7156 -> 7157, the store in `m5_rx_buffer_search' described at the total.
 # 2026-12-26 (r188): 7157 -> 7194, the prepared call and the hash-table entries described at the total.
@@ -857,7 +858,8 @@ pinned-kernel-call lisp/nelisp-signal-compiler.el 4
 pinned-kernel-call lisp/nelisp-pagemap-scan.el 29
 pinned-kernel-call lisp/nelisp-cc-env-lookup-function.el 10
 pinned-kernel-call lisp/nelisp-cc-nlstr-direct-ops.el 72
-pinned-kernel-call lisp/nelisp-cc-reader-parser.el 99
+# 2026-12-26 (gnutest1 on r190): reviewed. 99 -> 100.  One byte read of the symbol being interned, below its length, to see that it is not ASCII (multibyte symbol names).
+pinned-kernel-call lisp/nelisp-cc-reader-parser.el 100
 pinned-kernel-call lisp/nelisp-comp-async-worker.el 1
 pinned-kernel-call scripts/nelisp-standalone-profiler.el 109
 # 20: lock-file probes the owning process with kill(2) signal 0 (filelock.c
