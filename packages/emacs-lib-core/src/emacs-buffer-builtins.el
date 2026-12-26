@@ -4761,6 +4761,16 @@ do: not at all under `inhibit-modification-hooks', which they bind to t."
      (signal 'wrong-number-of-arguments (list name (length args))))))
 
 (when (emacs-buffer-builtins--standalone-p)
+(defun emacs-buffer-builtins--checked-function-arity (native &rest args)
+  (condition-case nil
+      (apply native args)
+    (wrong-number-of-arguments
+     (signal 'wrong-number-of-arguments (list (func-arity native) (length args))))))
+
+(when (and (emacs-buffer-builtins--standalone-p) (fboundp 'string-replace))
+  (fset 'string-replace
+        (apply-partially #'emacs-buffer-builtins--checked-function-arity
+                         (symbol-function 'string-replace))))
   (dolist (function '(point point-min point-max bobp eobp bolp eolp
                       following-char preceding-char current-column buffer-string get-buffer rename-buffer buffer-modified-p set-buffer-modified-p))
     (when (fboundp function)
