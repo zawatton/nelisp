@@ -16621,8 +16621,16 @@ included in the count.
     "Move point to the beginning of the Nth line from point's line.
 Unlike `line-beginning-position', which computes without moving, Emacs's
 `beginning-of-line' MOVES point and returns nil."
-    (nelisp-goto-char (line-beginning-position n) nelisp--current-buffer)
-    nil))
+    (if (or (null n) (eq n 1))
+	(let* ((b (or nelisp--current-buffer (nelisp-buffer--ambient nil)))
+               (gap (1+ (nelisp-buffer-blen b)))
+               (pt (or (nelisp-buffer-pend b) gap))
+               (target (nelisp--motion-bol pt b)))
+          (setf (nelisp-buffer-pend b) (if (= target gap) nil target))
+          nil)
+      (progn
+	(nelisp-goto-char (line-beginning-position n) nelisp--current-buffer)
+	nil))))
 (unless (fboundp 'end-of-line)
   (defun end-of-line (&optional n)
   "Move point to the end of the Nth line, defaulting to the current line."
@@ -18062,10 +18070,11 @@ lines moved forward; N plus lines moved backward).  Never signals."
 (unless (fboundp 'forward-line)
   (fset 'forward-line (symbol-function 'nelisp--forward-line-reference)))
 
+/tmp/base-prelude.el:18065-18087
 (defun nelisp--motion-forward-char (n &optional backward)
   "Move N characters in the requested direction, clamping before signaling."
   (unless (or (null n) (and (integerp n)
-                             (<= -2305843009213693952 n 2305843009213693951)))
+                            (<= -2305843009213693952 n 2305843009213693951)))
     (signal 'wrong-type-argument (list 'fixnump n)))
   (let* ((b (or nelisp--current-buffer (nelisp-buffer--ambient nil)))
          (gap (1+ (nelisp-buffer-blen b)))

@@ -254,3 +254,10 @@
 - Latest setup rerun on `cloud/cxspeed2`; branch is pushed at `d2e00c4a2`. The inline `bolp`/`eolp` candidate passed 7/7 but was reverted because its profile did not prove improvement. Pins were regenerated after revert.
 - Next implementation design decision: `make-overlay` is the largest documented remaining profile. A direct entry must normalize integer/marker endpoints and access bounds, allocate the overlay record, preserve front/rear advance and buffer ownership, and reuse interval insertion. Only then can it claim the measured 86,023 runtime instructions/op improvement; its comparison row already covers errors and endpoint corners. Other open designs remain documented for marker allocation/mutation, `insert-and-inherit`, `subst-char-in-region`, point motion, overlay queries and text-property queries.
 - anvil: `nested-defun-read`, `nested-defun-list`, `file-read`, `nested-defun-replace`, `nested-parens-check`, and `file-append` used. `defs-search` was attempted with the wrong parameter and then the index limitation remains documented; `nested-defun-read` against GNU C did not find the C symbol, so GNU C was read with `file-read`. No new Anvil patch was warranted.
+
+## `beginning-of-line` implementation step
+
+- Read GNU `cmds.c` `Fbeginning_of_line` and changed the runtime owner for nil/1 to compute the line start and set point directly; other arguments preserve the prior path. `par-beginning-of-line-speed3` matched 7/7.
+- Matching Callgrind no-movement short/long/multibyte counts: 2,590.3/2,480.0/2,466.6 before; 2,451.8/2,452.3/2,451.7 after. This is a partial speed improvement, still above GNU's ~357 instructions/call; do not count the function closed yet.
+- `anvil-affected HEAD test` reported 3 changed definitions and 0 affected test files; no unrelated comparison rows were identified by that tool. Next: profile and optimize `forward-line`, whose census long/multibyte cases were 0.6271s/1.0513s against GNU 0.0091s/0.0107s, with its comparison corners already present.
+- anvil: `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, `file-read`, and `anvil-affected` used. No tool patch needed.

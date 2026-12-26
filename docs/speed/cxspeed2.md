@@ -400,3 +400,9 @@ A second trial kept the original Lisp property scan and only cached the overlay 
 ## `bolp` / `eolp` direct-helper probe
 
 GNU `src/editfns.c` checks point against BEGV/ZV and reads the adjacent byte. I tried routing zero-argument `bolp` and `eolp` through a separate helper ahead of the existing native leaf. `par-bolp-eolp-speed3` still matched 7/7, but the rebuilt candidate profile rose to `bolp` 364.8/379.2/453.0 and `eolp` 288.8/375.7/381.0 instructions/op (short/long/multibyte). The candidate `nl_gb_fast` grew to 226 instructions from the previous profile at 188. It was reverted; this separate-call route is not accepted.
+
+## `beginning-of-line` owner fast path
+
+Read GNU `src/cmds.c` `Fbeginning_of_line`: it normalizes the optional line count, computes `Fline_beginning_position`, and sets point. At the runtime owner, the nil and `1` cases now compute the current line start through `nelisp--motion-bol` and update the buffer point directly, avoiding the extra `line-beginning-position` and `nelisp-goto-char` wrapper calls. Other counts and type errors keep the prior path.
+
+`par-beginning-of-line-speed3` matched 7/7. On the matching rebuilt runtime, Callgrind no-movement short/long/multibyte counts changed from 2,590.3/2,480.0/2,466.6 to 2,451.8/2,452.3/2,451.7 instructions/op (5.3%/1.1%/0.6% lower). GNU's byte-compiled case was about 357 instructions/call, so this is a measured partial reduction and the operation remains open. Candidate top costs: `wf_bytecode_w_local_cell` 302, `emacs-cc-search-1--beginning-of-line` 286, `wf_bytecode_w_varref` 254.
