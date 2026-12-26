@@ -4024,6 +4024,55 @@ twice appears twice; readers keep the last occurrence of each unit."
           (let ((coding-system-for-write 'utf-8-unix))
             (write-region (point-min) (point-max) file t 'silent)))))))
 
+;; Many helpers are shared by every target and spell a Linux system call with
+;; its x86-64 number.  arm64 Linux numbers the calls differently, and it has no
+;; fork.  A row has a shape where the number may also occur with its arm64
+;; meaning, as openat 56 and close 57 do in the forms written for arm64.
+(defconst nelisp-standalone--linux-aarch64-syscall-table
+  '((1 (2) 64)                          ; write to stderr
+    (9 nil 222)                         ; mmap
+    (11 nil 215)                        ; munmap
+    (16 nil 29)                         ; ioctl
+    (39 (0 0 0 0 0 0) 172)              ; getpid
+    (56 (768) 220)                      ; clone (thread; no tid pointers)
+    (57 (0 0 0 0 0 0) 220 :args (17 0 0 0 0 0)) ; fork = clone (SIGCHLD)
+    (60 nil 93)                         ; exit
+    (155 nil 41)                        ; pivot_root
+    (165 nil 40)                        ; mount
+    (186 (0 0 0 0 0 0) 178)             ; gettid
+    (231 nil 94)                        ; exit_group
+    (272 nil 97))                       ; unshare
+  "Rows (X86-NUMBER SHAPE ARM64-NUMBER [:args ARGS]).
+SHAPE is a list that the call's first arguments must equal, or nil.")
+
+(defun nelisp-standalone--linux-aarch64-syscalls (source)
+  "Return SOURCE with x86-64 system call numbers made arm64 ones.
+Only a build for arm64 Linux changes anything; SOURCE is not modified.  The
+walk keeps its own stack, as `nelisp-standalone--n5-syscall-dispatch' does."
+  (if (not (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64))
+      source
+    (let* ((result (list nil))
+           (work (list (list source result nil))))
+      (while work
+        (let* ((task (pop work)) (node (car task)) (parent (cadr task))
+               (row (and (eq (car-safe node) 'syscall-direct)
+                         (integerp (car-safe (cdr node)))
+                         (assq (cadr node)
+                               nelisp-standalone--linux-aarch64-syscall-table)))
+               (args (and row (cddr node))))
+          (when (and row
+                     (equal (nth 1 row)
+                            (cl-subseq args 0 (length (nth 1 row)))))
+            (setq node `(syscall-direct
+                         ,(nth 2 row)
+                         ,@(or (plist-get (nthcdr 3 row) :args) args))))
+          (let ((value (if (consp node) (cons nil nil) node)))
+            (when (consp node)
+              (push (list (cdr node) value t) work)
+              (push (list (car node) value nil) work))
+            (if (nth 2 task) (setcdr parent value) (setcar parent value)))))
+      (car result))))
+
 (defun nelisp-standalone--compile-to-unit (name source &optional abi)
   "Compile Phase47 SOURCE to a link-unit labelled NAME."
   (setq source (nelisp-standalone--census-instrument
@@ -4082,6 +4131,8 @@ twice appears twice; readers keep the last occurrence of each unit."
                    nelisp-standalone--inline-boundaries)))
             (nelisp-standalone--inline-unit-source
              (nelisp-standalone--inline-source source imports))))
+         ;; Last, so that helpers inlined from other units are covered.
+         (source (nelisp-standalone--linux-aarch64-syscalls source))
          (resolved-abi (or abi (nelisp-standalone--target-abi)))
          (arch (nelisp-standalone--target-arch))
          (nelisp-aot-compiler--label-counter 0)
