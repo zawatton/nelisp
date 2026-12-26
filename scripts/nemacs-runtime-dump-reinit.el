@@ -453,6 +453,10 @@ paths, so a bare executable cannot silently search the current directory."
 This includes the random seed (a string argument reseeds this runtime) and
 the evaluator's variable-watcher fast-path flag, which is not restored with
 the Lisp watcher registry."
+  ;; GNU starts with a read-only *Messages*; later message logging leaves the
+  ;; state of an existing buffer alone.
+  (when (fboundp 'emacs-special-buffers-ensure-buffer)
+    (emacs-special-buffers-ensure-buffer messages-buffer-name))
   ;; From here on, loading source expands macros as GNU's readevalloop does.
   (setq emacs-load--eager-all t)
   ;; The compiler and linker search paths belong to the current process.
