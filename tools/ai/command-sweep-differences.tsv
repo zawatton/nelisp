@@ -68,7 +68,6 @@ describe-current-coding-system-briefly	1	F[U:],K[U:],T[U:],P>[=:],P<[=:], defaul
 describe-current-display-table	10	MATCH (60 61 #<killed buffer>)	MATCH (611 611 #<buffer *Help*>)
 describe-distribution	2	"TEXT #(\\t\t\t\t\t\t-*- text -*-"""	"TEXT \alpha beta"""
 describe-gnu-project	9	MATCH nil	MATCH (69 70 69 70)
-describe-minor-mode-from-indicator	9	MATCH nil	MATCH (0 4)
 describe-no-warranty	681	MATCH (30784 30806 #<buffer COPYING>)	MATCH (0 19 18 19)
 describe-package	9	MATCH (1 6 5 6)	MATCH (0 19 18 19)
 describe-theme	10	MATCH (60 61 #<killed buffer>)	MATCH (40 40 #<buffer *Help*>)
@@ -339,7 +338,6 @@ menu-bar-showhide-tool-bar-menu-customize-enable-left	9	MATCH nil	MATCH (1 2)
 menu-bar-showhide-tool-bar-menu-customize-enable-right	9	MATCH nil	MATCH (1 2)
 menu-bar-showhide-tool-bar-menu-customize-enable-top	9	MATCH nil	MATCH (1 2)
 menu-find-file-existing	2	"TEXT \alpha beta"""	"TEXT \\"""""
-menu-set-font	9	MATCH nil	MATCH (0 4)
 message-bold-region	9	MATCH nil	MATCH (206 212 208 212)
 message-bounce	2	"TEXT \""	TEXT \""alpha beta"""	
 message-followup	2	"TEXT \Subject: Re: none"""	"TEXT \alpha beta"""
@@ -362,11 +360,9 @@ minibuffer-complete-defaults	2	\u0007NAME minibuffer-complete-defaults	NAME mini
 minibuffer-complete-history	2	\u0007NAME minibuffer-complete-history	NAME minibuffer-complete-history
 minibuffer-complete-word	2	\u0007NAME minibuffer-complete-word	NAME minibuffer-complete-word
 minibuffer-insert-file-name-at-point	9	MATCH nil	MATCH (69 70 69 70)
-minor-mode-menu-from-indicator	9	MATCH nil	MATCH (0 4)
 mml-attach-file	2	"TEXT \alpha beta"""	"TEXT \<#part type=a filename=\\\""/tmp/cxcmd-file\\\"" disposition=a description=a>"""
 mode-line-bury-buffer	12	"ERROR \mode-line-bury-buffer must be bound to an event with parameters\"""""	ERROR nil
 mode-line-change-eol	12	"ERROR \mode-line-change-eol must be bound to an event with parameters\"""""	ERROR nil
-mode-line-minor-mode-help	9	MATCH nil	MATCH (0 4)
 mode-line-next-buffer	12	"ERROR \mode-line-next-buffer must be bound to an event with parameters\"""""	ERROR nil
 mode-line-other-buffer	2	"TEXT \\"""""	"TEXT \Package cdl is deprecated"""
 mode-line-previous-buffer	12	"ERROR \mode-line-previous-buffer must be bound to an event with parameters\"""""	ERROR nil
@@ -540,11 +536,7 @@ self-insert-command	1	\u0007NAME self-insert-command	NAME self-insert-command
 semantic-mode	1	Semantic mode enabled	NAME semantic-mode
 server-force-delete	1	"Connection file \/tmp/emacs1000/server\"" deleted"""	"Connection file \/tmp/cxcmd-home/.emacs.d/server/server\"" deleted"""
 server-mode	1	Server mode enabled	NAME server-mode
-set-background-color	9	MATCH nil	MATCH (0 4)
-set-border-color	9	MATCH nil	MATCH (0 4)
-set-cursor-color	9	MATCH nil	MATCH (0 4)
 set-face-font	12	"ERROR \Symbol\u2019s function definition is void: fontset-list\"""""	"ERROR \Window system is not in use or not initialized\"""""
-set-foreground-color	9	MATCH nil	MATCH (0 4)
 set-goal-column	10	MATCH (23 24 #<killed buffer>)	MATCH nil
 set-selective-display	1	NAME set-selective-display	selective-display set to nil.NAME set-selective-display
 sh-base-mode	9	MATCH nil	MATCH (0 1)

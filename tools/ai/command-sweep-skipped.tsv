@@ -668,3 +668,11 @@ jdb	external process (debugger)
 pdb	external process (debugger)
 sdb	external process (debugger)
 xdb	external process (debugger)
+menu-set-font	window-system command
+set-background-color	window-system command
+set-border-color	window-system command
+set-cursor-color	window-system command
+set-foreground-color	window-system command
+describe-minor-mode-from-indicator	window-system command
+minor-mode-menu-from-indicator	window-system command
+mode-line-minor-mode-help	window-system command
