@@ -50,7 +50,13 @@ or environment string separately.  The dynamic owner list bounds lifetime."
       pointer)))
 
 (defun emacs-process-posix--cstring (text &optional coding)
-  (let* ((bytes (encode-coding-string text (or coding 'utf-8-unix) t))
+  (let* ((bytes
+          ;; `utf-8-unix' leaves unibyte strings and ASCII alone: a multibyte
+          ;; string with as many bytes as characters is ASCII.
+          (cond (coding (encode-coding-string text coding t))
+                ((not (multibyte-string-p text)) text)
+                ((= (string-bytes text) (length text)) (string-as-unibyte text))
+                (t (encode-coding-string text 'utf-8-unix t))))
          (pointer (emacs-process-posix--allocate (1+ (length bytes)))))
     ;; Use the existing raw bulk-copy primitive on standalone readers.  The
     ;; fallback supports readers with only the original byte primitives.

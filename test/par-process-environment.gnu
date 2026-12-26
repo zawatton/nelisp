@@ -9,3 +9,7 @@
 (initial-display-fallback ("DISPLAY=:parity-initial"))
 (nul-display-tombstone nil)
 (pwd-correction 0 "True")
+":7"
+":7"
+":8"
+(97 98 99 124 4194248 65 124 233 124)
