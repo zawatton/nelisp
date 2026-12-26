@@ -549,7 +549,7 @@
 (if (boundp 'print-quoted) (internal--define-uninitialized-variable 'print-quoted) (condition-case nil (defvar print-quoted t) (error nil)))
 (if (boundp 'print-symbols-bare) (internal--define-uninitialized-variable 'print-symbols-bare) (condition-case nil (defvar print-symbols-bare nil) (error nil)))
 (if (boundp 'print-unreadable-function) (internal--define-uninitialized-variable 'print-unreadable-function) (condition-case nil (defvar print-unreadable-function nil) (error nil)))
-(if (boundp 'printable-chars) (internal--define-uninitialized-variable 'printable-chars) (condition-case nil (defvar printable-chars (make-char-table nil nil)) (error nil)))
+(if (boundp 'printable-chars) (internal--define-uninitialized-variable 'printable-chars) (condition-case nil (defvar printable-chars (let ((table (make-char-table nil nil))) (set-char-table-range table '(32 . 126) t) (set-char-table-range table '(160 . #x3fffff) t) table)) (error nil)))
 (if (boundp 'process-adaptive-read-buffering) (internal--define-uninitialized-variable 'process-adaptive-read-buffering) (condition-case nil (defvar process-adaptive-read-buffering nil) (error nil)))
 (if (boundp 'process-coding-system-alist) (internal--define-uninitialized-variable 'process-coding-system-alist) (condition-case nil (defvar process-coding-system-alist nil) (error nil)))
 (if (boundp 'process-connection-type) (internal--define-uninitialized-variable 'process-connection-type) (condition-case nil (defvar process-connection-type t) (error nil)))

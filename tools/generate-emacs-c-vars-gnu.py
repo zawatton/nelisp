@@ -83,6 +83,9 @@ COMPUTED = {
         '(cond ((eq system-type \'windows-nt) \'(".dll" ""))'
         ' ((eq system-type \'darwin) \'(".dylib" ".so")) (t \'(".so" "")))',
     'emacs-copyright': '"Copyright (C) 2026 Free Software Foundation, Inc."',
+    # character.c syms_of_character; characters.el clears unassigned codes.
+    'printable-chars':
+        "(let ((table (make-char-table nil nil))) (set-char-table-range table '(32 . 126) t) (set-char-table-range table '(160 . #x3fffff) t) table)",
     'local-function-key-map':
         '(let ((map (make-sparse-keymap))) (set-keymap-parent map function-key-map) map)',
     'while-no-input-ignore-events':
