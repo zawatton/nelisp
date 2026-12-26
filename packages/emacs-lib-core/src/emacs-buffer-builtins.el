@@ -4333,11 +4333,17 @@ representation (UTF-8, raw bytes as two bytes), a unibyte one as its bytes."
                (old (and (or record notify) (buffer-substring lo hi)))
                (point-before (point))
                (unmodified (and record (not (buffer-modified-p))))
+               (undo-before (and record buffer-undo-list))
                (size (buffer-size)))
           (prog1 (let ((inhibit-read-only t) (inhibit-modification-hooks t))
                    (apply orig start end more))
-            (let ((new-end (+ hi (- (buffer-size) size))))
-              (when record
+            (let* ((new-end (+ hi (- (buffer-size) size)))
+                   (changed (and old
+                                 (not (equal old (buffer-substring lo new-end))))))
+              ;; Native case conversion can record its own undo pair. Only
+              ;; synthesize one when the underlying operation left the list
+              ;; unchanged, and skip no-op conversions.
+              (when (and record (eq buffer-undo-list undo-before))
                 (files--record-delete lo old point-before unmodified nil)
                 (files--record-insert lo new-end nil))
               (when notify

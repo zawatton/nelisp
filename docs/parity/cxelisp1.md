@@ -78,6 +78,7 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | Generated lexical condition variable | `par-cxelisp1-generator-finalizer` and `par-cxelisp1-lexical-condition` | 1 | Fixed in `nelisp-cc-evalport-env-leaves-logic.el`: uninterned error variables now bind through the lexical frame; standalone lexical `eval` passes. |
 | Improper function form | `par-cxelisp1-dotted-call` (2 rows) | 1 | Fixed in the active word dispatcher in `scripts/nelisp-standalone-build.el`: detect improper argument tails before symbol lookup and stash `invalid-function` with the whole form. Both `eval` and `map-put` now match GNU 2/2. |
 | `commandp` subr/closure order | `par-cxelisp1-commandp-advice` and three `par-obarray-*` rows (45 outputs) | 1 | Fixed in `nelisp--commandp-reference` in `scripts/nelisp-stdlib-prelude.el`: match GNU `Fcommandp` by checking `subrp` before closure classification. All four official comparison rows pass 45/45 on the rebuilt dynamic image. |
+| Case conversion undo recorded twice | `par-pbuf-case-undo` (52 outputs) | 1 | Fixed in `emacs-buffer-builtins--case-region-checked`: compare the undo-list head before and after the primitive, then add a fallback pair only when the primitive did not record one. The row passes 52/52, including unchanged conversions. |
 | Unmeasured library surface | All listed libraries beyond the rows above | 0 | Per-function docstring/test/edge sweeps, argument mutation, macroexpansion, and compiled/interpreted comparisons remain incomplete. |
 
 ## Method and session notes
