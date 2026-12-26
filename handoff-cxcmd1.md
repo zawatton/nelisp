@@ -4,9 +4,9 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Filtered census: 2,460 compared, 1,671 equal, 789 left (14 harness fixture differences cleared, 35 `require`, 62 autoload-related, one display-time, and one package-initialize difference cleared; 17 external-process or file-writing commands skipped)
-- Left = 665 output differences plus 124 process failures
-- Fixed commands: 132 (33 command fixes from earlier items; 35 comparisons resolved by preserving match data through `require`; 62 resolved by preserving match data during autoload file loading; `display-time-mode` now succeeds with GNU's dynamic time variables; `package-initialize` preserves match data around activation)
+- Filtered census: 2,460 compared, 1,672 equal, 788 left (14 harness fixture differences cleared, 35 `require`, 62 autoload-related, one display-time, one package-initialize, and one cycle-spacing difference cleared; 17 external-process or file-writing commands skipped)
+- Left = 664 output differences plus 124 process failures
+- Fixed commands: 133 (33 command fixes from earlier items; 35 comparisons resolved by preserving match data through `require`; 62 resolved by preserving match data during autoload file loading; `display-time-mode` now succeeds with GNU's dynamic time variables; `package-initialize` preserves match data around activation; `cycle-spacing` preserves match data)
 - GNU command universe discovered: 3,121
 - Safety-skipped commands: 661, listed by name and reason in tools/ai/command-sweep-skipped.tsv
 - Remaining first differing line per command: tools/ai/command-sweep-differences.tsv
@@ -54,4 +54,4 @@ Each row passes when its changed Lisp definition is loaded over the prebuilt run
 
 ## Next step
 
-The runtime autoload owner now wraps autoload file loading in `save-match-data`; `par-cxcmd1-autoload-match-data` passes and 43 rows match. `display-time-mode` now has GNU's special time variables and compares equal. The autoload fix cleared 19 of 27 customization and menu commands. The safety list excludes grep, vc-git-grep, mairix process commands, and htmlfontify-copy-and-link-dir (file writes). `package-initialize` now compares after a runtime around-advice preserves match data; `par-cxcmd1-package-initialize-match-data` passes. Next, take the largest remaining safe output group. Apropos still takes 14.6 seconds at runtime versus GNU's 0.58 seconds, exceeding the 2-second census limit.
+The runtime autoload owner now wraps autoload file loading in `save-match-data`; `par-cxcmd1-autoload-match-data` passes and 43 rows match. `display-time-mode` now has GNU's special time variables and compares equal. The autoload fix cleared 19 of 27 customization and menu commands. The safety list excludes grep, vc-git-grep, mairix process commands, and htmlfontify-copy-and-link-dir (file writes). `package-initialize` now compares after a runtime around-advice preserves match data; `par-cxcmd1-package-initialize-match-data` passes. `cycle-spacing` now preserves match data through a narrow runtime advice and its comparison row passes. Next, take the largest remaining safe output group. Apropos still takes 14.6 seconds at runtime versus GNU's 0.58 seconds, exceeding the 2-second census limit.

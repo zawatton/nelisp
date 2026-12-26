@@ -59,7 +59,6 @@ customize-mode	59	"\ 264 265 (face (:underline t)) 281 286 (custom-data emacs) 2
 customize-rogue	3	Creating customization items ... 8%	Creating customization items ... 3%
 customize-themes	6	[ Save Theme Settings ]	 Note: Your custom settings take precedence over theme settings.
 cvs-checkout	2	Running cvs checkout ...	NAME cvs-checkout
-cycle-spacing	9	MATCH nil	MATCH (0 4)
 dbus-handle-event	1	NAME dbus-handle-event	DBus-Event nil
 dbx	9	MODE comint-mode	MODE gud-mode
 delimit-columns-customize	18	Parent groups: [Text] [Convenience]	Parent groups: [Convenience] [Text]

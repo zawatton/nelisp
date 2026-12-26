@@ -1245,6 +1245,14 @@ incremental and non-transactional."
   '(advice-add 'package-initialize :around
                #'nelisp--package-initialize-preserve-match-data))
 
+(defun nelisp--cycle-spacing-preserve-match-data (original &rest args)
+  "Call `cycle-spacing' without exposing its internal regexp match."
+  (save-match-data (apply original args)))
+
+(eval-after-load 'simple
+  '(advice-add 'cycle-spacing :around
+               #'nelisp--cycle-spacing-preserve-match-data))
+
 (unless (fboundp 'cl-ldiff)
   (defun cl-ldiff (list sublist)
     "NeLisp standalone stub for cl-lib's `cl-ldiff'.
