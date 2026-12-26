@@ -122,6 +122,9 @@
               (rf--clip (rf--stable (prin1-to-string x)))))))))
 
 (defun rf--stable (s)
+  (let ((home (getenv "HOME")))
+    (when (and home (> (length home) 1))
+      (setq s (replace-regexp-in-string (regexp-quote home) "~HOME" s t t))))
   (setq s (replace-regexp-in-string "0x[0-9a-f]+" "0xX" s t t))
   (replace-regexp-in-string " \\*temp\\*-[0-9]+" " *temp*-N" s t t))
 
@@ -157,7 +160,8 @@
             (standard-input "rf-input")
             (inhibit-message t)
             (args (mapcar #'rf--value keys))
-            (default-directory default-directory))
+            ;; The same everywhere, and nothing can be written there.
+            (default-directory "/nonexistent-rf/"))
         (rf--result name args volatile)))))
 
 (defun rf-run (name min max volatile start &optional skip)
