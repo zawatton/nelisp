@@ -15,7 +15,7 @@
               (regexp-quote (user-login-name)) "USER"
               (prin1-to-string
                (list name label (if err 'error 'ok)
-                     (and err (car err)) (and err (prin1-to-string (cdr err)))
+                     (and err (car err)) (and err (prin1-to-string (if (eq (car err) (quote wrong-number-of-arguments)) (cddr err) (cdr err))))
                      value (with-current-buffer out (buffer-string))))
               t t) t t) t t)))
       (kill-buffer out))))
