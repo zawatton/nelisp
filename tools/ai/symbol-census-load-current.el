@@ -15,7 +15,8 @@
   (when (fboundp 'nl-ffi-call)
     (dolist (entry '(("lisp/nelisp-stdlib-misc.el" "(defun princ")
                      ("packages/emacs-lib-core/src/emacs-cc-throw-1.el"
-                      "(defun throw")))
+                      "(defun throw")
+                     ("scripts/nelisp-ert-shim.el" "(cl-defmacro ert-deftest")))
       (let ((source (expand-file-name (car entry) root)))
         (with-temp-buffer
           (insert-file-contents source)
