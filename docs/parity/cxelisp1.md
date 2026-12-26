@@ -119,3 +119,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | url-util | percent encoding, query parsing/building, URL helpers | 14 | 14 | 0 | Covers escaping, malformed escapes, query forms, normalization, domains, filenames/extensions and type errors; all match. |
 
 | cl-seq additional APIs | `cl-endp`, `cl-fill`, `cl-replace`, `cl-substitute-if`, `cl-nsubstitute`, `cl-find-if-not`, `cl-position-if-not`, `cl-stable-sort` | 14 | 14 | 0 | Covers dotted/wrong lists, fill and destructive replacement, keywords, vectors, strings and stable key sort; all match. |
+
+| seq indexed and sorted operations | `seq-doseq`, `seq-do-indexed`, `seq-map-indexed`, `seq-sort-by` | 12 | 12 | 0 | Expansion, list/string/vector/empty cases and sort keys match. |

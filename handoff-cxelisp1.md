@@ -262,3 +262,6 @@ Anvil update: used `sexp-read-file`, `nested-defun-read`, `nested-parens-check`,
 
 
 Additional `cl-seq` public API row: after reading GNU definitions, added 14 cases across `cl-endp`, `cl-fill`, `cl-replace`, `cl-substitute-if`, `cl-nsubstitute`, `cl-find-if-not`, `cl-position-if-not`, and `cl-stable-sort`, including dotted and invalid lists, sequence type variants, keywords, and destructive effects. `par-cxelisp1-cl-seq-uncovered` passes 14/14; Anvil golden `--check` passes. Counts: 856 files, 842 runnable, 157,318 compared, 157,313 equal, 5 left.
+
+
+Additional `seq` API row: 12 calls cover `seq-doseq` normalized expansion and behavior, `seq-do-indexed`, `seq-map-indexed` on lists/strings/vectors/empty sequences, and `seq-sort-by`. GNU golden check and runtime row both pass. Counts: 857 files, 843 runnable, 157,330 compared, 157,325 equal, 5 left.
