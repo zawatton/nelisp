@@ -1,2 +1,3 @@
 # dependency<TAB>repository<TAB>release-tag<TAB>commit
 async	jwiegley/emacs-async	v2.0	93be69563f6f25ee48977878110de3912b1d6d72
+f	rejeep/f.el	v0.20.0	de6d4d40ddc844eee643e92d47b9d6a63fbebb48
