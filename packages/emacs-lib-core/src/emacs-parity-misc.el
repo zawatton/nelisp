@@ -81,6 +81,8 @@
     (define-key ctl-x-map "6" '2C-command))
   (when (and (boundp 'global-map) (keymapp global-map)
              (null (lookup-key global-map (kbd "<f2>"))))
+    (define-key global-map (kbd "<f2>") '2C-command)))
+
 ;; `expand.el' declares these abbrev-expansion jump keys in `abbrev-map'.
 ;; The headless preloaded C-x prefix already has the abbrev submap, so seed
 ;; only the two standard holes when that submap exists.
@@ -92,7 +94,43 @@
       (unless (lookup-key prefix "p")
         (define-key prefix "p" 'expand-jump-to-previous-slot)))))
 
-    (define-key global-map (kbd "<f2>") '2C-command)))
+;; GNU's batch startup leaves Mouse Wheel mode's default value on but does
+;; not install GUI scroll bindings.  The runtime may have installed them
+;; during GUI frontend setup; remove those exact bindings after initialization.
+(defun emacs-parity-misc--remove-headless-gui-bindings ()
+  "Remove GUI-only global bindings from a noninteractive map."
+  (when (and (boundp 'noninteractive) noninteractive
+             (boundp 'global-map) (keymapp global-map)
+             (fboundp 'define-key))
+    (when (and (boundp 'mouse-wheel--installed-bindings-alist)
+               mouse-wheel--installed-bindings-alist)
+      (dolist (binding mouse-wheel--installed-bindings-alist)
+        (when (eq (lookup-key global-map (car binding)) (cdr binding))
+          (define-key global-map (car binding) nil t)))
+      (setq mouse-wheel--installed-bindings-alist nil))
+    (dolist (key '([left-fringe] [right-fringe] [left-margin] [right-margin]
+                   [tool-bar]
+                   [tab-line down-mouse-3] [tab-line drag-mouse-1]
+                   [tab-line mouse-4] [tab-line mouse-5]
+                   [tab-line wheel-down] [tab-line wheel-left]
+                   [tab-line wheel-right] [tab-line wheel-up]
+                   [tab-line S-mouse-4] [tab-line S-mouse-5]
+                   [tab-line S-wheel-down] [tab-line S-wheel-left]
+                   [tab-line S-wheel-right] [tab-line S-wheel-up]
+                   [touchscreen-drag] [touchscreen-hold] [touchscreen-pinch]
+                   [touchscreen-restart-drag] [touchscreen-scroll]
+                   [horizontal-scroll-bar mouse-1]
+                   [vertical-scroll-bar mouse-1]))
+      (when (lookup-key global-map key)
+        (define-key global-map key nil t)))
+    (when (null (lookup-key global-map (kbd "C-c ^")))
+      (define-key global-map (kbd "C-c ^") (make-sparse-keymap)))))
+
+(emacs-parity-misc--remove-headless-gui-bindings)
+(unless (bound-and-true-p after-init-time)
+  (when (fboundp 'add-hook)
+    (add-hook 'after-init-hook
+              #'emacs-parity-misc--remove-headless-gui-bindings)))
 
 
 (unless (boundp 'vc-ignore-dir-regexp)

@@ -420,7 +420,119 @@ BODY."
 (unless (boundp 'evil-list-view-mode-map) (defvar evil-list-view-mode-map (make-sparse-keymap)))
 (unless (boundp 'widget-text-keymap) (defvar widget-text-keymap (make-sparse-keymap)))
 (unless (boundp 'widget-link-keymap) (defvar widget-link-keymap (make-sparse-keymap)))
-(unless (boundp 'vc-menu-map) (defvar vc-menu-map (make-sparse-keymap)))
+(unless (and (boundp 'vc-menu-map) (keymapp vc-menu-map) (lookup-key vc-menu-map [vc-dir-root]))
+  (setq vc-menu-map
+  (let ((map (make-sparse-keymap "Version Control")))
+    (define-key map [vc-revert-or-delete-revision]
+                '(menu-item "Revert Revision" vc-revert-or-delete-revision
+                            :help "Undo the effects of a revision"))
+    (define-key map [vc-cherry-pick]
+                '(menu-item "Cherry-Pick Revision" vc-cherry-pick
+                            :help "Copy the changes from a single revision to this branch"))
+    (define-key map [separator1] menu-bar-separator)
+    (define-key map [vc-retrieve-tag]
+                '(menu-item "Retrieve Tag" vc-retrieve-tag
+		            :help "Retrieve tagged version or branch"))
+    (define-key map [vc-create-tag]
+      '(menu-item "Create Tag" vc-create-tag
+		  :help "Create version tag"))
+    (define-key map [vc-print-fileset-branch-log]
+      '(menu-item "Show Branch History..." vc-print-fileset-branch-log
+		  :help "List the change log for another branch"))
+    (define-key map [vc-print-root-branch-log]
+                '(menu-item "Show Top of the Tree Branch History..."
+                            vc-print-root-branch-log
+		            :help "List the change log for another branch"))
+    (define-key map [vc-switch-branch]
+      '(menu-item "Switch Branch..." vc-switch-branch
+		  :help "Switch to another branch"))
+    (define-key map [vc-create-branch]
+      '(menu-item "Create Branch..." vc-create-branch
+		  :help "Make a new branch"))
+    (define-key map [separator2] menu-bar-separator)
+    (define-key map [vc-annotate]
+      '(menu-item "Annotate" vc-annotate
+		  :help "Display the edit history of the current file using colors"))
+    (define-key map [vc-rename-file]
+      '(menu-item "Rename File" vc-rename-file
+		  :help "Rename file"))
+    (define-key map [vc-revision-other-window]
+      '(menu-item "Show Other Version" vc-revision-other-window
+		  :help "Visit another version of the current file in another window"))
+    (define-key map [vc-diff]
+      '(menu-item "Compare with Base Version" vc-diff
+		  :help "Compare file set with the base version"))
+    (define-key map [vc-root-diff]
+      '(menu-item "Compare Tree with Base Version" vc-root-diff
+		  :help "Compare current tree with the base version"))
+    (define-key map [vc-update-change-log]
+      '(menu-item "Update ChangeLog" vc-update-change-log
+		  :help "Find change log file and add entries from recent version control logs"))
+    (define-key map [vc-log-out]
+      '(menu-item "Show Outgoing Log" vc-root-log-outgoing
+		  :help "Show a log of changes that will be sent with a push operation"))
+    (define-key map [vc-log-in]
+      '(menu-item "Show Incoming Log" vc-root-log-incoming
+		  :help "Show a log of changes that will be received with a pull operation"))
+    (define-key map [vc-print-log]
+      '(menu-item "Show History" vc-print-log
+		  :help "List the change log of the current file set in a window"))
+    (define-key map [vc-print-root-log]
+      '(menu-item "Show Top of the Tree History " vc-print-root-log
+		  :help "List the change log for the current tree in a window"))
+    (define-key map [separator3] menu-bar-separator)
+    (define-key map [vc-insert-header]
+      '(menu-item "Insert Header" vc-insert-headers
+		  :help "Insert headers into a file for use with a version control system."))
+    (define-key map [vc-revert]
+      '(menu-item "Revert to Base Version" vc-revert
+		  :help "Revert working copies of the selected file set to their repository contents"))
+    ;; TODO Only :enable if (vc-find-backend-function backend 'push)
+    (define-key map [vc-push]
+      '(menu-item "Push Changes" vc-push
+		  :help "Push the current branch's changes"))
+    (define-key map [vc-update]
+      '(menu-item "Update to Latest Version" vc-update
+		  :help "Update the current fileset's files to their tip revisions"))
+    (define-key map [vc-next-action]
+      '(menu-item "Check In/Out" vc-next-action
+		  :help "Do the next logical version control operation on the current fileset"))
+    (define-key map [vc-register]
+      '(menu-item "Register" vc-register
+		  :help "Register file set into a version control system"))
+    (define-key map [vc-ignore]
+      '(menu-item "Ignore File..." vc-ignore
+		  :help "Ignore a file under current version control system"))
+    (define-key map [vc-dir-root]
+      '(menu-item "VC Dir"  vc-dir-root
+                  :help "Show the VC status of the repository"))
+    map)))
+(defalias 'vc-menu-map vc-menu-map)
+
+(defun vc-menu-map-filter (orig-binding)
+  (if (and (symbolp orig-binding) (fboundp orig-binding))
+      (setq orig-binding (indirect-function orig-binding)))
+  (let ((ext-binding
+         (when vc-mode
+	   (vc-call-backend
+	    (if buffer-file-name
+		(vc-backend buffer-file-name)
+	      (vc-responsible-backend default-directory))
+	    'extra-menu))))
+    ;; Give the VC backend a chance to add menu entries
+    ;; specific for that backend.
+    (if (null ext-binding)
+        orig-binding
+      (append orig-binding
+	      '((ext-menu-separator "--"))
+              ext-binding))))
+
+(when (and (boundp 'menu-bar-tools-menu)
+           (keymapp menu-bar-tools-menu)
+           (boundp 'vc-menu-map))
+  (define-key menu-bar-tools-menu [vc]
+    '(menu-item "Version Control" vc-menu-map :filter vc-menu-map-filter)))
+
 (unless (boundp 'text-mode-abbrev-table)
   (defvar text-mode-abbrev-table
     (if (fboundp 'make-abbrev-table) (make-abbrev-table) nil)))

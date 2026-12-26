@@ -2,8 +2,11 @@
 
 (defun par-cxkeys1--stable (value)
   (cond
-   ((or (null value) (eq value t) (symbolp value) (stringp value)
-        (numberp value)) value)
+   ((or (null value) (eq value t) (symbolp value) (numberp value)) value)
+   ((stringp value)
+    (if (string-match-p "\\`\\*[^*]+\\*.*\\'" value)
+        "<buffer-name>"
+      value))
    ((bufferp value) '<buffer>)
    ((keymapp value) '<keymap>)
    ((functionp value) '<function>)
