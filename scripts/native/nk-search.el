@@ -35,7 +35,10 @@
            (seq
             (setq i (nl_gb_fscan hdata i end first))
             (if (< i 0) (setq i (+ end 1))
-              (if (or (= nlen 1) (= (m5_strmatch_at hdata i ndata 1 nlen) 1))
+              (if (or (= nlen 1)
+                  (and (= (heap-read-u8 hdata (+ i (- nlen 1)))
+                          (heap-read-u8 ndata (- nlen 1)))
+                       (= (m5_strmatch_at hdata i ndata 1 nlen) 1)))
                   (setq found i)
                 (setq i (+ i 1))))))
          found)))))

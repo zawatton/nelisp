@@ -169,3 +169,15 @@ The following split candidate keeps `nelisp--string-to-number-walk-core` unchang
 | multibyte `"123é"` | 8.736 | 4.316 | −51% |
 
 These are three-run medians from the same byte-compiled 10,000-iteration driver and matching dynamic builds. GNU parity is not reached (the original census table remains the GNU reference); the helper is retained because it improves the affected and long shapes without regressing short.
+
+## String-search native scanner update
+
+The fix is in `scripts/native/nk-search.el:m5_string_search_bytes`. After the first-byte scan succeeds, it compares the final needle byte before invoking recursive `m5_strmatch_at`. GNU `src/fns.c:Fstring_search` delegates compatible strings to `memmem`, so the change targets the runtime’s repeated full-prefix check for long near-misses.
+
+| Shape | Parent dynamic μs | Candidate dynamic μs | Change | GNU census μs | Candidate/GNU |
+|---|---:|---:|---:|---:|---:|
+| short | 0.737 | 0.486 | −34% | 0.038 | 12.8× |
+| long common-prefix miss | 5.846 | 1.271 | −78% | 0.607 | 2.1× |
+| multibyte | 0.863 | 0.754 | −13% | 0.024 | 31.4× |
+
+Timings are three-run medians from the same byte-compiled 100,000-iteration driver and matching dynamic builds. The comparison row covers 13 cases and matches GNU. The long shape remains slower than GNU.
