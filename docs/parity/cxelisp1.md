@@ -7,6 +7,7 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | Library | Functions | Calls | Equal | Fixed | Left with reason |
 |---|---:|---:|---:|---:|---|
 | json (`json.el`, native) | `json-parse-string` and row-covered parser surface | 19 | 19 | 0 | No differences in `par-json-parse`; this row does not cover every public function or native entry. |
+| subr-x / compiler bridge | `comp-subr-arities-h` initialization via `nelisp-comp` | 1 | 1 | 1 | Fixed: initialize the C-declared unbound variable when its `defvar` initializer was skipped. `par-comp-subr-x-census` passes with the changed owner loaded. |
 
 ## Requested library inventory
 
@@ -16,8 +17,9 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 | Cause | Comparison rows | Fixed | Left with reason |
 |---|---|---:|---|
-| No observed mismatch | `par-json-parse` (19 rows) | 0 | No repair needed for these inputs. |
-| Unmeasured library surface | All listed libraries beyond the row above | 0 | Needs generated per-function cases from GNU docstrings, GNU tests, and edge cases; behavior, mutation, macroexpansion, and compiled/interpreted comparisons remain unmeasured. |
+| Unobserved mismatch | `par-json-parse` (19 rows) | 0 | No repair needed for these inputs. |
+| Uninitialized compiler variable | `par-comp-subr-x-census` (1 row) | 1 | Fixed in `emacs-cc-comp-2.el`: a host-declared uninitialized variable can make `defvar` skip its initializer, so the owner now initializes it unless it is already a hash table. |
+| Unmeasured library surface | All listed libraries beyond the rows above | 0 | Per-function docstring/test/edge sweeps, argument mutation, macroexpansion, and compiled/interpreted comparisons remain incomplete. |
 
 ## Method and session notes
 
