@@ -103,7 +103,12 @@
   ;; These GNU variables must remain dynamic in the standalone closures.
   (defvar noninteractive)
   (defvar executing-kbd-macro)
-  (defun minibuffer-depth () 0)
+  (defun minibuffer-depth (&rest arguments)
+  "Return zero in the standalone runtime when no minibuffer is active."
+  (unless (null arguments)
+    (signal 'wrong-number-of-arguments
+            (list 'minibuffer-depth (length arguments))))
+  0)
   (defun command-line-normalize-file-name (file) file)
   (defun format-network-address (address &optional omit-port)
     "Convert an IPv4, IPv6, local, or unknown-family ADDRESS to text.
