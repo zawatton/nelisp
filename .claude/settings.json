@@ -1,0 +1,9 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash",
+        "hooks": [ { "type": "command", "timeout": 10,
+                     "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/ai/cloud-anvil-hook.py\" || [ $? -ne 2 ] || exit 2" } ] }
+    ]
+  }
+}
