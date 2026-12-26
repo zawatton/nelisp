@@ -208,6 +208,7 @@ call time, so it is safe for FN to mutate TABLE during the walk
   (nelisp--make-record 'obarray nelisp--obarray-marker
                        (make-hash-table :test 'equal)))
 
+
 (defun nelisp--obarray-table (obarray)
   (unless (obarrayp obarray)
     (signal 'wrong-type-argument (list 'obarrayp obarray)))
@@ -2662,3 +2663,32 @@ this definition)."
 ;; gains `vendor/emacs-lisp') so every existing unconditional call site
 ;; keeps working without a `(require 'rx)' of its own -- matching real
 ;; Emacs, where `rx' is preloaded.  See vendor/README.md.
+
+(defun abbrev-table-get (&rest arguments)
+  "Get PROP from abbrev TABLE."
+  (unless (= (length arguments) 2)
+    (signal 'wrong-number-of-arguments (list '(2 . 2) (length arguments))))
+  (let ((sym (intern-soft "" (car arguments))))
+    (if sym (get sym (cadr arguments)))))
+(defun abbrev-table-put (&rest arguments)
+  "Set PROP to VALUE in abbrev TABLE."
+  (unless (= (length arguments) 3)
+    (signal 'wrong-number-of-arguments (list '(3 . 3) (length arguments))))
+  (put (intern "" (car arguments)) (cadr arguments) (nth 2 arguments)))
+(defun make-abbrev-table (&rest arguments)
+  "Create an empty abbrev table with optional PROPS."
+  (unless (<= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list '(0 . 1) (length arguments))))
+  (let ((table (obarray-make))
+        (props (car arguments)))
+    (abbrev-table-put table :abbrev-table-modiff 0)
+    (while (consp props)
+      (abbrev-table-put table (pop props) (pop props)))
+    table))
+(defun abbrev-table-p (&rest arguments)
+  "Return non-nil if OBJECT is an abbrev table."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list '(1 . 1) (length arguments))))
+  (let ((object (car arguments)))
+    (and (obarrayp object)
+         (numberp (abbrev-table-get object :abbrev-table-modiff)))))

@@ -3,7 +3,7 @@
 ## Progress
 
 - Census: 97 marked blocks; 222 result/error/print marks; 211 marks have a candidate Lisp form and 11 are unparsed interactive/output-only marks. 968 definition directives; 960 unique names.
-- Compared: 10 rows / 42 calls over 11 names. Equal after fixes: 41 calls; differences found: 11; fixed: 10; left: 1 known representation difference. The commands sweep also found and fixed `insert-special-event` accepting `sleep-event` and its wrong-arity error.
+- Compared: 11 rows / 46 calls over 16 names. Equal after fixes: 45 calls; differences found: 15; fixed: 14; left: 1 known representation difference. Fixed `insert-special-event` sleep-event/arity behavior and added basic abbrev-table creation, predicate, get, and put support.
 - Keymap ERT: 80/80 passed. Command builtins ERT: 27/28 passed; the remaining test reaches EOF while seeking `suppress-keymap` in its shim source. GNU goldens are byte-identical from unrelated directories.
 - `manual-examples.py` emits 109 safe candidate calls across 8 chapters; 113 forms are excluded for interaction or unstable host state. GNU and runtime batch sweeps completed in parallel with per-file time limits: 108/109 candidates match; only `make-keymap` printing differs. The emitted scripts are temporary sweep evidence, not stable checked-in golden rows.
 
@@ -13,4 +13,4 @@
 
 ## Next
 
-Next: increase coverage with dedicated calls for the remaining documented definitions and compare focused rows by chapter. Open design item is the `make-keymap` `#^` serialization mismatch. Continue safe fixed-output manual blocks, then prioritize likely ordinary Lisp call patterns.
+Abbrev table row: 4/4 rows match GNU, including normal, edge, and wrong-arity calls for `make-abbrev-table`, `abbrev-table-p`, `abbrev-table-get`, and `abbrev-table-put`; GNU golden is byte-identical from `/tmp`. Two attempts to load all of `nelisp-stdlib-misc.el` into the older dump failed in its hash dependency (`nelisp--hash-pairs`); the changed function block loaded and passed independently. Next: continue definition coverage in `abbrevs` and `threads`, then modes/keymaps. Open design item remains `make-keymap` char-table printing.
