@@ -1,0 +1,16 @@
+(defun cxman3-goto-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "aλ\nbc")
+  (let ((marker (copy-marker 3)))
+    (prin1 (list (goto-char marker) (point)
+                 (goto-char (point-max)) (point)
+                 (cxman3-goto-capture (lambda () (goto-char "x")))))
+    (terpri)))
+(with-temp-buffer
+  (insert "aλ\nbc")
+  (narrow-to-region 2 4)
+  (prin1 (list (cxman3-goto-capture (lambda () (goto-char 5)))
+               (point) (point-min) (point-max)))
+  (terpri))
