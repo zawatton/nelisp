@@ -247,9 +247,15 @@
          (let ((target (if frame
                            frame
                          (emacs-frame--runtime-ensure-initial))))
-           (if (emacs-frame--runtime-live-p target)
-               target
-             (emacs-frame--runtime-ensure-initial)))))
+           (cond
+            ((emacs-frame--runtime-live-p target) target)
+            ;; A value that can name no frame is an error, as is a dead
+            ;; frame.  Frame records of other providers, which GNU's
+            ;; frame.el passes here while preloading, fall back.
+            ((or (symbolp target) (numberp target) (stringp target)
+                 (emacs-frame--runtime-frame-object-p target))
+             (signal 'wrong-type-argument (list 'frame-live-p target)))
+            (t (emacs-frame--runtime-ensure-initial))))))
 
 (fset 'emacs-frame-reset
       #'(lambda ()
@@ -346,13 +352,17 @@
 
 (fset 'delete-frame
       #'(lambda (&optional frame force)
-         (let ((target (emacs-frame--runtime-get frame)))
-           (if (<= (length (frame-list)) 1)
-               nil
+         ;; Deleting a dead frame does nothing, as in GNU.
+         (unless (and frame (emacs-frame--runtime-frame-object-p frame)
+                      (cdr (assq 'dead frame)))
+           (when (and frame (or (symbolp frame) (numberp frame) (stringp frame)))
+             (signal 'wrong-type-argument (list 'framep frame)))
+           (let ((target (emacs-frame--runtime-get frame)))
+             (when (<= (length (frame-list)) 1)
+               (error "Attempt to delete the sole visible or iconified frame"))
              (emacs-frame--runtime-set target 'dead t)
-             (if (eq target emacs-frame--runtime-selected-frame)
-                 (setq emacs-frame--runtime-selected-frame (car (frame-list)))
-               nil)
+             (when (eq target emacs-frame--runtime-selected-frame)
+               (setq emacs-frame--runtime-selected-frame (car (frame-list))))
              nil))))
 
 (fset 'delete-other-frames
@@ -366,9 +376,11 @@
 
 (fset 'window-frame
       #'(lambda (&optional window)
-         (if (framep window)
-             window
-           (selected-frame))))
+         (cond
+          ((framep window) window)
+          ((and window (not (windowp window)))
+           (signal 'wrong-type-argument (list 'window-valid-p window)))
+          (t (selected-frame)))))
 
 (fset 'frame-width
       #'(lambda (&optional frame)
@@ -403,6 +415,8 @@
 (fset 'set-frame-size
       #'(lambda (frame cols lines &optional pixelwise)
          (let ((target (emacs-frame--runtime-get frame)))
+           (unless (integerp cols) (signal 'wrong-type-argument (list 'integerp cols)))
+           (unless (integerp lines) (signal 'wrong-type-argument (list 'integerp lines)))
            (emacs-frame--runtime-set target 'width cols)
            (emacs-frame--runtime-set target 'height lines)
            (emacs-frame--runtime-set target 'pixel-width (* cols 8))
@@ -412,12 +426,16 @@
 (fset 'set-frame-position
       #'(lambda (frame x y)
          (let ((target (emacs-frame--runtime-get frame)))
+           (unless (integerp x) (signal 'wrong-type-argument (list 'integerp x)))
+           (unless (integerp y) (signal 'wrong-type-argument (list 'integerp y)))
            (emacs-frame--runtime-set target 'left x)
            (emacs-frame--runtime-set target 'top y)
            nil)))
 
 (fset 'frame-parameters
       #'(lambda (&optional frame)
+         (when (and frame (or (symbolp frame) (numberp frame) (stringp frame)))
+           (signal 'wrong-type-argument (list 'framep frame)))
          (let ((target (emacs-frame--runtime-get frame)))
            (append
             (list (cons 'width (emacs-frame--runtime-ref target 'width))
@@ -436,6 +454,10 @@ does not compute or overlay straight from the record's own parameter
 alist, the entry `frame-parameters' would return first; window edge
 functions ask for scroll-bar parameters several times a cursor key.
 Every other query builds the parameter list as before."
+  (when (and frame (or (symbolp frame) (numberp frame) (stringp frame)))
+    (signal 'wrong-type-argument (list 'framep frame)))
+  (unless (symbolp parameter)
+    (signal 'wrong-type-argument (list 'symbolp parameter)))
   (if (and frame
            (symbolp parameter)
            ;; Computed here, or overlaid by the shared frame's geometry.
@@ -464,8 +486,10 @@ Every other query builds the parameter list as before."
           (emacs-frame--runtime-get frame) alist)
          nil))
 
-(defun emacs-frame--runtime-frame-visible-p (&optional frame)
-  "Return FRAME's `visible' slot, defaulting to the selected frame."
+(defun emacs-frame--runtime-frame-visible-p (frame)
+  "Return the `visible' slot of the live frame FRAME."
+  (unless frame
+    (signal 'wrong-type-argument (list 'frame-live-p frame)))
   (emacs-frame--runtime-ref (emacs-frame--runtime-get frame) 'visible))
 
 (nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-frame-visible-p))
@@ -481,30 +505,34 @@ Every other query builds the parameter list as before."
 (fset 'make-frame-invisible
       #'(lambda (&optional frame force)
          (let ((target (emacs-frame--runtime-get frame)))
+           (unless (or force (< 1 (length (frame-list))))
+             (error "Attempt to make invisible the sole visible or iconified frame"))
            (emacs-frame--runtime-set target 'visible nil)
-           target)))
+           nil)))
 
 (fset 'raise-frame
       '(lambda (&optional frame)
          (interactive "")
-         (emacs-frame--runtime-get frame)))
+         (emacs-frame--runtime-get frame)
+         nil))
 (fset 'lower-frame
       '(lambda (&optional frame)
          (interactive "")
-         (emacs-frame--runtime-get frame)))
+         (emacs-frame--runtime-get frame)
+         nil))
 
 (fset 'select-frame
       #'(lambda (frame &optional norecord)
-           (if (emacs-frame--runtime-live-p frame)
-               (setq emacs-frame--runtime-selected-frame frame)
-             nil)
-         emacs-frame--runtime-selected-frame))
+           (unless frame
+             (signal 'wrong-type-argument (list 'frame-live-p frame)))
+         (setq emacs-frame--runtime-selected-frame
+               (emacs-frame--runtime-get frame))))
 
 (fset 'frame-focus
       #'(lambda (&optional frame)
-         (if frame
-             (if (eq frame emacs-frame--runtime-selected-frame) frame nil)
-           emacs-frame--runtime-selected-frame)))
+         ;; There is no focus redirection.
+         (emacs-frame--runtime-get frame)
+         nil))
 
 (fset 'frame-windows '(lambda (&optional frame) nil))
 (fset 'display-pixel-width '(lambda (&optional display) 1024))
