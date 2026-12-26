@@ -1,7 +1,7 @@
 ;;; par-org2-key-capture.el --- capture, agenda keys, speed commands, attach -*- lexical-binding: t; -*-
 ;; Pin the environment GNU reads so the golden does not depend on the caller.
 (setenv "LC_ALL" "C.UTF-8")
-(setenv "TZ" "UTC0")
+(setenv "TZ" "UTC")
 (setq system-time-locale "C")
 (set-default-file-modes #o755)
 

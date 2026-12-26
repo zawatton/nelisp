@@ -28,7 +28,7 @@
 (f2-write "src/sub/日本.txt" "にほん\n")
 (dolist (f (list "src/a.txt" "src/b.txt" "src/sub/日本.txt" "src/sub" "src"))
   (set-file-times (expand-file-name f) (encode-time '(0 0 12 1 1 2020 nil nil 0))))
-(setenv "TZ" "UTC0")
+(setenv "TZ" "UTC")
 (call-process "tar" nil nil nil "--owner=u:0" "--group=g:0" "--format=gnu" "--sort=name" "-cf" "t.tar" "src")
 (call-process "tar" nil nil nil "--owner=u:0" "--group=g:0" "--sort=name" "-czf" "t.tar.gz" "src")
 (call-process "zip" nil nil nil "-qrX" "t.zip" "src")

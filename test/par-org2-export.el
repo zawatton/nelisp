@@ -1,7 +1,9 @@
 ;;; par-org2-export.el --- source blocks, tangle, export backends, links and ids -*- lexical-binding: t; -*-
 ;; Pin the environment GNU reads so the golden does not depend on the caller.
+;; The author name is the login name of whoever runs it.
+(setq user-full-name "root")
 (setenv "LC_ALL" "C.UTF-8")
-(setenv "TZ" "UTC0")
+(setenv "TZ" "UTC")
 (setq system-time-locale "C")
 (set-default-file-modes #o755)
 
