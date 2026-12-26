@@ -170,3 +170,12 @@ The compiled sort comparator now uses its native string order only when both str
 | 20,000 descending `item-NNNNN` strings, byte-compiled `string<` | 15,435,025 | 12,080,936 | 0.78 | `m5_string_order_words`, `wf_append_prepend`, `bf_length_list_w` |
 
 GNU uses 3 measured sorts with the same generated input and subtracts 3 empty iterations. Runtime Callgrind uses native-profile.py's empty-loop subtraction. Counts are local evidence; the profile probes use a small callgrind-compatible wrapper that skips nemacs-runtime-dump-reinit, absent from the newly built standalone dynamic image.
+
+
+## Current dynamic list `try-completion` probe
+
+This same-size 20,000-entry `item-NNNNN` list uses prefix `item-0`. The base census runtime reached 48,958,435 instructions/call; the newly built dynamic image's captured native entry measured 2,459,819 (0.33x GNU). Calling the source Lisp one-pass helper directly measured 29,935,013, so the native entry remains the faster route. `par-cxspeed5-try-lists` passed 32/32 against GNU with the dynamic image.
+
+| Shape | GNU | Base runtime | Current native entry | Current ratio | Direct Lisp helper | Top three current native functions |
+|---|---:|---:|---:|---:|---:|---|
+| list / 20,000, prefix `item-0` | 7,525,961 | 48,958,435 | 2,459,819 | 0.33 | 29,935,013 | `wf_cmpl_run_w`, `wf_cmpl_try_update`, `nl_bi_strlen` |

@@ -133,3 +133,6 @@ Correction to the earlier sort diagnosis: the first two mismatch outputs were co
 
 
 Anvil update: used `nested-defun-read` and `nested-defun-replace` for `nl_sort_run_order`, `nested-parens-check`, `file-create`, `file-replace-string`, `file-append`, `anvil-golden`, and `anvil-gates`. `run-par-dump-rows.py` failed against the freshly built standalone dynamic image because its cold image has no `nemacs-runtime-dump-reinit`; the temporary `/tmp/run-par-no-reinit.py` wrapper ran the focused rows instead. Anvil patch `0001-ert-compare-package-paths-and-empty-results.patch` remains the one patch written this turn; its upstream regression test passed.
+
+
+Current dynamic try-completion probe: 20,000 string list, prefix `item-0`; GNU 7,525,961, older prebuilt runtime 48,958,435, new dynamic native entry 2,459,819 (0.33x GNU). Direct source helper measured 29,935,013, so the proposed helper route is rejected. The supported comparison row `par-cxspeed5-try-lists` passed 32/32 using the new dynamic binary. Current native top three: `wf_cmpl_run_w` 1,928,727; `wf_cmpl_try_update` 217,918; `nl_bi_strlen` 165,220. No code change from this probe.
