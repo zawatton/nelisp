@@ -1371,7 +1371,9 @@ the result into local keymap mutation helpers, so return a deep copy of
 the memoized value and keep the cache as a template only."
     (let ((cached (gethash item easy-menu-converted-items-table)))
       (copy-tree
-       (or cached
+       (or (and (stringp item) (string-match-p "^-+$" item)
+                (cons (make-symbol "nil") menu-bar-separator))
+           cached
            (let* ((result
                    (cond
                     ((stringp item)

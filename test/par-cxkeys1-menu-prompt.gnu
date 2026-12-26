@@ -1,1 +1,1 @@
-(t "Sample" (keymap "Sample" (Go menu-item "Go" ignore :help "Help text") (nil "--") (Toggle menu-item "Toggle" ignore :button (:toggle . t) :help "Toggle help")))\n
+prompt="Sample" entries=(("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("Go" . "(menu-item \"Go\" ignore :help \"Help text\")") ("Toggle" . "(menu-item \"Toggle\" ignore :button (:toggle . t) :help \"Toggle help\")"))\n
