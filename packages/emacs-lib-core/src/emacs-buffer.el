@@ -2490,15 +2490,6 @@ Checks read-only text and shifts/expands text-property intervals."
            'add string (- lo start) (- hi start) (emacs-buffer--tp-plist cell)))))
       string)))
 
-(defun emacs-buffer--native-buffer-string-around (orig &rest args)
-  "Preserve sidecar text properties returned by native `buffer-string'."
-  (let* ((buffer (emacs-buffer--property-current-buffer))
-         (start (point-min))
-         (end (point-max))
-         (result (apply orig args)))
-    (when (stringp result)
-      (emacs-buffer--copy-buffer-properties-to-string buffer start end result))
-    result))
 
 (defun emacs-buffer--buffer-substring (start end &rest more)
   "Native `buffer-substring' that copies sidecar properties to the result.
@@ -2790,10 +2781,9 @@ advice below can skip it.  Nil otherwise, or when BUFFER has no sidecar."
   (defalias 'propertize (symbol-function 'emacs-buffer--propertize)))
 
 (when (fboundp 'nelisp--buffer-multibyte-p)
-  (when (fboundp 'buffer-string)
-    (advice-add 'buffer-string :around
-                #'emacs-buffer--native-buffer-string-around))
-  (when (and (fboundp 'buffer-substring)
+  ;; buffer-string copies sidecar properties in its owner definition.
+  (when (and
+             (fboundp 'buffer-substring)
              (not (eq (indirect-function 'buffer-substring)
                       (indirect-function 'nelisp-ec-buffer-substring))))
     (unless (fboundp 'emacs-buffer--native-buffer-substring)

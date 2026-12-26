@@ -1395,8 +1395,6 @@ other non-nil unit returns pixels, and nil the columns of the number itself."
 (unless (fboundp 'buffer-substring-no-properties)
   (defalias 'buffer-substring-no-properties 'buffer-substring))
 
-(unless (fboundp 'buffer-string)
-  (defun buffer-string () ""))
 
 (unless (fboundp 'buffer-size)
   (defun buffer-size (&optional buffer) (ignore buffer) 0))

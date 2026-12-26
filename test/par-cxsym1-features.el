@@ -1,11 +1,16 @@
 ;;; par-cxsym1-features.el --- GNU features variable metadata -*- lexical-binding: t; -*-
-(let ((root (expand-file-name ".." (file-name-directory load-file-name))))
-  (load (expand-file-name "packages/emacs-lib-core/src/emacs-c-vars-gnu.el" root)
+(load (expand-file-name "../tools/ai/symbol-census-load-current.el"
+                        (file-name-directory load-file-name))
+      nil t)
+(when (fboundp 'nelisp--write-stdout-bytes)
+  (load (expand-file-name "../lisp/nelisp-stdlib-misc.el"
+                          (file-name-directory
+                           (file-name-directory load-file-name)))
         nil t)
-  (when (fboundp 'nelisp--write-stdout-bytes)
-    (load (expand-file-name "lisp/nelisp-stdlib-misc.el" root) nil t)
-    (load (expand-file-name "packages/emacs-lib-core/src/emacs-fns.el" root)
-          nil t)))
+  (load (expand-file-name "../packages/emacs-lib-core/src/emacs-fns.el"
+                          (file-name-directory
+                           (file-name-directory load-file-name)))
+        nil t))
 (let ((symbol 'features))
   (prin1 (list (boundp symbol)
                (special-variable-p symbol)

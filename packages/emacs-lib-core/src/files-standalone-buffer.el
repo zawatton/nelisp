@@ -620,8 +620,19 @@ overhead, so the fallback is skipped while the native subr is in place.")
 
 (when (files--install-fallback-function-p 'buffer-string)
   (defun buffer-string ()
-    "Return the accessible current buffer contents, with properties."
-    (buffer-substring (point-min) (point-max))))
+  "Return the accessible current buffer contents, with properties."
+  (let* ((buffer (and (fboundp 'emacs-buffer--property-current-buffer)
+                      (emacs-buffer--property-current-buffer)))
+         (start (point-min))
+         (end (point-max))
+         (result (if (fboundp 'emacs-buffer--native-buffer-substring)
+                     (emacs-buffer--native-buffer-substring start end)
+                   (buffer-substring start end))))
+    (when (and buffer
+               (fboundp 'emacs-buffer--copy-buffer-properties-to-string)
+               (stringp result))
+      (emacs-buffer--copy-buffer-properties-to-string buffer start end result))
+    result)))
 
 (when (files--install-fallback-function-p 'erase-buffer)
   (defun erase-buffer ()
