@@ -6240,10 +6240,13 @@ strings, and empty-overlay after-strings, in the order redisplay emits them."
 (defun emacs-redisplay--next-render-boundary (position limit buffer overlays)
   "Return the next character-property or overlay boundary in BUFFER."
   (let* ((property-change
-          (when (and (emacs-redisplay--standard-buffer-p buffer)
-                     (fboundp 'next-char-property-change))
+          (cond
+           ;; A facade buffer has no property-change search: every
+           ;; character is its own run.
+           ((not (emacs-redisplay--standard-buffer-p buffer)) (1+ position))
+           ((fboundp 'next-char-property-change)
             (with-current-buffer buffer
-              (next-char-property-change position limit))))
+              (next-char-property-change position limit)))))
          (overlay-change
           (cond
            ((and overlays (emacs-redisplay--standard-buffer-p buffer)
@@ -15922,9 +15925,11 @@ replacement ranges render once, and overlay strings contribute to row width."
          (entries (car slice))
          (point-row 0) (index 0)
          ;; Shifted rows reuse old glyph vectors by key.  Track which vectors
-         ;; already belong to a processed row so no two rows share one.
-         (shift-owned (and (null numbers) (hash-table-p row-state-by-key)
-                           (make-hash-table :test #'eq)))
+         ;; already belong to a processed row so no two rows share one, and
+         ;; give a row built anew its own, so a saved state stays whole.
+         (owned (and (hash-table-p row-state-by-key)
+                     (make-hash-table :test #'eq)))
+         (shift-owned (and (null numbers) owned))
          (cache (emacs-redisplay-glyph-matrix-line-cache matrix))
          (dirty (emacs-redisplay-glyph-matrix-dirty-set matrix))
          ;; Cursor lookup accepts the trailing position of the last text
@@ -16155,13 +16160,13 @@ replacement ranges render once, and overlay strings contribute to row width."
                            (emacs-redisplay--glyph-row-state row t)
                            row entry numbers))
                   (aset dirty index t)))))
-            (when shift-owned
+            (when owned
               (let ((glyphs (emacs-redisplay-glyph-row-glyphs row)))
                 (cond
                  ((not reuse)
                   (setf (emacs-redisplay-glyph-row-glyphs row)
                         (make-vector (length glyphs) nil)))
-                 ((gethash glyphs shift-owned)
+                 ((gethash glyphs owned)
                   (setf (emacs-redisplay-glyph-row-glyphs row)
                         (copy-sequence glyphs))))))
             (if reuse
@@ -16212,8 +16217,8 @@ replacement ranges render once, and overlay strings contribute to row width."
                             (if (nth 8 entry) #x80000000 0)))
               (aset dirty index (or fresh-matrix-p
                                     (/= old-hash (emacs-redisplay-glyph-row-hash row)))))
-            (when shift-owned
-              (puthash (emacs-redisplay-glyph-row-glyphs row) t shift-owned))))))
+            (when owned
+              (puthash (emacs-redisplay-glyph-row-glyphs row) t owned))))))
     (when mode-p
       (let* ((r (1- height)) (row (aref rows r)) (old-hash (emacs-redisplay-glyph-row-hash row))
              (spans (car (aref new-fp 23)))

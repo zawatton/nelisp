@@ -99,7 +99,9 @@
     (emacs-command-loop-feed-events ?x ?y)
     (emacs-command-loop-read-event)
     (should (= ?x emacs-command-loop--last-input-event))
-    (should (= ?x emacs-command-loop--last-nonmenu-event))
+    ;; As in GNU, `read-event' leaves `last-nonmenu-event' alone; only a
+    ;; command's key sequence sets it.
+    (should-not emacs-command-loop--last-nonmenu-event)
     (emacs-command-loop-read-event)
     (should (= ?y emacs-command-loop--last-input-event))))
 
@@ -384,7 +386,7 @@
   ;; Its last output must still be dispatched before the wait returns.
   (let ((exited nil) output)
     (cl-letf (((symbol-function 'emacs-process-dispatch-pending)
-               (lambda (process just-this-one)
+               (lambda (process just-this-one &optional _adaptive)
                  (should (eq process 'child))
                  (should just-this-one)
                  (when exited (setq output "last output\n") t)))

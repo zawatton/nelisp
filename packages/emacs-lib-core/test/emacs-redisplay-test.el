@@ -345,7 +345,9 @@
                   ((symbol-function 'emacs-window-window-buffer)
                    (lambda (&optional _window) buffer))
                   ((symbol-function 'emacs-window-window-frame)
-                   (lambda (&optional _window) nil)))
+                   (lambda (&optional _window) nil))
+                  ((symbol-function 'emacs-window-window-parameter)
+                   (lambda (&rest _) nil)))
           (let ((formatted (emacs-redisplay-format-mode-line
                             (list source) nil window buffer)))
             (should (> (length formatted) 0))
@@ -1225,7 +1227,7 @@ still checks the face mutator when run without that task-specific file."
       (cl-letf (((symbol-function 'emacs-redisplay--window-xcb-p)
                  (lambda (_) t))
                 ((symbol-function 'emacs-redisplay--measure-pixel-font)
-                 (lambda (_char &optional _face) (cons 10 "test"))))
+                 (lambda (_char &optional _face _buffer) (cons 10 "test"))))
         (cl-labels
             ((matrix-row (text direction)
                (let ((buffer (generate-new-buffer " *xcb-plain-truncation*")))
@@ -1233,6 +1235,9 @@ still checks the face mutator when run without that task-specific file."
                      (progn
                        (with-current-buffer buffer
                          (insert text)
+                         ;; Point past the edge would scroll the line
+                         ;; sideways, as `auto-hscroll-mode' does in GNU.
+                         (goto-char (point-min))
                          (setq-local truncate-lines t)
                          (setq-local bidi-paragraph-direction direction))
                        (should (emacs-redisplay--plain-source-p
@@ -1408,7 +1413,7 @@ still checks the face mutator when run without that task-specific file."
                        (emacs-window-set-window-parameter
                         target 'ccore-hscroll columns)))
                     ((symbol-function 'emacs-redisplay--measure-pixel-font)
-                     (lambda (_char &optional _face) (cons 10 "test"))))
+                     (lambda (_char &optional _face _buffer) (cons 10 "test"))))
             (with-current-buffer buffer
               (insert "abcdefghijkl")
               (setq-local truncate-lines t)
@@ -2181,9 +2186,12 @@ merge is exercised without the upstream `nelisp-ovly' storage layer."
         (let* ((m   (emacs-redisplay-redisplay-window h w))
                (row (emacs-redisplay-glyph-row m 0))
                (vec (emacs-redisplay-glyph-row-glyphs row)))
-          ;; pos 1 ("a") becomes a 5-cell blank stretch; "X" follows at col 5
-          (should (= 5 (emacs-redisplay-glyph-width (aref vec 0))))
-          (should (eq ?\s (emacs-redisplay-glyph-char (aref vec 0))))
+          ;; pos 1 ("a") becomes a 5-cell blank stretch; "X" follows at col 5.
+          ;; A terminal has no stretch glyph: GNU's produce_stretch_glyph
+          ;; (xdisp.c) appends one blank glyph per column there.
+          (dotimes (column 5)
+            (should (= 1 (emacs-redisplay-glyph-width (aref vec column))))
+            (should (eq ?\s (emacs-redisplay-glyph-char (aref vec column)))))
           ;; the resolved spec is normalized to a list of specs
           (should (emacs-redisplay-glyph-display-spec (aref vec 0)))
           (should (eq ?X (emacs-redisplay-glyph-char (aref vec 5)))))))))
@@ -2203,8 +2211,10 @@ merge is exercised without the upstream `nelisp-ovly' storage layer."
                (vec (emacs-redisplay-glyph-row-glyphs row)))
           (should (eq ?a (emacs-redisplay-glyph-char (aref vec 0))))
           (should (eq ?b (emacs-redisplay-glyph-char (aref vec 1))))
-          (should (= 6 (emacs-redisplay-glyph-width (aref vec 2))))
-          (should (eq ?\s (emacs-redisplay-glyph-char (aref vec 2)))))))))
+          ;; One blank glyph per column, as GNU's terminal matrix has.
+          (cl-loop for column from 2 below 8
+                   do (should (= 1 (emacs-redisplay-glyph-width (aref vec column))))
+                   (should (eq ?\s (emacs-redisplay-glyph-char (aref vec column))))))))))
 
 (ert-deftest emacs-redisplay-test-display-space-pixel-metrics ()
   "GUI stretches keep their requested pixel advance and pixel alignment."
@@ -3945,7 +3955,7 @@ buffer char at the overlay's start position."
               ((symbol-function 'emacs-redisplay--pixel-default-face-signature)
                (lambda () nil))
               ((symbol-function 'emacs-redisplay--measure-pixel-font-1)
-               (lambda (_char _face)
+               (lambda (_char &optional _face _buffer)
                  (setq font-calls (1+ font-calls))
                  '(12 . "monospace"))))
       (should (equal '(:family "monospace")

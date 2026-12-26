@@ -351,7 +351,9 @@
 (ert-deftest emacs-frame-pixels-posn-at-point-falls-back-to-visible-cells ()
   (let* ((window (emacs-window--make-leaf nil 80 5))
          (cell (list window 1 20 30 8 16 2 3 "abc" 2)))
-    (let ((nelisp-gui-frontend--redisplay t))
+    ;; A live GUI answers from its glyph rows; the painted cells answer
+    ;; only without one.
+    (let ((nelisp-gui-frontend--redisplay nil))
       (cl-letf (((symbol-function 'emacs-window-selected-window)
                  (lambda () window))
                 ((symbol-function 'emacs-frame-pixels-query)
@@ -380,10 +382,11 @@
   (let ((bitmap 'emacs-frame-test--bitmap))
     (unwind-protect
         (progn
-          (define-fringe-bitmap bitmap [255 0] 2 8 'center)
-          (should (fringe-bitmap-p bitmap)))
-      (when (fboundp 'destroy-fringe-bitmap)
-        (destroy-fringe-bitmap bitmap)))))
+          ;; A GNU without a window system has no `fringe-bitmap-p', so
+          ;; test the functions the standalone runtime installs.
+          (emacs-frame--fallback-define-fringe-bitmap bitmap [255 0] 2 8 'center)
+          (should (emacs-frame--fallback-fringe-bitmap-p bitmap)))
+      (emacs-frame--fallback-destroy-fringe-bitmap bitmap))))
 
 (ert-deftest emacs-frame-backend-handler-replaces-the-primitive-once ()
   "A registered handler gets the call and may call the primitive itself."

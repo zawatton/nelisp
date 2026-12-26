@@ -3105,6 +3105,8 @@
            (matrix (emacs-redisplay--make-glyph-matrix
                     :rows (vector row0 row1) :width 3 :height 2 :window window)))
       (let ((nelisp-gui-frontend--redisplay handle))
+        ;; An earlier test may have left a killed buffer in the window.
+        (emacs-window-set-window-buffer window (current-buffer))
         (cl-letf (((symbol-function 'emacs-redisplay--get-matrix)
                    (lambda (&rest _args) matrix))
                   ((symbol-function 'emacs-window--redisplay-matrix-current-p)
@@ -3903,7 +3905,12 @@
        (setq draws nil)
        (emacs-window-set-window-point w 7)
        (nelisp-gui-pango-paint r h)
-       (should (equal (sort draws #'<) '(0 1)))
+       ;; Only the row the cursor left is drawn again, clipped to its cell.
+       ;; The new cursor goes over the retained text of its row, as GNU's
+       ;; `erase_phys_cursor' and `draw_phys_cursor_glyph' (xdisp.c) do.
+       (should (equal draws '(0)))
+       (should (equal '(1 . 0) (emacs-redisplay-glyph-matrix-cursor
+                                 (emacs-redisplay-glyph-matrix h w))))
        (setq draws nil nelisp-gui-pango-force-paint t)
        (nelisp-gui-pango-paint r h)
        (should (= (length draws) (emacs-window-window-height w)))))))
@@ -4159,7 +4166,10 @@ With HIDE, the end of the row is hidden, so its text is longer than its glyphs."
              (should (consp (aref inputs 1)))
              (should-not (keywordp (car (aref inputs 1))))
              (should (eq (and hide t) (> (- end start 1) used)))
+             ;; GNU shows a point inside the hidden text on the first dot
+             ;; of its ellipsis, whose position is where the text starts.
              (cl-loop
+              with fold = (and hide (car (overlays-in start end)))
               for point from start below end do
               (ert-info ((format "point %d" point))
                 (should
@@ -4169,7 +4179,12 @@ With HIDE, the end of the row is hidden, so its text is longer than its glyphs."
                                               (and glyph
                                                    (emacs-redisplay--effective-buf-pos
                                                     row glyph))))
-                                         (and position (>= position point))))
+                                         (and position
+                                              (>= position
+                                                  (if (and fold
+                                                           (< point (overlay-end fold)))
+                                                      (min point (overlay-start fold))
+                                                    point)))))
                                      vec)
                                     used))
                         (emacs-redisplay--cursor-for-point matrix point)))))))
@@ -5148,12 +5163,15 @@ mutation under the same face name)."
       (should-not (aref r 12)) (should-not (aref r 13)))))
 
 (ert-deftest gui-incremental/pango-fontset-runs-use-utf8-byte-ranges ()
+  ;; The rules are cached per frame; an earlier paint may have cached none.
   (cl-letf (((symbol-function 'emacs-cc-fontset-1--frame-rules)
              (lambda (&optional _) '(((#x3000 . #x9fff) . "IPAMincho")))))
+    (clrhash nelisp-gui-pango--frame-fontset-rules-cache)
     (should (equal (nelisp-gui-pango--font-family-runs "A日あ漢x")
                    (list (vector "IPAMincho" 1 10)))))
   (cl-letf (((symbol-function 'emacs-cc-fontset-1--frame-rules)
              (lambda (&optional _) '((?日 . "IPAMincho")))))
+    (clrhash nelisp-gui-pango--frame-fontset-rules-cache)
     (should (equal (nelisp-gui-pango--font-family-runs "日A日")
                    (list (vector "IPAMincho" 0 3)
                          (vector "IPAMincho" 4 7))))))
@@ -5460,6 +5478,7 @@ mutation under the same face name)."
                   ((symbol-function 'nelisp-gui-pango--redisplay-window-matrix)
                    (lambda (&rest _) nil))
                   ((symbol-function 'nelisp-gui-frontend--point) (lambda () 1))
+                  ((symbol-function 'set-window-point) #'ignore)
                   ((symbol-function 'emacs-window-window-start)
                    (lambda (&rest _) 1)))
           (nelisp-gui-frontend--paint))
