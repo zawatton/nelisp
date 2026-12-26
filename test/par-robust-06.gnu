@@ -87,35 +87,6 @@ frame-window-state-change 0,2 =nil
 frame-window-state-change 3 !wrong-type-argument frame-live-p t
 frame-window-state-change 4 !wrong-type-argument frame-live-p 0
 frame-window-state-change 5-29 !wrong-type-argument frame-live-p $1
-frame-windows-min-size 1 !wrong-number-of-arguments #<subr frame-windows-min-size> 5
-frame-windows-min-size 3,31 !error "t is not a live frame"
-frame-windows-min-size 4,32 !error "0 is not a live frame"
-frame-windows-min-size 5,33 !error "1 is not a live frame"
-frame-windows-min-size 6,34 !error "-1 is not a live frame"
-frame-windows-min-size 7,35 !error "2305843009213693951 is not a live frame"
-frame-windows-min-size 8,36 !error "-2305843009213693952 is not a live frame"
-frame-windows-min-size 9,37 !error "1208925819614629174706176 is not a live frame"
-frame-windows-min-size 10,38 !error "-1208925819614629174706176 is not a live frame"
-frame-windows-min-size 11,39 !error "1.5 is not a live frame"
-frame-windows-min-size 12,40 !error "1.0e+INF is not a live frame"
-frame-windows-min-size 13,41 !error "0.0e+NaN is not a live frame"
-frame-windows-min-size 14,42 !error " is not a live frame"
-frame-windows-min-size 15,43 !error "abc is not a live frame"
-frame-windows-min-size 16,44 !error "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100022]
-frame-windows-min-size 17,45 !error "\x65e5\x672c\x8a9e\x00e9 is not a live frame"
-frame-windows-min-size 18,46 !error "\310\377\0 is not a live frame"
-frame-windows-min-size 19,47 !error "rf-sym is not a live frame"
-frame-windows-min-size 20,48 !error ":rf-key is not a live frame"
-frame-windows-min-size 21,49 !error "(1 2 3) is not a live frame"
-frame-windows-min-size 22,50 !error "(1 2 3 1 2 . #2) is not a live frame"
-frame-windows-min-size 23,51 !error "(1 . 2) is not a live frame"
-frame-windows-min-size 24,52 !error "[1 2] is not a live frame"
-frame-windows-min-size 25,53 !error "[] is not a live frame"
-frame-windows-min-size 26,54 !error "#<killed buffer> is not a live frame"
-frame-windows-min-size 27,55 !error "#<marker in no buffer> is not a live frame"
-frame-windows-min-size 28,56 !error "#s(hash-table) is not a live frame"
-frame-windows-min-size 29,57 !error "#[(&rest _) (nil) (t)] is not a live frame"
-frame-windows-min-size 58-84 =10
 framep 2-29 =nil
 frexp 2 !wrong-type-argument numberp nil
 frexp 3 !wrong-type-argument numberp t

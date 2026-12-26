@@ -248,7 +248,8 @@ NOT_IN_ROWS = {'send-string-to-terminal', 'ding', 'self-insert-command'}
 MACHINE_DEPENDENT = re.compile(
     r'libxml-.*|.*network.*|file-(?:readable|writable|executable)-p|file-accessible-directory-p'
     r'|access-file|set-file-(?:modes|times)|open-dribble-file|make-symbolic-link.*'
-    r'|make-process|buffer-chars-modified-tick')
+    r'|make-process|buffer-chars-modified-tick'
+    r'|define-fringe-bitmap|frame-char-(?:height|width)|frame-windows-min-size|write-region')
 
 
 def run_row(kind, args, path):

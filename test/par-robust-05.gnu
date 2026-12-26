@@ -12,12 +12,6 @@ file-directory-p 4 !wrong-type-argument stringp 0
 file-directory-p 5-13,19-29 !wrong-type-argument stringp $1
 file-directory-p 16 =nil
 file-directory-p 18 !wrong-type-argument filenamep $1
-file-executable-p 2 !wrong-type-argument stringp nil
-file-executable-p 3 !wrong-type-argument stringp t
-file-executable-p 4 !wrong-type-argument stringp 0
-file-executable-p 5-13,19-29 !wrong-type-argument stringp $1
-file-executable-p 16 =nil
-file-executable-p 18 !wrong-type-argument filenamep $1
 file-exists-p 2 !wrong-type-argument stringp nil
 file-exists-p 3 !wrong-type-argument stringp t
 file-exists-p 4 !wrong-type-argument stringp 0
@@ -97,12 +91,6 @@ file-newer-than-file-p 6-14,20-30,34-41,47-84 !wrong-type-argument stringp $1
 file-newer-than-file-p 15-16,18 =nil
 file-newer-than-file-p 19 !wrong-type-argument filenamep $1
 file-newer-than-file-p 42-46 !wrong-type-argument stringp $2
-file-readable-p 2 !wrong-type-argument stringp nil
-file-readable-p 3 !wrong-type-argument stringp t
-file-readable-p 4 !wrong-type-argument stringp 0
-file-readable-p 5-13,19-29 !wrong-type-argument stringp $1
-file-readable-p 16 =nil
-file-readable-p 18 !wrong-type-argument filenamep $1
 file-regular-p 2 !wrong-type-argument stringp nil
 file-regular-p 3 !wrong-type-argument stringp t
 file-regular-p 4 !wrong-type-argument stringp 0
@@ -124,12 +112,6 @@ file-system-info 2 !wrong-type-argument stringp nil
 file-system-info 3 !wrong-type-argument stringp t
 file-system-info 4 !wrong-type-argument stringp 0
 file-system-info 5-13,19-29 !wrong-type-argument stringp $1
-file-writable-p 2 !wrong-type-argument stringp nil
-file-writable-p 3 !wrong-type-argument stringp t
-file-writable-p 4 !wrong-type-argument stringp 0
-file-writable-p 5-13,19-29 !wrong-type-argument stringp $1
-file-writable-p 14 =nil
-file-writable-p 18 !wrong-type-argument filenamep $1
 fillarray 3,31 !wrong-type-argument arrayp nil
 fillarray 4,32 !wrong-type-argument arrayp t
 fillarray 5,33 !wrong-type-argument arrayp 0
@@ -276,9 +258,6 @@ format-message 13-16,41-44 =$1
 format-mode-line 2-13,15-41,43-68,70-85 =""
 format-mode-line 14,42 =$1
 format-mode-line 69 =$2
-format-network-address 2-13,19-20,24-41,47-48,52-84 =nil
-format-network-address 14-18,42-46 =$1
-format-network-address 21-23,49-51 ="<Family 1>"
 format-time-string 2,30 !wrong-type-argument stringp nil
 format-time-string 3,31 !wrong-type-argument stringp t
 format-time-string 4,32 !wrong-type-argument stringp 0
@@ -324,14 +303,6 @@ frame-bottom-divider-width 0,2 =0
 frame-bottom-divider-width 3 !wrong-type-argument framep t
 frame-bottom-divider-width 4 !wrong-type-argument framep 0
 frame-bottom-divider-width 5-29 !wrong-type-argument framep $1
-frame-char-height 0,2 =1
-frame-char-height 3 !wrong-type-argument framep t
-frame-char-height 4 !wrong-type-argument framep 0
-frame-char-height 5-29 !wrong-type-argument framep $1
-frame-char-width 0,2 =1
-frame-char-width 3 !wrong-type-argument framep t
-frame-char-width 4 !wrong-type-argument framep 0
-frame-char-width 5-29 !wrong-type-argument framep $1
 frame-child-frame-border-width 0,2 =0
 frame-child-frame-border-width 3 !wrong-type-argument framep t
 frame-child-frame-border-width 4 !wrong-type-argument framep 0

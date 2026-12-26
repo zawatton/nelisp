@@ -307,31 +307,11 @@ set-default-toplevel-value 6-19,22-30,34-46,49-84 !wrong-type-argument symbolp $
 set-default-toplevel-value 20,47 =nil
 set-default-toplevel-value 48 !setting-constant $1
 set-file-acl 3-84 =nil
-set-file-modes 3,58 !wrong-type-argument fixnump nil
-set-file-modes 4,59 !wrong-type-argument fixnump t
-set-file-modes 5,33 !wrong-type-argument stringp 0
-set-file-modes 6-9,34-41,47-57,60-63,85-112 !wrong-type-argument stringp $1
-set-file-modes 10-15,20-21,26 !wrong-type-argument fixnump $1
-set-file-modes 16-19,22-25,27-30,64-84 !wrong-type-argument fixnump $2
-set-file-modes 31 !wrong-type-argument stringp nil
-set-file-modes 32 !wrong-type-argument stringp t
-set-file-modes 42 !file-missing "Doing chmod" "No such file or directory" "/nonexistent-rf"
-set-file-modes 43 !file-missing "Doing chmod" "No such file or directory" "/nonexistent-rf/abc"
-set-file-modes 45 !file-missing "Doing chmod" "No such file or directory" "/nonexistent-rf/\x65e5\x672c\x8a9e\x00e9"
-set-file-modes 46 !wrong-type-argument filenamep $1
 set-file-selinux-context 3,31 !wrong-type-argument stringp nil
 set-file-selinux-context 4,32 !wrong-type-argument stringp t
 set-file-selinux-context 5,33 !wrong-type-argument stringp 0
 set-file-selinux-context 6-14,20-30,34-41,47-84 !wrong-type-argument stringp $1
 set-file-selinux-context 15-18,42-45 =nil
-set-file-times 2,30 !wrong-type-argument stringp nil
-set-file-times 3,31 !wrong-type-argument stringp t
-set-file-times 4,32 !wrong-type-argument stringp 0
-set-file-times 5-13,19-29,33-41,47-57,59-63,66,76-78,85-112 !wrong-type-argument stringp $1
-set-file-times 14,42 !file-missing "Setting file times" "No such file or directory" "/nonexistent-rf"
-set-file-times 15,43 !file-missing "Setting file times" "No such file or directory" "/nonexistent-rf/abc"
-set-file-times 17,45 !file-missing "Setting file times" "No such file or directory" "/nonexistent-rf/\x65e5\x672c\x8a9e\x00e9"
-set-file-times 18,46 !wrong-type-argument filenamep $1
 set-frame-height 3 !wrong-type-argument integerp nil
 set-frame-height 4,32 !wrong-type-argument frame-live-p t
 set-frame-height 5,33 !wrong-type-argument frame-live-p 0

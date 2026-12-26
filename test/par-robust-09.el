@@ -9,13 +9,11 @@
 (rf-row 'make-mutex 0 1 nil '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29)) ; differs: 1 error-data, 22 no-error, 7 value
 (rf-row 'make-overlay 2 5 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'make-pipe-process 0 nil nil '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111)) ; differs: 111 no-error, 1 value
-(rf-row 'make-process 0 nil nil '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111)) ; differs: 111 error-symbol, 1 spurious-error
 (rf-row 'make-record 3 3 nil '())
 (rf-row 'make-serial-process 0 nil nil '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111)) ; differs: 55 error-data, 56 error-symbol, 1 spurious-error
 (rf-row 'make-sparse-keymap 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'make-string 2 3 nil '(35)) ; differs: 1 error-data
 (rf-row 'make-symbol 1 1 nil '(18)) ; differs: 1 value
-(rf-row 'make-symbolic-link 2 3 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'make-temp-file-internal 4 4 nil '(0 1 2 15 16 17 18 19)) ; differs: 5 error-data, 3 varies in GNU
 (rf-row 'make-temp-name 1 1 nil '(0 1 14 15 16 17 18)) ; differs: 2 error-data, 2 no-error, 3 varies in GNU
 (rf-row 'make-terminal-frame 1 1 nil '(0 1)) ; differs: 2 error-data

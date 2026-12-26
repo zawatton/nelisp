@@ -11,7 +11,6 @@
 (rf-row 'set-minibuffer-window 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'set-mouse-pixel-position 3 3 nil '(0 1 2 3 31)) ; differs: 4 error-data, 1 no-error
 (rf-row 'set-mouse-position 3 3 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'set-network-process-option 3 4 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'set-output-flow-control 1 2 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'set-process-buffer 2 2 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'set-process-coding-system 1 3 nil '(0 1)) ; differs: 2 error-data

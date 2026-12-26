@@ -21,9 +21,6 @@ define-coding-system-internal 4,32 !wrong-type-argument symbolp 0
 define-coding-system-internal 5-18,21-29,33-45,48-110 !wrong-type-argument symbolp $1
 define-coding-system-internal 19-20 !wrong-type-argument characterp $1
 define-coding-system-internal 30-31,46-47 !wrong-type-argument symbolp $2
-define-fringe-bitmap 0 !wrong-number-of-arguments #<subr define-fringe-bitmap> 0
-define-fringe-bitmap 1 !wrong-number-of-arguments #<subr define-fringe-bitmap> 1
-define-fringe-bitmap 2 !wrong-number-of-arguments #<subr define-fringe-bitmap> 6
 define-hash-table-test 3 =(nil nil)
 define-hash-table-test 4 =(t t)
 define-hash-table-test 5,33 !wrong-type-argument symbolp 0
@@ -434,9 +431,3 @@ field-string-no-properties 4 !args-out-of-range 0
 field-string-no-properties 6-8 !args-out-of-range $1
 field-string-no-properties 11-26,28-29 !wrong-type-argument integer-or-marker-p $1
 field-string-no-properties 27 !error "Marker does not point anywhere"
-file-accessible-directory-p 2 !wrong-type-argument stringp nil
-file-accessible-directory-p 3 !wrong-type-argument stringp t
-file-accessible-directory-p 4 !wrong-type-argument stringp 0
-file-accessible-directory-p 5-13,19-29 !wrong-type-argument stringp $1
-file-accessible-directory-p 16 =nil
-file-accessible-directory-p 18 !wrong-type-argument filenamep $1
