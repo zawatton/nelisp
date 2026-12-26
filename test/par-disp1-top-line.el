@@ -1,0 +1,11 @@
+;;; par-disp1-top-line.el --- batch windows below the menu bar -*- lexical-binding: t; -*-
+(princ (format "%S\n" (list (window-top-line) (window-edges))))
+(split-window)
+(princ (format "%S\n" (list (mapcar #'window-top-line (window-list))
+                            (mapcar #'window-edges (window-list))
+                            (window-edges (minibuffer-window)))))
+(delete-other-windows)
+(split-window nil nil t)
+(princ (format "%S\n" (mapcar #'window-edges (window-list))))
+(delete-other-windows)
+(princ (format "%S\n" (list (window-top-line) (window-edges))))
