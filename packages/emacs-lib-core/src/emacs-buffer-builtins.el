@@ -4539,6 +4539,8 @@ off here.  The registers are read again after the before hooks."
        (null emacs-buffer-builtins--after-change-buffer)
        (null emacs-buffer-builtins--indirect-made)
        (not (emacs-buffer-builtins--first-change-p))
+       ;; Overlays may have modification hooks; the full path reports them.
+       (null (nelisp-buffer-overlays nelisp--current-buffer))
        (let ((replacement
               (if (and fixedcase literal)
                   newtext
@@ -4645,7 +4647,10 @@ OLD at BEG..END was replaced by text now ending, after OLD, at NEW-END."
 		 ;; buffer, else point ends HI plus the size change.
 		 (first-change (and (not inhibit-modification-hooks)
 				    (emacs-buffer-builtins--first-change-p)))
-		 (size (and (or before-change-functions first-change) (buffer-size))))
+		 (overlays (and (not inhibit-modification-hooks)
+				(nelisp-buffer-overlays nelisp--current-buffer)))
+		 (size (and (or before-change-functions first-change overlays)
+			    (buffer-size))))
             (emacs-buffer-builtins--barf-if-buffer-read-only lo (if (= lo hi) nil hi))
             ;; replace_range notifies once: before-change for the match, then
             ;; after-change for the replacement with the match's old length.
@@ -4653,6 +4658,9 @@ OLD at BEG..END was replaced by text now ending, after OLD, at NEW-END."
               (run-hooks 'first-change-hook))
             (when before-change-functions
               (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi))
+            (when overlays
+              (let ((inhibit-modification-hooks t))
+                (emacs-buffer-builtins--report-overlay-modification lo hi nil)))
             (prog1 (let ((inhibit-modification-hooks t))
                      (prog1 (emacs-buffer-builtins--replace-recording
                              sub newtext fixedcase literal subexp)
@@ -4664,7 +4672,11 @@ OLD at BEG..END was replaced by text now ending, after OLD, at NEW-END."
                            (emacs-buffer-builtins--update-match-data lo hi size)))))
               (when after-change-functions
 		(emacs-buffer-builtins--run-change-hook
-		 'after-change-functions lo (+ hi size) (- hi lo))))))))))
+		 'after-change-functions lo (+ hi size) (- hi lo)))
+              (when overlays
+                (let ((inhibit-modification-hooks t))
+                  (emacs-buffer-builtins--report-overlay-modification
+                   lo (+ hi size) t (- hi lo)))))))))))
 
 ;; A named wrapper, as for `delete-region'; reloading must not wrap twice.
 ;; It is no advice any more, but keeps its name: the native row and tier
