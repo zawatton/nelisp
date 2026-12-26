@@ -1,0 +1,12 @@
+;;; par-cxman2-defsubst-declare.el --- Definition macros calls -*- lexical-binding: t; -*-
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'ERR (car err) (cdr err)))))
+(defsubst cxman2-subst-plus (x) (+ x 1))
+(defsubst cxman2-subst-nil (x) x)
+(prin1 (list 'defsubst-normal (cxman2-subst-plus 2))) (terpri)
+(prin1 (list 'defsubst-edge (cxman2-subst-nil nil))) (terpri)
+(prin1 (list 'defsubst-wrong (cxman2-capture (lambda () (eval '(defsubst 17 (x) x))))) ) (terpri)
+(prin1 (list 'declare-function-normal (declare-function cxman2-external "not-loaded" (x)))) (terpri)
+(prin1 (list 'declare-function-edge (declare-function cxman2-external nil t))) (terpri)
+(prin1 (list 'declare-function-wrong (declare-function 17 nil nil))) (terpri)
