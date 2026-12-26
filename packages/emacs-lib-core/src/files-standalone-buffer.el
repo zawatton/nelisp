@@ -1394,6 +1394,9 @@ whole search reads the text about twice."
   (when (file-directory-p filename)
     (signal 'file-error (list "Read error" "Is a directory" filename)))
   (let* ((coding (and (boundp 'coding-system-for-read) coding-system-for-read))
+         ;; fileio.c: `auto-save-coding' is not a coding system; it asks
+         ;; for the format auto-save files are written in.
+         (coding (if (eq coding 'auto-save-coding) 'utf-8-emacs-unix coding))
          (base (and coding (symbolp coding) (coding-system-base coding)))
          ;; `undecided' and `prefer-utf-8' detect the coding like no coding
          ;; system at all; their line-end suffix is still honoured.
