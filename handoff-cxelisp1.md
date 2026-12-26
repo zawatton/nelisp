@@ -182,3 +182,6 @@ Additional `cl-seq` edge row: `par-cxelisp1-cl-seq` compares `cl-subseq`, `cl-re
 
 
 Second `seq` edge row: `par-cxelisp1-seq-more` covers `seq-map`, `seq-take`, `seq-drop`, and `seq-empty-p` over 11 inputs each (44 guarded outputs), all equal. Counts now: 839 `par-*.el` files, 825 runnable rows, 156,973 expected/actual outputs, 156,967 equal, 6 left.
+
+
+Macro/compiled parity added: `par-cxelisp1-pcase` covers ten normalized macroexpansions (gensyms normalized by object identity) and four interpreted versus byte-compiled behavior triplets. All 14 outputs match. Counts now: 840 `par-*.el` files, 826 runnable rows, 156,987 expected/actual outputs, 156,981 equal, 6 left.
