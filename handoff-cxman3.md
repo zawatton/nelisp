@@ -4,6 +4,7 @@
 
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
+- Current custom rows reference 95 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
 - Executable focused groups compared: 74; equal: 60; different: 14; fixed: 14; known differences left in the sampled groups: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
@@ -51,4 +52,4 @@
 
 ## Next
 
-- Continue from the next `buffers.texi` example group and add normal, edge, and wrong-argument cases for more documented names. Keep ranking differences by likely use in real Lisp.
+- Continue systematic per-name normal/edge/wrong-argument cases and executable manual examples, starting with the remaining common buffer/search names. Keep ranking differences by likely use in real Lisp.
