@@ -306,3 +306,6 @@ Latest focused requested-library sweep: all 88 `par-cxelisp1-*.el` rows complete
 Latest full repository sweep after all additions: 864 row files; 850 completed; 14 excluded. There are 5 mismatching rows: `par-nested-env2` (3 real closure output diffs), `par-startup` (2 real closure output diffs), `par-r96-checker-launch` (environment override false positive), `par-cxelisp1-kill-process` (one parallel timing row missing), and `par-subprocess` (one parallel timing row missing). Aggregate expected/actual counts are 157,392/157,390; the two-row shortfall is from those parallel timing differences. `par-cxelisp1-*` focused sweep: 88/88 rows complete, 0 differences.
 
 The prior handoff arithmetic was off by one file and overcounted output totals. Use the latest totals above as authoritative.
+
+
+`cl-macs` keyword/type row added from GNU `cl-macs-tests.el`: 12 calls cover `cl-function` keyword behavior, `cl-the` assertions and evaluation count, `cl-return` and `cl-return-from`, plus interpreted and byte-compiled calls. Runtime and Anvil golden check pass. Counts now: 865 files, 851 runnable, 157,404 expected outputs, 157,399 equal, 5 left.

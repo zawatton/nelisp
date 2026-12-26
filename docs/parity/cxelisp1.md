@@ -135,3 +135,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | url-util extra helpers | entity escaping, hex decoding, percentages, URL date/path/encoding helpers | 12 | 12 | 0 | Covers hex digit cases, nil/path queries, normalization, truncation and fixed-time date output; all match. |
 
 | cl-seq list/tree helpers | `cl-member-if`, association variants, `cl-nsubstitute-if`, `cl-subst-if`, `cl-sublis`, `cl-merge` | 12 | 12 | 0 | Covers predicate lookup, alists, destructive/non-destructive tree substitution and sorted merge; all match. |
+
+| cl-macs keyword and type macros | `cl-function`, `cl-the`, `cl-return`, `cl-return-from` | 12 | 12 | 0 | Based on GNU `cl-macs-tests.el`: keyword ordering/defaults/errors, typed values, return control flow, and interpreted/byte-compiled calls match. |
