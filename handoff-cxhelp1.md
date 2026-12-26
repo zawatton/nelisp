@@ -7,7 +7,7 @@
 - Key family row: bound user command matches across `describe-key`, `describe-key-briefly`, and `where-is-internal`; `C-h C-h` resolves correctly but its help differs in implementation kind (GNU byte-code, runtime interpreted). This is recorded as the gui2-owned metadata group.
 - Dedicated source attribution row: 1 compared, 1 equal.
 - `describe-mode` fundamental-mode buffer row: 1 compared, 0 equal (268/318 lines match); GNU source header attribution fixed, remaining minor-mode listing and text differences remain.
-- Sparse `describe-keymap` row matches (1/1). Global `describe-bindings` differs: GNU 2,251 help lines, runtime 2,110; first difference is key listing alignment/bindings.
+- Sparse `describe-keymap` row matches (1/1). Global `describe-bindings` differs: GNU 2,251 lines, runtime 2,110; runtime adds frame/mode-line/tab-line mouse bindings and has different key alignment. I fetched `origin/cloud/gui2` (tip `5b7d5f319`); its relevant frame/menu/command-loop work is separate, and no changes from it were applied. Leave frame/menu binding inventory to that task.
 - Apropos row: `apropos-command`, `apropos-variable`, and `apropos` match for controlled symbols. `apropos-documentation` is left: runtime signals `wrong-type-argument (stringp nil)` in `apropos--map-preloaded-atoms` at `regexp-quote`; likely tied to missing documentation metadata, avoid duplicating cloud/gui2 without checking ownership.
 - Face/symbol/char/text-property rows: 4/4 equal. Runtime maps default face `:fontset` `unspecified` to GNU nil, and maps `emacs-internal` encoding to `no-conversion`; both have ERT coverage.
 - Customize variable/group/face/save row: 1 compared, 1 equal; GNU `custom-file` also needs non-nil `user-init-file` under `-Q`.
