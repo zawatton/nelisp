@@ -206,3 +206,6 @@ The `wid-edit` probe attempts did not reach valid widget behavior: a tool argume
 
 
 `cl-extra` row added: ten guarded calls cover `cl-pairlis`, `cl-subst`, `cl-tree-equal`, and `cl-delete-duplicates`, including sequence forms, dotted trees and destructive state; all match. Counts now: 846 `par-*.el` files, 832 runnable rows, 157,104 expected/actual outputs, 157,098 equal, 6 left. Next: continue library coverage; the six remaining outputs are closure free-variable trimming and still require an active evaluator construction design.
+
+
+`cl-macs` loop coverage added: ten normalized `cl-loop` expansions and ten interpreted/byte-compiled behavior outputs (20 total), all match. An initial invalid `return-from` test was corrected to GNU's `cl-return-from`. Counts now: 847 `par-*.el` files, 833 runnable rows, 157,124 expected/actual outputs, 157,118 equal, 6 left.
