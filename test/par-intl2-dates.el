@@ -1,4 +1,4 @@
-;;; par-intl2-time.el --- time formatting, parsing and arithmetic -*- lexical-binding: t; -*-
+;;; par-intl2-dates.el --- time formatting, parsing and arithmetic -*- lexical-binding: t; -*-
 
 (require 'parse-time)
 (require 'iso8601)
@@ -168,4 +168,4 @@
                                 (decoded-time-add d (make-decoded-time :year -1 :day 40 :second 100))
                                 (date-ordinal-to-time (nth 5 d) 60))))))
 
-;;; par-intl2-time.el ends here
+;;; par-intl2-dates.el ends here
