@@ -1,0 +1,7 @@
+((insert-in-front-hooks nil 2 2) (insert-in-front-hooks t 2 3 0))
+((modification-hooks nil 4 5) (modification-hooks t 4 5 1))
+("12" ((t nil 1 3) (t t 1 3 2)) "yy34x1" 3 3)
+("23" ((t nil 2 4) (t t 2 4 2)) "1yy4x1" 4 4)
+("34" ((t nil 3 5) (t t 3 5 2)) "12yyx1" 5 5)
+("4" nil "123yyx1" 6 6)
+("x1" nil "1234yy" 7 7)
