@@ -399,7 +399,8 @@
 # scripts/nelisp-boot-image.el; see its `pinned-kernel-call' line.
 # 2026-12-26 r189: 8583 + 12, the lib2 merge (scripts/nelisp-boot-image.el 29 -> 41, the application start above;
 # the merge base of the lane held 8523 calls, three under its baseline, so the lane itself raised the baseline by 9 only).
-unsafe-call 8595
+# 8595 -> 8596, the arm64 Linux clock (see `nelisp-standalone-build.el' below).
+unsafe-call 8596
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -696,7 +697,9 @@ pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 103
 # 2026-12-26 (r188): 7157 -> 7194, the prepared call and the hash-table entries described at the total.
 # 2026-12-26 (editmerge1): 7157 -> 7169, the twelve reads and stores of the native editing lane described at the total.
 # 2026-12-26 (r188): 7206 -> 7209, `nl_bi_process_wait_sync_code': one reserved status word, written, passed to wait4 and read.
-pinned-kernel-call scripts/nelisp-standalone-build.el 7210
+# 2026-12-26 r189 (arm64 merge): 7210 -> 7211, the gettimeofday call of `nl_os_unix_usec' for arm64 Linux,
+# which numbers it 169 and has no time(2).
+pinned-kernel-call scripts/nelisp-standalone-build.el 7211
 # 2026-12-25 (r185): new, reviewed.  The word entry of the variable lookup reads back the out word it reserved
 # in its own frame, only when the shared lookup reported success.
 pinned-kernel-call lisp/nelisp-cc-evalport-env-leaves-simple.el 1

@@ -3366,6 +3366,67 @@ without the async core and process adapter that define the standard names."
                    (cons (cons 'nl_os_interpreted_syscall (cdr pattern))
                          '(syscall-direct different))))))
 
+(defun nelisp-standalone-target-test--syscall-numbers (compiler names)
+  "Return the numbers that COMPILER's kernel headers give the calls NAMES.
+A name that the headers lack gives nil."
+  (with-temp-buffer
+    (insert "#include <asm/unistd.h>\n")
+    (dolist (name names) (insert (format "answer __NR_%s\n" name)))
+    (let ((status (call-process-region nil nil compiler t t nil
+                                       "-E" "-P" "-x" "c" "-"))
+          (numbers nil))
+      (should (equal status 0))
+      (goto-char (point-min))
+      (while (re-search-forward "^answer \\(.*\\)$" nil t)
+        (push (and (string-match-p "\\`[0-9]+\\'" (match-string 1))
+                   (string-to-number (match-string 1)))
+              numbers))
+      (nreverse numbers))))
+
+(ert-deftest nelisp-standalone-target/linux-aarch64-syscall-numbers ()
+  "Both number columns of the table are what the kernel headers say."
+  (skip-unless (and (executable-find "gcc")
+                    (executable-find "aarch64-linux-gnu-gcc")
+                    (string-prefix-p "x86_64" system-configuration)))
+  (let ((names '("write" "mmap" "munmap" "ioctl" "getpid" "clone" "fork" "exit"
+                 "pivot_root" "mount" "gettid" "exit_group" "unshare")))
+    (should (equal (mapcar #'car nelisp-standalone--linux-aarch64-syscall-table)
+                   (nelisp-standalone-target-test--syscall-numbers "gcc" names)))
+    (should (equal (mapcar (lambda (row) (nth 2 row))
+                           nelisp-standalone--linux-aarch64-syscall-table)
+                   ;; arm64 has no fork; clone does its work.
+                   (nelisp-standalone-target-test--syscall-numbers
+                    "aarch64-linux-gnu-gcc" (cl-substitute "clone" "fork" names
+                                                           :test #'equal))))))
+
+(ert-deftest nelisp-standalone-target/linux-aarch64-syscall-walk ()
+  (let* ((call '(syscall-direct 9 0 n 3 34 -1 0))
+         (source `(seq (defun f (n) ,call (syscall-direct 57 fd 0 0 0 0 0)
+                         (syscall-direct 57 0 0 0 0 0 0)
+                         (syscall-direct 56 -100 path 0 0 0 0)
+                         (syscall-direct 56 768 sp 0 0 0 0)
+                         (syscall-direct nr 9 0 0 0 0 0))
+                       . ,(make-list 3000 call)))
+         (copy (copy-tree source)))
+    (cl-letf (((symbol-function 'nelisp-standalone-arena-rewrite-target)
+               (lambda (&rest _) 'linux-aarch64)))
+      (let ((actual (nelisp-standalone--linux-aarch64-syscalls source)))
+        (should (equal source copy))
+        (should (equal (nth 1 actual)
+                       '(defun f (n) (syscall-direct 222 0 n 3 34 -1 0)
+                          (syscall-direct 57 fd 0 0 0 0 0)
+                          (syscall-direct 220 17 0 0 0 0 0)
+                          (syscall-direct 56 -100 path 0 0 0 0)
+                          (syscall-direct 220 768 sp 0 0 0 0)
+                          (syscall-direct nr 9 0 0 0 0 0))))
+        (should (equal (car (last actual)) '(syscall-direct 222 0 n 3 34 -1 0)))
+        ;; Doing it twice changes nothing more.
+        (should (equal actual (nelisp-standalone--linux-aarch64-syscalls actual)))))
+    (dolist (target '(linux-x86_64 macos-aarch64 windows-x86_64))
+      (cl-letf (((symbol-function 'nelisp-standalone-arena-rewrite-target)
+                 (lambda (&rest _) target)))
+        (should (eq source (nelisp-standalone--linux-aarch64-syscalls source)))))))
+
 (ert-deftest nelisp-standalone-target-reload-refuses-frozen-capabilities ()
   "Mutable GC dispatch cannot receive a source-frozen closure capability."
   (let ((process-environment (copy-sequence process-environment)) (called nil))

@@ -19,6 +19,10 @@
 
 (require 'ert)
 (require 'cl-lib)
+(require 'nelisp-arm64-test-support
+         (expand-file-name "nelisp-arm64-test-support"
+                           (file-name-directory
+                            (or load-file-name buffer-file-name))))
 
 (let* ((this (or load-file-name buffer-file-name))
        (test-dir (and this (file-name-directory this)))
@@ -39,17 +43,6 @@
     (let ((coding-system-for-read 'no-conversion))
       (insert-file-contents-literally path))
     (buffer-substring-no-properties (point-min) (point-max))))
-
-(defun nelisp-crt0-arm64-test--aarch64-host-p ()
-  "Return non-nil when running on aarch64 Linux (= can exec the binary)."
-  (and (memq system-type '(gnu/linux gnu))
-       (let ((machine (or (getenv "MACHINE")
-                          (and (boundp 'system-configuration)
-                               system-configuration)
-                          "")))
-         (string-match-p "aarch64\\|arm64" machine))))
-
-;; ---------------------------------------------------------------- §1 encoders
 
 (ert-deftest nelisp-crt0-arm64-encode-inst-shape ()
   "32-bit instruction WORD emits 4 little-endian bytes."
@@ -387,26 +380,13 @@ Spelled-out: MOVZ X8, #93, LSL #0; 0xD2800BA8.  Note: the literal
       (ignore-errors (delete-file path)))))
 
 (ert-deftest nelisp-crt0-arm64-emit-hello-world-exec ()
-  "End-to-end: exec the emitted hello-world binary on aarch64 host.
-Skipped on x86_64 / non-Linux because the kernel cannot load
-EM_AARCH64 binaries without qemu-aarch64 binfmt."
-  (skip-unless (nelisp-crt0-arm64-test--aarch64-host-p))
-  (let ((path   (make-temp-file "nelisp-crt0-arm64-hello-exec-"))
-        (output (make-temp-file "nelisp-crt0-arm64-hello-out-")))
+  "End-to-end: run the emitted hello-world program, under qemu off aarch64."
+  (let ((path (make-temp-file "nelisp-crt0-arm64-hello-exec-")))
     (unwind-protect
         (progn
           (nelisp-crt0-arm64-emit-hello-world path)
-          (let ((rc (call-process path nil (list :file output) nil)))
-            (should (eq rc 0))
-            (should
-             (equal
-              (with-temp-buffer
-                (set-buffer-multibyte nil)
-                (insert-file-contents-literally output)
-                (buffer-substring-no-properties (point-min) (point-max)))
-              (unibyte-string ?h ?e ?l ?l ?o ?\n)))))
-      (ignore-errors (delete-file path))
-      (ignore-errors (delete-file output)))))
+          (should (equal (nelisp-arm64-test-run path) '(0 . "hello\n"))))
+      (ignore-errors (delete-file path)))))
 
 (provide 'nelisp-crt0-arm64-test)
 

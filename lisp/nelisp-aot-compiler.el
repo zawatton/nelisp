@@ -13427,7 +13427,7 @@ functions `((NAME . ARITY) ...)'."
       (signal 'nelisp-aot-compiler-error (list :frame-alloc-bad-size sexp)))
     (let ((node
            (nelisp-aot-compiler--parse-value
-            (if (eq nelisp-aot-compiler--arch 'x86_64)
+            (if (memq nelisp-aot-compiler--arch '(x86_64 aarch64))
                 (list 'frame-alloc (cadr sexp))
               (list 'alloc-bytes (cadr sexp) 8))
             env fenv defuns)))
@@ -13450,7 +13450,9 @@ functions `((NAME . ARITY) ...)'."
       (unless nelisp-aot-compiler--next-rt-let-slot
         (signal 'nelisp-aot-compiler-error
                 (list :frame-alloc-requires-defun-context sexp)))
-      (let* ((nslots (/ (+ nbytes 7) 8))
+      ;; A frame slot is 16 bytes on aarch64 and 8 elsewhere.
+      (let* ((slot-size (if (eq nelisp-aot-compiler--arch 'aarch64) 16 8))
+             (nslots (/ (+ nbytes (1- slot-size)) slot-size))
              (base (car nelisp-aot-compiler--next-rt-let-slot)))
         (setcar nelisp-aot-compiler--next-rt-let-slot (+ base nslots))
         (nelisp-aot-compiler--make-ir 'frame-alloc
@@ -22216,15 +22218,16 @@ single flat binop plus one MOVQ, yielding the result bits in rax
 The block occupies frame slots [BASE, BASE+NSLOTS); on x86_64 each slot
 is 8 bytes at `[rbp - 8*(slot+1)]', so the lowest address is
 `rbp - 8*(base+nslots)', computed as `mov rax, rbp; sub rax, K' (the
-imm32 sub keeps large blocks out of the disp8 slot range)."
+imm32 sub keeps large blocks out of the disp8 slot range).  On aarch64
+a slot is 16 bytes, at `[x29 - 16*(slot+1)]'."
   (let* ((base (nelisp-aot-compiler--ir-get node :base))
          (nslots (nelisp-aot-compiler--ir-get node :nslots)))
     (if (eq nelisp-aot-compiler--arch 'aarch64)
-        ;; aarch64 frame stride differs by context (8 vs 16); keep the
-        ;; x86_64 SysV path authoritative until an aarch64 cfront target
-        ;; needs it.
-        (signal 'nelisp-aot-compiler-error
-                (list :frame-alloc-aarch64-unsupported node))
+        ;; The block's lowest address is that of its last slot.
+        (progn
+          (nelisp-aot-compiler--arm64-emit-slot-address
+           buf (+ base nslots -1))
+          (nelisp-asm-arm64-mov-reg-reg buf 'x0 'x9))
       (nelisp-asm-x86_64-mov-reg-reg buf 'rax 'rbp)
       (nelisp-asm-x86_64-sub-imm32 buf 'rax (* 8 (+ base nslots))))))
 
@@ -25018,7 +25021,7 @@ no manual align is needed.  Returns the view pointer in x0."
   (nelisp-aot-compiler--emit-vectorlike-payload buf 'x0 'x0)
   (nelisp-heap-accessors-arm64-ldr-imm buf 'x0 'x0 0)
   (nelisp-asm-arm64-mov-imm64 buf 'x9 8)
-  (nelisp-asm-arm64-lsrv buf 'x0 'x0 'x9))
+  (nelisp-asm-arm64-asrv buf 'x0 'x0 'x9))
 
 (defun nelisp-aot-compiler--emit-record-slot-ref-ptr-arm64 (node buf)
   "Emit `record-slot-ref-ptr' for aarch64."
@@ -25091,7 +25094,7 @@ vectorlike WORD and reads the packed header's logical length."
      (nelisp-aot-compiler--emit-vectorlike-payload buf 'x0 'x0)
      (nelisp-heap-accessors-arm64-ldr-imm buf 'x0 'x0 0)
      (nelisp-asm-arm64-mov-imm64 buf 'x9 8)
-     (nelisp-asm-arm64-lsrv buf 'x0 'x0 'x9))
+     (nelisp-asm-arm64-asrv buf 'x0 'x0 'x9))
     (_ (signal 'nelisp-aot-compiler-error
                (list :unsupported-arm64-vector-value-convention
                      nelisp-aot-compiler--vector-value-convention)))))
@@ -25282,11 +25285,25 @@ immediate WORD 3, so load the full word (not a tag byte) and compare to 3."
     (nelisp-asm-arm64-define-label buf done)))
 
 (defun nelisp-aot-compiler--emit-sexp-int-unwrap-arm64 (node buf)
-  "Emit `sexp-int-unwrap' for aarch64 — x0 = i64 payload at [ptr+8].
-No tag check; caller guarantees :ptr is a `Sexp::Int'."
-  (nelisp-aot-compiler--emit-value
-   (nelisp-aot-compiler--ir-get node :ptr) buf)
-  (nelisp-heap-accessors-arm64-sexp-payload buf 'x0 'x0))
+  "Emit `sexp-int-unwrap' for aarch64 — x0 = the i64 of an Int word.
+An immediate Int, low bit 1, is `(n<<2)|1' and is decoded in place; any other
+word points to a slot with the payload at +8, as on x86-64.  The caller
+guarantees that :ptr is an Int."
+  (let* ((id (nelisp-aot-compiler--gensym "sexp-int-unwrap-a64"))
+         (slot-lbl (intern (format "%s-slot" id)))
+         (done-lbl (intern (format "%s-done" id))))
+    (nelisp-aot-compiler--emit-value
+     (nelisp-aot-compiler--ir-get node :ptr) buf)
+    (nelisp-asm-arm64-mov-imm64 buf 'x9 1)
+    (nelisp-asm-arm64-and-reg-reg buf 'x9 'x0 'x9)
+    (nelisp-asm-arm64-cmp-imm buf 'x9 0)
+    (nelisp-asm-arm64-b-cond buf 'eq slot-lbl)
+    (nelisp-asm-arm64-mov-imm64 buf 'x9 2)
+    (nelisp-asm-arm64-asrv buf 'x0 'x0 'x9)
+    (nelisp-asm-arm64-b buf done-lbl)
+    (nelisp-asm-arm64-define-label buf slot-lbl)
+    (nelisp-heap-accessors-arm64-sexp-payload buf 'x0 'x0)
+    (nelisp-asm-arm64-define-label buf done-lbl)))
 
 (defun nelisp-aot-compiler--emit-string-word-fields-arm64 (buf word len ptr tmp hdr)
   "Emit LEN = the byte length and PTR = the data pointer of the String whose
@@ -30778,9 +30795,10 @@ return reg, untouched by epilogue)."
             ;; 16-byte stride).  Each f64 param spills via STUR D
             ;; at `[x29 - 16*(slot+1)]'.  AAPCS stack stays 16-
             ;; byte aligned because every slot is a multiple of 16.
+            ;; The `let' slots follow, as in the gp frame above.
             (let* ((arity (length param-regs))
-                   (frame-bytes (* 16 arity)))
-              (when (> arity 0)
+                   (frame-bytes (* 16 (+ arity rt-slot-count))))
+              (when (> frame-bytes 0)
                 (nelisp-aot-compiler--arm64-emit-sp-adjust
                  buf 'sub frame-bytes))
               (dotimes (i arity)
@@ -31192,7 +31210,9 @@ Doc 101 §101.B Wave 5: buffer is created with the current
         (nelisp-aot-compiler--x86-trivial-call-facts
          (nelisp-aot-compiler--x86-trivial-call-facts defuns))
         (nelisp-aot-compiler--rsp-temp-depth 0)
-        (buf (nelisp-asm-x86_64-make-buffer nelisp-aot-compiler--abi)))
+        (buf (if (eq nelisp-aot-compiler--arch 'aarch64)
+                 (nelisp-asm-arm64-make-buffer)
+               (nelisp-asm-x86_64-make-buffer nelisp-aot-compiler--abi))))
     ;; Main `_start' body first (= the program's entry point).
     (nelisp-aot-compiler--emit-stmt
      ir buf str-offsets rodata-vaddr)
@@ -31231,19 +31251,19 @@ top-level form).  The accepted grammar is documented in Doc 97
 FILE-PATH is the output binary path.  The file is written with mode
 #o755 (= +x bit set) by `nelisp-elf-write-binary'.
 
-ARCH defaults to `x86_64'.  v1 signals
-`nelisp-aot-compiler-error' for any other ARCH (= aarch64
-deferred to Doc 97.b).
+ARCH is `x86_64', the default, or `aarch64'; any other one signals
+`nelisp-aot-compiler-error'.
 
 ENTRY-SYM defaults to `_start' (= the kernel-recognised entry name).
 
 Returns FILE-PATH on success.  Signals on parse error, free symbol
 reference, out-of-range integer, or any pass-1/pass-2 byte-length
 drift (= a Doc 92 emitter invariant violation)."
-  (unless (eq arch 'x86_64)
+  (unless (memq arch '(x86_64 aarch64))
     (signal 'nelisp-aot-compiler-error
             (list :unsupported-arch arch)))
   (let* ((nelisp-aot-compiler--label-counter 0)
+         (arm64 (eq arch 'aarch64))
          (nelisp-aot-compiler--executable-local-externs t)
          (nelisp-aot-compiler--arch arch)
          (ir (nelisp-aot-compiler--parse sexp nil))
@@ -31270,7 +31290,8 @@ drift (= a Doc 92 emitter invariant violation)."
          ;; Pass 1: dry size measurement.
          (pass1 (nelisp-aot-compiler--pass
                  ir defuns str-offsets 0 pass1-table-vaddrs))
-         (text-size (nelisp-asm-x86_64-buffer-pos pass1))
+         (text-size (if arm64 (nelisp-asm-arm64-buffer-pos pass1)
+                      (nelisp-asm-x86_64-buffer-pos pass1)))
          (rodata-vaddr (+ nelisp-aot-compiler--text-vaddr text-size))
          ;; Resolve each table's absolute vaddr.  Tables live in
          ;; .rodata after the string sub-section, so each table's
@@ -31285,11 +31306,13 @@ drift (= a Doc 92 emitter invariant violation)."
          ;; Pass 2: real emit with the resolved address.
          (pass2 (nelisp-aot-compiler--pass
                  ir defuns str-offsets rodata-vaddr table-vaddrs))
-         (text-bytes (nelisp-asm-x86_64-resolve-fixups pass2)))
+         (text-bytes (if arm64 (nelisp-asm-arm64-resolve-fixups pass2)
+                       (nelisp-asm-x86_64-resolve-fixups pass2))))
     ;; Unlike relocatable objects/units, this frontend has no later linker.
     ;; Eligible local externs already became label fixups during emission.
     ;; Every remaining call or data relocation would otherwise ship as zero.
-    (when-let* ((unresolved (nelisp-asm-x86_64-extract-relocs pass2)))
+    (when-let* ((unresolved (if arm64 (nelisp-asm-arm64-buffer-relocs pass2)
+                              (nelisp-asm-x86_64-extract-relocs pass2))))
       (signal 'nelisp-aot-compiler-error
               (list :unresolved-executable-relocations unresolved)))
     ;; Pass-1's fixups remain unresolved (= we never inspect them);

@@ -4050,6 +4050,55 @@ twice appears twice; readers keep the last occurrence of each unit."
         (setcar range (funcall map (car range)))
         (setcar (cdr range) (funcall map (nth 1 range) t))))))
 
+;; Many helpers are shared by every target and spell a Linux system call with
+;; its x86-64 number.  arm64 Linux numbers the calls differently, and it has no
+;; fork.  A row has a shape where the number may also occur with its arm64
+;; meaning, as openat 56 and close 57 do in the forms written for arm64.
+(defconst nelisp-standalone--linux-aarch64-syscall-table
+  '((1 (2) 64)                          ; write to stderr
+    (9 nil 222)                         ; mmap
+    (11 nil 215)                        ; munmap
+    (16 nil 29)                         ; ioctl
+    (39 (0 0 0 0 0 0) 172)              ; getpid
+    (56 (768) 220)                      ; clone (thread; no tid pointers)
+    (57 (0 0 0 0 0 0) 220 :args (17 0 0 0 0 0)) ; fork = clone (SIGCHLD)
+    (60 nil 93)                         ; exit
+    (155 nil 41)                        ; pivot_root
+    (165 nil 40)                        ; mount
+    (186 (0 0 0 0 0 0) 178)             ; gettid
+    (231 nil 94)                        ; exit_group
+    (272 nil 97))                       ; unshare
+  "Rows (X86-NUMBER SHAPE ARM64-NUMBER [:args ARGS]).
+SHAPE is a list that the call's first arguments must equal, or nil.")
+
+(defun nelisp-standalone--linux-aarch64-syscalls (source)
+  "Return SOURCE with x86-64 system call numbers made arm64 ones.
+Only a build for arm64 Linux changes anything; SOURCE is not modified.  The
+walk keeps its own stack, as `nelisp-standalone--n5-syscall-dispatch' does."
+  (if (not (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64))
+      source
+    (let* ((result (list nil))
+           (work (list (list source result nil))))
+      (while work
+        (let* ((task (pop work)) (node (car task)) (parent (cadr task))
+               (row (and (eq (car-safe node) 'syscall-direct)
+                         (integerp (car-safe (cdr node)))
+                         (assq (cadr node)
+                               nelisp-standalone--linux-aarch64-syscall-table)))
+               (args (and row (cddr node))))
+          (when (and row
+                     (equal (nth 1 row)
+                            (cl-subseq args 0 (length (nth 1 row)))))
+            (setq node `(syscall-direct
+                         ,(nth 2 row)
+                         ,@(or (plist-get (nthcdr 3 row) :args) args))))
+          (let ((value (if (consp node) (cons nil nil) node)))
+            (when (consp node)
+              (push (list (cdr node) value t) work)
+              (push (list (car node) value nil) work))
+            (if (nth 2 task) (setcdr parent value) (setcar parent value)))))
+      (car result))))
+
 (defun nelisp-standalone--compile-to-unit (name source &optional abi)
   "Compile Phase47 SOURCE to a link-unit labelled NAME."
   (nelisp-watcher-safe-collect source)
@@ -4109,6 +4158,8 @@ twice appears twice; readers keep the last occurrence of each unit."
                    nelisp-standalone--inline-boundaries)))
             (nelisp-standalone--inline-unit-source
              (nelisp-standalone--inline-source source imports))))
+         ;; Last, so that helpers inlined from other units are covered.
+         (source (nelisp-standalone--linux-aarch64-syscalls source))
          (resolved-abi (or abi (nelisp-standalone--target-abi)))
          (arch (nelisp-standalone--target-arch))
          (nelisp-aot-compiler--label-counter 0)
@@ -59185,7 +59236,7 @@ constant:
   On LP64 Linux `suseconds_t' is `long', so the field really is 64-bit
   and the wider load is the correct one.
 
-Only caller-saved registers are touched (x0/x1/x9-x12/x16, d0-d2).  The
+Only caller-saved registers are touched (x0/x1/x8-x12/x16, d0-d2).  The
 x86_64 body has to push rcx/r11 because `syscall' clobbers them; `SVC'
 clobbers x0/x1 and nothing else the AOT extern-call model assumes is
 preserved."
@@ -59199,7 +59250,8 @@ preserved."
     (nelisp-asm-arm64-str-imm buf 'xzr 'sp 8)
     (nelisp-asm-arm64-add-imm buf 'x0 'sp 0)       ; x0 = &tv (ADD: SP-capable)
     (nelisp-asm-arm64-mov-imm64 buf 'x1 0)         ; tzp = NULL
-    (nelisp-asm-arm64-mov-imm64 buf 'x16 syscall-nr) ; gettimeofday
+    ;; gettimeofday.  Linux takes the number in x8, Darwin in x16.
+    (nelisp-asm-arm64-mov-imm64 buf (if (= svc-imm 0) 'x8 'x16) syscall-nr)
     (nelisp-asm-arm64-svc buf svc-imm)
     (nelisp-heap-accessors-arm64-ldr-imm buf 'x9 'sp 0)       ; tv_sec
     (if usec-64-p
@@ -59366,9 +59418,8 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
            ('macos-aarch64
             (cons (nelisp-standalone--float-time-unit-aarch64-text 116 #x80 nil) nil))
            ;; Linux arm64: generic-table gettimeofday 169 via SVC #0,
-           ;; 64-bit tv_usec (LP64 `suseconds_t' is `long').  Emitted and
-           ;; encoding-checked here; never executed on real hardware yet,
-           ;; because no aarch64 Linux host has built this reader.
+           ;; 64-bit tv_usec (LP64 `suseconds_t' is `long').  Run under
+           ;; qemu by test/nelisp-arm64-linux-exec-test.el.
            ('linux-aarch64
             (cons (nelisp-standalone--float-time-unit-aarch64-text 169 0 t) nil))
            ;; Windows x86_64: `GetSystemTimeAsFileTime' via this unit's own
@@ -65802,13 +65853,23 @@ with a FULL-LENGTH name buffer (ceil(len/8) u64 words), fixing >8-byte names."
 Both return plain integers (no f64).  The syscall targets keep the Linux
 gettimeofday(2) / time(2) numbers the builtins always used.  Windows has
 no such syscall numbers; it reads `KERNEL32!GetSystemTimeAsFileTime'
-(100ns ticks since 1601-01-01): usec = (ticks - 116444736000000000) / 10."
+(100ns ticks since 1601-01-01): usec = (ticks - 116444736000000000) / 10.
+arm64 Linux numbers gettimeofday 169 and has no time(2); 96 and 201 are
+set_tid_address and listen there."
   (pcase (nelisp-standalone-arena-rewrite-target)
     ((or 'windows-x86_64 'windows-aarch64)
      '((defun nl_os_unix_usec ()
          (let* ((ft (alloc-bytes 8 8)))
            (seq (extern-call GetSystemTimeAsFileTime ft)
                 (/ (- (heap-read-u64 ft 0) 116444736000000000) 10))))
+       (defun nl_os_unix_time ()
+         (/ (nl_os_unix_usec) 1000000))))
+    ('linux-aarch64
+     '((defun nl_os_unix_usec ()
+         (let* ((buf (alloc-bytes 16 8)))
+           (seq (syscall-direct 169 buf 0 0 0 0 0)
+                (+ (* (heap-read-u64 buf 0) 1000000)
+                   (heap-read-u64 buf 8)))))
        (defun nl_os_unix_time ()
          (/ (nl_os_unix_usec) 1000000))))
     (_

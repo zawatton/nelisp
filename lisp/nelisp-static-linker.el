@@ -66,6 +66,7 @@
 ;; Compile-time-only declarations for sibling writers loaded on demand.
 (defvar nelisp-pe--section-alignment)
 (defvar nelisp-pe--machine-arm64)
+(declare-function nelisp-elf-machine-page-size "nelisp-elf-write" (machine))
 (declare-function nelisp-mach-o-write-executable "nelisp-mach-o-write"
                   (file-path sections))
 (declare-function nelisp-mach-o-exe-layout "nelisp-mach-o-write"
@@ -926,7 +927,8 @@ must NOT emit a `.rela.text' section).  Returns FILE-PATH."
          (combined (nelisp-link-combine-sections units mach))
          (layout (or section-layout
                      (nelisp-link--compute-layout
-                      combined nil nil text-alignment)))
+                      combined nil (nelisp-elf-machine-page-size mach)
+                      text-alignment)))
          (link-result (nelisp-link-units-2pass units layout mach))
          (bytes (plist-get link-result :bytes))
          (symtab (plist-get link-result :symtab))
