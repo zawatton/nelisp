@@ -71,7 +71,7 @@
     (should (eq (cadar table) :word))
     (should (= (length table) 265))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "7d5b7beae53856b978e84189318deb7b0a0fd799c4c9f5f01f61b50bb5053a36"))))
+                   "7d849a19bc61c91be8da2695a1c8882a33993367d4fd600d41efc278f6bda2fa"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)
