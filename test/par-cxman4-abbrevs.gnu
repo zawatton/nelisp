@@ -8,3 +8,6 @@
 ("gamma" gamma "unfolded" 4 5 5)
 (nil nil "multi")
 ((wrong-number-of-arguments ((3 . 4) 2)) (wrong-number-of-arguments (abbrev-get 1)) (wrong-number-of-arguments (abbrev-put 2)))
+(nil nil 2 nil)
+("alpha" t nil t)
+((wrong-number-of-arguments ((1 . 1) 0)) (wrong-number-of-arguments ((1 . 1) 0)))
