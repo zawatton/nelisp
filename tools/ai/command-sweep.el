@@ -100,6 +100,8 @@
                            (intern (command-sweep--answer "ignore"))))
                         ((symbol-function 'read-symbol)
                          (lambda (&rest _args) (intern (command-sweep--answer "a"))))
+                        ((symbol-function 'read-coding-system)
+                         (lambda (&rest _args) (intern (command-sweep--answer "utf-8"))))
                         ((symbol-function 'read-key-sequence)
                          (lambda (&rest _args)
                            (if command-sweep-input (vconcat command-sweep-input) [?a])))

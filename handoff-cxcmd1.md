@@ -3,9 +3,9 @@
 ## Counts
 
 - Bounded text batch: 41 compared, 41 equal
-- Filtered census: 2,478 compared, 1,537 equal, 941 left
-- Left = 817 output differences plus 124 process failures
-- Fixed commands: 6 (delete-char, delete-backward-char, transpose-words, base64-decode-region, abort-recursive-edit, add-name-to-file)
+- Filtered census: 2,478 compared, 1,543 equal, 935 left
+- Left = 811 output differences plus 124 process failures
+- Fixed commands: 12 (delete-char, delete-backward-char, transpose-words, base64-decode-region, abort-recursive-edit, add-name-to-file, describe-coding-system, prefer-coding-system, revert-buffer-with-coding-system, set-clipboard-coding-system, set-file-name-coding-system, set-selection-coding-system)
 - GNU command universe discovered: 3,121
 - Safety-skipped commands: 643, listed by name and reason in tools/ai/command-sweep-skipped.tsv
 - Remaining first differing line per command: tools/ai/command-sweep-differences.tsv
@@ -24,6 +24,7 @@
 - Interactive argument parsing preserves match data: par-cxcmd1-interactive-match-data (2 rows)
 - Word transposition preserves match data: par-cxcmd1-transpose-match-data (1 row)
 - Interactive code G reads an optionally new file name: par-cxcmd1-interactive-code-G (1 row)
+- Interactive code z reads a coding-system name: par-cxcmd1-interactive-code-z (1 row); six of eight affected safe commands now match, while encode/decode-coding-region still differ in point/mark.
 - Invalid base64 region is rejected without mutation: par-cxcmd1-base64-invalid (1 row)
 - abort-recursive-edit outside a recursive edit signals GNU's user-error: par-cxcmd1-abort-recursive-edit (1 row)
 - Typed face-name answer in the harness clears 13 invalid-answer false differences; two face commands still expose a match-data buffer difference.

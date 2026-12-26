@@ -2935,7 +2935,7 @@ SPEC is the body of `(interactive ...)':
 - nil           → no args
 - string        → parse a small subset of interactive codes:
                   P (raw prefix), p (numeric prefix), N (number),
-                  s (string via read-string), n (number via read-number), and file-name codes f/F/G.
+                  s (string via read-string), n (number via read-number), and file-name codes f/F/G, and z (coding system).
                   Other codes signal.
 - list / form   → eval and return its result as the args list."
   (cond
@@ -2999,6 +2999,8 @@ SPEC is the body of `(interactive ...)':
               (push (read-directory-name prompt nil default-directory 'lambda)
                     args))
              ((memq code '(?b ?B ?f ?F ?D)) (push (funcall rs prompt) args))
+             ((and (eq code ?z) (fboundp 'read-coding-system))
+              (push (read-coding-system prompt) args))
              ((eq code ?x) (push (car (read-from-string (funcall rs prompt))) args))
              ((eq code ?X)
               (push (eval (car (read-from-string (funcall rs prompt))) t) args))

@@ -92,7 +92,6 @@ defining-kbd-macro	9	MESSAGES nil	"MESSAGES (\Defining kbd macro...\"")"""
 delete-selection-mode	10	MATCH nil	MATCH (0 19 18 19)
 delimit-columns-customize	18	Parent groups: [Text] [Convenience]	Parent groups: [Convenience] [Text]
 describe-buffer-case-table	9	MATCH (73647 73647 #<buffer *Help*>)	MATCH (73651 73651 #<buffer *Help*>)
-describe-coding-system	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
 describe-copying	681	MATCH (12 15)	MATCH (0 23 0 11 11 23)
 describe-current-coding-system	9	MATCH (170 170 #<buffer *Help*>)	MATCH (191 191 #<buffer *Help*>)
 describe-current-coding-system-briefly	1	F[U:],K[U:],T[U:],P>[=:],P<[=:], default F[U:],P>[U:],P<[U:]	F[=:],K[=:],T[-:],P>[=:],P<[=:], default F[=:],P>[-:],P<[U:]
@@ -570,7 +569,6 @@ pr-ps-region-print	2	Formatting...done	NAME pr-ps-region-print
 pr-ps-region-ps-print	2	Formatting...done	NAME pr-ps-region-ps-print
 pr-ps-region-using-ghostscript	2	Formatting...done	NAME pr-ps-region-using-ghostscript
 pr-txt-mode	2	\u0007NAME pr-txt-mode	NAME pr-txt-mode
-prefer-coding-system	12	"ERROR \Invalid coding system \u2018a\u2019\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
 prepare-user-lisp	12	"ERROR \No such directory: \\\""~/.emacs.d/user-lisp/\\\""\"""""	"ERROR \No such directory: \\\""/workspace/nelisp/.lane-tmp/home/.emacs.d/user-lisp/\\\""\"""""
 prepend-to-buffer	2	"TEXT \alpha beta"""	"TEXT \alphaalpha beta"""
 prettify-special-glyphs-mode	10	MATCH nil	MATCH (0 19 18 19)
@@ -629,7 +627,6 @@ replace-regexp-as-diff	3	"TEXT \diff -u --label \\\\*command-sweep\\\\*\\\\~ --l
 replace-region-contents	12	"ERROR \Cannot replace a buffer with itself\"""""	ERROR nil
 report-emacs-bug	1	Bug Subject: NAME report-emacs-bug	NAME report-emacs-bug
 repunctuate-sentences	1	Mark set	NAME repunctuate-sentences
-revert-buffer-with-coding-system	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
 rgrep	3	"TEXT \alpha beta"""	"TEXT \\"""""
 rng-nxml-mode-init	10	MATCH (6 7 #<buffer *command-sweep*>)	MATCH nil
 rng-validate-mode	11	MATCH (6 7 #<buffer *command-sweep*>)	MATCH nil
@@ -666,13 +663,10 @@ server-force-delete	1	"Connection file \/tmp/emacs1000/server\"" deleted"""	"Con
 server-mode	1	Server mode enabled	NAME server-mode
 set-background-color	9	MATCH nil	MATCH (0 4)
 set-border-color	9	MATCH nil	MATCH (0 4)
-set-clipboard-coding-system	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
 set-cursor-color	9	MATCH nil	MATCH (0 4)
 set-face-font	12	"ERROR \Symbol\u2019s function definition is void: fontset-list\"""""	"ERROR \Window system is not in use or not initialized\"""""
-set-file-name-coding-system	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
 set-foreground-color	9	MATCH nil	MATCH (0 4)
 set-goal-column	10	MATCH (23 24 #<killed buffer>)	MATCH nil
-set-selection-coding-system	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
 set-selective-display	1	NAME set-selective-display	selective-display set to nil.NAME set-selective-display
 sh-base-mode	9	MATCH nil	MATCH (0 1)
 sh-mode	12	MATCH nil	MATCH (0 1)
