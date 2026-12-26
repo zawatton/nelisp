@@ -660,3 +660,4 @@ emacs-process--native-write
 emacs-process-posix--spawn-attributes
 emacs-process-posix--spawn-pty-child
 emacs-edit--forward-word-perbuf
+emacs-process-posix--initial-display
