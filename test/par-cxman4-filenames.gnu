@@ -9,3 +9,6 @@
 ((wrong-number-of-arguments ((1 . 2) 3)) (wrong-number-of-arguments ((2 . 2) 1)) (wrong-number-of-arguments ((1 . 1) 0)))
 (t nil (wrong-number-of-arguments (file-name-absolute-p 2)))
 (wrong-number-of-arguments (file-name-absolute-p 0))
+"/tmp/"
+nil
+(wrong-number-of-arguments ((1 . 1) 0))
