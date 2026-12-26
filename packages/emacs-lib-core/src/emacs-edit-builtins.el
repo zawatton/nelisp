@@ -3287,37 +3287,35 @@ if all requested words were traversed, nil at a buffer or field edge."
 ;; F426: the native `forward-word' declines to the Lisp scan whenever the
 ;; global, monotone `emacs-buffer--char-props-seen' is set, and image boot
 ;; sets it, so every call paid the Lisp scan.  Fields come only from text
-;; properties and overlays, so a buffer whose sidecar holds neither can run
-;; the native leaf with the flag bound to nil.  The test is O(1), the same
-;; one the `buffer-substring' fast path uses.  Every other decline reason
-;; of the native leaf (non-ASCII, `words-include-escapes', ...) is unchanged.
-;; Limitation: the native scan may decline to the Lisp scan with the flag
-;; bound to nil; a boundary callback that creates the first property
-;; interval of the session would have its global flag write undone on exit
-;; (the per-buffer test still sees the sidecar, so only a direct caller of
-;; the private native subr is affected).
+;; properties and overlays, so `nelisp--forward-word-gated' runs the native
+;; leaf when the current buffer holds neither (the record and the sidecar;
+;; an O(1) test), and reads the gate variables through a symbol vector
+;; instead of by name.  Nothing is bound.  When it declines, the plain native
+;; `forward-word' runs and keeps every decline reason as before.
 (defvar emacs-buffer--char-props-seen)
 (defvar emacs-edit--forward-word-wrapper nil
   "The installed per-buffer `forward-word' wrapper object, or nil.")
 (defvar emacs-edit--forward-word-native nil
   "The native `forward-word' subr kept under a private name (F426).")
 
+(defconst emacs-edit--forward-word-gate
+  [parse-sexp-lookup-properties words-include-escapes
+     find-word-boundary-function-table word-separating-categories
+     emacs-syntax-table--current emacs-syntax-table--buffer-local
+     emacs-syntax-table--standard-char-table emacs-buffer--char-props-seen
+     default-text-properties char-property-alias-alist emacs-buffer--state]
+  "The variables `nelisp--forward-word-gated' reads, in the order it expects them.")
+
 (defun emacs-edit--forward-word-perbuf (&optional arg)
   "Move point forward ARG words; like `forward-word'.
-Runs the native scan with the global property flag cleared when the current
-buffer has no text-property intervals and no overlays.  Overlays live only in
-the buffer record (`nelisp-buffer-overlays', an interval tree or nil), not in
-the emacs-buffer sidecar; text properties are checked in both stores."
-  (let ((ext (gethash (current-buffer) emacs-buffer--state)))
-    ;; Bind only when the global flag is set: binding an already-nil flag would
-    ;; drop a first-property write made during the call at unbind.
-    (if (and emacs-buffer--char-props-seen
-             (or (null ext) (null (emacs-buffer--ext-text-props ext)))
-             (null (nelisp-buffer-overlays nelisp--current-buffer))
-             (null (nelisp-buffer-text-properties nelisp--current-buffer)))
-        (let ((emacs-buffer--char-props-seen nil))
-          (funcall emacs-edit--forward-word-native arg))
-      (funcall emacs-edit--forward-word-native arg))))
+The native scan reads its variables through `emacs-edit--forward-word-gate'
+and itself checks that the current buffer has no text properties and no
+overlays.  When it declines, nothing was done and the native `forward-word'
+scans as usual."
+  (let ((value (nelisp--forward-word-gated arg emacs-edit--forward-word-gate)))
+    (if (eq value 0)
+        (funcall emacs-edit--forward-word-native arg)
+      value)))
 
 (let ((cur (and (fboundp 'forward-word) (symbol-function 'forward-word))))
   (cond
@@ -3332,8 +3330,7 @@ the emacs-buffer sidecar; text properties are checked in both stores."
          (fboundp 'nelisp--forward-word-reference)
          (boundp 'emacs-buffer--char-props-seen)
          (boundp 'emacs-buffer--state)
-         (fboundp 'nelisp-buffer-overlays)
-         (fboundp 'nelisp-buffer-text-properties)
+         (fboundp 'nelisp--forward-word-gated)
          (not (eq cur (symbol-function 'emacs-edit--forward-word-lisp)))
          (not (eq cur (symbol-function 'nelisp--forward-word-reference))))
     (setq emacs-edit--forward-word-native cur)

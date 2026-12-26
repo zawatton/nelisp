@@ -2965,20 +2965,48 @@
       (if (= (nl_val_tag v) 8) (bf_nemacs_char_table_owned_vector_p v) 0))
     ;; The gates of the native scan: 0 with the syntax table written at OUT+0 and the
     ;; find-word-boundary-function-table (or 0 when nil) at OUT+8, else -3 (the Lisp reference's).
+    ;; The value word of gate K: through the symbol vector GATE when the caller passes one, else (0)
+    ;; by name.  `nl_gv_fast_s' answers a plain cell (0) or void (2); everything else, a buffer-local
+    ;; cell included, takes the general lookup, so both routes give the same word.
+    (defun nl_fw_read (env gate k buf)
+      (if (= gate 0) (nl_fw_gate env k buf)
+        (let* ((sym (nl_vector_slot_word gate k))
+               (g (extern-call nl_gv_fast_s env sym buf)))
+          (if (= g 0) (ptr-read-u64 buf 0) (nl_sym_find_value_w env sym 0)))))
+    ;; 1 when buffer B has no overlays and no text properties, in the record and in the sidecar
+    ;; table `emacs-buffer--state' (gate 10; text properties are slot 3 of the sidecar record).
+    ;; 0 also when the table cannot be read here.
+    (defun nl_fw_clean (env gate b buf)
+      (if (/= (ptr-read-u64 (- b 6) 56) 3) 0
+        (if (/= (ptr-read-u64 (- b 6) 80) 3) 0
+          (let* ((table (nl_fw_read env gate 10 buf))
+                 (h (if (= table 0) 0 (nl_ht_fast_hdr table))))
+            (if (= h 0) 0
+              (let* ((mode (- -101 (sar (ptr-read-u64 h 48) 2)))
+                     (i (nl_ht_find_index table b (nl_ht_hash b mode) mode)))
+                (if (< i 0) 1
+                  (let* ((ext (ptr-read-u64 (nl_word_payload (ptr-read-u64 h 96)) (+ 16 (* i 16)))))
+                    (if (= (nl_val_tag ext) 12)
+                        (if (= (nl_record_slot_word ext 3) 3) 1 0)
+                      (if (= ext 3) 1 0))))))))))
+    ;; OUT holds the gate vector (or 0) and the buffer record on entry.
     (defun nl_fw_gates (env out)
       ;; Each lookup consumes its name view before returning the live value.
-      (let* ((scratch (alloc-bytes 80 8)))
-        (if (= (nl_fw_nilvoid (nl_fw_gate env 0 scratch)) 0) -3
-          (if (= (nl_fw_nilvoid (nl_fw_gate env 1 scratch)) 0) -3
-            (if (= (nl_fw_nilvoid (nl_fw_gate env 7 scratch)) 0) -3
-              (if (= (nl_fw_nilvoid (nl_fw_gate env 8 scratch)) 0) -3
-                (if (= (nl_fw_nilvoid (nl_fw_gate env 9 scratch)) 0) -3
-                  (if (= (nl_fw_sepdefault (nl_fw_gate env 3 scratch)) 0) -3
-                    (let* ((ft (nl_fw_gate env 2 scratch)) (cur (nl_fw_gate env 4 scratch)) (loc (nl_fw_gate env 5 scratch)))
+      (let* ((scratch (alloc-bytes 80 8))
+             (gate (ptr-read-u64 out 0))
+             (b (ptr-read-u64 out 8)))
+        (if (= (nl_fw_nilvoid (nl_fw_read env gate 0 scratch)) 0) -3
+          (if (= (nl_fw_nilvoid (nl_fw_read env gate 1 scratch)) 0) -3
+            (if (if (= (nl_fw_nilvoid (nl_fw_read env gate 7 scratch)) 1) 0
+                  (if (= gate 0) 1 (= (nl_fw_clean env gate b scratch) 0))) -3
+              (if (= (nl_fw_nilvoid (nl_fw_read env gate 8 scratch)) 0) -3
+                (if (= (nl_fw_nilvoid (nl_fw_read env gate 9 scratch)) 0) -3
+                  (if (= (nl_fw_sepdefault (nl_fw_read env gate 3 scratch)) 0) -3
+                    (let* ((ft (nl_fw_read env gate 2 scratch)) (cur (nl_fw_read env gate 4 scratch)) (loc (nl_fw_read env gate 5 scratch)))
                       (if (if (= (nl_fw_nilvoid ft) 0) (= (nl_fw_owned_tbl ft) 0) 0) -3
                         (let* ((tbl (if (= (nl_fw_nilvoid cur) 0) cur
                                       (if (= (nl_fw_nilvoid loc) 0) loc
-                                        (nl_fw_gate env 6 scratch)))))
+                                        (nl_fw_read env gate 6 scratch)))))
                           (if (= (nl_fw_owned_tbl tbl) 0) -3
                             (seq (ptr-write-u64 out 0 tbl)
                                  (ptr-write-u64 out 8 (if (= (nl_fw_nilvoid ft) 1) 0 ft))
@@ -3071,7 +3099,10 @@
                             (if (< pt lo) -3
                               (if (> pt hi) -3
                                 (let* ((out (alloc-bytes 56 8)))
-                                  (if (/= (nl_fw_gates env out) 0) -3
+                                  (if (/= (seq (ptr-write-u64 out 0 (ptr-read-u64 resw 8))
+                                               (ptr-write-u64 out 8 b)
+                                               (nl_fw_gates env out))
+                                          0) -3
                                     (seq (ptr-write-u64 out 16 blen) (ptr-write-u64 out 24 pt)
                                          (ptr-write-u64 out 32 lo) (ptr-write-u64 out 40 hi)
                                          (ptr-write-u64 out 48 cnt)
@@ -3086,10 +3117,26 @@
       (let* ((argc (m5_list_len args 0)) (b (nl_buf_current env)))
         (if (> argc 1) (nl_fw_slow_w args env)
           (if (= b 0) (nl_fw_slow_w args env)
-            (let* ((res (alloc-bytes 8 8))
+            (let* ((res (alloc-bytes 16 8))
                    (a (if (= argc 1) (wf_arg_word args 0) 3)))
-              (if (= (nl_fw_run a b env res) 0) (heap-read-u64 res 0)
-                (nl_fw_slow_w args env)))))))
+              (seq
+               (ptr-write-u64 res 8 0)
+               (if (= (nl_fw_run a b env res) 0) (heap-read-u64 res 0)
+                 (nl_fw_slow_w args env))))))))
+    ;; (nelisp--forward-word-gated ARG GATE): the same scan with the variables read through the
+    ;; symbol vector GATE, and a non-nil `emacs-buffer--char-props-seen' accepted when the current
+    ;; buffer has no property in either store.  Answers t or nil, or the fixnum 0 with nothing
+    ;; written when it declines.  Runs no Lisp and signals nothing.
+    (defun nl_fw_gated_w (args env)
+      (if (/= (m5_list_len args 0) 2) 1
+        (let* ((b (nl_buf_current env))
+               (gate (wf_arg_word args 1)))
+          (if (if (= b 0) 1
+                (if (/= (nl_val_tag gate) 8) 1 (< (nl_vector_length gate) 11))) 1
+            (let* ((res (alloc-bytes 16 8)))
+              (seq
+               (ptr-write-u64 res 8 gate)
+               (if (= (nl_fw_run (wf_arg_word args 0) b env res) 0) (heap-read-u64 res 0) 1)))))))
     ;; The reference route of the ids 50-60, 70-78 and 82: the Lisp reference defun of the prelude on ARGS.
     (defun nl_gb_slow_w (id args env)
       (let* ((buf (alloc-bytes 72 8)))

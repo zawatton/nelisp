@@ -14000,6 +14000,10 @@ multibyte buffer takes ASCII only here); else UTF-8 text, well-formed or ASCII o
   (defun nelisp--self-insert-usual (_n _char _buffer _gate)
     ;; The Lisp command body runs when the native leaf is absent.
     nil))
+(unless (fboundp 'nelisp--forward-word-gated)
+  (defun nelisp--forward-word-gated (_arg _gate)
+    ;; 0 is the decline answer: the caller scans with `forward-word'.
+    0))
 (unless (fboundp 'nelisp--gb-replace-plain)
   (defun nelisp--gb-replace-plain (_buffer _from _to _replacement)
     ;; The Lisp reference edit runs when this optional optimization declines.

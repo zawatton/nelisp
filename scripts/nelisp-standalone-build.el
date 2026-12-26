@@ -16700,7 +16700,8 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "run-hook-with-args-until-success") :word . (nl_hk_success_w args env))
     ((:lit "run-hook-with-args-until-failure") :word . (nl_hk_failure_w args env))
     ((:lit "nelisp--self-insert-usual") :word . (nl_si_prim_w args env))
-    ((:lit "nelisp--keymap-modes-off-p") :word . (nl_km_off_prim_w args env)))
+    ((:lit "nelisp--keymap-modes-off-p") :word . (nl_km_off_prim_w args env))
+    ((:lit "nelisp--forward-word-gated") :word . (nl_fw_gated_w args env)))
   "Unified (MATCH . IMPL) builtin dispatch table for `nelisp_apply_function'.
 MATCH = (:u8 NAME) for <=8-byte u64-packed names, (:lit NAME) for full-length
 `sexp-name-eq' compare (any length).")
@@ -52042,6 +52043,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((1 . 1) nelisp--syntax-plain-subject)
     ((1 . 1) nelisp--match-beginning-words nelisp--match-end-words match-beginning match-end)
     ((1 . 1) nelisp--gb-excursion nelisp--keymap-modes-off-p)
+    ((2 . 2) nelisp--forward-word-gated)
     ((1 . many) nelisp--run-hook-with-args nelisp--run-hook-until-success
                 nelisp--run-hook-until-failure run-hook-with-args
                 run-hook-with-args-until-success run-hook-with-args-until-failure)
@@ -59710,7 +59712,8 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--run-hook-until-success"
     "nelisp--run-hook-until-failure"
     "nelisp--self-insert-usual"
-    "nelisp--keymap-modes-off-p")
+    "nelisp--keymap-modes-off-p"
+    "nelisp--forward-word-gated")
     (when (nelisp-standalone--runtime-reload-enabled-p)
       '("nelisp--native-runtime-symbol-addr"))
     (when (nelisp-standalone--bcverify-p)
