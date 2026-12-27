@@ -217,8 +217,12 @@ for g in $gl; do
       # GNU's transient messages make the right waiting time depend on the load.
       for q in 1 1.5 2.5; do LC_ALL=C.UTF-8 TZ=UTC timeout 300 python3 tools/tty-compare.py --quiet $q --gnu "$(command -v "$emacs")" "$n" >/dev/null 2>&1 && { own=yes; break; }; done ;;
     emacs-module-probe) own=no
-      LC_ALL=C.UTF-8 TZ=UTC timeout 300 bash tools/emacs-module-smoke.sh "$emacs" 2>&1 \
-        | tail -n 1 | grep -qE 'smoke: (PASS|FAIL \(ert [0-9]+, probe 0\))' && own=yes ;;  # GNU's own ERT part depends on the length of TMPDIR
+      # GNU writes the golden again; the script's status also covers GNU's own
+      # tests, which depend on the length of TMPDIR.
+      : > "$g"  # an old golden must not pass when nothing ran
+      LC_ALL=C.UTF-8 TZ=UTC WRITE_GNU=1 timeout 300 bash tools/emacs-module-smoke.sh "$emacs" >/dev/null 2>&1
+      cmp -s "$g" <(git show "HEAD:$g") && [ -s "$g" ] && own=yes
+      git checkout -q HEAD -- "$g" ;;
   esac
   if [ -n "$own" ]; then gn=$((gn+1)); [ $own = yes ] || gbad="$gbad $(basename "$g")"; continue; fi
   gn=$((gn+1)); d=$work/g/$(basename "${g%.gnu}"); mkdir -p "$d/home" "$d/tmp" "$d/cwd"
