@@ -6,8 +6,8 @@
       (insert-file-contents (expand-file-name "../packages/emacs-lib-core/src/emacs-cc-fileio-1.el"
                                               (file-name-directory test-file)))
       (goto-char (point-min))
-      (search-forward "(defun directory-name-p ")
-      (backward-char (length "(defun directory-name-p "))
+      (search-forward "(unless (fboundp 'directory-name-p)")
+      (backward-char (length "(unless (fboundp 'directory-name-p)"))
       (eval (read (current-buffer))))))
 (defun cxman4-capture-call (function &rest arguments)
   (condition-case err (apply function arguments)
