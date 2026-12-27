@@ -1158,8 +1158,7 @@ documentation links use ORIGINAL."
           (and (boundp 'help-buffer-under-preparation) help-buffer-under-preparation)
           (string-search "\\{" string))
       (funcall original string no-face include-menus)
-    (save-match-data
-      (let ((style (text-quoting-style))
+    (let ((style (text-quoting-style))
             (map overriding-local-map)
             (length (length string))
             (start 0) (position 0)
@@ -1196,6 +1195,7 @@ documentation links use ORIGINAL."
                     (let* ((command (intern (substring string (+ position 2) end)))
                            (keys (or (where-is-internal command (and map (list map)) t)
                                      (and map (where-is-internal command map t)))))
+                      (when keys (set-match-data (list 0 0)))
                       (setq next (1+ end))
                       (if keys
                           (if no-face (key-description keys)
@@ -1221,7 +1221,7 @@ documentation links use ORIGINAL."
             (setq position next)))
         (if chunks
             (apply #'concat (nreverse (cons (substring string start) chunks)))
-          string)))))
+          string))))
 
 ;;;; --- easymenu batch/keymap substrate --------------------------------
 

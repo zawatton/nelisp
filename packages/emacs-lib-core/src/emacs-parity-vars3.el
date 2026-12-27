@@ -93,6 +93,7 @@ being applied, but still respect file-local ones."))
     "Non-nil if Abbrev mode is enabled.
 Use the command `abbrev-mode' to change the value of this variable in\nthe current buffer.  Customize this variable to non-nil to enable Abbrev\nmode by default in all buffers.")
   (make-variable-buffer-local 'abbrev-mode))
+(put 'abbrev-mode 'standard-value '(nil))
 
 ;;;; --- syntax.c: syntax-propertize--done -----------------------------
 ;; A C per-buffer variable (default -1: nothing propertized yet).  GNU
