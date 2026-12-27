@@ -1364,9 +1364,16 @@ SUBLIST (compared by `eq') removed, not an approximation."
           (make-char-table 'keyboard-translate-table nil)))
   (apply original args))
 
-(eval-after-load 'keymap
-  '(advice-add 'key-translate-select :around
-               #'nelisp--key-translate-select-init-table))
+(defun nelisp--key-translate-select-install-advice ()
+  "Install the table initializer even when KEYMAP was loaded at bootstrap."
+  (if (fboundp 'key-translate-select)
+      (advice-add 'key-translate-select :around
+                  #'nelisp--key-translate-select-init-table)
+    (eval-after-load 'keymap
+      '(advice-add 'key-translate-select :around
+                   #'nelisp--key-translate-select-init-table))))
+
+(nelisp--key-translate-select-install-advice)
 
 ;; GNU 31.1 keeps this obsolete no-op as an interactive alias.
 (defalias 'fetch-bytecode #'ignore)
