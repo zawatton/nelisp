@@ -487,6 +487,18 @@ must be no overlays, text property intervals or pending insert hooks."
      undo-auto-current-boundary-timer files--buffer-save-ticks
      files--buffer-initial-tick emacs-buffer--state])
 
+;; The variables, symbols and keys the native text-property writer
+;; (`nl_tpw_run') reads, by the slot numbers documented there.
+(defconst nelisp--tp-gate
+  (vconcat emacs-buffer-builtins--edit-gate
+           [nelisp--tp-string-properties emacs-buffer--string-state
+            inhibit-read-only char-property-alias-alist default-text-properties
+            emacs-buffer--native-char-tick-snapshots emacs-buffer--char-props-seen
+            buffer-file-truename files--undo-auto-change-definition
+            files--undo-auto-timer-definition undo-auto--undoable-change
+            undo-auto--boundary-ensure-timer plain modification-hooks read-only
+            category syntax-table field face]))
+
 (defvar files--undo-auto-change-definition nil)
 (defvar files--undo-auto-timer-definition nil)
 
@@ -2295,13 +2307,15 @@ under the live Magit bridge even when the actual current buffer is valid."
   "Validate and normalize a text-property range in OBJECT."
   (setq start (emacs-buffer-builtins--position start)
         end (emacs-buffer-builtins--position end))
-  (when (> start end)
-    (let ((saved start)) (setq start end end saved)))
-  ;; GNU accepts empty ranges even when they lie outside the object.
-  (unless (= start end)
-    (let ((bounds (emacs-buffer-builtins--property-bounds object)))
-      (when (or (< start (car bounds)) (> end (cadr bounds)))
-        (signal 'args-out-of-range (list start end)))))
+  (let ((start0 start) (end0 end))
+    (when (> start end)
+      (setq start end0 end start0))
+    ;; GNU accepts empty ranges even when they lie outside the object, and
+    ;; reports the arguments as given (textprop.c validate_interval_range).
+    (unless (= start end)
+      (let ((bounds (emacs-buffer-builtins--property-bounds object)))
+        (when (or (< start (car bounds)) (> end (cadr bounds)))
+          (signal 'args-out-of-range (list start0 end0))))))
   (list start end))
 
 (defun emacs-buffer-builtins--property-read-position (position object)
@@ -2603,14 +2617,18 @@ a live interval plist; see `nelisp--syntax-expose-buffer'."
                   (push (cons nil (cons key (cons (cadr tail) (cons begin finish))))
                         records)))
               (setq tail (cddr tail)))))
-        (let ((tail new-properties))
+        (let ((tail new-properties) removed)
           (while (consp tail)
             (let* ((key (car tail)) (previous (nelisp--tp-pl-find old key)))
-              (when (cond (remove-p previous)
+              (when (cond (remove-p (and previous (not (memq key removed))))
                           (replace (null previous))
                           (t (or (null previous) (not (eq (cadr tail) (cadr previous))))))
                 (push (cons nil (cons key (cons (cadr previous) (cons begin finish))))
-                      records)))
+                      records)
+                ;; textprop.c changes the interval key by key, so a repeated
+                ;; key sees what the earlier one did.
+                (cond (remove-p (push key removed))
+                      ((not replace) (setq old (cons key (cons (cadr tail) old)))))))
             (setq tail (if (eq operation 'remove-list) (cdr tail) (cddr tail)))))))
     records))
 
@@ -2683,7 +2701,10 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
         (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
               emacs-buffer-builtins--interval-insert-in-front-hooks nil))
       (emacs-buffer-builtins--note-property-commit buffer)
-      (when (and records (not (eq buffer-undo-list t)))
+      ;; textprop.c set_text_properties calls modify_text_properties even
+      ;; when no property changes, so it can add the first-change entry alone.
+      (when (and (or records (and (eq operation 'set) (not modified-before)))
+                 (not (eq buffer-undo-list t)))
         (when (fboundp 'files--note-undoable-change) (files--note-undoable-change))
         (setq buffer-undo-list
               (nconc records (if modified-before buffer-undo-list
@@ -2740,13 +2761,17 @@ Same effects as `--commit-native-property-change' with undo disabled."
       (setq start (emacs-buffer-builtins--checked-position start)))
     (unless (integerp end)
       (setq end (emacs-buffer-builtins--checked-position end)))
+    (unless (or (= start end)
+                (and (<= (or (nelisp-buffer-narrow-start buffer) 1)
+                         (min start end))
+                     (<= (max start end)
+                         (or (nelisp-buffer-narrow-end buffer)
+                             (1+ (nelisp-buffer-len buffer))))))
+      ;; textprop.c reports the arguments as given, not sorted.
+      (signal 'args-out-of-range (list start end)))
     (when (> start end)
       (let ((old-start start)) (setq start end end old-start)))
     (when (< start end)
-      (unless (and (<= (or (nelisp-buffer-narrow-start buffer) 1) start)
-                   (<= end (or (nelisp-buffer-narrow-end buffer)
-                               (1+ (nelisp-buffer-len buffer)))))
-        (signal 'args-out-of-range (list start end)))
       (let* ((root (nelisp-buffer-text-properties buffer))
              (check-read-only (not (and inhibit-read-only (not (consp inhibit-read-only)))))
              (silent inhibit-modification-hooks)

@@ -303,3 +303,9 @@ nelisp--copy-local-file	r189: new helper; compall-gen gives no row (no-fx-record
 nelisp-process-buffer-deliver	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
 nelisp-process-buffer-finish	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
 delq	native builtin now; Lisp body renamed nelisp--delq-reference
+put-text-property	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-put, which the native entry calls when it declines.
+add-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-add, which the native entry calls when it declines.
+set-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-set, which the native entry calls when it declines.
+remove-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-rem, which the native entry calls when it declines.
+remove-list-of-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-rml, which the native entry calls when it declines.
+add-face-text-property	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-fac, which the native entry calls when it declines.
