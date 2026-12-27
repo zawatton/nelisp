@@ -1183,3 +1183,9 @@ gamma delta
 - GNU `file-cache-add-directory-using-find` calls external `find` for the interactive directory. The sweep's default `/tmp/` made the runtime exceed its limit. Updated `command-sweep--child` to create a fresh empty temporary directory for this command, feed it as the `D` answer, and remove it after execution. This isolates the command in a fitting, bounded directory and resolved the timeout.
 - Added `par-cxcmd1-file-cache-find-empty-dir`; its GNU golden and runtime compare 12/12. The 637-command current-source replay before this fixture had 288 equal, 345 differing, and 4 timeouts; refresh it after the harness change. Focused row count is now 296, with the two most recent rows passing individually; full recheck pending.
 - anvil: `nested-defun-read` read GNU `file-cache-add-directory-using-find`; `file-replace-string`, `file-create`, `anvil-golden`, and the row runner helped. No tool failure or patch.
+
+## User-error text property normalization (2026-12-27)
+
+- GNU `vc--prompt-other-working-tree` signals `user-error` with `substitute-command-keys` output. The older prebuilt runtime retained help-face text properties in `error-message-string`; GNU's display string is plain text. The current runtime owner in `emacs-error.el` already strips properties for `user-error`, so loading that current definition into the prebuilt runtime fixes two reproduced VC commands (`vc-switch-working-tree` and `vc-apply-to-other-working-tree`); `vc-move-working-tree` has a separate `stringp` error and stays open.
+- Added `par-cxcmd1-vc-switch-working-tree-error-string` as the minimal propertized user-error case; the comparison passes 1/1. Focused row count is 297 (new row individually verified); full recheck pending.
+- anvil: `nested-defun-read` read GNU `vc--prompt-other-working-tree` and the runtime `error-message-string` owner; `defs-search`, `file-create`, `file-replace-string`, and `anvil-golden` helped. No tool defect or patch.
