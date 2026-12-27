@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Broad command census snapshot is stale: 2,443 compared, 1,818 equal, 467 fixed, 574 left (450 output differences, 114 process failures). Current focused matrix: 259 compared, 257 equal, 8 fixed, 2 left; 252 of 254 `par-cxcmd1-*` comparison files pass after loading current owners where needed. Fixed is a subset of equal.
+- Broad command census snapshot is stale: 2,443 compared, 1,818 equal, 467 fixed, 574 left (450 output differences, 114 process failures). Current focused matrix: 261 compared, 257 equal, 8 fixed, 4 left; 252 of 256 `par-cxcmd1-*` comparison files pass after loading current owners where needed. Fixed is a subset of equal.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: current-source mode probes started from 89 commands. The buffer-backed `substitute-command-keys` fix now closes eight mode differences; four actionable mismatches remain: `global-highlight-changes-mode`, `recentf-mode`, `strokes-mode`, and `type-break-mode`. The broad TSV still reflects the older prebuilt runtime.
 - GNU command universe discovered: 3,121
@@ -796,3 +796,8 @@ gamma delta
 - Added command rows for `picture-mode`, `artist-mode`, `doc-view-minor-mode`, `occur-edit-mode`, `ps-mode`, `todo-mode`, `rng-validate-mode`, and `so-long-mode`; all eight now match GNU. `type-break-mode` and `strokes-mode` remain mismatched at `MATCH` (expected `(0 2)` and `(1921 2000 #<buffer *strokes*>)`, respectively).
 - Counts after these rows: 259 compared, 257 equal, 8 fixed, 2 left. Next inspect the two remaining mode bodies plus `global-highlight-changes-mode` and `recentf-mode`.
 - anvil: `nested-defun-read`, `nested-parens-check`, `file-create`, `file-replace-string`, `anvil-golden`, and the comparison runner helped. `ert-run-distilled` was tried but returned two load/setup failures (`emacs-window` missing and `locate-library` returning nil); no anvil patch written.
+## Remaining current mode probes (2026-12-27)
+
+- Added `global-highlight-changes-mode` and `recentf-mode` comparison rows. Both still differ only in match data: GNU leaves `(0 1)` and `(208 232 220 231)`; runtime leaves `(0 19 18 19)`. `recentf-mode` uses `/tmp/cxcmd1-recentf` and removes it after the row, so the GNU golden is stable and no repository file is touched.
+- Counts: 261 compared, 257 equal, 8 fixed, 4 left (252 of 256 comparison files pass). Next resolve one of the match-data-only differences in `global-highlight-changes-mode`, `recentf-mode`, `strokes-mode`, or `type-break-mode`.
+- anvil: `file-read-regexp` and `file-read` inspected GNU `hilit-chg.el`, `recentf.el`, `type-break.el`, and `strokes.el`; the last two are `define-minor-mode` forms, so `nested-defun-read` did not locate the macro forms directly. No source fix yet for these four rows.
