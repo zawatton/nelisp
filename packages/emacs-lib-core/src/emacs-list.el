@@ -267,6 +267,17 @@ TEST defaults to `equal'."
 
 ;; `add-to-history' is staged from GNU subr.el by the bootstrap.
 
+(defun tabulated-list-header-overlay-p (&rest arguments)
+  "Return non-nil if there is a fake header.
+Optional arg POS is a buffer position where to look for a fake header;
+defaults to `point-min'."
+  (unless (<= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list '(0 . 1) (length arguments))))
+  (let ((pos (car arguments)))
+    (seq-find (lambda (overlay) (overlay-get overlay 'fake-header))
+              (overlays-at (or pos (point-min))))))
+
 (provide 'emacs-list)
 
 ;;; emacs-list.el ends here
