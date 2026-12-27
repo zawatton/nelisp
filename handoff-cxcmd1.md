@@ -1106,3 +1106,9 @@ gamma delta
 - Fixed the error-data mismatch for 15 interactive face commands: GNU signals `(error "Invalid face")` when the face argument is nil, while the runtime included an extra nil data element. Updated the native-unit owner `emacs-cc-xfaces-1--set-attribute` and `emacs-cc-xfaces-1--lface`, plus `nelisp--lface-from-face-name-no-resolve` in the stdlib prelude. Regenerated native pins after editing the native unit source.
 - The 15-command isolated sweep now matches 15/15. Added `par-cxcmd1-make-face-bold-invalid-face` and `par-cxcmd1-set-face-background-invalid-face`; both were generated with `anvil-golden` and pass 12/12. Current focused suite: 284 compared, 284 equal, 0 left, 0 process failures. Fixed rows: 40. The older broad census remains a stale snapshot (2,443 compared, 1,818 equal, 467 different, 574 left); next, refresh its largest current-source difference group and continue fixing causes.
 - anvil: `nested-defun-read` inspected GNU face source and `defs-search` located runtime owners; `nested-defun-replace`/`file-replace-string`, `nested-parens-check`, `anvil-golden`, and `anvil-affected` helped. No tool failure or misleading result; no Anvil patch written.
+
+## Focused queue reconciliation (2026-12-27)
+
+- The final focused recheck covers 284 row files: 284 equal, 0 left, 0 process failures. Removed the two EBNF entries from `command-sweep-focused-open.tsv`; both stdin-backed rows passed in the same sweep, so they were stale queue items rather than remaining mismatches. The focused queue is now empty.
+- Next: refresh the broad command census using current source/runtime and continue with its largest reproducible difference group; the historical 2,443-row summary is not current evidence.
+- anvil: `file-replace-string` cleared the two stale entries; no tool failure and no patch.
