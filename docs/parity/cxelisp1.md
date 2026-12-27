@@ -303,3 +303,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | seq-contains compatibility API | list/vector/string, empty, nil element, custom symmetric/asymmetric test and invalid types | 14 | 14 | 0 | GNU `seq-contains` returns the first matching element and applies TESTFN as `(elt element)`; selected deprecated-API results and errors match. |
 
 | seq-each alias | list/vector/string/empty/improper, callback order, return value, callback errors, multibyte/unibyte | 12 | 12 | 1 | Fixed the boot prelude alias to `seq-do`; startup now exposes `seq-each` and preserves GNU callback order, return value and errors. |
+
+| cl-gcd | zero/one/many integer arguments, signs, large bignums, zero values and wrong types | 12 | 12 | 0 | GNU returns the nonnegative greatest common divisor, using 0 for no arguments; all selected values and error data match. |

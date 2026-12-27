@@ -1,0 +1,18 @@
+;;; par-cxelisp1-cl-gcd.el --- cl-gcd parity -*- lexical-binding: t; -*-
+(require 'cl-extra)
+(dolist (form '((cl-gcd)
+                (cl-gcd 0)
+                (cl-gcd 5)
+                (cl-gcd 12 18)
+                (cl-gcd -12 18)
+                (cl-gcd 12 -18)
+                (cl-gcd 0 0 0)
+                (cl-gcd 48 18 30)
+                (cl-gcd -48 -18 30)
+                (cl-gcd 12345678901234567890 98765432109876543210)
+                (cl-gcd 3.0 6)
+                (cl-gcd 3 "x")))
+  (prin1 (condition-case err
+             (list form (eval form))
+           (error (list form 'error (car err) (cdr err)))))
+  (terpri))

@@ -655,3 +655,6 @@ Correction and effective owner for `seq-into-sequence`: the package wrapper is n
 
 
 Fixed missing public `seq-each` at the boot prelude owner: minimal `(seq-each #'identity '(a b c))` was `(void-function seq-each)` in the built runtime. GNU defines it as an alias of `seq-do`; added the guarded alias beside the prelude's `seq-do`. Rebuilt successfully; startup `fboundp` is true and the 12-call row (sequence types, empty, callback order/error, return value and malformed inputs) matches 12/12 without explicitly loading a seq wrapper. Continuation tally: 1162 compared, 1161 equal, 1 left (`seq-mapn` error object), 7 owner fixes. Next: continue API coverage beyond seq and handle the remaining design-bound differences separately.
+
+
+Added a dedicated `cl-gcd` row after reading GNU `cl-extra.el`: 12 guarded calls cover no/one/many arguments, negative and zero inputs, large bignums, and invalid number types. Golden is stable and the configured runtime matches 12/12. Focused tally now 1174 compared, 1173 equal, 1 left, 7 owner fixes. Next: `cl-lcm`.
