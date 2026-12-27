@@ -1,7 +1,10 @@
 ;; -*- lexical-binding: t; -*-
 (unless (subr-primitive-p 'call-interactively)
-  (load "/workspace/nelisp/packages/emacs-lib-core/src/emacs-command-loop.el" nil t)
-  (load "/workspace/nelisp/packages/emacs-lib-core/src/emacs-command-loop-builtins.el" nil t))
+  (add-to-list 'load-path
+               (expand-file-name "../packages/emacs-lib-core/src"
+                                 (file-name-directory load-file-name)))
+  (load (expand-file-name "../packages/emacs-lib-core/src/emacs-command-loop.el" (file-name-directory load-file-name)) nil t)
+  (load (expand-file-name "../packages/emacs-lib-core/src/emacs-command-loop-builtins.el" (file-name-directory load-file-name)) nil t))
 (load (expand-file-name "../tools/ai/command-sweep.el"
                         (file-name-directory load-file-name)) nil t)
 (defun cxcmd1-capture-event (event)

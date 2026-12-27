@@ -4801,4 +4801,6 @@ in app/session glue)."
       event)))
 
 
+(provide 'emacs-command-loop)
+
 ;;; emacs-command-loop.el ends here

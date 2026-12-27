@@ -1203,3 +1203,11 @@ gamma delta
 - Added `par-cxcmd1-interactive-event-argument`; it compares a prepared `(xterm-paste "alpha")` event and passes. The row loads the changed Lisp owners into the prebuilt runtime.
 - Focused suite: 298 compared, 298 equal, 0 left, 0 process failures. Broad historical replay remains 637 compared, 289 equal, 345 differing, 3 timeouts before applying the two image-Dired skips; KKC is still open.
 - anvil: `nested-defun-read` read GNU `callint.c` behavior and runtime command-loop definitions; `file-replace-string` and `file-append` edited owners/harness; `nested-parens-check`, `anvil-golden`, and the row runner verified the fix. No Anvil defect or patch.
+
+## Info manual lookup path (2026-12-27)
+
+- The remaining Info commands failed because GNU `Info-default-dirs` uses `configure-info-directory`, while the runtime fallback was `/usr/local/share/info` and did not contain Emacs's manual. The setup's GNU installation has `share/info` beside the `emacs` executable found through `EMACS` or `PATH`.
+- Updated runtime startup relocation to use that sibling directory when it contains `emacs.info` or `emacs.info.gz` and the configured Info directory does not. Explicit valid configuration remains in effect.
+- Added `par-cxcmd1-info-emacs-manual`, which loads the changed startup owner, runs `info-emacs-manual`, and compares its manual buffer against GNU. `anvil-golden --check` from `/tmp` matched; the runtime row passed 1201/1201.
+- Focused accounting: previous full suite 298/298, plus the new Info row individually 1/1; cumulative 299 compared, 299 equal, 0 left. The broad current-source replay before this path change was 635 compared, 295 equal, 339 different, 1 timeout; refresh it next.
+- anvil: `nested-defun-read` inspected GNU `Info-default-dirs`/`info-initialize` and runtime startup reinit; `file-replace-string`, `file-create`, `nested-parens-check`, `anvil-golden`, and the row runner helped. `anvil-affected` against the base reported 380 changed definitions and 168 broad test files, so it was not useful for isolating this narrow fix. No tool defect or patch.

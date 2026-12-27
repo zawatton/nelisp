@@ -75,7 +75,28 @@ and EMACSDOC override, as in GNU."
       (when (and data (> (length data) 0))
         (setq data-directory (file-name-as-directory data)))
       (when (and doc (> (length doc) 0) (boundp 'doc-directory))
-        (setq doc-directory (file-name-as-directory doc))))))
+        (setq doc-directory (file-name-as-directory doc)))))
+  (let* ((program (and (fboundp 'executable-find)
+                       (or (and (getenv "EMACS")
+                                (executable-find (getenv "EMACS")))
+                           (executable-find "emacs"))))
+         (bindir (and program
+                      (file-name-directory (file-truename program))))
+         (info-dir (and bindir
+                        (expand-file-name "../share/info/" bindir)))
+         (info-present
+          (and info-dir
+               (or (file-exists-p (expand-file-name "emacs.info" info-dir))
+                   (file-exists-p (expand-file-name "emacs.info.gz" info-dir)))))
+         (configured-info
+          (and (boundp 'configure-info-directory)
+               (stringp configure-info-directory)
+               (or (file-exists-p
+                    (expand-file-name "emacs.info" configure-info-directory))
+                   (file-exists-p
+                    (expand-file-name "emacs.info.gz" configure-info-directory))))))
+    (when (and info-present (not configured-info))
+      (setq configure-info-directory (directory-file-name info-dir)))))
 
 (defvar nemacs-runtime-dump-reinit--local-path nil
   "Pair of the bake root and a snapshot of its unique tree-local load path.")
