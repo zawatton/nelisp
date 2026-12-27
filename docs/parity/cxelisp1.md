@@ -345,3 +345,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-delete-if-not | destructive list/vector/string filtering, `:count`, `:from-end`, `:key`, ranges and invalid inputs | 13 | 13 | 0 | GNU removes items failing the predicate and mutates list storage where possible; values, mutations and errors match. |
 
 | cl-substitute-if-not | list/vector/string, non-match, count/from-end/ranges/key, source preservation and invalid inputs | 12 | 12 | 0 | GNU substitutes for elements failing PREDICATE without changing the input; selected values and errors match. |
+
+| cl-nsubstitute-if-not | destructive list/vector/string, count/from-end/ranges/key, return identity and invalid inputs | 12 | 12 | 0 | GNU reuses mutable sequence storage when possible; selected returned values, mutations and errors match. |

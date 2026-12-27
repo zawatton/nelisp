@@ -718,3 +718,6 @@ Added `cl-delete-if-not` parity after reading GNU `cl-seq.el`. Thirteen guarded 
 
 
 Added `cl-substitute-if-not` parity after reading GNU `cl-seq.el`. Twelve guarded calls cover list/vector/string, no-match, count/from-end/ranges/key, preserved input and bad types/keywords. Golden is stable; runtime matches 12/12. Focused tally: 1431 compared, 1421 equal, 10 left in evaluator wrong-arity data, seven owner fixes. Next: cover `cl-nsubstitute-if-not` and remaining tree variants.
+
+
+Added `cl-nsubstitute-if-not` parity after reading GNU `cl-seq.el`'s destructive wrapper. Twelve guarded cases cover list/vector/string, count/from-end/ranges/key, returned storage identity, bad types and keywords. Golden is stable; runtime matches 12/12. Focused tally: 1443 compared, 1433 equal, 10 left in evaluator arity diagnostics, seven owner fixes. Next: continue remaining `cl-seq` public predicate and tree APIs.

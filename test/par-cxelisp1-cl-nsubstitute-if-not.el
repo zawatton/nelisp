@@ -1,0 +1,18 @@
+;;; par-cxelisp1-cl-nsubstitute-if-not.el --- cl-nsubstitute-if-not parity -*- lexical-binding: t; -*-
+(require 'cl-lib)
+(dolist (form '((cl-nsubstitute-if-not 'x #'numberp '(a 1 b 2))
+                (cl-nsubstitute-if-not 'x #'numberp '(1 2 3))
+                (cl-nsubstitute-if-not 'x #'numberp nil)
+                (cl-nsubstitute-if-not ?x #'numberp (copy-sequence "a1b2"))
+                (cl-nsubstitute-if-not 0 #'numberp (vector 'a 1 'b 2))
+                (cl-nsubstitute-if-not 'x #'numberp '(a 1 b 2) :count 1)
+                (cl-nsubstitute-if-not 'x #'numberp '(a 1 b 2) :count 1 :from-end t)
+                (cl-nsubstitute-if-not 'x #'numberp '(a 1 b 2 c 3) :start 1 :end 4)
+                (cl-nsubstitute-if-not 'x #'numberp '((a . 1) (b . x)) :key #'cdr)
+                (let ((seq (list 'a 1 'b))) (let ((result (cl-nsubstitute-if-not 'x #'numberp seq))) (list result seq (eq result seq))))
+                (cl-nsubstitute-if-not 'x #'numberp '(a 1) :unknown t)
+                (cl-nsubstitute-if-not 'x #'numberp 42)))
+  (prin1 (condition-case err
+             (list form (eval form))
+           (error (list form 'error (car err) (cdr err)))))
+  (terpri))
