@@ -987,3 +987,6 @@ Anvil note: `defs-search` returned empty after the runtime-only index rebuild, a
 
 
 Added `par-cxelisp1-seq-subseq`: 17 calls cover list/vector/string slices, multibyte and unibyte strings, omitted ends, negative and reversed bounds, improper lists, invalid types, and arity. Read the GNU list method for `seq-subseq` in `seq.el` with Anvil `file-read`. Golden stable; rowdiff and selfgate pass 17/17. Focused tally: 2700 compared, 2668 equal, 32 left, 20 owner fixes. Next: continue remaining public sequence APIs.
+
+
+Added `par-cxelisp1-seq-filter-count`: 10 `seq-filter` and 10 `seq-count` calls cover empty/nonempty lists, vectors, multibyte/unibyte strings, improper lists, predicate errors, wrong sequence types, and arity. Read GNU's sequence implementation in `seq.el` with Anvil `file-read`. Stable golden; direct rowdiff and selfgate pass 20/20. Focused tally: 2720 compared, 2688 equal, 32 left, 20 owner fixes. Next: continue sequence public functions; the remaining 32 are documented evaluator/closure and other representation differences.
