@@ -271,3 +271,6 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 
 | base64 / color / format-spec / ANSI color and OSC sweep | 13 existing parity rows across encoding, color parsing/arithmetic, format substitutions, ANSI state/sequences and OSC handlers | 230 | 230 | 0 | All selected inputs, malformed strings, state transitions and handler cases match the GNU goldens. |
+
+
+| comint / tabulated-list / ewoc / wid-edit / button sweep | 7 existing rows covering filename quoting, table navigation/rendering, ewoc traversal, widget editing and button actions | 114 | 114 | 0 | All selected public helper calls and state changes match the GNU goldens. |

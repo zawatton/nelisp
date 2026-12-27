@@ -547,3 +547,6 @@ XML/DOM/URL continuation: ran 15 selected rows with `xargs -P4` and isolated evi
 
 
 Text/color continuation: swept 13 rows for base64, color, format-spec, ansi-color and ansi-osc with unique evidence dirs and `xargs -P4`. Result 230 compared, 230 equal, 0 fixed, 0 left. JSON (21,351 calls) and XML/DOM/URL (131 calls) also match. Next sweep: comint helpers, tabulated-list, ewoc, wid-edit and button. No new owner mismatch surfaced; the outstanding decisions remain seq-mapn wrong-arity object representation and the parked eval-closure capture group.
+
+
+Editor helper continuation: swept the seven existing comint/tabulated-list/ewoc/wid-edit/button rows with `xargs -P4`; 114 compared, 114 equal, no new differences. This pass has added 21,695 equal calls across JSON, XML/DOM/URL, base64/color/format-spec/ANSI, and editor helpers. Next: continue the requested `time-date`, `iso8601`, `parse-time`, `pcase`, `gv`, `ring`, `avl-tree`, `generator`, `thunk`, `eieio`, `cl-generic`, print and inline/nadvice surfaces with targeted uncovered calls, then revisit the two documented owner decisions.
