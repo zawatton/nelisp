@@ -543,3 +543,5 @@ abbrev--describe
 abbrev--write
 abbrev-get
 complete-with-action
+file-selinux-context
+set-file-selinux-context
