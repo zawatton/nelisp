@@ -462,3 +462,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | string-fill | 12 width, long-word, empty, whitespace, existing lines, tabs, punctuation, Unicode/unibyte and wrong-type cases | 12 | 12 | 0 | GNU `fill-region` wrapping and edge handling match on the paired runtime with its runtime dump. |
 
 | string-limit | 12 front/end/short/empty/zero/negative, Unicode, UTF-8 byte-boundary and invalid-type cases | 12 | 12 | 0 | GNU character and coding-system byte limits preserve complete encoded characters; runtime matches. |
+
+| string-pad | 12 empty/short/exact/long, both sides, custom character, Unicode/unibyte, bad length/padding/type cases | 12 | 12 | 0 | GNU character-count padding, side selection and validation match. |

@@ -1,0 +1,12 @@
+;;; par-cxelisp1-string-pad.el --- string-pad parity -*- lexical-binding: t; -*-
+(require 'subr-x)
+(defun cxelisp-string-pad-call (string length padding start)
+  (condition-case err (list 'ok (string-pad string length padding start))
+    (error (list 'error (car err) (cdr err)))))
+(dolist (case '(("" 0 nil nil) ("" 3 nil nil) ("abc" 5 ?- nil) ("abc" 5 ?- t)
+                ("abc" 3 ?x t) ("abcdef" 3 nil nil) ("λ" 3 ?λ nil)
+                ((unibyte-string 65) 3 45 nil) ("abc" 5 0 nil)
+                ("abc" -1 nil nil) (17 3 nil nil) ("abc" 5 "x" nil)))
+  (prin1 (list (car case) (cdr case)
+               (cxelisp-string-pad-call (car case) (cadr case) (nth 2 case) (nth 3 case))))
+  (terpri))
