@@ -552,7 +552,7 @@ standalone-reader-network-process-nowait-smoke|packages/nelisp-process-adapter/s
 # "went red as it should" for this row (checked=1, failed=0); after its trap
 # restored the file, the clean gate passed with filter=("first-" "second")
 # and the live-child sentinel "terminated\n".
-standalone-reader-process-adapter-smoke|packages/nelisp-process-adapter/src/nelisp-process-adapter.el|s/(when (nelisp-process-adapter--drain-and-fire p)/(when (and nil (nelisp-process-adapter--drain-and-fire p))/|the shared process pump never fires, so fixture output cannot be delivered and the relaxed Windows wait must expire red|windows-x86_64
+standalone-reader-process-adapter-smoke|packages/nelisp-process-adapter/src/nelisp-process-adapter.el|s/(when (and (nelisp-process-adapter--drain-and-fire p)$/(when (and nil (nelisp-process-adapter--drain-and-fire p)/|the shared process pump never fires, so fixture output cannot be delivered and the relaxed Windows wait must expire red|windows-x86_64
 # Doc 194 P5 (feat/network-process-p345): manually verified RED-with-
 # injection / GREEN-with-injection-reverted before adding -- an accepted
 # child's `:filter' is dropped (set to nil) instead of copied from the
