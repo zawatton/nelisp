@@ -955,15 +955,19 @@ indentation step as well, even if ‘indent-tabs-mode’ is non-nil.")
 
 ;; Not advice: GNU's primitive keeps its own arglist and arity errors.
 (defvar nelisp-emacs-subr-extras--substitute-command-keys-original nil)
+(defvar nelisp-emacs-subr-extras--substitute-command-keys-wrapper nil)
+;; Install again when a later definition has replaced the wrapper.
 (when (and (fboundp 'substitute-command-keys)
-           (not nelisp-emacs-subr-extras--substitute-command-keys-original))
-  (setq nelisp-emacs-subr-extras--substitute-command-keys-original
-        (symbol-function 'substitute-command-keys))
+           (not (eq (symbol-function 'substitute-command-keys)
+                    nelisp-emacs-subr-extras--substitute-command-keys-wrapper)))
+  (let ((original (symbol-function 'substitute-command-keys)))
+    (setq nelisp-emacs-subr-extras--substitute-command-keys-original original
+          nelisp-emacs-subr-extras--substitute-command-keys-wrapper
+          (lambda (string &optional no-face include-menus)
+            (nelisp-emacs-subr-extras--substitute-command-keys-match-data
+             original string no-face include-menus))))
   (fset 'substitute-command-keys
-        (lambda (string &optional no-face include-menus)
-          (nelisp-emacs-subr-extras--substitute-command-keys-match-data
-           nelisp-emacs-subr-extras--substitute-command-keys-original
-           string no-face include-menus))))
+        nelisp-emacs-subr-extras--substitute-command-keys-wrapper))
 
 (defun nelisp-emacs-subr-extras--authinfo-mode-match-data
     (original &rest args)
