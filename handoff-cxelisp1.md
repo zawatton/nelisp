@@ -1008,3 +1008,6 @@ Added `par-cxelisp1-seq-mapcat`: 12 cases exercise empty and nonempty inputs, li
 
 
 Added `par-cxelisp1-subr-x-string-trim`: guarded cases cover default/custom regexps, empty/no-match strings, Unicode and unibyte strings, invalid types, and invalid regexp syntax. Read GNU `string-trim` via Anvil `elisp-get-function-definition` (`subr.el:7758-7774`). Stable golden; direct rowdiff and selfgate pass 13/13. Focused tally: 2803 compared, 2768 equal, 35 left, 20 owner fixes. Next: continue requested API coverage, then address independent evaluator/runtime mismatch causes.
+
+
+Added `par-cxelisp1-subr-x-string-trim-edges`: 10 calls each for `string-trim-left` and `string-trim-right`, covering defaults, custom patterns, empty/no-match inputs, Unicode/unibyte strings, and wrong types. Read both GNU definitions with Anvil `elisp-get-function-definition` (`subr.el:7735-7756`). Stable golden; direct rowdiff and selfgate pass (22 output lines, 20 table calls). Wrong-arity probes were dropped because runtime's expanded bytecode function in error data introduces unstable multiline output; prior rows already cover that evaluator cause. Focused tally: 2825 compared, 2790 equal, 35 left, 20 owner fixes. Next: continue requested public API census.
