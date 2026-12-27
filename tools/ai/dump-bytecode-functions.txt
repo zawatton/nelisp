@@ -30,3 +30,5 @@ stop-process
 emacs-process--standalone-call-process
 nelisp--ipv4-dotted-p
 system-name
+process-mark
+set-process-coding-system

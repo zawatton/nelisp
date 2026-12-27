@@ -529,3 +529,9 @@ nelisp-casetab--modify-syntax-entry
 nelisp-unicode-syntax
 nlre--provider-char-syntax
 syntax-class
+warning-numeric-level
+warning-suppress-p
+nelisp--check-fixnum
+nelisp--record-too-big
+nemacs-runtime-dump-reinit--application-p
+nemacs-runtime-image--ascii-case-table
