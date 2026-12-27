@@ -995,3 +995,9 @@ gamma delta
 - GNU `src/print.c` formats a `user-error` descriptor into plain text; the runtime primitive returned the message string with text properties. `emacs-error.el` now wraps the existing runtime `error-message-string` and strips properties only for `user-error`, preserving all other error behavior. The row `par-cxcmd1-user-error-format-message` now passes 1/1 after loading this current owner.
 - The refreshed 279-row focused sample was 270 equal / 9 different; this fix clears one of those differences, so the current focused tally is 279 compared, 271 equal, 8 left, 0 failed. Next: inspect `outlineify-sticky`/`outlinify-sticky`, then continue the remaining open list.
 - anvil: `file-insert-at-line`, `nested-parens-check`, `nested-defun-read`, `anvil-golden`, and row runner helped. No Anvil patch.
+
+## Outline mode probe and next item (2026-12-27)
+
+- Two focused attempts on `outlineify-sticky` (including requiring `allout`) still leave a mismatch. Minimal runtime probe in a temp buffer: after `(set-match-data nil)`, `(allout-mode)` leaves `(0 5)`; `(allout-goto-prefix)` by itself leaves nil. This points at activation helpers inside `allout-mode`, not the sticky wrapper. Record as one unresolved cause in the 8-row total.
+- Next item probed: `table-recognize-cell`; its only mismatch is match data, GNU nil vs runtime `(0 4)`. GNU `table--probe-cell` uses `string-match` on a buffer substring; isolate its failing/successful match path and patch the runtime owner.
+- anvil: `nested-defun-read` read `allout-mode`, `allout-goto-prefix`, `table-recognize-cell`, and `table--probe-cell`; row runner confirmed both comparisons. No tool patch.
