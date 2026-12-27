@@ -452,3 +452,5 @@ Added cl-remove-duplicates keyword row: 12/12 match for default order, :test, :t
 Added cl-substitute-if keyword row: 10 cases cover list/vector/string, key/count/range/from-end, nil and wrong type; GNU wrapper reviewed, 10/10 match. Total: 958 compared, 957 equal, 1 left, 2 owner fixes. Next: continue requested libraries, then run touched-file ERT and required gates before the final push.
 
 Added cl-nsubstitute-if mutation row: 10/10 match including original list/vector/string state, identity, key/count/range/from-end and errors. GNU cl-seq wrapper reviewed. Total: 968 compared, 967 equal, 1 left, 2 owner fixes. Next: broaden cl-seq and cl-extra coverage, then continue through remaining listed libraries.
+
+Added cl-find-if-not/cl-count-if-not row: ten cases cover negated predicates, key/range/from-end, nil and wrong type; read GNU cl-seq wrappers, 10/10 match. Total: 978 compared, 977 equal, 1 left, 2 owner fixes. Next: cover more cl-extra/cl-seq public calls and revisit baseline sweep differences.
