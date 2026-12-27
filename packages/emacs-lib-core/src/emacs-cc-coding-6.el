@@ -886,6 +886,59 @@ is nil."
             (when bad (push (cons coding (nreverse bad)) result))))))
     (nreverse result)))
 
+(defvar emacs-cc-coding-6--only nil
+  "If non-nil, the only coding systems `find-coding-systems-region-internal' tries.
+`emacs-cc-coding-6-select-safe' binds it to the ones whose membership
+`select-safe-coding-system' asks about, so no other charset map is read.")
+
+(defun emacs-cc-coding-6-select-safe (safe from to coding file)
+  "Call SAFE, `select-safe-coding-system', for FROM, TO, CODING and FILE.
+It tries the region against every coding system, which reads every charset
+map, but then only looks up its defaults in the answer.  When the default
+it takes first can encode the region, nothing else is asked about, and it
+is run with just the defaults to try; otherwise it needs the whole list."
+  (let ((only (and (eq safe 'select-safe-coding-system)
+                   (not select-safe-coding-system-accept-default-p)
+                   (emacs-cc-coding-6--defaults from to coding file))))
+    (unless (and only
+                 (let* ((emacs-cc-coding-6--only only)
+                        (codings (find-coding-systems-region-internal from to)))
+                   (or (eq codings t) (memq (car only) codings))))
+      (setq only nil))
+    (let ((emacs-cc-coding-6--only only))
+      (funcall safe from to coding nil file))))
+
+(defun emacs-cc-coding-6--defaults (from to coding file)
+  "Return the base systems `select-safe-coding-system' may look up, or nil.
+The first is one it surely has among its defaults, and before the others.
+FROM, TO, CODING and FILE are as for that function."
+  (let ((cookie (and (not (stringp from))
+                     (not (bound-and-true-p find-file-literally))
+                     (save-excursion
+                       (save-restriction
+                         (widen)
+                         (goto-char from)
+                         (car (find-auto-coding (or file buffer-file-name "")
+                                                (- to from))))))))
+    (cond
+     ;; It warns and asks about an unknown one, then uses other defaults.
+     ((and cookie (not (coding-system-p cookie))) nil)
+     ((and cookie (not (memq (coding-system-base cookie) '(nil undecided))))
+      ;; The cookie is then the only default.
+      (list (if (eq (coding-system-base cookie) 'no-conversion-multibyte)
+                'no-conversion
+              (coding-system-base cookie))))
+     (t
+      (let ((bases nil) (preferred (coding-system-priority-list t)))
+        (dolist (system (list coding buffer-file-coding-system
+                              (default-value 'buffer-file-coding-system)
+                              preferred))
+          (when (and system (coding-system-p system))
+            (let ((base (coding-system-base system)))
+              (unless (or (eq base 'undecided) (memq base bases))
+                (push base bases)))))
+        (nreverse bases))))))
+
 (defun find-coding-systems-region-internal (start end &optional exclude)
   "Internal use only."
   (let ((region (emacs-cc-coding-6--region start end)) (chars nil) (safe nil))
@@ -896,7 +949,7 @@ is nil."
           (unless (or (< char #x80) (gethash char seen))
             (puthash char t seen)
             (push char chars))))
-      (dolist (coding coding-system-list)
+      (dolist (coding (or emacs-cc-coding-6--only coding-system-list))
         (unless (memq coding exclude)
           (let ((attrs (aref (emacs-cc-coding--get-spec coding) 0)))
             (when (eq coding (emacs-cc-coding-4--attr attrs 'base-name))

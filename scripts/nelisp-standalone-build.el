@@ -17102,11 +17102,11 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--fl-end-of-line") :word . (nl_fl_w args env 4))
     ((:lit "nelisp--fl-line-beginning-position") :word . (nl_fl_w args env 5))
     ((:lit "nelisp--fl-line-end-position") :word . (nl_fl_w args env 6))
-    ((:lit "nelisp--fl-insert") :word . (nl_fl_w args env 7))
-    ((:lit "nelisp--fl-insert-and-inherit") :word . (nl_fl_w args env 8))
-    ((:lit "nelisp--fl-insert-before-markers-and-inherit") :word . (nl_fl_w args env 9))
-    ((:lit "nelisp--fl-insert-char") :word . (nl_fl_w args env 10))
-    ((:lit "nelisp--fl-delete-region") :word . (nl_fl_w args env 11))
+    ((:lit "nelisp--fl-insert") :word . (nl_fl_edit_w args env 7))
+    ((:lit "nelisp--fl-insert-and-inherit") :word . (nl_fl_edit_w args env 8))
+    ((:lit "nelisp--fl-insert-before-markers-and-inherit") :word . (nl_fl_edit_w args env 9))
+    ((:lit "nelisp--fl-insert-char") :word . (nl_fl_edit_w args env 10))
+    ((:lit "nelisp--fl-delete-region") :word . (nl_fl_edit_w args env 11))
     ((:lit "nelisp--fl-subst-char-in-region") :word . (nl_fl_w args env 12))
     ((:lit "nelisp--fl-indent-to") :word . (nl_fl_w args env 13))
     ((:lit "nelisp--fl-set-text-properties") :word . (nl_fl_w args env 14))
@@ -24864,18 +24864,21 @@ eval applyfn.")
   ;; bits 2) are read in place, which pays for the count.
   ;; TAIL_WORD is any value word (fixnum 0 and negative fixnums are below
   ;; 2), so only the word 1 under a counting DEPTH is read as "too long".
+  ;; The word 0 is no value: it says that an inner walk has signalled,
+  ;; and no cell is made over it.
+  (if (= tail_word 0) 0
   (if (= (logand s 7) 2)
       (if (= depth 0) 1
         (let* ((rest_word (wf_append_prepend (ptr-read-u64 s 6) tail_word (- depth 1))))
-          (if (if (= rest_word 1) (> depth 0) 0) rest_word
+          (if (if (= rest_word 0) 1 (if (= rest_word 1) (> depth 0) 0)) rest_word
             (nelisp_cons_construct_w (ptr-read-u64 s -2) rest_word 0))))
     (if (= (nl_val_tag s) 7)
         (if (= depth 0) 1
           (let* ((rest_word (wf_append_prepend (nl_cons_cdr_word s) tail_word (- depth 1))))
-            (if (if (= rest_word 1) (> depth 0) 0) rest_word
+            (if (if (= rest_word 0) 1 (if (= rest_word 1) (> depth 0) 0)) rest_word
               (nelisp_cons_construct_w (nl_cons_car_word s) rest_word 0))))
       (if (= (nl_val_tag s) 0) tail_word
-        (seq (bf_wrong_type_listp (wf_word_view s)) 0)))))
+        (seq (bf_wrong_type_listp (wf_word_view s)) 0))))))
     (defun wf_append_walk (cur)
   (if (= (nl_val_tag (nl_cons_cdr_word cur)) 7)
       (let* ((list_word (nl_cons_car_word cur))
@@ -63535,10 +63538,6 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
     (insert (format "(defvar nelisp-native-cache--build-source-identity %S)\n"
                     (setq nelisp-standalone--native-cache-source-receipt
                           (nelisp-standalone--native-cache-source-identity))))
-    ;; GNU's macro comes before the prelude, which calls `expand-file-name' with a
-    ;; tilde while it boots.
-    (insert (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el"
-                                       'save-match-data))
     (insert (nelisp-standalone--prelude-source-with-list-accessors))
     (goto-char (point-max))
     (insert (nelisp-standalone--load-path-src t t))
@@ -63567,6 +63566,7 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
             "(when (fboundp 'nelisp--re-search-backward-words)\n  (fset 're-search-backward (symbol-function 'nelisp--re-search-backward-words)))\n"
             "(when (fboundp 'nelisp--search-forward-words)\n  (fset 'search-forward (symbol-function 'nelisp--search-forward-words)))\n"
             "(when (fboundp 'nelisp--search-backward-words)\n  (fset 'search-backward (symbol-function 'nelisp--search-backward-words)))\n"
+            (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
             (nelisp-standalone--regexp-split-replace-src)
             ;; fix/small-primitives-parity: `current-time' derived from the
             ;; already-working `float-time' (a plain IEEE double of epoch

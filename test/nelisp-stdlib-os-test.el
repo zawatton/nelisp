@@ -3306,6 +3306,8 @@
 
 (ert-deftest nelisp-stdlib-os-sigprocmask-windows-tracks-emulated-mask ()
   "Windows sigprocmask tracks an emulated mask without POSIX FFI."
+  ;; The mask is sorted by number, and the numbers are those of the host:
+  ;; SIGUSR1 is 10 on Linux and 30 on macOS.
   (let ((called nil)
         (nelisp-os--windows-signal-mask nil))
     (cl-letf (((symbol-function 'nelisp--syscall)
@@ -3320,30 +3322,26 @@
           nelisp-os-SIG-BLOCK
           (list nelisp-os-SIGTERM nelisp-os-SIGUSR1 nelisp-os-SIGTERM)))
         (should (equal nelisp-os--windows-signal-mask
-                       (list nelisp-os-SIGUSR1 nelisp-os-SIGTERM)))
+                       (sort (list nelisp-os-SIGUSR1 nelisp-os-SIGTERM) #'<)))
         (should (equal
                  (nelisp-os-sigprocmask
                   nelisp-os-SIG-BLOCK
                   (list nelisp-os-SIGUSR2))
-                 (list nelisp-os-SIGUSR1 nelisp-os-SIGTERM)))
+                 (sort (list nelisp-os-SIGUSR1 nelisp-os-SIGTERM) #'<)))
         (should (equal nelisp-os--windows-signal-mask
-                       (list nelisp-os-SIGUSR1
-                             nelisp-os-SIGUSR2
-                             nelisp-os-SIGTERM)))
+                       (sort (list nelisp-os-SIGUSR1 nelisp-os-SIGUSR2 nelisp-os-SIGTERM) #'<)))
         (should (equal
                  (nelisp-os-sigprocmask
                   nelisp-os-SIG-UNBLOCK
                   (list nelisp-os-SIGUSR1))
-                 (list nelisp-os-SIGUSR1
-                       nelisp-os-SIGUSR2
-                       nelisp-os-SIGTERM)))
+                 (sort (list nelisp-os-SIGUSR1 nelisp-os-SIGUSR2 nelisp-os-SIGTERM) #'<)))
         (should (equal nelisp-os--windows-signal-mask
-                       (list nelisp-os-SIGUSR2 nelisp-os-SIGTERM)))
+                       (sort (list nelisp-os-SIGUSR2 nelisp-os-SIGTERM) #'<)))
         (should (equal
                  (nelisp-os-sigprocmask
                   nelisp-os-SIG-SETMASK
                   (list nelisp-os-SIGCHLD))
-                 (list nelisp-os-SIGUSR2 nelisp-os-SIGTERM)))
+                 (sort (list nelisp-os-SIGUSR2 nelisp-os-SIGTERM) #'<)))
         (should (equal nelisp-os--windows-signal-mask
                        (list nelisp-os-SIGCHLD)))
         (should-error (nelisp-os-sigprocmask 99 nil)
@@ -9104,6 +9102,8 @@ which alone can use up the `sun_path' limit."
 
 (ert-deftest nelisp-stdlib-os-signalfd-windows-creates-updates-and-cleans-up ()
   "Windows signalfd uses a synthetic fd with tracked mask and descriptor state."
+  ;; The mask is sorted by number, and the numbers are those of the host:
+  ;; SIGUSR1 is 10 on Linux and 30 on macOS.
   (let ((called nil)
         (nelisp-os--windows-next-fd 3)
         (nelisp-os--windows-fd-table nil)
@@ -9133,7 +9133,7 @@ which alone can use up the `sun_path' limit."
         (should (equal nelisp-os--windows-signalfd-fd-flags-table
                        `((3 . ,nelisp-os-FD-CLOEXEC))))
         (should (equal (aref state 0)
-                       (list nelisp-os-SIGUSR1 nelisp-os-SIGTERM)))
+                       (sort (list nelisp-os-SIGUSR1 nelisp-os-SIGTERM) #'<)))
         (should (equal (nelisp-os-signalfd-read fd 1) nil))
         (should (= (nelisp-os-signalfd fd (list nelisp-os-SIGUSR2) 0)
                    fd))

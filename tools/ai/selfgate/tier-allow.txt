@@ -348,7 +348,6 @@ emacs-syntax-table--run-after	r190: new or changed callee from a merged lane (ar
 insert-buffer	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
 key-description	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
 match-buffers	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-nelisp--cc03-collect-runs	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
 nelisp--composed-string-width	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
 nelisp-net--received	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
 princ	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
@@ -358,3 +357,10 @@ remove-hook	r190: new or changed callee from a merged lane (arity wrapper or new
 set-buffer-major-mode	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
 substitute-command-keys	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
 define-derived-mode	Byte code in the image where r189 had an FX record; the cell holds no source closure.
+nelisp--insert-file-contents-check	r191a: runs once per file read, before the read; same check as the prelude caller of 424d7bd48.
+nelisp--cc03-collect-runs	deleted; r189 never had it (43bde707a undone by e254f9ed9, rows ind3k and indreg2x)
+cdl-get-file	deleted; emacs -Q of GNU 31.1 does not define it (obsolete/cdl.el is not preloaded)
+cdl-put-region	deleted; emacs -Q of GNU 31.1 does not define it (obsolete/cdl.el is not preloaded)
+pcase--get-macroexpander	r190a: GNU's byte code inside a wrapper (277affeec), so that a file can use the pcase macro it defines; runs at macro expansion only
+nemacs-main--watch-hangup	r190a: called once when a terminal session starts (4608e5ab8)
+emacs-cc-inotify-1--drain	deleted; replaced by the merged file notification lane; its parts (--parse, --event) are native

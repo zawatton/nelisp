@@ -31,7 +31,12 @@
 
 ;; GNU ar pads odd members and the index, and moves long names to a table.
 (ert-deftest nelisp-library/archive-equals-gnu-ar ()
-  (skip-unless (and (executable-find "ar") (executable-find "ld")))
+  (skip-unless (and (executable-find "ar") (executable-find "ld")
+                    ;; The reference is GNU ar; macOS has a BSD ar without `D'.
+                    (with-temp-buffer
+                      (call-process "ar" nil t nil "--version")
+                      (goto-char (point-min))
+                      (search-forward "GNU ar" nil t))))
   (let* ((directory (file-name-as-directory (make-temp-file "nelisp-ar-" t)))
          (default-directory directory)
          (coding-system-for-write 'no-conversion)

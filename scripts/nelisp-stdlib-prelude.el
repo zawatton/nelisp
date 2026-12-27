@@ -3099,25 +3099,28 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
 
 (defun nelisp--expand-file-name-tilde (name)
   "Replace the leading tilde in NAME using the environment or account database."
-  ;; The C primitive leaves the match data alone.
-  (save-match-data
-    (let* ((end (or (string-search "/" name) (length name)))
-         (home (if (= end 1)
-                   (or (nelisp--file-name-environment-home)
-                       (and (fboundp 'user-uid)
-                            (nelisp--file-name-user-home (user-uid)))
-                       "/")
-                 (nelisp--file-name-user-home (substring name 1 end)))))
-    (when home
-      (let ((prefix (nelisp--file-name-trim-directory home)))
-        (unless (nelisp--file-name-absolute-posix-p prefix)
-          (let ((cwd (and (fboundp 'nelisp--syscall-readlink)
-                          (nelisp--syscall-readlink "/proc/self/cwd"))))
-            (setq prefix
-                  (nelisp--file-name-trim-directory
-                   (concat (or cwd "") "/" prefix)))))
-        (if (= end (length name)) (substring-no-properties prefix)
-          (concat prefix (substring name end))))))))
+  ;; The C primitive leaves the match data alone.  The boot calls this before
+  ;; `save-match-data' and `match-data' are defined, hence the guarded form.
+  (let ((saved (and (fboundp 'match-data) (match-data))))
+    (unwind-protect
+        (let* ((end (or (string-search "/" name) (length name)))
+               (home (if (= end 1)
+                         (or (nelisp--file-name-environment-home)
+                             (and (fboundp 'user-uid)
+                                  (nelisp--file-name-user-home (user-uid)))
+                             "/")
+                       (nelisp--file-name-user-home (substring name 1 end)))))
+          (when home
+            (let ((prefix (nelisp--file-name-trim-directory home)))
+              (unless (nelisp--file-name-absolute-posix-p prefix)
+                (let ((cwd (and (fboundp 'nelisp--syscall-readlink)
+                                (nelisp--syscall-readlink "/proc/self/cwd"))))
+                  (setq prefix
+                        (nelisp--file-name-trim-directory
+                         (concat (or cwd "") "/" prefix)))))
+              (if (= end (length name)) (substring-no-properties prefix)
+                (concat prefix (substring name end))))))
+      (when saved (set-match-data saved)))))
 
 (defun nelisp--file-name-tilde-p (name)
   (and (stringp name) (> (length name) 0) (eq (aref name 0) ?~)))
@@ -5291,8 +5294,7 @@ residual x - g*g cancels catastrophically in a double and cannot steer the
 final rounding.  Computing that residual EXACTLY with Dekker's two-product
 gives a correction that is right to the last bit, and the range reduction
 to [1,4) by powers of four is exact, so the scaling back cannot spoil it.
-Measured against the host over 24 arguments: only the largest finite double
-still differs, by one ULP."
+The one tie in [1,4), below 4.0, is settled after the correction."
     (unless (numberp x) (signal 'wrong-type-argument (list 'numberp x)))
     (let ((xf (float x)))
       (cond
@@ -5305,6 +5307,9 @@ still differs, by one ULP."
               (while (< n 20) (setq g (/ (+ g (/ m g)) 2.0)) (setq n (1+ n)))
               (let* ((p (* g g)) (e (nelisp--two-prod-err g g p)) (r (- (- m p) e)))
                 (setq g (+ g (/ r (* 2.0 g)))))
+              ;; The largest double below 4 has a root just under the middle
+              ;; of 2 and its predecessor; the sum above rounds that tie up.
+              (when (and (= g 2.0) (< m 4.0)) (setq g 1.9999999999999998))
               (let ((acc g) (j (abs k)))
                 (while (> j 0)
                   (setq acc (if (< k 0) (/ acc 2.0) (* acc 2.0)))
@@ -6376,21 +6381,12 @@ RESULT is `absent', a list of ranges, or `dense'.")
 The vector is [TICK KEY GEN CT SEEN COUNT ENTRIES OFF], kept by
 `nlre--synmemo-ask'; an entry is [CLASSES FRONTIER SPANS].")
 
-(defvar nelisp--syntax-runs-gen 0
-  "Count of writes of a `syntax-table' or `category' key in any buffer.")
-
-(defvar nelisp--syntax-runs-cache (make-hash-table :test 'eq :weakness 'key)
-  "Owner buffer -> [TICK GEN CATEGORIES RUNS] for `nelisp--cc03-scan-runs'.
-RUNS covers the whole text.  CATEGORIES lists (SYMBOL . VALUE) for each
-category symbol read: CC mode changes those values without touching text.")
-
 (defun nelisp--synmemo-clip (buffer start)
   "Forget what the syntax-property proof knows of BUFFER's text from offset START on.
 A writer that adds, replaces or removes a `syntax-table' or `category' key at or
 after START calls this.  Each entry keeps the text below START and drops the
 unsafe spans that reach past it, so the next question examines only the changed
 tail.  Other buffers keep their memos."
-  (setq nelisp--syntax-runs-gen (1+ nelisp--syntax-runs-gen))
   (when (> (hash-table-count nelisp--synmemo-table) 0)
     (let ((m (gethash (nelisp--syntax-keys-owner (or buffer nelisp--current-buffer))
                       nelisp--synmemo-table)))
@@ -15494,7 +15490,7 @@ searching from the root again at every font-lock boundary."
 (defun nelisp--cc03-scan-runs (lo hi)
   "The `syntax-table' property runs of LO..HI for `nelisp--syntax-scan-run'.
 Return nil when there are none, a vector of [START END CODE 0] per run, or t
-when the runtime cannot take them.  The vector may cover more than LO..HI."
+when the runtime cannot take them."
   (let* ((buffer nelisp--current-buffer)
          (owner (or (and (fboundp 'buffer-base-buffer) (buffer-base-buffer buffer))
                     buffer))
@@ -15504,72 +15500,38 @@ when the runtime cannot take them.  The vector may cover more than LO..HI."
      ((or (nelisp--syntax-scan-aliased-p) (null root)
           (/= (aref root 4) (nelisp-buffer-len owner)))
       (and (nelisp-syntax-table-properties-p nil lo hi) t))
-     ((and nelisp--syntax-exposed-buffers
-           (gethash owner nelisp--syntax-exposed-buffers))
-      ;; Someone holds a live plist: nothing may be remembered.
-      (nelisp--cc03-collect-runs root (1- lo) (1- hi) nil))
      (t
-      (let ((memo (gethash owner nelisp--syntax-runs-cache))
-            (tick (nelisp-buffer-tick owner)))
-        (if (and memo (eql (aref memo 0) tick)
-                 (eql (aref memo 1) nelisp--syntax-runs-gen)
-                 (let ((cats (aref memo 2)))
-                   (while (and cats (eq (get (car (car cats)) 'syntax-table)
-                                        (cdr (car cats))))
-                     (setq cats (cdr cats)))
-                   (null cats)))
-            (aref memo 3)
-          (let* ((categories (list nil))
-                 (runs (nelisp--cc03-collect-runs
-                        root 0 (nelisp-buffer-len owner) categories)))
-            (puthash owner (vector tick nelisp--syntax-runs-gen
-                                   (car categories) runs)
-                     nelisp--syntax-runs-cache)
-            runs)))))))
-
-(defun nelisp--cc03-collect-runs (root beg end categories)
-  "The runs of `nelisp--cc03-scan-runs' for text offsets BEG..END under ROOT.
-When CATEGORIES is a cons, push onto its car each category symbol read."
-  ;; A short window is cheaper to walk than the whole-buffer answer is to ask.
-  (let ((keys (and (> (- end beg) 64) (nelisp--syntax-keys-ranges)))
-        (spans nil) (runs nil) (bad nil))
-    (cond
-     ((eq keys 'absent))
-     ((consp keys)
-      (dolist (range keys)
-        (let ((b (max beg (car range))) (e (min end (cdr range))))
-          (when (< b e) (push (cons b e) spans))))
-      (setq spans (sort spans #'car-less-than-car)))
-     ((< beg end) (setq spans (list (cons beg end)))))
-    (while (and spans (not bad))
-      (let ((b (car (car spans))) (e (cdr (car spans))))
-        (setq spans (cdr spans))
-        (when (< b beg) (setq b beg))
-        (setq beg (max beg e))
-        (when (< b e)
-          (nelisp--tp-do-span (node start root b e stop)
-            (let* ((plist (aref node 3))
-                   (value (plist-get plist 'syntax-table)))
-              ;; A text property missing here comes from the `category'
-              ;; symbol's property list.
-              (unless (or value (plist-member plist 'syntax-table))
-                (let ((category (plist-get plist 'category)))
-                  (when (and category (symbolp category))
-                    (setq value (get category 'syntax-table))
-                    (when (and categories
-                               (not (assq category (car categories))))
-                      (setcar categories
-                              (cons (cons category value) (car categories)))))))
-              (cond
-               ((null value))
-               ((and (consp value) (integerp (car value)) (>= (car value) 0)
-                     (< (logand (car value) 255) 16))
-                (setq runs (cons 0 (cons (car value)
-                                         (cons (1+ (min e (+ start (aref node 2))))
-                                               (cons (1+ (max b start)) runs))))))
-               (t (setq bad t stop t))))))))
-    (cond (bad t)
-          (runs (apply #'vector (nreverse runs))))))
+      ;; A short window is cheaper to walk than the whole-buffer answer is to ask.
+      (let ((keys (and (> (- hi lo) 64) (nelisp--syntax-keys-ranges)))
+            (beg (1- lo)) (end (1- hi)) (spans nil) (runs nil) (bad nil))
+        (cond
+         ((eq keys 'absent))
+         ((consp keys)
+          (dolist (range keys)
+            (let ((b (max beg (car range))) (e (min end (cdr range))))
+              (when (< b e) (push (cons b e) spans))))
+          (setq spans (sort spans #'car-less-than-car)))
+         ((< beg end) (setq spans (list (cons beg end)))))
+        (while (and spans (not bad))
+          (let ((b (car (car spans))) (e (cdr (car spans))))
+            (setq spans (cdr spans))
+            (when (< b beg) (setq b beg))
+            (setq beg (max beg e))
+            (when (< b e)
+              (nelisp--tp-do-span (node start root b e stop)
+                (let* ((plist (aref node 3))
+                       (value (plist-get plist 'syntax-table)))
+                  (cond
+                   ((plist-member plist 'category) (setq bad t stop t))
+                   ((null value))
+                   ((and (consp value) (integerp (car value)) (>= (car value) 0)
+                         (< (logand (car value) 255) 16))
+                    (setq runs (cons 0 (cons (car value)
+                                             (cons (1+ (min e (+ start (aref node 2))))
+                                                   (cons (1+ (max b start)) runs))))))
+                   (t (setq bad t stop t))))))))
+        (cond (bad t)
+              (runs (apply #'vector (nreverse runs)))))))))
 
 (defun nelisp--syntax-keys-note (buffer start end)
   "Move `nelisp--tp-syntax-epoch': offsets START..END of BUFFER may get a syntax key.
@@ -24776,7 +24738,9 @@ without the `charset' property, `plain' to print the string without intervals."
    ;; closure as the (closure ENV ARGS . BODY) list it is made of -- each of
    ;; them readable Lisp that means something else.
    ((nelisp--prn-hash-table-p obj) (nelisp--prn-hash-table obj escape cache))
-   ((and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj)))
+   ((and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj))
+         ;; (builtin NAME) is a function, (builtin NAME nil) a special form.
+         (or (null (cdr (cdr obj))) (equal (cdr (cdr obj)) '(nil))))
     ;; A `nelisp--fl-' entry stands in the function cell of the primitive it names.
     (let ((name (symbol-name (car (cdr obj)))))
       (concat "#<subr " (if (string-prefix-p "nelisp--fl-" name) (substring name 11) name) ">")))

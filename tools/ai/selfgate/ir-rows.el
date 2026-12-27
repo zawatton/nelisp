@@ -2775,3 +2775,15 @@ and syntax invalidation then run on each edit."
       (fill-region (point-min) (point-max))
       (unless (= (% (count-lines (point-min) (point-max)) (max n 1)) 0) (error "Not filled")))
     (princ "IR-ROW-COMPLETE\n")))
+
+(defun selfgate-first-odd-write (n)
+  "Make the first write of a buffer with \"coding\" and a non-ASCII character.
+The count is 1: the row is what one fresh session pays.  Nothing here may
+read a charset map before the write."
+  (let ((file (make-temp-file "selfgate-odd")))
+    (with-temp-buffer
+      (insert "coding " (string #xa1) "\n")
+      (setq buffer-file-coding-system 'utf-8-unix)
+      (dotimes (_ n) (write-region (point-min) (point-max) file nil 'quiet)))
+    (delete-file file)
+    (princ "IR-ROW-COMPLETE\n")))

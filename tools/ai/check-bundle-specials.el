@@ -126,8 +126,15 @@ A value lists one sorted binding list per definition."
     (cl-letf (((symbol-function 'nelisp-bootstrap--preserve-package-definition)
                (lambda (form &rest _) form))
               ((symbol-function 'nelisp-bootstrap--prefer-fx-provider) #'identity))
-      (let ((command-line-args-left (list request)) (inhibit-message t))
-        (nelisp-bootstrap--compile-bytecode-batch)))
+      ;; Compiling some packages loads definitions of ours over this Emacs's
+      ;; `current-column', which the compiler's own warnings call.
+      (let* ((command-line-args-left (list request)) (inhibit-message t)
+             (column (symbol-function 'current-column))
+             (keep (lambda (&rest _) (fset 'current-column column))))
+        (advice-add 'byte-compile-file :before keep)
+        (unwind-protect (nelisp-bootstrap--compile-bytecode-batch)
+          (advice-remove 'byte-compile-file keep)
+          (funcall keep))))
     (dolist (pair pairs)
       (let ((result (check-bundle-specials--compare
                      (car pair) (check-bundle-specials--read (nth 1 pair))

@@ -46,12 +46,29 @@ Each was checked by a boot which passed their first use.")
     (puthash name index prelude-order--defs)
     (puthash name body prelude-order--bodies)))
 
+(defun prelude-order--templates (body)
+  "BODY with each backquoted template also given as a form to evaluate."
+  (let (templates)
+    (cl-labels ((scan (x)
+                  (when (consp x)
+                    (when (eq (car x) backquote-backquote-symbol)
+                      (push (cadr x) templates))
+                    (scan (car x))
+                    (scan (cdr x)))))
+      (scan body))
+    (append body templates)))
+
 (defun prelude-order--collect (form index)
   "Record the names FORM, top-level form INDEX, defines."
   (when (and (consp form) (proper-list-p form))
     (pcase form
       (`(,(pred (lambda (h) (memq h prelude-order--defining))) ,name . ,rest)
-       (prelude-order--define name index (cdr rest)))
+       (prelude-order--define
+        name index
+        (if (memq (car form) '(defmacro cl-defmacro))
+            ;; A use of the macro runs its expansion too.
+            (prelude-order--templates (cdr rest))
+          (cdr rest))))
       (`(,(or 'defalias 'fset) (quote ,name) ,value . ,_)
        (prelude-order--define name index
                               (pcase value
