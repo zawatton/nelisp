@@ -1,0 +1,10 @@
+(seq-partition '(1 2 3 4 5) 2) => ((1 2) (3 4) (5))
+(seq-partition [a b c] 2) => ([a b] [c])
+(seq-partition "abcd" 3) => ("abc" "d")
+(seq-partition "λaλ" 2) => ("λa" "λ")
+(seq-partition nil 2) => nil
+(seq-partition '(a b) 0) => nil
+(seq-partition '(a b) -1) => nil
+(seq-partition '(a b c) 9) => ((a b c))
+(seq-partition '(a . b) 1) => (error (wrong-type-argument sequencep b))
+(seq-partition '(a b) 1.5) => (error (wrong-type-argument integerp 1.5))

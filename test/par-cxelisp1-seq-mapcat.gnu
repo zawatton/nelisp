@@ -1,0 +1,10 @@
+(seq-mapcat (lambda (x) (list x x)) '(a b c)) => (a a b b c c)
+(seq-mapcat (lambda (x) (vector x x)) [1 2] 'vector) => [1 1 2 2]
+(seq-mapcat (lambda (x) (list x)) "abc") => (97 98 99)
+(seq-mapcat #'identity '((a b) (c) nil)) => (a b c)
+(seq-mapcat (lambda (x) (list x)) nil) => nil
+(seq-mapcat #'identity '([1 2] [3 4]) 'vector) => [1 2 3 4]
+(seq-mapcat (lambda (x) (list x)) '(a b) 'string) => (error (wrong-type-argument characterp a))
+(seq-mapcat (lambda (x) x) '((1 2) (3 4)) 'vector) => [1 2 3 4]
+(seq-mapcat (lambda (x) (list x)) '(a . b)) => (error (wrong-type-argument listp b))
+(seq-mapcat (lambda (x) (list x)) '(a b) 'bad) => (error (error "Not a sequence type name: bad"))
