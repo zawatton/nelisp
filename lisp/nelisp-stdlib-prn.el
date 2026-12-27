@@ -387,6 +387,8 @@ This affects only `prin1'.")
 (unless (fboundp 'nelisp--primitive-princ)
   (defalias 'nelisp--primitive-princ (symbol-function 'princ)))
 
+(declare-function nelisp--primitive-princ "nelisp-stdlib-prn" (object &optional stream))
+
 (defun princ (object &optional stream)
   "Output OBJECT in human-readable form to STREAM or standard output.
 Return OBJECT."
