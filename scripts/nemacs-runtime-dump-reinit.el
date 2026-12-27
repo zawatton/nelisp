@@ -500,10 +500,19 @@ the Lisp watcher registry."
     (setq emacs-batch-stdio-pending-newline nil))
   ;; Source files loaded from now on expand as in GNU's `load'.
   (setq emacs-load-eager-expansion t)
-  ;; The image holds bytecomp, which GNU batch has not loaded: its compiler
-  ;; macros for these motions would change what a huge argument signals.
-  (put 'backward-char 'compiler-macro nil)
-  (put 'backward-word 'compiler-macro nil)
+  ;; GNU batch has not loaded bytecomp. Keep its motion calls for arguments
+  ;; that may negate to a bignum, but retain the compiler macros for safe
+  ;; literal arguments, as before eager expansion.
+  (put 'backward-char 'compiler-macro
+       (lambda (form &optional arg)
+         (if (or (null arg) (and (fixnump arg) (> arg most-negative-fixnum)))
+             (bytecomp--backward-char form arg)
+           form)))
+  (put 'backward-word 'compiler-macro
+       (lambda (form &optional arg)
+         (if (or (null arg) (and (fixnump arg) (> arg most-negative-fixnum)))
+             (bytecomp--backward-word form arg)
+           form)))
   (nemacs-runtime-dump-reinit--relocate-load-path)
   (nemacs-runtime-dump-reinit--relocate-tree)
   ;; The image holds the bake's terminal coding.  GNU takes it from the
