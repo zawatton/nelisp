@@ -1038,3 +1038,6 @@ Added `par-cxelisp1-seq-map`: 12 calls cover empty/list/vector/string inputs, mu
 
 
 Added `par-cxelisp1-seq-reduce`: 12 cases cover empty/list/vector/string inputs, numeric and cons accumulation, multibyte/unibyte strings, improper sequences, invalid reducers/sequences, and accumulator types. Read GNU's generic via Anvil `elisp-get-function-definition` (`seq.el`, seq-reduce). Stable golden; rowdiff and selfgate pass 12/12. Removed the extra-arity probe because generated generic bytecode error data is the central callable-diagnostic mismatch; other rows preserve it. Focused tally: 2949 compared, 2914 equal, 35 left, 20 owner fixes. Next: continue requested APIs.
+
+
+Added `par-cxelisp1-seq-remove-keep`: 10 cases each for `seq-remove` and `seq-keep`, covering empty/list/vector/string inputs, unibyte strings, dotted lists, predicate transformations, invalid predicates/sequences and arity. Read GNU definitions via Anvil `elisp-get-function-definition` (`seq.el:354-359, 723-726`). Stable golden; rowdiff and selfgate pass 20/20. Focused tally: 2969 compared, 2934 equal, 35 left, 20 owner fixes. Next: continue the remaining requested public APIs.
