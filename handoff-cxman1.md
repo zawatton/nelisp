@@ -109,9 +109,9 @@ Anvil source search/read traced the interpreted function route: `nl_apply_closur
 - `alist-get` source is GNU `subr.el:1110`, a byte-code Lisp definition with arity `(2 . 5)`; runtime binds it as a C subr and direct-call arity errors name the symbol. Updated the generated direct-arity helper to use GNU byte-code function metadata when the host definition is bytecode, emitting a `(min . max)` pair for these compatibility implementations. GNU batch generation confirmed the `alist-get` branch emits `(cons 2 '5)`. This group is pending its one build/dump/row verification.
 - Anvil update: `nested-defun-read`, `defs-search`, `defs-references`, `file-read-regexp`, `nested-defun-replace`, and `nested-parens-check` helped. `defs-references` omitted generated quoted callers and the index needed rebuild after an earlier edit; nested read still found the actual generated definitions. No new patch.
 ### Current state (2025-12-27)
-Fixed: all 85 wrong-argument differences; advice wrappers preserve GNU generic and alias names without duplicate function definitions.
-Measured: 961/963 rows exact using the prebuilt runtime plus source load; only unrelated `random` and `obarray-make` differ.
-Checks: `ns-gate`/`ns-inventory` pass after replacing duplicate `defalias` overrides with anonymous around advice; tier-precheck passes (0 new callees).
-Blocker: no full baked rebuild after the Lisp-only advice change; runtime call-grid validation passes with `--load-source`.
-Anvil: `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-append`, `file-replace-string`, `nested-parens-check`, `anvil-gates`, `anvil-log`; no patch.
-Next: rerun full required gates, focused ERT, and `preflight.sh`; record results before final push.
+Fixed: all 85 wrong-argument error-data differences; GNU call grids pass with the prebuilt runtime and final prelude source loaded.
+Measured: 961/963 exact across eight rows; the only mismatches are out-of-scope `random` and `obarray-make` results.
+ERT: 2/2 focused standalone arity tests pass; all seven required make gates pass; tier-precheck passes with 0 new callees.
+Preflight: first attempt failed because HOME was read-only; `HOME=/tmp/nelisp-cloud/home` rerun passes all 12 gates.
+Anvil: defs search/read/replace, append, gates, log, row runner and parens check used; initial client needed explicit `ANVIL_EMACS`/writable HOME; no patch.
+Next: none for the 85 differences; full baked runtime build was not repeated after the final Lisp-only advice change, which passed call-grid, compile, and preflight checks.
