@@ -7684,6 +7684,23 @@ inode-number, device-number and file-number."
 
 (when (boundp 'treesit-major-mode-remap-alist) (add-to-list 'auto-mode-alist '("\\.ya?ml\\'" . yaml-ts-mode-maybe)) (add-to-list 'treesit-major-mode-remap-alist '(yaml-mode . yaml-ts-mode)))
 
+(defvar emacs-files-gnu--original-null-device
+  (and (fboundp 'null-device) (symbol-function 'null-device)))
+(defvar emacs-files-gnu--original-exec-suffixes
+  (and (fboundp 'exec-suffixes) (symbol-function 'exec-suffixes)))
+(defun null-device (&rest arguments)
+  "The connection-local value of `null-device'."
+  (unless (= (length arguments) 0)
+    (signal 'wrong-number-of-arguments
+            (list '(0 . 0) (length arguments))))
+  (apply emacs-files-gnu--original-null-device arguments))
+(defun exec-suffixes (&rest arguments)
+  "The connection-local value of `exec-suffixes'."
+  (unless (= (length arguments) 0)
+    (signal 'wrong-number-of-arguments
+            (list '(0 . 0) (length arguments))))
+  (apply emacs-files-gnu--original-exec-suffixes arguments))
+
 (provide 'emacs-files-gnu)
 
 ;;; emacs-files-gnu.el ends here
