@@ -1772,7 +1772,7 @@ pinned-collision ns-collision-divergent	%	packages/emacs-lib-core/src/emacs-nume
 pinned-collision ns-collision-divergent	--name--	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-fileio-builtins.el	623fc17c8a6c
 # cxspeed6 reason: pinned after reviewed local-path abbreviation fast path; handler and abbreviation fallback conditions stay intact.
 pinned-collision ns-collision-divergent	abbreviate-file-name	packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	965d33d46b8e
-pinned-collision ns-collision-divergent	accept-process-output	packages/emacs-lib-core/src/emacs-eventloop.el packages/emacs-lib-core/src/emacs-process-builtins.el packages/nelisp-process-adapter/src/nelisp-process-adapter.el scripts/nelisp-stdlib-prelude.el	31808274c06e
+pinned-collision ns-collision-divergent	accept-process-output	packages/emacs-lib-core/src/emacs-eventloop.el packages/emacs-lib-core/src/emacs-process-builtins.el packages/nelisp-process-adapter/src/nelisp-process-adapter.el scripts/nelisp-stdlib-prelude.el	b12a869172d1
 pinned-collision ns-collision-divergent	add-hook	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el scripts/nelisp-stdlib-prelude.el	25905e7460ba
 pinned-collision ns-collision-divergent	and-let*	packages/emacs-lib-core/src/emacs-parity-shims.el packages/emacs-lib-core/src/emacs-stub.el	09b3d521bf4c
 pinned-collision ns-collision-divergent	assoc-default	packages/emacs-lib-core/src/emacs-subr-extras.el packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el	2ae7bcb3f720
