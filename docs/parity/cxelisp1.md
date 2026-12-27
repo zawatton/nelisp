@@ -319,3 +319,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-parse-integer | sign, radix, whitespace, junk-allowed, substring bounds, unibyte strings and invalid arguments | 15 | 15 | 0 | GNU parses the requested interval and radix, returning nil for allowed junk without digits; selected values and error data match. |
 
 | cl-floor | positive/negative integers and fractions, quotient/remainder, zero divisor, bignums and arity errors | 13 | 11 | 0 | Numeric results match. Left: `(cl-floor)` reports GNU arity data `((1 . 2) 0)`; runtime substitutes a compiled-function object, a shared evaluator diagnostic issue. |
+
+| cl-ceiling | positive/negative integers and fractions, quotient/remainder, zero divisor, bignums and arity errors | 13 | 11 | 0 | Numeric results match. Left: `(cl-ceiling)` reports GNU arity data `((1 . 2) 0)`; runtime substitutes a compiled-function object, sharing the evaluator diagnostic cause with `cl-floor` and `seq-mapn`. |
