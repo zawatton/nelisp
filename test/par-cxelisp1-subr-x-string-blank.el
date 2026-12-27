@@ -1,0 +1,18 @@
+;;; par-cxelisp1-subr-x-string-blank.el --- string-blank-p parity -*- lexical-binding: t; -*-
+(require 'subr-x)
+(dolist (form '((string-blank-p nil)
+                (string-blank-p "")
+                (string-blank-p " ")
+                (string-blank-p " \t\n")
+                (string-blank-p "word")
+                (string-blank-p " word ")
+                (string-blank-p " ")
+                (string-blank-p (unibyte-string 32 9))
+                (string-blank-p (unibyte-string 0 32))
+                (string-blank-p 17)
+                (string-blank-p [32])
+                (string-blank-p "\nword\n")))
+  (prin1 (list form
+               (condition-case err (list 'ok (eval form t))
+                 (error (list 'error (car err) (cdr err))))))
+  (terpri))

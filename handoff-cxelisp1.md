@@ -896,3 +896,6 @@ Fixed a `cl-mapcar` timing difference at the runtime owner in `lisp/nelisp-cl-ma
 ## anvil
 
 Used `defs-index-rebuild`, `defs-search`, `nested-defun-list`, `nested-defun-read`, `file-read`, `file-replace-string`, `file-append`, `nested-parens-check`, `anvil-golden`, and `anvil-rowdiff`. `nested-defun-list` found the one-line `cl-ceiling` inside an `unless`, but `nested-defun-read` failed to read it; current setup's scanner requires a definition at line start while develop already scans inline definitions. Added a regression ERT to the develop checkout as `anvil-patch/0001-nested-defun-inline-definition-test.patch`; 1/1 ERT passes on develop. No runtime test or golden tool failures in this step.
+
+
+Added `par-cxelisp1-subr-x-string-blank` for 12 guarded calls to `string-blank-p`: nil, empty, ASCII whitespace, Unicode whitespace, unibyte input, nonblank strings, and wrong types. The GNU golden is byte-stable; direct rowdiff and selfgate both pass (15 output rows). Focused tally: 2273 compared, 2246 equal, 27 left, 20 owner fixes. Next: continue missing public subr-x and other requested-library rows, fixing each non-design mismatch at its owner.
