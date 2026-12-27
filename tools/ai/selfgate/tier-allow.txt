@@ -327,3 +327,4 @@ libxml-parse-xml-region	r190: callee from the robust1/gnutest3 merges (argument 
 nelisp--prelude-after-load	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
 zlib-decompress-region	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
 nelisp--tp-cut-end	r191a: new helper of the text-property END-cut repair (2a8a493f6); byte code by default.
+emacs-buffer--native-buffer-string-around	Removed when buffer-string property copying moved into the existing owner; no remaining callers or native row.

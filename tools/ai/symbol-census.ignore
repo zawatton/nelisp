@@ -1,0 +1,39 @@
+# Field<TAB>GNU symbol-name regex<TAB>reason
+# The packaged executable and GNU source tree live at different roots.
+default-value	^(default-directory|exec-directory|data-directory|doc-directory|load-path|exec-path|invocation-directory|user-emacs-directory|temporary-file-directory|source-directory|installation-directory)$	installation-root paths differ between the GNU build and this workspace
+# These values intentionally report each build or host configuration.
+default-value	^(emacs-version|emacs-build-time|system-configuration|system-configuration-options|system-configuration-features|system-type|system-name|operating-system-release)$	build version and host configuration are not runtime definition data
+# Feature and native-compilation availability depends on optional build choices.
+default-value	^(features|native-comp-available-p|native-comp-driver-options|native-comp-eln-load-path)$	optional features and native compilation vary by build configuration
+default-value	^(process-environment|default-directory|invocation-directory|invocation-name)$	process environment and invocation roots differ across build and test hosts
+default-value	^obarray$	the runtime uses a different internal symbol table representation from GNU
+default-value	^load-history$	loaded file paths and optional feature sets vary between editor builds
+default-value	^(global-map|esc-map|ctl-x-map|auto-mode-alist|file-name-handler-alist)$	optional runtime packages add key bindings and file handlers absent from GNU -Q
+default-value	^shell-file-name$	the configured shell executable and path differ between hosts
+default-value	^(minor-mode-map-alist|emulation-mode-map-alists|menu-bar-mode|special-mode-map)$	optional runtime UI packages install mode maps absent from GNU -Q
+default-value	^(char-script-table|interprogram-paste-function)$	character tables and clipboard integration depend on optional build features
+default-value	^(interprogram-cut-function)$	GNU's GUI backend installs gui-select-text; the runtime has no clipboard backend in this build
+default-value	^(minor-mode-alist)$	the runtime loads optional modes whose indicator entries are not present in GNU -Q
+default-value	^(tool-bar-mode)$	the runtime's optional GUI frontend initializes toolbar state; GNU batch startup has no active toolbar
+default-value	^(ctl-x-4-map|ctl-x-5-map|minibuffer-local-map)$	keymap bindings match after sorting events; printed keymap entry order differs by runtime representation
+default-value	^(pre-command-hook)$	optional runtime tooltip support installs tooltip-hide before command dispatch
+default-value	^(function-key-map)$	optional GUI and terminal frontends install different key translation bindings
+default-value	^(special-event-map)$	GNU includes frame, file-notify, session, sleep and thread handlers absent from the runtime frontend
+default-value	^(gcs-done|gc-elapsed)$	collection counters depend on runtime startup work and the census process
+default-value	^(command-line-args)$	GNU and runtime launchers supply different census command-line arguments
+default-value	^(post-command-hook|kill-buffer-hook|kill-emacs-hook)$	runtime bootstrap installs optional hooks that GNU -Q does not install
+default-value	^(menu-bar-final-items)$	the runtime frontend sets its own menu-bar ordering
+interactive-form	^(getenv)$	GNU's Lisp owner is byte-compiled while the runtime owner is interpreted; the interactive prompt and command status match
+default-value	^ai-symbol-census--startup-(display-table|last-coding-system-used)$	census bookkeeping values hold startup snapshots and are not editor symbol defaults
+default-value	^(current-load-list|after-load-alist)$	load bookkeeping reflects the optional files loaded by each runtime
+default-value	^features$	GNU -Q and the runtime preload different optional Lisp packages, so their feature lists differ by build configuration.
+
+default-value	^(after-init-time|load-in-progress)$	startup and loading lifecycle state varies while each census runs
+default-value	^custom-current-group-alist$	customization groups may retain different optional file and package references
+default-value	^load-suffixes$	load suffixes depend on optional byte-code and native compilation formats
+default-value	^abbreviated-home-dir$	abbreviated home directory is derived from each host account path
+default-value	^emacs-lisp-mode-syntax-table$	GNU and runtime syntax table char classifications match across the ASCII set; their internal char table representations print differently
+default-value	^(mode-line-major-mode-keymap|mode-line-mode-menu)$	mode-line binding output matches after normalizing GNU byte-code and runtime interpreted menu filters
+default-value	^local-abbrev-table$	GNU and runtime default tables are empty abbrev obarrays with the same symbol set but different obarray print representations
+default-value	^ignored-local-variables$	the runtime keeps connection-local-variable bookkeeping ignored; GNU -Q does not load that optional connection-local feature
+default-value	^interpreter-mode-alist$	the runtime adds php-ts-mode-maybe while GNU -Q does not enable that optional tree-sitter mode

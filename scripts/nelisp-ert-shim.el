@@ -15,7 +15,7 @@
 (defvar nelisp-ert--tests nil
   "Reverse-registration-order alist of (NAME . THUNK) from `ert-deftest'.")
 
-(defmacro ert-deftest (name _arglist &rest body)
+(cl-defmacro ert-deftest (name () &body body)
   "Register NAME with BODY as a standalone test.
 A leading docstring and any leading keyword/value pairs (e.g. `:tags',
 `:expected-result') are skipped, matching ERT's surface syntax.  ARGLIST

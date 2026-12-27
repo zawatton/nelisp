@@ -1,0 +1,1 @@
+((mode-name nil) (max-lisp-eval-depth 1600) (buffer-file-coding-system utf-8-unix) (resize-mini-windows grow-only) (default-process-coding-system (utf-8-unix . utf-8-unix)) (inhibit-point-motion-hooks t) (text-property-default-nonsticky ((composition . t) (syntax-table . t) (display . t))))
