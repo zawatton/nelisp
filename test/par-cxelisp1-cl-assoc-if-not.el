@@ -1,0 +1,18 @@
+;;; par-cxelisp1-cl-assoc-if-not.el --- cl-assoc-if-not parity -*- lexical-binding: t; -*-
+(require 'cl-lib)
+(dolist (form '((cl-assoc-if-not #'numberp '((1 . a) (x . b) (2 . c)))
+                (cl-assoc-if-not #'symbolp '((a . x) (2 . y)))
+                (cl-assoc-if-not #'null '((nil . x) (a . y)))
+                (cl-assoc-if-not #'numberp nil)
+                (cl-assoc-if-not #'numberp '((1 . a) (2 . b)))
+                (cl-assoc-if-not #'numberp '((a . 1) (b . x)) :key #'cdr)
+                (cl-assoc-if-not #'numberp '((a 1) (b x)) :key #'cadr)
+                (cl-assoc-if-not #'stringp '((a . "x") (b . 2)) :key #'cdr)
+                (cl-assoc-if-not #'numberp '((a . x) (2 . y)) :key #'car)
+                (cl-assoc-if-not #'numberp '((a . x) . bad))
+                (cl-assoc-if-not #'numberp 42)
+                (cl-assoc-if-not #'numberp '((a . 1)) :unknown t)))
+  (prin1 (condition-case err
+             (list form (eval form))
+           (error (list form 'error (car err) (cdr err)))))
+  (terpri))

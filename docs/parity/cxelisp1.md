@@ -335,3 +335,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-union | empty/equal/duplicate lists, numbers/strings, `:test`, `:test-not`, `:key`, non-destructive arguments and invalid inputs | 13 | 13 | 0 | GNU returns union elements without corrupting either input and respects keyword membership tests; selected outputs/errors match. |
 
 | cl-assoc-if | predicate lookup, empty/no match, `:key`, dotted entries, and invalid alist/keyword | 12 | 12 | 0 | GNU applies PREDICATE to keyed association keys through `cl-assoc`; selected lookup and error cases match. |
+
+| cl-assoc-if-not | negated predicate lookup, empty/no match, `:key`, dotted entries and invalid alist/keyword | 12 | 12 | 0 | GNU applies the negated predicate to keyed association keys through `cl-assoc`; selected outputs and errors match. |

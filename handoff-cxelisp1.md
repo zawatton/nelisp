@@ -703,3 +703,6 @@ Added `cl-union` parity from GNU `cl-seq.el`: thirteen guarded calls cover empty
 
 
 Added an independent `cl-assoc-if` row after reading GNU `cl-seq.el`. Twelve guarded cases cover key predicates, empty/no match, `:key`, dotted alists and invalid list/keyword inputs. Golden is stable and the runtime matches 12/12. Focused tally: 1370 compared, 1360 equal, 10 left output rows from the evaluator function-object error group, seven owner fixes. Next: `cl-assoc-if-not`/other predicate association variants.
+
+
+Added a dedicated `cl-assoc-if-not` row from GNU `cl-seq.el`. Twelve guarded calls cover negated key predicates, empty/no match, `:key`, dotted alists and invalid types/keywords. Golden is stable and runtime matches 12/12. Focused tally: 1382 compared, 1372 equal, 10 left in the shared evaluator arity diagnostic group, seven owner fixes. Next: `cl-rassoc-if` and its negated form.
