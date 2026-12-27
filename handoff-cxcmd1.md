@@ -989,3 +989,9 @@ gamma delta
 - `outlineify-sticky` remains different after a row rerun and `(require 'allout)`; its first diff is `MATCH nil` vs `(0 5)`. GNU `allout-outlinify-sticky` calls `allout-goto-prefix`, whose GNU source uses `save-match-data`; current-runtime attribution still needs isolating. `table-recognize-cell` differs only at match state (`nil` vs `(0 4)`); GNU `table--probe-cell` source performs string matching. These two remain within the 9 open rows.
 - Next: take `user-error-format-message`, read GNU `error-message-string` implementation in `src/print.c`, and correct its string-property behavior in the actual runtime owner.
 - anvil: `nested-defun-read` read GNU `allout` and `table` sources; `file-read`, `file-replace-string`, and rowdiff-style unified diffs helped. No Anvil patch.
+
+## User-error message properties fixed (2026-12-27)
+
+- GNU `src/print.c` formats a `user-error` descriptor into plain text; the runtime primitive returned the message string with text properties. `emacs-error.el` now wraps the existing runtime `error-message-string` and strips properties only for `user-error`, preserving all other error behavior. The row `par-cxcmd1-user-error-format-message` now passes 1/1 after loading this current owner.
+- The refreshed 279-row focused sample was 270 equal / 9 different; this fix clears one of those differences, so the current focused tally is 279 compared, 271 equal, 8 left, 0 failed. Next: inspect `outlineify-sticky`/`outlinify-sticky`, then continue the remaining open list.
+- anvil: `file-insert-at-line`, `nested-parens-check`, `nested-defun-read`, `anvil-golden`, and row runner helped. No Anvil patch.

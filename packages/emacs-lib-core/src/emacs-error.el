@@ -23,6 +23,18 @@
     "Signal a user-level error with the standard message format."
     (signal 'user-error (list (apply #'format-message format-string args)))))
 
+
+(defvar emacs-error--error-message-string-original nil)
+(when (and (null emacs-error--error-message-string-original)
+           (fboundp 'error-message-string))
+  (setq emacs-error--error-message-string-original
+        (symbol-function 'error-message-string)))
+(defun error-message-string (err)
+  "Return ERR as plain text, matching GNU error presentation."
+  (let ((message (funcall emacs-error--error-message-string-original err)))
+    (if (and (consp err) (eq (car err) 'user-error) (stringp message))
+        (substring-no-properties message)
+      message)))
 ;; `display-warning' — Emacs warning surface (= shows in *Warnings*).
 ;; Standalone has no buffer; route to `message' so the warning goes to
 ;; stderr at minimum.  TYPE / MESSAGE / LEVEL accepted for arglist parity.
