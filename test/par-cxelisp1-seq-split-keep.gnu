@@ -1,0 +1,12 @@
+(seq-split '(1 2 3 4 5) 2) => ((1 2) (3 4) (5))
+(seq-split [a b c] 2) => ([a b] [c])
+(seq-split "abcd" 3) => ("abc" "d")
+(seq-split "λaλ" 2) => ("λa" "λ")
+(seq-split nil 2) => nil
+(seq-split '(a b) 0) => (error (error "Sub-sequence length must be larger than zero"))
+(seq-split '(a b) -1) => (error (error "Sub-sequence length must be larger than zero"))
+(seq-split '(a b) 1.5) => (error (wrong-type-argument integerp 0.5))
+(seq-keep #'identity '(nil a nil b)) => (a b)
+(seq-keep #'numberp [1 a 2]) => (t t)
+(seq-keep #'identity "a") => (97)
+(seq-keep #'identity nil) => nil
