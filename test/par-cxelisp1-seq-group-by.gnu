@@ -1,0 +1,10 @@
+(seq-group-by #'numberp '(1 a 2 b 3)) => ((nil a b) (t 1 2 3))
+(seq-group-by #'identity '(a b a c b)) => ((a a a) (c c) (b b b))
+(seq-group-by (lambda (x) (% x 2)) '(1 2 3 4 5)) => ((0 2 4) (1 1 3 5))
+(seq-group-by #'identity [a b a]) => ((b b) (a a a))
+(seq-group-by #'identity "abca") => ((98 98) (99 99) (97 97 97))
+(seq-group-by #'identity nil) => nil
+(seq-group-by (lambda (x) nil) '(a b c)) => ((nil a b c))
+(seq-group-by #'car '((a 1) (b 2) (a 3))) => ((b (b 2)) (a (a 1) (a 3)))
+(seq-group-by #'car '((x 1) (x 1) (y 2))) => ((x (x 1) (x 1)) (y (y 2)))
+(seq-group-by #'identity 42) => (error (wrong-type-argument sequencep 42))
