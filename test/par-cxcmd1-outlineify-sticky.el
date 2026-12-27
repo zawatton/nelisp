@@ -10,5 +10,4 @@
                                (file-name-directory load-file-name))))
 (load (expand-file-name "../tools/ai/command-sweep.el" (file-name-directory load-file-name)) nil t)
 (setenv "COMMAND_SWEEP_CHILD" "outlineify-sticky")
-(setenv "COMMAND_SWEEP_TEXT" "* Topic\n")
 (command-sweep-main)

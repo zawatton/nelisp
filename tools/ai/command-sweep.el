@@ -112,6 +112,9 @@
       (setq command-sweep-mode 'text-mode
             command-sweep-minibuffer-answers
             '("*command-sweep-target*" "" "a")))
+    (when (member name '("outlineify-sticky" "outlinify-sticky"
+                         "allout-outlinify-sticky"))
+      (setq command-sweep-text "* Topic\n"))
     (when (string-prefix-p "ebnf-" name)
       (setq command-sweep-text
             (command-sweep--command-text name command-sweep-text))
