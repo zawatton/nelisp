@@ -335,3 +335,8 @@ After the `terpri` fix and `cl-seq` additions, `par-cxelisp1-*` has 95 focused r
 
 
 `subr-x` pixel helper row added after reading GNU definitions: 12 calls cover `string-pixel-width` and `truncate-string-pixelwise`, including multibyte, buffer, empty, wrong types and ellipsis. GNU batch and runtime match; Anvil golden check passes. Counts: 873 files, 859 runnable, 157,524 expected, 157,519 equal, 5 left.
+
+
+Final updated full sweep after `terpri` and all new rows: 873 files, 859 completed, 14 excluded. Expected/actual output rows are 157,524/157,521. The five mismatching rows are `par-nested-env2` (3 closure differences), `par-startup` (2 closure differences), `par-r96-checker-launch` (environment-only), `par-cxelisp1-kill-process` (1 parallel timing omission), and `par-subprocess` (2 parallel timing omissions). The 3-row raw count shortfall comes from the timing rows. Focused library sweep: 97 `par-cxelisp1-*` rows; 96 matched, the remaining parallel kill row passes solo 12/12. `terpri` source-loaded runs pass both fixed rows 13/13 and 17/17.
+
+Anvil tools that helped: `sexp-read-file`, `nested-defun-read`, `nested-defun-replace`, `file-batch`, `file-replace-string`, `nested-parens-check`, `defs-search`, `defs-references`, `anvil-rowdiff`, and Anvil `anvil-golden`/`anvil-affected` invoked by absolute path from `/tmp/anvil-source/bin`. The refreshed environment PATH lacks the two last commands even though they exist upstream; no Anvil source patch was needed.
