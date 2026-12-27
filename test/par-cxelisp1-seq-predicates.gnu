@@ -1,10 +1,20 @@
-(seq-some #'numberp nil) => nil
-(seq-every-p #'numberp nil) => t
-(seq-some #'numberp '(a 2 3)) => t
-(seq-every-p #'numberp '(1 2 3)) => t
-(seq-some #'numberp [1 2 3]) => t
-(seq-every-p #'numberp [1 a 3]) => nil
-(seq-some #'identity "") => nil
-(seq-every-p #'identity "ab") => t
-(seq-some #'identity '(1 . 2)) => (error (wrong-type-argument listp 2))
-(seq-every-p #'numberp 12) => (error (wrong-type-argument sequencep 12))
+((seq-every-p #'numberp nil) (ok t))
+((seq-every-p #'numberp '(1 2 3)) (ok t))
+((seq-every-p #'numberp '(1 a 3)) (ok nil))
+((seq-every-p #'identity [t t nil]) (ok nil))
+((seq-every-p #'characterp "aé") (ok t))
+((seq-every-p #'identity (unibyte-string 1 2 0)) (ok t))
+((seq-every-p #'identity '(a . b)) (error wrong-type-argument (listp b)))
+((seq-every-p #'identity 12) (error wrong-type-argument (sequencep 12)))
+((seq-every-p 7 '(a b)) (error invalid-function (7)))
+((seq-every-p #'identity '(a b) 3) (error wrong-number-of-arguments ((2 . 2) 3)))
+((seq-some #'numberp nil) (ok nil))
+((seq-some #'numberp '(a 2 3)) (ok t))
+((seq-some #'numberp '(a b)) (ok nil))
+((seq-some #'identity [nil x t]) (ok x))
+((seq-some #'characterp "1é") (ok t))
+((seq-some #'identity (unibyte-string 0 65)) (ok 0))
+((seq-some #'identity '(a . b)) (error wrong-type-argument (listp b)))
+((seq-some #'identity 12) (error wrong-type-argument (sequencep 12)))
+((seq-some 7 '(a b)) (error invalid-function (7)))
+((seq-some #'identity '(a b) 3) (error wrong-number-of-arguments ((2 . 2) 3)))

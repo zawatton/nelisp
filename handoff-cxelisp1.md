@@ -990,3 +990,6 @@ Added `par-cxelisp1-seq-subseq`: 17 calls cover list/vector/string slices, multi
 
 
 Added `par-cxelisp1-seq-filter-count`: 10 `seq-filter` and 10 `seq-count` calls cover empty/nonempty lists, vectors, multibyte/unibyte strings, improper lists, predicate errors, wrong sequence types, and arity. Read GNU's sequence implementation in `seq.el` with Anvil `file-read`. Stable golden; direct rowdiff and selfgate pass 20/20. Focused tally: 2720 compared, 2688 equal, 32 left, 20 owner fixes. Next: continue sequence public functions; the remaining 32 are documented evaluator/closure and other representation differences.
+
+
+Added `par-cxelisp1-seq-predicates`: 10 calls each for `seq-every-p` and `seq-some`, covering empty and nonempty lists, vectors, multibyte/unibyte strings, dotted sequences, false/first-match cases, and invalid predicate/sequence/arity. Read GNU's `seq-every-p` source via Anvil `elisp-get-function-definition` and checked the paired generic in `seq.el`. Stable golden; rowdiff and selfgate pass 20/20. Focused tally: 2740 compared, 2708 equal, 32 left, 20 owner fixes. Next: continue public sequence APIs and classify/fix independent differences.
