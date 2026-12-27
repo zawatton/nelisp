@@ -848,3 +848,5 @@ Added `hash-table-keys` and `hash-table-values` coverage from GNU `subr-x.el`: 1
 Added `string-chop-newline` coverage from GNU `subr-x.el`: 12 inputs cover empty/no-final-LF, one/repeated LF, CRLF, embedded line breaks, Unicode/unibyte strings and wrong types. Stable golden; 12/12 match. Focused tally: 2112 compared, 2087 equal, 25 left, 14 owner fixes. Next: continue remaining subr-x and requested APIs.
 
 Added `string-clean-whitespace` coverage from GNU `subr-x.el`: 12 cases cover empty, repeated spaces/tabs/newlines/CRLF, mixed whitespace, Unicode, nonbreaking space, unibyte input and wrong types. Stable golden; 12/12 match. Focused tally: 2124 compared, 2099 equal, 25 left, 14 owner fixes. Next: continue remaining subr-x and requested APIs.
+
+Added `string-truncate-left` coverage from GNU `subr-x.el`: 13 calls cover negative through overlong limits, the length-three ellipsis edge, Unicode/unibyte strings and wrong types. Stable golden; 13/13 match. Focused tally: 2137 compared, 2112 equal, 25 left, 14 owner fixes. Next: continue the remaining public subr-x and requested APIs.

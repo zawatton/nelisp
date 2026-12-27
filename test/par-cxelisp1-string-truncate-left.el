@@ -1,0 +1,12 @@
+;;; par-cxelisp1-string-truncate-left.el --- string-truncate-left parity -*- lexical-binding: t; -*-
+(require 'subr-x)
+(defun cxelisp-truncate-left-call (string length)
+  (condition-case err (list 'ok (string-truncate-left string length))
+    (error (list 'error (car err) (cdr err)))))
+(dolist (case '(("abcdef" -1) ("abcdef" 0) ("abcdef" 1) ("abcdef" 2)
+                ("abcdef" 3) ("abcdef" 4) ("abcdef" 5) ("abcdef" 6)
+                ("abcdef" 7) ("λabcdef" 4) ((unibyte-string 97 98 99 100 101 102) 4)
+                (17 3) ("abcdef" "3")))
+  (let ((string (eval (car case) t)))
+    (prin1 (list (car case) (cadr case) (cxelisp-truncate-left-call string (cadr case))))
+    (terpri)))
