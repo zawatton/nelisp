@@ -169,7 +169,6 @@ emacs-cc-editfns-1--checked-arity
 emacs-cc-editfns-2--replace-region-contents
 emacs-cc-editfns-2--transpose-regions
 emacs-cc-print-1--call-with-overrides
-emacs-cc-print-1--prin1-to-string-overridden
 emacs-cc-process-1--inet-number
 emacs-cc-process-1--ipv6
 emacs-cc-process-1--ipv6-groups
@@ -204,7 +203,6 @@ emacs-line-builtins--checked-line-motion
 emacs-minibuffer--read-stdin
 emacs-minibuffer--read-stdin-p
 emacs-minibuffer--string-to-object
-emacs-process-builtins-check-call-arguments
 emacs-process-posix--initial-display
 emacs-process--unique-name
 emacs-search-builtins--checked-arity
@@ -224,9 +222,6 @@ nelisp-emacs-subr-extras--customize-mark-as-set-preserve-match-data
 nelisp-emacs-subr-extras--delete-duplicate-lines-preserve-match-data
 nelisp-emacs-subr-extras--substitute-command-keys-match-data
 nelisp--lock-attacker
-nelisp--lock-file-name
-nelisp--lock-host
-nelisp--lock-owner
 nelisp--mod-reference
 nelisp-module--extract-time
 nelisp-module--thread-id
@@ -249,8 +244,6 @@ emacs-syntax-table--run-after
 emacs-process-events--reap-children
 emacs-process-events--all-fds
 emacs-process-events-dispatch-pending
-emacs-process--native-live-processes
-emacs-process-dispatch-pending
 emacs-process--network-process-p
 emacs-process--event-process-p
 emacs-process--native-process-p
@@ -264,16 +257,12 @@ emacs-buffer--ensure-text-property-ext
 emacs-buffer--native-buffer-p
 emacs-buffer--native-property-owner
 emacs-buffer--native-property-state
-emacs-buffer-builtins--share-text
-emacs-buffer-builtins--share-current-text
 emacs-buffer--increment-ext-modified-tick
 emacs-buffer--native-property-text-commit
 emacs-buffer-builtins--insertion-recording
 emacs-buffer-builtins--public-insert-before-markers
 emacs-buffer-builtins--insert-before-markers-wrapper
 emacs-buffer--native-erase-around-advice
-emacs-buffer-builtins--peer-points
-define-derived-mode
 compare-buffer-substrings
 buffer-file-name
 emacs-buffer-builtins--chars-modified-tick
@@ -282,13 +271,6 @@ emacs-cc-chartab-1--get
 emacs-parity-cc--cached-c-define-lang-constant
 emacs-process-builtins--check-string
 emacs-symbol--obarray-table
-custom-add-load
-custom-autoload
-help-function-arglist
-nelisp--coding-region-emit
-nelisp--string-search-walk
-symbol-file
-emacs-buffer-builtins--delete-region-wrapper
 emacs-load--load-context-source-p
 emacs-load--load-module
 emacs-tls-ffi-available-p

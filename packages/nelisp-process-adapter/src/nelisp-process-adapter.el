@@ -538,7 +538,7 @@ received before the deadline."
          ;; claim: this wait loop still fires due timers with an empty
          ;; poll set).  Only a non-nil PROCESS ever makes TARGETS non-nil.
          (targets nil)
-         (have-timeout (or (numberp wait-seconds) (numberp millisec)))
+         (have-timeout (or (numberp seconds) (numberp millisec)))
          (timeout-secs (and have-timeout
                             (+ (if (numberp seconds) seconds 0)
                                (/ (if (numberp millisec) millisec 0) 1000.0))))
