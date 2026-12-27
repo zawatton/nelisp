@@ -1,0 +1,1 @@
+(require 'seq) (dolist (form '((seq-drop '(a b c) 1) (seq-drop [a b c] 2) (seq-drop "abcd" 0) (seq-drop "λaλ" 1) (seq-drop [a b] 8) (seq-drop '(a b) -2) (seq-take '(a b c) 2) (seq-take [a b c] 8) (seq-take "λaλ" 2) (seq-take '(a b) -1) (seq-take nil 1) (seq-drop 42 1))) (princ (format "%S => %S\n" form (condition-case e (eval form) (error (list 'error e))))))

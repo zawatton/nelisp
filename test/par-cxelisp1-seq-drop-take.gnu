@@ -1,0 +1,12 @@
+(seq-drop '(a b c) 1) => (b c)
+(seq-drop [a b c] 2) => [c]
+(seq-drop "abcd" 0) => "abcd"
+(seq-drop "λaλ" 1) => "aλ"
+(seq-drop [a b] 8) => []
+(seq-drop '(a b) -2) => (a b)
+(seq-take '(a b c) 2) => (a b)
+(seq-take [a b c] 8) => [a b c]
+(seq-take "λaλ" 2) => "λa"
+(seq-take '(a b) -1) => nil
+(seq-take nil 1) => nil
+(seq-drop 42 1) => (error (wrong-type-argument sequencep 42))
