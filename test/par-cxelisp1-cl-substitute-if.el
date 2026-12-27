@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'cl-lib)
 (defconst cx-cl-subif-cases
   '((default . (cl-substitute-if 'x #'evenp '(1 2 4 3)))

@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'cl-lib)
 (defun cx-flet-rec (n) (if (= n 0) 'global (cx-flet-rec (1- n))))
 (defconst cx-cl-flet-scope-cases

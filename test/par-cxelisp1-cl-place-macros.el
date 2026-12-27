@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'cl-lib)
 (defconst cx-cl-place-cases
   '((rotate-symbols . (let ((a 1) (b 2) (c 3)) (list (cl-rotatef a b c) a b c)))

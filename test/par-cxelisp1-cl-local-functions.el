@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'cl-lib)
 (defconst cx-cl-localfn-cases
   '((flet-call . (cl-flet ((twice (x) (* x 2))) (twice 5)))

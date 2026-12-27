@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'map)
 (defconst cx-map-extra-cases
   '((mapp-list . (mapp '((a . 1))))

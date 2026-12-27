@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'cl-lib)
 (defconst cx-cl-setops-cases
   '((subset-yes . (cl-subsetp '(a b) '(b a c)))

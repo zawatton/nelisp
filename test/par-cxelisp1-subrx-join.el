@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'subr-x)
 (defconst cx-subrx-join-cases
   '((empty . (string-join nil))

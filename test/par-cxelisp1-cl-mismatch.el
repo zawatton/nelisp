@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'cl-lib)
 (defconst cx-cl-mismatch-cases
   '((equal-list . (cl-mismatch '(a b) '(a b)))

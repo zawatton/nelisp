@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'cl-lib)
 (defconst cx-cl-sort-cases
   '((list . (let* ((s (list 3 1 2)) (r (cl-sort s #'<))) (list r s (eq r s))))

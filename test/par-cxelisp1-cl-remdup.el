@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'cl-lib)
 (defconst cx-cl-remdup-cases
   '((default . (cl-remove-duplicates '(a b a c b)))

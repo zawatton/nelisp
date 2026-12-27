@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'cl-lib)
 (defconst cx-cl-search-cases
   '((list . (cl-search '(b c) '(a b c d)))

@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'cl-lib)
 (defconst cx-cl-nsubif-cases
   '((default . (let* ((s (list 1 2 4 3)) (r (cl-nsubstitute-if 'x #'evenp s))) (list r s (eq r s))))

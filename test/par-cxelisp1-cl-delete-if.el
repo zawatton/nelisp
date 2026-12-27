@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'cl-lib)
 (defconst cx-cl-delete-if-cases
   '((head-remove . (let* ((xs (list 1 2 3)) (r (cl-delete-if #'evenp xs))) (list r xs (eq r xs))))

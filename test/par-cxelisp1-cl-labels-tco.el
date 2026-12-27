@@ -1,3 +1,5 @@
+;;; -*- lexical-binding: t; -*-
+
 (require 'cl-lib)
 (defconst cx-cl-labels-tco-cases
   '((if (cl-labels ((f (n) (if (= n 0) 0 (f (1- n))))) (f 3)))

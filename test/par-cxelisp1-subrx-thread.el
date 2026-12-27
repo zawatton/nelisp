@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'subr-x)
 (defconst cx-subrx-thread-cases
   '((first . (thread-first 5 (+ 2) (* 3)))

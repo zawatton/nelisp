@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'subr-x)
 (defconst cx-subrx-legacy-cases
   '((if-bind . (if-let (x 5) (+ x 1) 'no))

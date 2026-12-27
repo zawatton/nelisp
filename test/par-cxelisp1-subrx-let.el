@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'subr-x)
 (defconst cx-subrx-let-cases
   '((if-ok . (if-let* ((x 2) (y (+ x 3))) (+ x y) 'no))

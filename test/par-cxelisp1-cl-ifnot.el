@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (require 'cl-lib)
 (defconst cx-cl-ifnot-cases
   '((find-default . (cl-find-if-not #'numberp '(1 x 2 y)))
