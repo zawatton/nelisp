@@ -369,3 +369,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-random-state-p | generated/copied/random-seeded states, private constructor and nil/scalar/symbol/vector/list/hash impostors | 12 | 12 | 0 | GNU accepts only `cl--random-state` objects; constructor and impostor checks match. |
 
 | cl-assert macro | success/failure, custom errors, show-args, deferred message arguments, expansion and compiled execution | 10 | 10 | 0 | GNU expansion, interpreted behavior and byte-compiled behavior agree, including error data and unevaluated success-only messages. |
+
+| cl-check-type macro | valid/wrong values, custom message, satisfies/type specs, side-effect count, expansion and compiled execution | 10 | 10 | 0 | GNU macroexpansion and interpreted/byte-compiled errors and values match, with each place expression evaluated once. |

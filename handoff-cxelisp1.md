@@ -754,3 +754,6 @@ Added `cl-random-state-p` coverage from GNU `cl-extra.el`'s `cl-defstruct` predi
 
 
 Added `cl-assert` macro parity: ten cases record `macroexpand-all`, interpreted behavior and byte-compiled behavior for success, failure, custom format, show-args and deferred message expressions. GNU golden is stable; all three views match 10/10. Focused tally: 1584 compared, 1574 equal, 10 left in evaluator error-data cases, seven owner fixes. Next: continue uncovered cl-macs public macros.
+
+
+Added `cl-check-type` macro parity: ten forms capture `macroexpand-all`, interpreted result/error and byte-compiled result/error for valid/invalid types, custom message, `satisfies`, and a side-effecting place. Golden is stable and runtime matches all 10/10 across all three views. Focused tally: 1594 compared, 1584 equal, 10 left in evaluator error-data cases, seven owner fixes. Next: continue remaining public cl-macs macros.
