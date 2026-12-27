@@ -219,3 +219,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | map pcase patterns | map destructuring and nested map patterns, defaults, misses, hash maps, expansions and compiled behavior | 12 | 12 | 0 | Read GNU map.el pattern construction and tested literal-key, missing-key, nested and hash cases plus macroexpansion and byte compilation; all match. |
 
 | map predicates and transforms | mapp / map-empty-p / map-length / map-contains-key / key/value apply / filter / remove / copy / some | 20 | 20 | 0 | GNU map.el generic and representation methods match for lists, plists, arrays and hash tables, including empty, missing-key and range cases. |
+
+| subr-x string trimming | string-blank-p / string-trim / left / right normal and custom regexp whitespace cases | 24 | 24 | 0 | GNU source documents the trim regexp rules and empty results; normal/custom boundaries, multibyte/unibyte values and errors match. |
