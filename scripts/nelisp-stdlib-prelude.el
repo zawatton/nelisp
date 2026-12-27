@@ -7367,6 +7367,18 @@ path, which asks for a NUMBER first and only then for an integer."
             ((eq type 'vector) (apply #'vector l))
             ((eq type 'string) (apply #'string l))
             (t l)))))
+(unless (fboundp 'seq-into-sequence)
+  (defun seq-into-sequence (sequence)
+    "Convert SEQUENCE into a sequence.
+
+The default implementation is to signal an error if SEQUENCE is not a
+sequence, specific functions should be implemented for new types
+of sequence.
+
+This does not modify SEQUENCE."
+    (unless (sequencep sequence)
+      (error "Cannot convert %S into a sequence" sequence))
+    sequence))
 (unless (fboundp 'string-replace)
   (defun string-replace (from to in)
     ;; literal (non-regexp) replace-all of FROM with TO in IN

@@ -29,19 +29,4 @@
     (dolist (entry saved)
       (fset (car entry) (cdr entry)))))
 
-;; GNU Emacs 31 added this generic to its source seq.el.  The cached
-;; vendor byte-code may predate it, so preserve the default method here.
-(unless (fboundp 'seq-into-sequence)
-  (cl-defgeneric seq-into-sequence (sequence)
-    "Convert SEQUENCE into a sequence.
-
-The default implementation is to signal an error if SEQUENCE is not a
-sequence, specific functions should be implemented for new types
-of sequence.
-
-This does not modify SEQUENCE."
-    (unless (sequencep sequence)
-      (error "Cannot convert %S into a sequence" sequence))
-    sequence))
-
 ;;; seq.el ends here
