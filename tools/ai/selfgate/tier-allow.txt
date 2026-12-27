@@ -261,3 +261,43 @@ standard-display-by-replacement-char	Autoload of disp-table, as in GNU 31.1 -Q.
 display-warning	Byte code: compall-gen gives no row (recompile-differs: the source in special buffers does not recompile to the live byte code).
 process-mark	Byte code through dump-bytecode-functions.txt: compall-gen gives no row (recompile-differs).
 nemacs-runtime-image--record-library-paths	New dump-time helper of nemacs-runtime-image-preload.el, run while the image is made; compall-gen gives no row (source-differs).
+call-shell-region	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-buffer-builtins--delete-region-wrapper	r189: as byte code its name shows up as a command (par-obarray-command-set), and it has no row; delete-region itself stays within its limits.
+emacs-buffer-builtins--ec-current-p	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-buffer-builtins--host-subst-char-in-region	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-buffer-builtins--inherit-insert-around	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-buffer-builtins--insert-char-wrapper	r189: byte code on purpose; native rows for this group made build 16 slower than byte code (prw 16.49M against 15.85M Ir, princ-buffer 80.0k against 71.6k, natcall-varref +48 %).
+emacs-buffer-builtins--public-delete-region	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-buffer-builtins--subst-char-around	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-buffer-builtins--subst-char-region-position	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-cc-charset--CHAR-CHARSET	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-cc-charset--name	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-char-table--primitive-ref	r189: callee of the native syntax rows (skn -20 %, prim1-syntax -14 %, fill-paragraph-ja -10 %); more pins only move the fall to further callees.
+emacs-process--resolve-required-program	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-process-posix--environment-separator	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-special-buffers-display-warning	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-stub--latin-1-eol-type	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-syntax-table-set-current	r189: callee of the native syntax rows (skn -20 %, prim1-syntax -14 %, fill-paragraph-ja -10 %); more pins only move the fall to further callees.
+files--current-column	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+files--detect-eol	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+internal-temp-output-buffer-show	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+memory-limit	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+momentary-string-display	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+nelisp--cc03-case-text	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+nelisp--cc03-regexp-error	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+nelisp--cc03-regexp-set-end	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+nelisp--cc03-scan	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+nelisp--load-eval-one-form	r189: byte code on purpose; native rows for this group made build 16 slower than byte code (prw 16.49M against 15.85M Ir, princ-buffer 80.0k against 71.6k, natcall-varref +48 %).
+nelisp--load-eval-source-incremental	r189: byte code on purpose; native rows for this group made build 16 slower than byte code (prw 16.49M against 15.85M Ir, princ-buffer 80.0k against 71.6k, natcall-varref +48 %).
+nelisp--load-resolved-file-1	r189: byte code on purpose; native rows for this group made build 16 slower than byte code (prw 16.49M against 15.85M Ir, princ-buffer 80.0k against 71.6k, natcall-varref +48 %).
+nelisp--motion-forward-line	r189: byte code on purpose; native rows for this group made build 16 slower than byte code (prw 16.49M against 15.85M Ir, princ-buffer 80.0k against 71.6k, natcall-varref +48 %).
+nelisp--prn-object	r189: byte code on purpose; native rows for this group made build 16 slower than byte code (prw 16.49M against 15.85M Ir, princ-buffer 80.0k against 71.6k, natcall-varref +48 %).
+parse-partial-sexp	r189: callee of the native syntax rows (skn -20 %, prim1-syntax -14 %, fill-paragraph-ja -10 %); more pins only move the fall to further callees.
+replace-string-in-region	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+string-to-syntax	r189: callee of the native syntax rows (skn -20 %, prim1-syntax -14 %, fill-paragraph-ja -10 %); more pins only move the fall to further callees.
+syntax-table-p	r189: callee of the native syntax rows (skn -20 %, prim1-syntax -14 %, fill-paragraph-ja -10 %); more pins only move the fall to further callees.
+warning-numeric-level	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+warning-suppress-p	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+nelisp--copy-local-file	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
+nelisp-process-buffer-deliver	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
+nelisp-process-buffer-finish	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
