@@ -309,3 +309,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-lcm | zero/one/many integer arguments, signs, large bignums, zero values and wrong types | 13 | 13 | 0 | GNU returns the nonnegative least common multiple, using 1 for no arguments and 0 when an argument is zero; selected values and errors match. |
 
 | cl-revappend | empty/single/multiple lists, nil/list tails, tail sharing, source preservation, dotted and wrong types | 12 | 12 | 0 | GNU implements this as `nconc` of a fresh reverse; the input list remains unchanged and the supplied tail is shared. |
+
+| cl-nreconc | nil/single/multiple/dotted lists, tail sharing, and destructive input state | 12 | 12 | 0 | GNU applies `nconc` to `nreverse`; returned values, original-head mutation, shared tail, and wrong-type errors match. |

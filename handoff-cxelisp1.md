@@ -664,3 +664,6 @@ Added dedicated `cl-lcm` parity after reviewing GNU `cl-extra.el`: thirteen guar
 
 
 Added `cl-revappend` parity from GNU `cl-extra.el`'s `(nconc (reverse x) y)` definition. Twelve guarded calls cover empty/single/multiple lists, tails, source preservation, tail identity, dotted lists and wrong types. Golden is stable and runtime matches 12/12. Focused tally: 1199 compared, 1198 equal, one `seq-mapn` error-data mismatch, seven owner fixes. Next: add `cl-nreconc`, the destructive counterpart.
+
+
+Added `cl-nreconc` parity after reading its GNU `cl-extra.el` definition. Twelve guarded calls check nil/single/multiple/dotted lists, destructive original-head state, tail sharing, and wrong types. Golden is stable and runtime matches 12/12. Focused tally: 1211 compared, 1210 equal, one left (`seq-mapn` error data), seven owner fixes. Next: continue public `cl-extra` and `cl-seq` uncovered functions.
