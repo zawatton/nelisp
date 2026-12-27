@@ -1015,3 +1015,9 @@ gamma delta
 - The current-source dynamic-completion row still differs only at match data: GNU nil, NeLisp `(0 4)`. A temporary advice probe around `define-key`, `add-hook`, `remove-hook`, `global-set-key`, and `completion-initialize` produced no operation traces, so it did not locate the first mutation; all probe code was removed. The source mode body had previously been read and each operation tested in isolation with no match state.
 - This is a second failed attribution attempt for the dynamic row. Next: inspect the loaded function form and trace its actual call targets, then either fix the first runtime owner or record the minimal unresolved result and take `auto-compression-mode`.
 - anvil: `file-replace-string`, `nested-defun-read`, and row runner helped. Temporary advice instrumentation was ineffective; no Anvil patch.
+
+## Recentf next probe (2026-12-27)
+
+- `recentf-mode` remains open. It logs cleanup messages identically, but match data differs: GNU `(208 232 220 231)`, runtime `(0 4)`. GNU `recentf-cleanup` calls `recentf-include-p` and `recentf-keep-p` for the prepared list; next after the unresolved dynamic trace is to isolate those helper calls in the mode setup and read their GNU owners.
+- Current focused total remains 279 compared, 271 equal, 8 left, 0 failed. The 8 open row names are in `tools/ai/command-sweep-focused-open.tsv`.
+- anvil: `nested-defun-read` read GNU `recentf-cleanup`; focused row runner confirmed the output. No Anvil patch.
