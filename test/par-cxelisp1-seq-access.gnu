@@ -1,0 +1,12 @@
+(seq-length nil) => 0
+(seq-length '(a b c)) => 3
+(seq-length [a b]) => 2
+(seq-length "λa") => 2
+(seq-length 42) => (error (wrong-type-argument sequencep 42))
+(seq-elt '(a b c) 1) => b
+(seq-elt [a b] 2) => (error (args-out-of-range [a b] 2))
+(seq-elt "λa" 0) => 955
+(seq-first nil) => nil
+(seq-rest '(a b c)) => (b c)
+(let ((x (vector 1 2))) (setf (seq-elt x 1) 9) x) => [1 9]
+(let ((x (list 1 2))) (setf (seq-elt x 0) 9) x) => (9 2)
