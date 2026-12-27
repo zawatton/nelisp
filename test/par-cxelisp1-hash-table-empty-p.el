@@ -1,0 +1,12 @@
+;;; par-cxelisp1-hash-table-empty-p.el --- hash-table-empty-p parity -*- lexical-binding: t; -*-
+(require 'subr-x)
+(defun cxelisp-hash-empty-call (table)
+  (condition-case err (list 'ok (hash-table-empty-p table))
+    (error (list 'error (car err) (cdr err)))))
+(dolist (form '((make-hash-table) (make-hash-table :test 'eq) (make-hash-table :test 'equal)
+                (let ((h (make-hash-table))) (puthash 'a nil h) h)
+                (let ((h (make-hash-table))) (puthash 'a 1 h) (puthash 'b 2 h) h)
+                (let ((h (make-hash-table))) (puthash 'a 1 h) (remhash 'a h) h)
+                nil 17 '((a . 1)) '[1 2] "text" t))
+  (prin1 (list form (cxelisp-hash-empty-call (eval form t))))
+  (terpri))
