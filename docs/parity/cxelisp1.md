@@ -82,6 +82,8 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | generator | Resume, send, close, iteration, and delegation | 21 | 21 | 1 | Current rows pass: generator macro/compiled behavior 5/5, finalizer visibility 1/1, and lifecycle 15/15. The uninterned condition-variable binding fix remains recorded separately. |
 | generator / `iter-yield-from` | Nested delegation under lexical binding | 5 | 5 | 0 | `par-cxelisp1-generator-macro` compares normalized expansions and interpreted/byte-compiled behavior and passes 5/5 on the rebuilt runtime. |
 
+| `apropos-internal` default obarray | nil current obarray error and caught result | 10 | 9 | 0 | `par-apropos-obarray` omits GNU’s `(wrong-type-argument obarrayp nil)` result. Source-loading the Lisp fallback aborts earlier on `unsupported-feature`; the runtime default obarray path remains unowned. |
+
 ## Requested library inventory
 
 The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `map`, `subr-x`, `pcase`, `gv`, `generator`, `thunk`, `ring`, `avl-tree`, `rx`, `let-alist`, `inline`, `nadvice`, `eieio`, `cl-generic`, `cl-print`, `text-property-search`, `time-date`, `iso8601`, `parse-time`, `json`, `xml`, `dom`, `url-parse`, `url-util`, `base64`, `color`, `format-spec`, `ansi-color`, `ansi-osc`, comint helpers, `tabulated-list`, `ewoc`, `wid-edit`, and `button`. The measured rows below are a partial sample; they are not an exhaustive per-function census.
@@ -154,7 +156,7 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 | cl-defun arguments | `cl-defun` | 19 | 19 | 0 | Required/optional arguments, supplied-p variables, `&aux`, keyword cases, interpreted/byte-compiled calls, and normalized macroexpansion match. |
 
-| Obarray iteration | `mapatoms` | 10 | 10 | 0 | Wrong obarrays, empty/private tables, callback mutation, symbol membership, callback errors, and nil return match. |
+| Obarray iteration | `mapatoms` | 18 | 17 | 0 | The original 10-case row matches. An additional callback that interns into the visited obarray yields one extra visit (GNU 4, runtime 5); the owner iteration snapshot behavior remains open. |
 
 | cl-defmacro arguments | `cl-defmacro` | 11 | 11 | 0 | Optional defaults, rest/key arguments, destructuring, nested destructuring, unknown-key errors, macroexpansion, and byte-compiled invocation match. |
 | `cl-macs` load-time phase | `cl-load-time-value` and `cl-eval-when`, including interpreted and byte-compiled forms | 12 | 12 | 1 | Added a standalone wrapper at the `cl-load-time-value` owner so in-memory compilation evaluates the form once and compiled functions retain the value; `par-cxelisp1-cl-macs-phase` passes 12/12 with the owner source loaded. The baked-runtime test path still needs to load this package source before the row. |
@@ -286,3 +288,6 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 
 | rx / let-alist / text-property-search / map / inline / nadvice sweep | 47 existing rows covering regexp macros and routes, alist destructuring, text-property search, map callbacks/mutation/merge and inline/advice helpers | 27,277 | 27,277 | 0 | All selected rows match. Three `rx-route-zero*` cases took 79–151 seconds but completed inside their 180-second per-row limit. |
+
+
+Latest full existing-row sweep (937 rows; row-level results are also in handoff): 923 completed, 14 launcher failures, 912 exact matches and 11 mismatching completed rows. The two additional obarray findings are recorded above and below. Other mismatches are the previously known source-owner rows, closure captures, or launcher-specific cases. The sweep is existing test coverage, not the exhaustive public-name census.
