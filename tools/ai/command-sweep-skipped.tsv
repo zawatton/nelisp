@@ -762,3 +762,5 @@ delete-other-frames	window system: deletes other live graphical frames
 emacs-lisp-mode-menu	window system: requires an interactive mode-menu event with window parameters
 handle-focus-in	window system: handles a graphical focus event
 handle-focus-out	window system: handles a graphical focus event
+whois	network access
+whois-reverse-lookup	network access

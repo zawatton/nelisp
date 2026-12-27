@@ -1112,3 +1112,8 @@ gamma delta
 - The final focused recheck covers 284 row files: 284 equal, 0 left, 0 process failures. Removed the two EBNF entries from `command-sweep-focused-open.tsv`; both stdin-backed rows passed in the same sweep, so they were stale queue items rather than remaining mismatches. The focused queue is now empty.
 - Next: refresh the broad command census using current source/runtime and continue with its largest reproducible difference group; the historical 2,443-row summary is not current evidence.
 - anvil: `file-replace-string` cleared the two stale entries; no tool failure and no patch.
+
+## Network command skip accounting (2026-12-27)
+
+- Added the two network-dependent commands `whois` and `whois-reverse-lookup` to `command-sweep-skipped.tsv` with reason `network access`; they were excluded from the 637-command current-source replay and had been missing from the skip ledger. The focused comparisons remain 284/284 equal; the broad historical census remains stale, and its next step is a current replay.
+- anvil: `file-append` updated the skip ledger. A broad `file-read-regexp` request using `^` against the large TSV stalled and was stopped; narrower `file-read` pagination worked. This was an overbroad query rather than a confirmed Anvil defect, so no patch was written.
