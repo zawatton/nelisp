@@ -693,49 +693,54 @@
     ;; LMODE bits 2 and up are a pending run count (F402): NAMES is then the
     ;; cell of a run's element, which is consed that many extra times onto ACC
     ;; before the walk goes on in the mode of the low two bits.
-    (defun nl_capture_local_names_w (names acc roots lmode)
+    (defun nl_capture_local_names_w (names acc roots lmode frame filtered filter)
       (if (> lmode 3)
           (let* ((word (nelisp_cons_construct_w (nl_cons_car_word names) acc 0)))
             (seq (nl_capture_root_set_word roots 0 word)
-                 (nl_capture_local_names_w names word roots (- lmode 4))))
-      (if (= (nl_val_tag names) 7)
-          (let* ((item (nl_cons_car_word names)))
-            (if (if (= (logand item 3) 1) (if (= lmode 1) 0 (if (= lmode 2) 0 1)) 0)
-                ;; Run marker K: expand K extra copies of the next element.
-                (nl_capture_local_names_w (nl_cons_cdr_word names) acc roots
-                                          (+ lmode (* 4 (sar item 2))))
-            (if (= lmode 2)
-                (if (= (nl_val_tag item) 7) 1
-                  (nl_capture_local_names_w (nl_cons_cdr_word names) acc roots 2))
-              (if (= lmode 1)
-                  (let* ((rest (nl_capture_local_names_w (nl_cons_cdr_word names) acc roots 1)))
-                    (if (if (= (logand item 1) 1) 0
-                          (if (= (sexp-tag item) 4) 1
-                            (if (or (= (nelisp_frame_stack_find_word_name_p item) 1)
-                                    (= (sexp-tag item) 6)
-                                    (= (sexp-tag item) 15))
-                                1
-                              0)))
-                        (let* ((word (nelisp_cons_construct_w item rest 0)))
-                          (nl_capture_root_set_word roots 0 word)
-                          word)
-                      rest))
-                (if (= lmode 3)
-                    (if (= (nl_val_tag item) 7)
-                        (nl_capture_local_names_w item acc roots 1)
+                 (nl_capture_local_names_w names word roots (- lmode 4) frame filtered filter)))
+	(if (= (nl_val_tag names) 7)
+            (let* ((item (nl_cons_car_word names)))
+              (if (if (= (logand item 3) 1) (if (= lmode 1) 0 (if (= lmode 2) 0 1)) 0)
+                  ;; Run marker K: expand K extra copies of the next element.
+                  (nl_capture_local_names_w (nl_cons_cdr_word names) acc roots
+                                            (+ lmode (* 4 (sar item 2))) frame filtered filter)
+		(if (= lmode 2)
+                    (if (= (nl_val_tag item) 7) 1
+                      (nl_capture_local_names_w (nl_cons_cdr_word names) acc roots 2 frame filtered filter))
+		  (if (= lmode 1)
+                      (let* ((rest (nl_capture_local_names_w (nl_cons_cdr_word names) acc roots 1 frame filtered filter)))
+			(if (if (= (logand item 1) 1) 0
+                              (if (= (sexp-tag item) 4) 1
+				(if (or (= (nelisp_frame_stack_find_word_name_p item) 1)
+					(= (sexp-tag item) 6)
+					(= (sexp-tag item) 15))
+                                    (if (= filtered 1)
+					(if (= (nelisp_frame_binding_dynamic_p frame item) 1) 0
+					  (if (= (nelisp_frame_stack_find_in_frame frame item) 0) 1
+                                            (if (= (nl_capture_filter_contains filter item) 1) 1 0)))
+                                      1)
+				  0)))
+                            (let* ((word (nelisp_cons_construct_w item rest 0)))
+                              (nl_capture_root_set_word roots 0 word)
+                              word)
+			  rest))
+                    (if (= lmode 3)
+			(if (= (nl_val_tag item) 7)
+                            (nl_capture_local_names_w item acc roots 1 frame filtered filter)
+			  (let* ((word (nelisp_cons_construct_w item acc 0)))
+                            (nl_capture_root_set_word roots 0 word)
+                            (nl_capture_local_names_w (nl_cons_cdr_word names) word roots 3 frame filtered filter)))
                       (let* ((word (nelisp_cons_construct_w item acc 0)))
-                        (nl_capture_root_set_word roots 0 word)
-                        (nl_capture_local_names_w (nl_cons_cdr_word names) word roots 3)))
-                  (let* ((word (nelisp_cons_construct_w item acc 0)))
-                    (nl_capture_root_set_word roots 0 word)
-                    (nl_capture_local_names_w (nl_cons_cdr_word names) word roots 0)))))))
-        (if (= lmode 2) 0 acc))))
+			(nl_capture_root_set_word roots 0 word)
+			(nl_capture_local_names_w (nl_cons_cdr_word names) word roots 0 frame filtered filter)))))))
+          (if (= lmode 2) 0 acc))))
 
-    (defun nl_capture_local_declarations_w (frame acc roots)
+    (defun nl_capture_local_declarations_w (frame acc roots filtered filter)
       (let* ((names (nelisp_frame_local_names frame)))
         (if (= names 0) acc
           (nl_capture_local_names_w names acc roots
-            (if (= (nl_capture_local_names_w names acc roots 2) 1) 3 0)))))
+				    (if (= (nl_capture_local_names_w names acc roots 2 frame filtered filter) 1) 3 0)
+				    frame filtered filter))))
 
     (defun nelisp_frame_scope_mark (frames-ptr)
       (let* ((depth (sar (nelisp_frame_slot_raw_word frames-ptr 1) 2)))
@@ -1122,7 +1127,7 @@
       (if (< i 0) acc
         (let* ((frame (nl_vector_slot_word backing i))
                (captured (nl_capture_walk_frame_w frame acc filtered filter roots))
-               (with-names (nl_capture_local_declarations_w frame captured roots)))
+               (with-names (nl_capture_local_declarations_w frame captured roots filtered filter)))
           (if (= (nelisp_frame_scope_boundary_p frame) 1) with-names
             (nl_capture_walk_frames_w backing (- i 1) with-names filtered filter roots)))))
 
