@@ -319,3 +319,7 @@ nelisp-module-w32--thread-id	Windows-only module path: never runs on this build.
 nelisp-module-w32--unmap	Windows-only module path: never runs on this build.
 nemacs-main--selected-window-buffer	Called once by a top-level startup form, not on a repeated path.
 gnus	r190a: deleted on purpose (ce142b7e6): the facade shadowed GNU gnus.el
+cdl-get-file	deleted; emacs -Q of GNU 31.1 does not define it (obsolete/cdl.el is not preloaded)
+cdl-put-region	deleted; emacs -Q of GNU 31.1 does not define it (obsolete/cdl.el is not preloaded)
+pcase--get-macroexpander	r190a: GNU's byte code inside a wrapper (277affeec), so that a file can use the pcase macro it defines; runs at macro expansion only
+nemacs-main--watch-hangup	r190a: called once when a terminal session starts (4608e5ab8)
