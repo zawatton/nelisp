@@ -375,3 +375,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-destructuring-bind macro | required/nested/optional/rest/key/aux/dotted patterns, arity errors, normalized expansion and byte-compiled behavior | 10 | 5 | 0 | Interpreted and byte-compiled behavior match GNU. Left: five expansion forms differ because the runtime's `nelisp--cl-destructure-bindings` fallback emits different `pop`/list-check forms than GNU `cl--do-arglist`. |
 
 | cl-multiple-value-bind macro | zero/one/multiple/fewer/extra values, nested form, side-effect count, normalized expansion and compiled behavior | 10 | 10 | 0 | GNU expansion, interpreted results and byte-compiled results match for list-backed multiple values. |
+
+| cl-block / cl-return-from macros | empty/no-return, early/outer/nested returns, side effects, macroexpansion, interpreted and compiled behavior | 10 | 10 | 0 | GNU block expansion, lexical exit behavior, values and errors match when interpreted and byte-compiled. |

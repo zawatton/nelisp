@@ -763,3 +763,6 @@ Added `cl-destructuring-bind` macro parity with uninterned gensyms normalized to
 
 
 Added `cl-multiple-value-bind` macro parity with normalized gensyms and interpreted/compiled checks. Ten forms cover empty/one/multiple/fewer/extra list values, nested binding, single evaluation and invalid non-list values. Stable GNU golden and runtime comparison pass 10/10. Focused tally: 1614 compared, 1599 equal, 15 left (evaluator arity and destructuring expansion), seven owner fixes. Next: continue cl-macs public macros.
+
+
+Added `cl-block`/`cl-return-from` macro parity: ten cases compare macroexpansion, interpreted behavior and byte-compiled behavior for early, nested, outer and missing-block returns, values and side effects. Golden is stable and all 10/10 match. Focused tally: 1624 compared, 1609 equal, 15 left (evaluator arity and destructuring macro expansion), seven owner fixes. Next: continue other cl-macs public macros.
