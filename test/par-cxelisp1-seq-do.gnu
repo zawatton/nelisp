@@ -1,0 +1,10 @@
+(let ((x '(1 2 3)) (seen nil)) (list (seq-do (lambda (v) (push v seen)) x) seen)) => ((1 2 3) (3 2 1))
+(let ((x [a b]) (seen nil)) (list (seq-do (lambda (v) (push v seen)) x) seen)) => ([a b] (b a))
+(let ((x "ab") (seen nil)) (list (seq-do (lambda (v) (push v seen)) x) seen)) => ("ab" (98 97))
+(seq-do #'ignore nil) => nil
+(seq-do-indexed #'list '(a b c)) => nil
+(let ((seen nil)) (list (seq-do-indexed (lambda (v i) (push (list v i) seen)) [x y]) seen)) => (nil ((y 1) (x 0)))
+(let ((seen nil)) (list (seq-do-indexed (lambda (v i) (push (list v i) seen)) "λa") seen)) => (nil ((97 1) (955 0)))
+(seq-do-indexed #'ignore nil) => nil
+(seq-do #'ignore '(a . b)) => (error (wrong-type-argument listp b))
+(seq-do-indexed #'ignore 42) => (error (wrong-type-argument sequencep 42))
