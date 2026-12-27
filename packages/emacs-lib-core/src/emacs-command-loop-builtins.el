@@ -338,6 +338,16 @@ KEYS, when non-nil, must be a vector of invoking events."
          (length (and name (length name)))
          (mode-command (and length (>= length 5)
                             (equal (substring name (- length 5)) "-mode")))
+         (custom-command
+          (and (not mode-command)
+               (save-match-data
+                 (and (commandp function t)
+                      (let ((spec (cadr (interactive-form function))))
+                   (or (member spec (list "P\nr" "i\ni\np"))
+                       (and (equal spec "P")
+                            (memq function
+                                  '(allout-outlinify-sticky
+                                    outlinify-sticky outlineify-sticky)))))))))
          (minor-mode-command (and mode-command (boundp function)))
          (pretty-mode-name
           (and minor-mode-command
@@ -354,7 +364,7 @@ KEYS, when non-nil, must be a vector of invoking events."
           (and message-buffer
                (with-current-buffer message-buffer (point-max))))
          (old-message (and (fboundp 'current-message) (current-message))))
-    (if (not mode-command)
+    (if (not (or mode-command custom-command))
         (funcall emacs-command-loop-builtins--call-interactively-original
                  function record-flag keys)
       (unless (or (null keys) (vectorp keys))
@@ -403,7 +413,8 @@ KEYS, when non-nil, must be a vector of invoking events."
                                                (or messages-before (point-min))))
                                (search-forward status-message messages-after t))))))
                    (current-message-changed
-                    (and (fboundp 'current-message)
+                    (and pretty-mode-name
+                         (fboundp 'current-message)
                          (current-message)
                          (not (equal old-message (current-message))))))
               (when (and status-message (not status-logged)
