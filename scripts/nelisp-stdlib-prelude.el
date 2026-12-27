@@ -8760,7 +8760,9 @@ unchanged (mirrors the C function's own NILP/SYMBOLP special case)."
 Global store only (F is always NULL in this runtime's terms)."
   (let ((entry (gethash face-name face--new-frame-defaults)))
     (if entry (cdr entry)
-      (when signal-p (signal 'error (list "Invalid face" face-name)))
+      (when signal-p
+        (signal 'error (if face-name (list "Invalid face" face-name)
+                         (list "Invalid face"))))
       nil)))
 
 (defun nelisp--lface-from-face-name (face-name signal-p)

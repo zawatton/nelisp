@@ -228,7 +228,9 @@ on the real frame.  Return the store, or nil."
            (attributes (if store (gethash name store)
                          (cdr (gethash name face--new-frame-defaults)))))
       (or attributes
-          (when signal-p (signal 'error (list "Invalid face" name))))))
+          (when signal-p
+            (signal 'error (if name (list "Invalid face" name)
+                             (list "Invalid face")))))))
 
   ;; Attributes present at this point came from startup specs on the
   ;; selected frame. GNU keeps those specs out of the new-frame defaults.
@@ -302,7 +304,8 @@ on the real frame.  Return the store, or nil."
       (unless lface
         (if store
             (setq lface (internal-make-lisp-face face (or frame (selected-frame))))
-          (signal 'error (list "Invalid face" face))))
+          (signal 'error (if face (list "Invalid face" face)
+                           (list "Invalid face")))))
       (when (and (eq frame t) (eq value 'unspecified))
         (setq value :ignore-defface))
       (nelisp--set-lface-attribute face lface attr value store)))
