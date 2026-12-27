@@ -1,0 +1,12 @@
+;;; par-cxman4-process-attributes.el --- portable process attribute shape -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(defun cxman4-attribute-shape (value)
+  (or (null value) (listp value)))
+(prin1 (list (cxman4-attribute-shape (process-attributes (emacs-pid)))
+             (cxman4-attribute-shape (process-attributes -1))
+             (cxman4-capture-call #'process-attributes 17)
+             (cxman4-capture-call #'process-attributes)
+             (cxman4-capture-call #'process-attributes 1 nil)))
+(terpri)
