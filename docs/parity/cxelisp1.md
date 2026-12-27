@@ -265,3 +265,6 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 
 | json full row sweep | `json-parse-string`, `json-serialize`, JSON table/record/motion/random/scan helpers across all 12 `par-json*.el` rows | 21,351 | 21,351 | 0 | GNU `src/json.c` defines `json-parse-string` options for object/array/null/false values. The full current-runtime row sweep of all 12 JSON files matched, including large generated records and scan cases. |
+
+
+| XML / DOM / URL parse and utility sweep | 15 rows across `xml.el`, `dom`, `url-parse`, `url-util`, `url-expand`, port handling and nxml loading | 131 | 131 | 0 | Current paired runtime matches the selected public parser, DOM traversal, URL component/port and expansion cases across all fifteen existing rows. |
