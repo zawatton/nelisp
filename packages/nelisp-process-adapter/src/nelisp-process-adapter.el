@@ -1792,15 +1792,33 @@ one place both callers of it would then inherit it from."
   (process-send-string process (buffer-substring start end))))
 
 (when (fboundp 'nl-ffi-call)
-  (defun open-network-stream (name buffer host service &rest parameters)
-  "Doc 194 P0: `open-network-stream', a thin wrapper over
-`make-network-process' with a positional signature (measured against
-real Emacs 30.1, Doc 194 S1.3/S3.1's own documented reduction).  BUFFER
-is accepted for signature compatibility but not otherwise used --
-buffer/process association is out of this doc's scope, same as Doc
-184's own precedent for subprocesses."
-  (apply #'make-network-process :name name :buffer buffer
-         :host host :service service parameters)))
+  (defvar nelisp-process-adapter--original-open-network-stream
+    (and (fboundp 'open-network-stream)
+	 (symbol-function 'open-network-stream)))
+  (defun open-network-stream (&rest arguments)
+    "Open a TCP connection to HOST, optionally with encryption."
+    (when (< (length arguments) 4)
+      (signal 'wrong-number-of-arguments
+              (list '(4 . 4) (length arguments))))
+    (let* ((name (nth 0 arguments))
+           (buffer (nth 1 arguments))
+           (host (nth 2 arguments))
+           (service (nth 3 arguments))
+           (parameters (nthcdr 4 arguments))
+           (type (plist-get parameters :type))
+           (return-list (plist-get parameters :return-list)))
+      (if (and (not return-list)
+               (or (eq type 'plain)
+                   (and (memq type '(nil network))
+			(not (and (plist-get parameters :success)
+                                  (plist-get parameters :capability-command))))))
+          (make-network-process
+           :name name :buffer buffer :host (puny-encode-domain host)
+           :service service :nowait (plist-get parameters :nowait)
+           :noquery (plist-get parameters :noquery)
+           :tls-parameters (plist-get parameters :tls-parameters)
+           :coding (plist-get parameters :coding))
+	(apply nelisp-process-adapter--original-open-network-stream arguments)))))
 
 (provide 'nelisp-process-adapter)
 ;;; nelisp-process-adapter.el ends here
