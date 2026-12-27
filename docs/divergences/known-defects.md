@@ -254,3 +254,11 @@ GNU's `declare` (subr.el) warns "Stray `declare' form" when it is evaluated or
 compiled. Here two no-op stand-ins define it (emacs-eval.el and
 emacs-network-syscall-shim.el, the latter without an `fboundp` guard). GNU's
 macro needs `macroexp` when boot code runs a `declare` in a plain body.
+
+### builtin-headed-list-prints-as-subr
+
+`(prin1-to-string '(builtin a . b))` is `"(builtin a . b)"` in GNU Emacs and `"#<subr a>"` in NeLisp (`par-builtin-list`).
+
+### coding-system-detection
+
+Decoding with `tibetan-iso-8bit`, or detecting with `undecided`, `nil` and `prefer-utf-8`, gives other text than GNU Emacs for some byte strings (`par-intl2-file`).
