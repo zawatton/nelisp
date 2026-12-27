@@ -932,3 +932,6 @@ Added `par-cxelisp1-cl-reduce` with 18 guarded calls for empty/single/multiple s
 
 
 Added `par-cxelisp1-cl-count-predicates` with 20 guarded calls across `cl-count-if` and `cl-count-if-not`: lists, vectors, strings, key functions, ranges, empty/no-match cases, dotted input, invalid predicates, and bad keywords. Read both GNU wrappers in `cl-seq.el`; stable golden, direct rowdiff 20/20, and selfgate 20/20. Focused tally: 2458 compared, 2426 equal, 32 left, 20 owner fixes. Next: continue the remaining public names and fix any independent behavior difference.
+
+
+Added `par-cxelisp1-cl-search` with 20 guarded calls covering empty and repeated subsequences, list/vector/string inputs, forward/reverse search, range bounds, custom test/key options, malformed sequences, and bad keywords. Read GNU `cl-search` in `cl-seq.el`; stable golden, direct rowdiff 20/20, and selfgate 20/20. Focused tally: 2478 compared, 2446 equal, 32 left, 20 owner fixes. Next: continue remaining public API rows.

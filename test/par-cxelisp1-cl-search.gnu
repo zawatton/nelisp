@@ -1,10 +1,20 @@
-list 1
-no-match nil
-empty 0
-empty-target nil
-vector 1
-string 1
-from-end 2
-ranges 3
-test-not 0
-wrong (error wrong-type-argument (sequencep 3))
+((cl-search '(b c) '(a b c d)) (ok 1))
+((cl-search '(x y) '(a b c)) (ok nil))
+((cl-search '(b b) '(a b b b)) (ok 1))
+((cl-search '(b b) '(a b b b) :from-end t) (ok 2))
+((cl-search "bc" "abcd") (ok 1))
+((cl-search [2 3] [1 2 3 4]) (ok 1))
+((cl-search nil '(a b c)) (ok 0))
+((cl-search nil '(a b c) :from-end t) (ok 3))
+((cl-search '(b c) '(a b c d) :start1 1 :end1 2) (ok 2))
+((cl-search '(b c) '(a b c d) :start2 2) (ok nil))
+((cl-search '(b c) '(a b c d) :end2 3) (ok 1))
+((cl-search '("A" "b") '("x" "a" "B") :test #'string-equal) (ok nil))
+((cl-search '(65 98) '(120 97 66) :key #'downcase) (ok 1))
+((cl-search '(a b) '(x a y b) :test-not #'eq) (ok 0))
+((cl-search '(a . b) '(a b c)) (error wrong-type-argument (listp b)))
+((cl-search '(a) 17) (error wrong-type-argument (sequencep 17)))
+((cl-search 17 '(a b)) (error wrong-type-argument (sequencep 17)))
+((cl-search '(a) '(a b) :bogus t) (error error ("Bad keyword argument :bogus")))
+((cl-search '(a b) '(a b c) :start1 2) (ok 0))
+((cl-search '(a b) '(a b c) :from-end t :start2 1 :end2 2) (ok nil))
