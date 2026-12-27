@@ -1936,6 +1936,8 @@ symbol `n' / `no' as nil.  Anything else signals
   "Ask user a yes/no question (full word).
 Same plug-in as `emacs-minibuffer-y-or-n-p'; built-in reader requires
 \"yes\" or \"no\" verbatim (case-insensitive)."
+  (unless (stringp prompt)
+    (signal 'wrong-type-argument (list 'stringp prompt)))
   (let ((fn emacs-minibuffer--y-or-n-fn))
     (cond
      (fn (funcall fn prompt))

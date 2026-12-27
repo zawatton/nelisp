@@ -1,4 +1,7 @@
 ;;; par-cxman4-read-file-name.el --- batch file name reads -*- lexical-binding: t; -*-
+(let ((test-file (or load-file-name buffer-file-name)))
+  (load (expand-file-name "cxman4-minibuffer-input-loader.el"
+                          (file-name-directory test-file)) nil t))
 (defun cxman4-read-file-name-capture (&rest args)
   (condition-case err (apply #'read-file-name args)
     (error (list (car err) (cdr err)))))
