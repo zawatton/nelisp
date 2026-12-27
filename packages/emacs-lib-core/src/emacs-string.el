@@ -380,8 +380,7 @@ Falls back to `string-equal'; IGNORE-CASE folds with `downcase'."
 	copy))
     (put 'propertize 'emacs-stub-bulk nil)))
 
-(unless (fboundp 'string-glyph-split)
-  (defun string-glyph-split (string)
+(defun string-glyph-split (string)
     "Split STRING into a list of one-glyph strings.
     Standalone segmentation keeps combining marks, emoji modifiers,
     regional-indicator pairs and ZWJ-linked glyphs together."
@@ -428,7 +427,7 @@ Falls back to `string-equal'; IGNORE-CASE folds with `downcase'."
                 ri-run (if ri (1+ ri-run) 0)
                 previous ch
                 i (1+ i))))
-      (nreverse out))))
+      (nreverse out)))
 
 (provide 'emacs-string)
 
