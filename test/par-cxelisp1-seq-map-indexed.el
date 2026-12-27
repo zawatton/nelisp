@@ -1,4 +1,3 @@
-(require 'seq) (dolist (form '((seq-map-indexed (lambda (x i) (list x i)) '(a b c)) (seq-map-indexed #'+ '(10 10 10)) (seq-map-indexed #'list [x y]) (seq-map-indexed #'list "ab") (seq-map-indexed #'list "λa") (seq-map-indexed #'list (unibyte-string 97 98)) (seq-map-indexed #'list nil) (seq-map-indexed #'list '(a . b)) (seq-map-indexed #'list 42) (seq-map-indexed (lambda (x i) (if (= i 1) nil x)) '(a b c)))) (princ (format "%S => %S\n" form (condition-case e (eval form) (error (list 'error e))))))
 ;;; par-cxelisp1-seq-map-indexed.el --- seq-map-indexed parity -*- lexical-binding: t; -*-
 (require 'seq)
 (defun cxelisp-seq-map-indexed-call (fn seq)
