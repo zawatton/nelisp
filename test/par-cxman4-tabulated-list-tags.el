@@ -7,6 +7,14 @@
        (expand-file-name "../packages/emacs-lib-core/src/emacs-list.el"
                          (file-name-directory test-file)))
       (goto-char (point-min))
+      (search-forward "(defvar emacs-list--original-tabulated-list-put-tag")
+      (backward-char
+       (length "(defvar emacs-list--original-tabulated-list-put-tag"))
+      (eval (read (current-buffer)) t)
+      (search-forward "(defun tabulated-list-put-tag (&rest arguments)")
+      (backward-char
+       (length "(defun tabulated-list-put-tag (&rest arguments)"))
+      (eval (read (current-buffer)) t)
       (search-forward "(defvar emacs-list--original-tabulated-list-clear-all-tags")
       (backward-char
        (length "(defvar emacs-list--original-tabulated-list-clear-all-tags"))
@@ -28,6 +36,8 @@
             (progn (tabulated-list-put-tag "D") (equal (char-to-string (char-after)) "D"))
             (progn (tabulated-list-put-tag "") (equal (char-to-string (char-after)) " "))
             (cxman4-capture-call #'tabulated-list-put-tag 42)
+            (cxman4-capture-call #'tabulated-list-put-tag)
+            (cxman4-capture-call #'tabulated-list-put-tag "D" nil nil)
             (progn (tabulated-list-put-tag "D") (tabulated-list-clear-all-tags)
                    (equal (char-to-string (char-after)) " "))
             (tabulated-list-clear-all-tags)

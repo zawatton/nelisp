@@ -295,6 +295,16 @@ TEST defaults to `equal'."
             (list '(0 . 0) (length arguments))))
   (apply emacs-list--original-tabulated-list-init-header arguments))
 
+(defvar emacs-list--original-tabulated-list-put-tag
+  (and (fboundp 'tabulated-list-put-tag)
+       (symbol-function 'tabulated-list-put-tag)))
+(defun tabulated-list-put-tag (&rest arguments)
+  "Put TAG in the padding area of the current line."
+  (unless (<= 1 (length arguments) 2)
+    (signal 'wrong-number-of-arguments
+            (list '(1 . 2) (length arguments))))
+  (apply emacs-list--original-tabulated-list-put-tag arguments))
+
 (defvar emacs-list--original-tabulated-list-clear-all-tags
   (and (fboundp 'tabulated-list-clear-all-tags)
        (symbol-function 'tabulated-list-clear-all-tags)))
