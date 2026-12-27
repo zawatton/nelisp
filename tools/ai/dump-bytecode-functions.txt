@@ -249,3 +249,11 @@ emacs-syntax-table--run-after
 xor
 define-derived-mode
 syntax-after
+compare-buffer-substrings
+emacs-cc-census-buffer-w101--buffer-local-variables
+emacs-cc-census-buffer-w101--buffer-local-variables-around
+emacs-keymap-builtins--event-basic-type-impl
+emacs-keymap-builtins--event-modifiers-impl
+nelisp--primitive-wrapper
+process-status
+process-buffer

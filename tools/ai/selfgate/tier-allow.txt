@@ -368,3 +368,4 @@ remove-hook	r190: new or changed callee from a merged lane (arity wrapper or new
 set-buffer-major-mode	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
 substitute-command-keys	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
 gnus	r190: deleted on purpose (ce142b7e6): the facade shadowed GNU gnus.el
+define-derived-mode	Byte code in the image where r189 had an FX record; the cell holds no source closure.
