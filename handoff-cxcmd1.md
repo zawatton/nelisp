@@ -983,3 +983,9 @@ gamma delta
 - The mode mismatch cause is `require`: `custom-load-symbol` requires `cus-load`; the prebuilt runtime’s old `require` leaves `(0 19 18 19)`, while current `emacs-fns.el` wraps its implementation in `save-match-data`. `auto-insert-mode` and `delete-selection-mode` now pass with this current owner loaded. The GNU source for `require` is the specified behavior.
 - Remaining focused sample differences: `user-error-format-message`, `outlineify-sticky`, `outlinify-sticky`, `table-recognize-cell`, `dynamic-completion-mode-match`, `auto-compression-mode`, `cua-selection-mode`, `recentf-mode`, and `sort-columns`. Next: take `outlineify-sticky` and inspect its smallest current-source row.
 - anvil: `nested-defun-read`, `file-read`, `file-replace-string`, `file-create`, `anvil-golden`, and row runner helped. The first evidence collision was resolved by per-row evidence directories. No Anvil patch.
+
+## Next open probes (2026-12-27)
+
+- `outlineify-sticky` remains different after a row rerun and `(require 'allout)`; its first diff is `MATCH nil` vs `(0 5)`. GNU `allout-outlinify-sticky` calls `allout-goto-prefix`, whose GNU source uses `save-match-data`; current-runtime attribution still needs isolating. `table-recognize-cell` differs only at match state (`nil` vs `(0 4)`); GNU `table--probe-cell` source performs string matching. These two remain within the 9 open rows.
+- Next: take `user-error-format-message`, read GNU `error-message-string` implementation in `src/print.c`, and correct its string-property behavior in the actual runtime owner.
+- anvil: `nested-defun-read` read GNU `allout` and `table` sources; `file-read`, `file-replace-string`, and rowdiff-style unified diffs helped. No Anvil patch.
