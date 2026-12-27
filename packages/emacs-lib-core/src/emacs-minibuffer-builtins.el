@@ -616,6 +616,7 @@ and t.  Matching honors the standard completion variables."
             (list '(2 . 5) (length arguments))))
   (apply emacs-minibuffer-builtins--original-read-multiple-choice arguments))
 
+(defvar emacs-minibuffer-builtins--original-read-char-from-minibuffer
   (and (fboundp 'read-char-from-minibuffer)
        (symbol-function 'read-char-from-minibuffer)))
 (defun read-char-from-minibuffer (&rest arguments)
@@ -626,6 +627,7 @@ and t.  Matching honors the standard completion variables."
   (apply emacs-minibuffer-builtins--original-read-char-from-minibuffer
          arguments))
 
+(defvar emacs-minibuffer-builtins--original-read-char-choice
   (and (fboundp 'read-char-choice)
        (symbol-function 'read-char-choice)))
 (defun read-char-choice (&rest arguments)
@@ -634,6 +636,8 @@ and t.  Matching honors the standard completion variables."
     (signal 'wrong-number-of-arguments
             (list '(2 . 3) (length arguments))))
   (apply emacs-minibuffer-builtins--original-read-char-choice arguments))
+
+(defun completion-table-with-metadata (&rest arguments)
   "Return new completion TABLE with METADATA.\nMETADATA should be an alist of completion metadata.  See\n`completion-metadata'  for a list of supported metadata."
   (unless (= (length arguments) 2)
     (signal 'wrong-number-of-arguments
@@ -716,16 +720,17 @@ text properties."
     (emacs-minibuffer-builtins--check-arity 'minibuffer-contents arguments 0 0)
     (buffer-substring (minibuffer-prompt-end) (point-max))))
 
-(when (emacs-minibuffer-builtins--install-function-p 'minibuffer-prompt-end)
+(when (emacs-minibuffer-builtins--install-function-p 'minibuffer-prompt-width)
   (defun minibuffer-prompt-width (&rest arguments)
-  "Return the display width of the minibuffer prompt.
+    "Return the display width of the minibuffer prompt.
 Return 0 if current buffer is not a minibuffer."
-  (unless (= (length arguments) 0)
-    (signal 'wrong-number-of-arguments
-            (list '(0 . 0) (length arguments))))
-  (1- (minibuffer-prompt-end)))
+    (unless (= (length arguments) 0)
+      (signal 'wrong-number-of-arguments
+              (list '(0 . 0) (length arguments))))
+    (1- (minibuffer-prompt-end))))
 
-(defun minibuffer-prompt-end (&rest arguments)
+(when (emacs-minibuffer-builtins--install-function-p 'minibuffer-prompt-end)
+  (defun minibuffer-prompt-end (&rest arguments)
     "Return the end of the current minibuffer's prompt field.
 Return `point-min' in an ordinary buffer or when no prompt field exists."
     (emacs-minibuffer-builtins--check-arity 'minibuffer-prompt-end arguments 0 0)
