@@ -285,3 +285,4 @@ nelisp-nadvice-substrate--stage-forms
 nemacs-main--handle-hangup
 xor
 define-derived-mode
+syntax-after
