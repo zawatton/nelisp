@@ -267,6 +267,34 @@ TEST defaults to `equal'."
 
 ;; `add-to-history' is staged from GNU subr.el by the bootstrap.
 
+(defvar emacs-list--original-tabulated-list-get-id
+  (and (fboundp 'tabulated-list-get-id)
+       (symbol-function 'tabulated-list-get-id)))
+(defvar emacs-list--original-tabulated-list-get-entry
+  (and (fboundp 'tabulated-list-get-entry)
+       (symbol-function 'tabulated-list-get-entry)))
+(defvar emacs-list--original-tabulated-list-init-header
+  (and (fboundp 'tabulated-list-init-header)
+       (symbol-function 'tabulated-list-init-header)))
+(defun tabulated-list-get-id (&rest arguments)
+  "Return the entry ID of the Tabulated List entry at POS."
+  (unless (<= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list '(0 . 1) (length arguments))))
+  (apply emacs-list--original-tabulated-list-get-id arguments))
+(defun tabulated-list-get-entry (&rest arguments)
+  "Return the Tabulated List entry at POS."
+  (unless (<= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list '(0 . 1) (length arguments))))
+  (apply emacs-list--original-tabulated-list-get-entry arguments))
+(defun tabulated-list-init-header (&rest arguments)
+  "Set up header line for the Tabulated List buffer."
+  (unless (= (length arguments) 0)
+    (signal 'wrong-number-of-arguments
+            (list '(0 . 0) (length arguments))))
+  (apply emacs-list--original-tabulated-list-init-header arguments))
+
 (defun tabulated-list-delete-entry (&rest arguments)
   "Delete the Tabulated List entry at point.
 Return a list (ID COLS), where ID is the ID of the deleted entry
