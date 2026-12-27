@@ -1009,3 +1009,9 @@ gamma delta
 - anvil: `nested-defun-read`, `file-read`, `file-replace-string`, and parallel row runner helped. Direct source load of `allout` did not change its row; this was recorded above. No Anvil patch.
 
 - Additional table probe: direct `(table-recognize-cell nil nil 1)` leaves `(0 0 0 0)` in NeLisp, while the focused interactive row leaves `(0 4)` and GNU leaves nil. The command's state is changed before `table--probe-cell`; current source evidence narrows the next trace to the interactive setup and `table-recognize-cell`'s pre-probe checks. Next after this recorded two-failure item: investigate `dynamic-completion-mode` match state.
+
+## Dynamic completion trace attempt (2026-12-27)
+
+- The current-source dynamic-completion row still differs only at match data: GNU nil, NeLisp `(0 4)`. A temporary advice probe around `define-key`, `add-hook`, `remove-hook`, `global-set-key`, and `completion-initialize` produced no operation traces, so it did not locate the first mutation; all probe code was removed. The source mode body had previously been read and each operation tested in isolation with no match state.
+- This is a second failed attribution attempt for the dynamic row. Next: inspect the loaded function form and trace its actual call targets, then either fix the first runtime owner or record the minimal unresolved result and take `auto-compression-mode`.
+- anvil: `file-replace-string`, `nested-defun-read`, and row runner helped. Temporary advice instrumentation was ineffective; no Anvil patch.
