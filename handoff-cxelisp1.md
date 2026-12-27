@@ -329,3 +329,6 @@ Totals after the fix rows: 869 `par-*.el` files, 855 runnable, 157,454 expected 
 
 
 After the `terpri` fix and `cl-seq` additions, `par-cxelisp1-*` has 95 focused rows. Parallel sweep with the new `terpri` definition loaded: 95 rows completed, no runner errors; one `par-cxelisp1-kill-process` parallel timing mismatch, then the same row passed solo 12/12. All other 94 focused rows matched. `tier-precheck.py origin/lane/cloud-base-r188d` passes (4 callees checked). Latest totals: 871 files, 857 runnable, 157,474 expected, 157,469 equal, 5 closure outputs left.
+
+
+`cl-extra` pretty-printer row added from GNU `cl-extra.el`: 12 calls to `cl-prettyprint` and `cl-prettyexpand` produce 38 compared output rows, all matching. Anvil golden check passes. Counts: 872 files, 858 runnable, 157,512 expected, 157,507 equal, 5 left.

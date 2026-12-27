@@ -147,3 +147,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-seq destructive set and tree APIs | `cl-nunion`, `cl-nintersection`, `cl-nset-difference`, `cl-set-exclusive-or`, `cl-nset-exclusive-or`, `cl-rassoc`, substitution variants | 10 | 10 | 0 | Includes destructive effects on both inputs, dotted trees, predicates and no-match cases; all match. |
 
 | cl-seq `cl-assoc` | key, test, test-not, from-end and range options | 10 | 10 | 0 | Covers no match, nil, dotted entries, string equality and custom key extraction; all match. |
+
+| cl-extra pretty printers | `cl-prettyprint`, `cl-prettyexpand` | 38 | 38 | 0 | Covers nil, symbols, strings, vectors, nested/long forms, and expansion of ordinary and CL forms; all match. |
