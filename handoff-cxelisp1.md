@@ -965,3 +965,6 @@ Added `par-cxelisp1-gv-setter-macro` with 12 table forms plus a normalized expan
 
 
 Added `par-cxelisp1-gv-get` with 12 guarded calls for symbol, `car`/`cdr`, `aref`, `nth`, computed-index, special-variable, custom, invalid, and non-function generalized-variable requests. Read GNU `gv-get`; stable golden, direct rowdiff 12/12, and selfgate 12/12. Focused tally: 2619 compared, 2587 equal, 32 left, 20 owner fixes. Next: continue the remaining `gv` and library API names.
+
+
+Added `par-cxelisp1-gv-deref` with 12 guarded forms covering references to symbols, list cells, vectors, and strings; setter updates; repeated dereferences; and malformed references. Each form compares macroexpansion, interpreted behavior, and byte-compiled behavior. Read GNU `gv-deref`; stable golden, direct rowdiff 12/12, and selfgate 12/12. Focused tally: 2631 compared, 2599 equal, 32 left, 20 owner fixes. Next: continue the public `gv` and other requested-library names.
