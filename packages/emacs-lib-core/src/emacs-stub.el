@@ -4078,3 +4078,20 @@ native primitive otherwise."
 The obsolete NOERROR argument is accepted and ignored."
       (ignore noerror)
       (emacs-stub--indirect-function object))))
+(defun debug--implement-debug-watch (symbol newval op where)
+  "Conditionally invoke the debugger for a changed watched variable."
+  (unless (or inhibit-debug-on-entry debugger-jumping-flag)
+    (let ((inhibit-debug-on-entry t))
+      (funcall debugger 'watchpoint symbol newval op where))))
+(defun debug-on-variable-change (variable)
+  "Invoke the debugger whenever VARIABLE is changed."
+  (interactive
+   (let* ((var-at-point (variable-at-point))
+          (var (and (symbolp var-at-point) var-at-point))
+          (val (completing-read
+                (format-prompt "Debug when setting variable" var)
+                obarray #'boundp t nil nil
+                (and var (symbol-name var)))))
+     (list (if (equal val "") var (intern val)))))
+  (add-variable-watcher variable #'debug--implement-debug-watch))
+(defalias 'debug-watch #'debug-on-variable-change)
