@@ -54,7 +54,10 @@
     ("lisp/nelisp-standalone-arena-rewrite.el" . "nelisp-standalone-")
     ("packages/nelisp-process-adapter/src/nelisp-process-adapter.el" . "nelisp-")
     ("packages/nl-typecheck/src/nl-typecheck-prims-data.el"
-     . "nl-typecheck-prims-"))
+     . "nl-typecheck-prims-")
+    ;; `nelisp-os-ioctl` and the buffers share the OS prefix; the
+    ;; `nelisp-os-buffer-` group alone would win the majority.
+    ("packages/nl-ffi/src/nelisp-os-ioctl.el" . "nelisp-os-"))
   "Explicit `nl-ns-declare' overrides for files whose majority-prefix
 inference (`nl-ns-file-namespace') picks a narrower namespace than the
 file's own names actually share.  nelisp-sexp-layout.el defines several
