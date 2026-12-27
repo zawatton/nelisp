@@ -1,0 +1,13 @@
+;;; par-cxelisp1-seq-contains-p.el --- seq-contains-p parity -*- lexical-binding: t; -*-
+(require 'seq)
+(dolist (form '((seq-contains-p nil 'a) (seq-contains-p '(a b) 'a)
+                (seq-contains-p '(a b) 'z) (seq-contains-p [1 2 3] 2)
+                (seq-contains-p "abc" ?b) (seq-contains-p "aé中" ?é)
+                (seq-contains-p (unibyte-string 1 2 3) 2)
+                (seq-contains-p '(a . b) 'a)
+                (seq-contains-p '(1 2 3) 2 (lambda (a b) (and (= a b) 'found)))
+                (seq-contains-p '(a b) 'a #'eq)
+                (seq-contains-p 9 'a) (seq-contains-p '(a b) 'a 9)))
+  (prin1 (list form (condition-case err (list 'ok (eval form t))
+                       (error (list 'error (car err) (cdr err))))))
+  (terpri))

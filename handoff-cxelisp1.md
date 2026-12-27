@@ -1011,3 +1011,6 @@ Added `par-cxelisp1-subr-x-string-trim`: guarded cases cover default/custom rege
 
 
 Added `par-cxelisp1-subr-x-string-trim-edges`: 10 calls each for `string-trim-left` and `string-trim-right`, covering defaults, custom patterns, empty/no-match inputs, Unicode/unibyte strings, and wrong types. Read both GNU definitions with Anvil `elisp-get-function-definition` (`subr.el:7735-7756`). Stable golden; direct rowdiff and selfgate pass (22 output lines, 20 table calls). Wrong-arity probes were dropped because runtime's expanded bytecode function in error data introduces unstable multiline output; prior rows already cover that evaluator cause. Focused tally: 2825 compared, 2790 equal, 35 left, 20 owner fixes. Next: continue requested public API census.
+
+
+Added `par-cxelisp1-seq-contains-p`: 12 cases cover lists, vectors, multibyte/unibyte strings, dotted input, match/miss, custom predicates (including a non-boolean return), invalid sequences and predicates. Read GNU's generic via Anvil `elisp-get-function-definition` (`seq.el:448-456`). Stable golden; rowdiff and selfgate pass 12/12. Focused tally: 2837 compared, 2802 equal, 35 left, 20 owner fixes. Next: continue remaining requested APIs and focus non-representation differences.
