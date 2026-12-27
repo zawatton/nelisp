@@ -4788,6 +4788,17 @@ in app/session glue)."
                 (emacs-command-loop-negative-argument "P")
                 (emacs-command-loop-execute-extended-command "P"))))
 
-(provide 'emacs-command-loop)
+(defun emacs-command-loop--interactive-event-from-keys (keys)
+  "Return the first parameterized event in KEYS, if any."
+  (when (vectorp keys)
+    (let ((i 0)
+          event)
+      (while (and (< i (length keys)) (not event))
+        (let ((candidate (aref keys i)))
+          (when (consp candidate)
+            (setq event candidate)))
+        (setq i (1+ i)))
+      event)))
+
 
 ;;; emacs-command-loop.el ends here

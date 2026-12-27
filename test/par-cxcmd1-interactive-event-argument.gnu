@@ -1,0 +1,1 @@
+EVENT=(xterm-paste "alpha")

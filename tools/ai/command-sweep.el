@@ -346,7 +346,7 @@
                 (when (eq sym 'self-insert-command)
                   (setq last-command-event ?a))
                 (set-match-data initial-match-data)
-                (call-interactively sym)
+                (command-sweep--call-interactively sym)
                 (command-sweep--run-exit-hooks)
                 (when (null messages)
                   (let ((message-buffer (get-buffer "*Messages*")))
@@ -516,3 +516,13 @@
     (let ((kill-emacs-hook hooks))
       (save-match-data
         (run-hooks 'kill-emacs-hook)))))
+(defun command-sweep--call-interactively (sym)
+  "Call SYM with the prepared event for interactive `e` arguments."
+  (let* ((spec (cadr (interactive-form sym)))
+         (takes-event (or (equal spec "e") (eq spec 'e)
+                          (and (stringp spec)
+                               (string-match-p "e" spec))))
+         (event (and takes-event (car-safe command-sweep-input))))
+    (if event
+        (call-interactively sym nil (vector event))
+      (call-interactively sym))))

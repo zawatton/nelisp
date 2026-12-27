@@ -1195,3 +1195,11 @@ gamma delta
 - Added `image-dired` and `image-dired-show-all-from-dir` to the skip ledger. GNU `lisp/image/image-dired.el` aliases the former to the latter; the latter opens a Dired view, displays thumbnails, and pops to the thumbnail buffer, so it needs a window-system context.
 - The current broad replay contained these two commands among its three timed-out processes. With them excluded, the recorded sweep scope is reduced by two; the remaining KKC timeout is still open and will be retried with a prepared Return event.
 - anvil: `nested-defun-read` inspected GNU `image-dired-show-all-from-dir`; `file-append` updated the skip ledger. No tool issue or patch.
+
+## Interactive `e` event arguments (2026-12-27)
+
+- GNU `src/callint.c` selects the first parameterized event from the optional invoking key vector for interactive code `e`. The runtime wrapper routed these commands to its Lisp argument builder, which read a stale last-input-event and returned nil even when `call-interactively` received keys.
+- Updated the runtime owner `call-interactively` path to route string specs containing an `e` code through the builder and dynamically bind the first parameterized key event. Added a sweep helper that supplies prepared events through `call-interactively`'s KEYS argument.
+- Added `par-cxcmd1-interactive-event-argument`; it compares a prepared `(xterm-paste "alpha")` event and passes. The row loads the changed Lisp owners into the prebuilt runtime.
+- Focused suite: 298 compared, 298 equal, 0 left, 0 process failures. Broad historical replay remains 637 compared, 289 equal, 345 differing, 3 timeouts before applying the two image-Dired skips; KKC is still open.
+- anvil: `nested-defun-read` read GNU `callint.c` behavior and runtime command-loop definitions; `file-replace-string` and `file-append` edited owners/harness; `nested-parens-check`, `anvil-golden`, and the row runner verified the fix. No Anvil defect or patch.

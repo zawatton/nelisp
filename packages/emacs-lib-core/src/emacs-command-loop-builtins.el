@@ -344,6 +344,9 @@ KEYS, when non-nil, must be a vector of invoking events."
                  (and (commandp function t)
                       (let ((spec (cadr (interactive-form function))))
                    (or (member spec (list "P\nr" "r\nP" "i\ni\np" "p" "p\np"))
+                       (and (stringp spec)
+                            (or (string-match-p "\\`[*@^]*e" spec)
+                                (string-match-p "\ne" spec)))
                        (and (equal spec "P")
                             (memq function
                                   '(allout-outlinify-sticky
@@ -373,6 +376,9 @@ KEYS, when non-nil, must be a vector of invoking events."
         (signal 'wrong-type-argument (list 'commandp function)))
       (let* ((form (save-match-data (interactive-form function)))
              (emacs-command-loop--current-prefix-arg current-prefix-arg)
+             (emacs-command-loop--last-input-event
+              (or (emacs-command-loop--interactive-event-from-keys keys)
+                  emacs-command-loop--last-input-event))
              (args (save-match-data
                      (emacs-command-loop--build-args (cadr form)))))
         (unless (listp args)
