@@ -91,4 +91,21 @@
               (setq alist (cdr alist)))))))
       found)))
 
+(defun delq (elt list)
+  "Delete members of LIST that are eq to ELT and return the resulting list.
+Leading matches are skipped; later matches are removed by changing LIST's
+cons cells."
+  (let ((tail list)
+        (previous nil))
+    (while tail
+      (unless (consp tail)
+        (signal 'wrong-type-argument (list 'listp list)))
+      (if (eq (car tail) elt)
+          (if previous
+              (setcdr previous (cdr tail))
+            (setq list (cdr tail)))
+        (setq previous tail))
+      (setq tail (cdr tail)))
+    list))
+
 ;; nelisp-stdlib-search.el ends here
