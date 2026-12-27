@@ -1379,7 +1379,12 @@ printf '{"schema": "gate-mutation-seconds/1", "shard": "%s/%s", "row_seconds": {
 awk -F'|' 'NF >= 6 { k = $4 "|" $5 "|" $6; printf "%s\"%s\": %s", (c++ ? ", " : ""), k, $1 }' "$timing_file" \
   >>"$rows_dir/gate-mutation-seconds-$shard_k.json" 2>/dev/null || :
 printf '}}\n' >>"$rows_dir/gate-mutation-seconds-$shard_k.json"
-echo "GATE-COUNT checked=$checked findings=$((failed+not_run)) passed=$passed failed=$failed skipped=$skipped not_run=$not_run selected_total=$selected_total assigned=$assigned"
+if [ -n "$shard" ] && [ "$checked" -eq 0 ] && [ "$skipped" -eq "$assigned" ] && [ $((failed+not_run)) -eq 0 ]; then
+  # A narrowed selection can give a shard only rows of another target.
+  echo "GATE-SKIP shard $shard_k of $shard_n has only rows of other targets ($skipped)"
+else
+  echo "GATE-COUNT checked=$checked findings=$((failed+not_run)) passed=$passed failed=$failed skipped=$skipped not_run=$not_run selected_total=$selected_total assigned=$assigned"
+fi
 if [ "$accounted" -ne "$assigned" ]; then
   echo "gate-mutation: FAIL (row accounting: passed+failed+skipped+not_run=$accounted but $assigned rows were assigned)"
   exit 1
