@@ -229,3 +229,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | subr-x legacy conditional macros | if-let / when-let single, multiple and test bindings, empty cases and expansions | 10 | 10 | 0 | GNU 31.1 compatibility macro source and runtime behavior agree for the retained legacy syntax and expansions. |
 
 | cl-delete-if destructive behavior | cl-delete-if list/vector, head/middle/all/no removal, key, count and range | 10 | 10 | 0 | GNU cl-seq delegates to destructive cl-delete; observed returned sequence and original storage contents agree across selected cases. |
+
+| cl-remove-duplicates keywords | cl-remove-duplicates default/test/test-not/key/start/end/from-end on lists, vectors, strings | 12 | 12 | 0 | GNU cl-seq delegates to cl--delete-duplicates; selected keyword and sequence behaviors match, including empty inputs. |
