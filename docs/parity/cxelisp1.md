@@ -418,3 +418,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 | seq-map-indexed | empty/list/vector/multibyte and unibyte strings, dotted and invalid sequences, wrong callback; callback values and indices | 12 | 12 | 0 | New guarded fallback matches GNU element/index order and selected errors. |
 | seq-do-indexed | empty/list/vector/multibyte and unibyte strings, dotted and invalid sequences, wrong callback; side-effect order and nil return | 12 | 12 | 0 | New guarded fallback matches GNU traversal order and selected errors. |
+
+| map-remove | alist, plist, vector, string, hash, nil pairs, predicates and invalid map | 12 | 12 | 0 | GNU removal returns retained alist entries; runtime matches selected representations. Callback byte-code source-location metadata is normalized for unsupported-map error data. |
