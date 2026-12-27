@@ -1052,3 +1052,8 @@ gamma delta
 - Re-ran `par-cxcmd1-table-recognize-cell`: GNU match data nil vs runtime `(0 4)`. GNU source shows the command calls `table--make-cell-map` then `table--probe-cell`; the latter uses two `string-match` checks only after corner probes succeed. Tried routing its `i\ni\np` interactive spec through the Lisp wrapper's supported argument builder; the mismatch remained. Reverted the experiment and kept the row open.
 - Focused counts unchanged: 279 compared, 271 equal, 8 left, 0 process failures. Next open row: `par-cxcmd1-dynamic-completion-mode-match`.
 - anvil: `nested-defun-read` inspected GNU `table-recognize-cell`, `table--probe-cell`, and `table--make-cell-map`; `defs-search`, `file-replace-string`, `nested-parens-check`, and `anvil-rowdiff` helped. No Anvil patch.
+## dynamic-completion-mode probe (2026-12-27)
+
+- GNU source defines `dynamic-completion-mode` in `completion.el` and calls `completion-initialize` after updating hooks and bindings. Direct `completion-initialize`, direct `dynamic-completion-mode 1`, and direct `call-interactively` probes all preserve nil match data in both runtimes. Under `par-cxcmd1-dynamic-completion-mode-match`, the wrapper call returns `(0 4)` before command-sweep exit hooks; observed messages include the mode status and the completions database notice. This narrows the cause to the sweep's interactive-mode context, but not to a specific GNU command owner. No source change retained.
+- Focused counts unchanged: 279 compared, 271 equal, 8 left, 0 process failures. Next open row: `par-cxcmd1-auto-compression-mode`.
+- anvil: `nested-defun-read` read GNU `dynamic-completion-mode` and `completion-initialize`; `file-replace-string`, `file-read`, and `anvil-rowdiff` helped. No Anvil patch.
