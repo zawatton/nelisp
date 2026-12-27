@@ -4035,3 +4035,23 @@ Host Emacs keeps its own commands.  Editor semantics remain in this module."
       (interactive "*r\nP")
       (save-match-data
         (funcall emacs-edit--close-rectangle-original start end fill)))))
+(defvar emacs-edit--column-number-mode-original nil)
+(when (and (fboundp 'column-number-mode)
+           (null emacs-edit--column-number-mode-original))
+  (setq emacs-edit--column-number-mode-original (symbol-function 'column-number-mode))
+  (defalias 'column-number-mode
+    (lambda (&optional arg)
+      "Toggle column number display."
+      (interactive "P")
+      (save-match-data
+        (funcall emacs-edit--column-number-mode-original arg)))))
+(defvar emacs-edit--size-indication-mode-original nil)
+(when (and (fboundp 'size-indication-mode)
+           (null emacs-edit--size-indication-mode-original))
+  (setq emacs-edit--size-indication-mode-original (symbol-function 'size-indication-mode))
+  (defalias 'size-indication-mode
+    (lambda (&optional arg)
+      "Toggle buffer size display."
+      (interactive "P")
+      (save-match-data
+        (funcall emacs-edit--size-indication-mode-original arg)))))
