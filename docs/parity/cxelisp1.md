@@ -321,3 +321,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-floor | positive/negative integers and fractions, quotient/remainder, zero divisor, bignums and arity errors | 13 | 11 | 0 | Numeric results match. Left: `(cl-floor)` reports GNU arity data `((1 . 2) 0)`; runtime substitutes a compiled-function object, a shared evaluator diagnostic issue. |
 
 | cl-ceiling | positive/negative integers and fractions, quotient/remainder, zero divisor, bignums and arity errors | 13 | 11 | 0 | Numeric results match. Left: `(cl-ceiling)` reports GNU arity data `((1 . 2) 0)`; runtime substitutes a compiled-function object, sharing the evaluator diagnostic cause with `cl-floor` and `seq-mapn`. |
+
+| cl-truncate | positive/negative integers and fractions, quotient/remainder, zero divisor, bignums and arity errors | 13 | 11 | 0 | Numeric results match. Left: `(cl-truncate)` reports GNU arity data `((1 . 2) 0)`; runtime embeds a compiled-function object, the same evaluator diagnostic group as `cl-floor` and `cl-ceiling`. |
