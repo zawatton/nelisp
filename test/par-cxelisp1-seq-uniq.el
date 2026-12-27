@@ -1,0 +1,12 @@
+;;; par-cxelisp1-seq-uniq.el --- seq-uniq parity -*- lexical-binding: t; -*-
+(require 'seq)
+(dolist (form '((seq-uniq nil) (seq-uniq '(a b a c b))
+                (seq-uniq [1 2 1 3]) (seq-uniq "abaca")
+                (seq-uniq "aéa中") (seq-uniq (unibyte-string 1 2 1 3))
+                (seq-uniq '(a A a) #'eq)
+                (seq-uniq '(1 2 3 4) (lambda (a b) (= (% a 2) (% b 2))))
+                (seq-uniq '(a . b)) (seq-uniq 9)
+                (seq-uniq '(a b) 9) (seq-uniq '(a b) #'eq)))
+  (prin1 (list form (condition-case err (list 'ok (eval form t))
+                       (error (list 'error (car err) (cdr err))))))
+  (terpri))
