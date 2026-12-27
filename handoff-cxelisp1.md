@@ -941,3 +941,6 @@ Added `par-cxelisp1-cl-mismatch` with 17 guarded calls for equal and differing p
 
 
 Added `par-cxelisp1-cl-position-predicates` with 20 guarded calls across `cl-position-if` and `cl-position-if-not`, covering list/vector/string inputs, forward and reverse search, start/end, keys, empty/no-match, and invalid predicate or improper input. Read both GNU wrappers in `cl-seq.el`; stable golden, direct rowdiff 20/20, and selfgate 20/20. Focused tally: 2515 compared, 2483 equal, 32 left, 20 owner fixes. Next: continue remaining public functions and macros.
+
+
+Added `par-cxelisp1-cl-replace-edges` with 12 guarded mutation checks for list/vector/string targets, unibyte and multibyte data, source preservation, self-overlapping replacements, partial ranges, dotted sequences, and wrong types. Read GNU `cl-replace` in `cl-seq.el`; stable golden, direct rowdiff 12/12, and selfgate 12/12. Focused tally: 2527 compared, 2495 equal, 32 left, 20 owner fixes. Next: continue uncovered public functions and generalized-variable operations.
