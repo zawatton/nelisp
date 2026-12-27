@@ -1,0 +1,1 @@
+(t t t t (error wrong-type-argument (bufferp 9)) (error wrong-type-argument (bufferp 9)) (error wrong-number-of-arguments (buffer-modified-tick 2)) (error wrong-number-of-arguments (buffer-chars-modified-tick 2)))

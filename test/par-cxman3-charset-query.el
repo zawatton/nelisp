@@ -1,0 +1,13 @@
+;;; -*- lexical-binding: t; -*-
+(prin1 (list (charsetp 'ascii)
+             (charsetp 'unicode)
+             (charsetp nil)
+             (condition-case e (charsetp 1) (error (cons 'error e)))))
+(terpri)
+(prin1 (list (length (charset-priority-list))
+             (car (charset-priority-list))
+             (car (last (charset-priority-list)))
+             (charset-priority-list t)
+             (condition-case e (charset-priority-list 1 2)
+               (error (cons 'error e)))))
+(terpri)

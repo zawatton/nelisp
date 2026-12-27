@@ -1,0 +1,13 @@
+;;; -*- lexical-binding: t; -*-
+(prin1 (list (decode-char 'ascii 65)
+             (decode-char 'unicode #x03bb)
+             (decode-char 'ascii 955)
+             (decode-char 'ascii 2.0)
+             (decode-char 'ascii '(0 . 65))
+             (condition-case e (decode-char 'ascii "x")
+               (error (cons 'error e)))
+             (condition-case e (decode-char 'ascii -1)
+               (error (cons 'error e)))
+             (condition-case e (decode-char 'no-such-charset 1)
+               (error (cons 'error e)))))
+(terpri)

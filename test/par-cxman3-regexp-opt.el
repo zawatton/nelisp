@@ -1,0 +1,10 @@
+;; -*- lexical-binding: t; -*-
+(require 'regexp-opt)
+(defun cxman3-regexp-opt-capture (thunk)
+  (condition-case err (funcall thunk) (error (list 'error (car err) (cdr err)))))
+(prin1 (list (regexp-opt '("foo" "bar" "food"))
+             (regexp-opt '("foo" "bar") t)
+             (string-match (regexp-opt '("λx" "λy")) "aλy")
+             (cxman3-regexp-opt-capture (lambda () (regexp-opt "abc")))
+             (cxman3-regexp-opt-capture (lambda () (regexp-opt '("a" 7))))))
+(terpri)

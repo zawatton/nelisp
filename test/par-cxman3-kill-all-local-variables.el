@@ -1,0 +1,12 @@
+(defun cxman3-kill-all-locals-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (setq-local cxman3-kill-all-local 'local-value)
+  (let ((before (local-variable-p 'cxman3-kill-all-local)))
+    (kill-all-local-variables)
+    (prin1 (list before (local-variable-p 'cxman3-kill-all-local)
+                 (eq major-mode 'fundamental-mode)
+                 (cxman3-kill-all-locals-capture (lambda () (kill-all-local-variables 1)))
+                 (cxman3-kill-all-locals-capture (lambda () (kill-all-local-variables nil nil)))))
+    (terpri)))

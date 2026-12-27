@@ -1,0 +1,18 @@
+(defun cxman3-bufsel-capture (fn)
+  (condition-case err (funcall fn)
+    (error (list 'error (car err) (cdr err)))))
+(let ((a (get-buffer-create "*cxman3-a*"))
+      (b (get-buffer-create "*cxman3-b*")))
+  (unwind-protect
+      (with-current-buffer a
+        (bury-buffer b)
+        (prin1 (list (delq nil (mapcar (lambda (x) (and (memq x (list a b)) (buffer-name x))) (buffer-list)))
+                     (buffer-name (other-buffer a))
+                     (buffer-name (other-buffer a b))
+                     (cxman3-bufsel-capture (lambda () (buffer-list nil t)))
+                     (cxman3-bufsel-capture (lambda () (other-buffer 1)))
+                     (cxman3-bufsel-capture (lambda () (bury-buffer 1)))
+                     (progn (unbury-buffer) (buffer-name (other-buffer a)))))
+        (terpri))
+    (when (buffer-live-p a) (kill-buffer a))
+    (when (buffer-live-p b) (kill-buffer b))))

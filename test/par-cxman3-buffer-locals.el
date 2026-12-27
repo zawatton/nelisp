@@ -1,0 +1,18 @@
+(defvar cxman3-local-sample 'global-value)
+(defun cxman3-buffer-locals-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (prin1 (list
+          (local-variable-p 'cxman3-local-sample)
+          (buffer-local-value 'cxman3-local-sample (current-buffer))
+          (make-local-variable 'cxman3-local-sample)
+          (local-variable-p 'cxman3-local-sample (current-buffer))
+          (buffer-local-value 'cxman3-local-sample (current-buffer))
+          (kill-local-variable 'cxman3-local-sample)
+          (local-variable-p 'cxman3-local-sample)
+          (cxman3-buffer-locals-capture (lambda () (local-variable-p 9)))
+          (cxman3-buffer-locals-capture (lambda () (buffer-local-value 9)))
+          (cxman3-buffer-locals-capture (lambda () (make-local-variable 9)))
+          (cxman3-buffer-locals-capture (lambda () (kill-local-variable)))))
+  (terpri))
