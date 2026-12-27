@@ -391,3 +391,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | iter-next | forwarding :next and yield result through a controlled iterator | 12 | 12 | 0 | GNU `generator.el` delegates directly to the iterator; runtime preserves the call and result. |
 
 | thunk-force | controlled delayed functions returning nil, booleans, numbers, strings, dotted data; invalid values and arity | 12 | 12 | 0 | Read GNU `thunk.el`: the owner directly funcalls the delayed value; all selected return and error cases match. |
+
+| iter-close | controlled iterators returning nil, scalars, dotted/list/vector and Unicode values | 12 | 12 | 0 | GNU delegates `:close nil` to the iterator; selected results match. |
