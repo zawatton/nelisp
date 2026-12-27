@@ -332,3 +332,6 @@ After the `terpri` fix and `cl-seq` additions, `par-cxelisp1-*` has 95 focused r
 
 
 `cl-extra` pretty-printer row added from GNU `cl-extra.el`: 12 calls to `cl-prettyprint` and `cl-prettyexpand` produce 38 compared output rows, all matching. Anvil golden check passes. Counts: 872 files, 858 runnable, 157,512 expected, 157,507 equal, 5 left.
+
+
+`subr-x` pixel helper row added after reading GNU definitions: 12 calls cover `string-pixel-width` and `truncate-string-pixelwise`, including multibyte, buffer, empty, wrong types and ellipsis. GNU batch and runtime match; Anvil golden check passes. Counts: 873 files, 859 runnable, 157,524 expected, 157,519 equal, 5 left.
