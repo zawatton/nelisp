@@ -304,3 +304,15 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 - The integer-endpoint owner branch in `b3f4b84e9` passed its 8/8 comparison row but increased matching Callgrind from 85,834.6 to 108,541.9 instructions/op (+26.5%). Reverted the implementation with Anvil; no make-overlay fix counted.
 - Current totals remain 46 committed comparison rows / 525 cases; 45 complete rows / 515 equal cases plus `subst-char-in-region` at 9/10; 7 fixed operations, 29 left. Next operation: measure `make-marker` and identify the existing direct record allocation path before editing its owner.
 - `defs-index-rebuild` still reports 0 indexed files/defs, so search via the index is unavailable; targeted Anvil reads succeeded. `nested-defun-read` read runtime `make-marker` and GNU `Fmake_marker`; no other tool failure was used as a reason to stop.
+
+## `forward-char` direct point update WIP
+
+- Added owner-level direct PEND updates to `nelisp--motion-forward-char` for valid targets and boundary clamping, avoiding the second `nelisp-goto-char` clamp/read pass. GNU `src/cmds.c` `forward-char` delegates to `move_point`; its clamp-before-error behavior is reflected in the new tests.
+- Added `par-forward-char-direct2` with forward/backward, long 4096-char, multibyte, nil/zero, narrow-boundary, type-error, and boundary-error cases. GNU golden generation was run from `/tmp` under `LC_ALL=C.UTF-8 TZ=UTC`; candidate source-load comparison passed 14/14. Callgrind source-load common case: 704.0 → 701.3 instr/op (0.4% reduction); this is a small WIP pending a matching baked build.
+- Forced dynamic build exited 0 but emitted cold-image and artifact-dump failures (`void-variable` naming temporary base-prelude locations); the new dump was invalid. Two follow-up row attempts against that dump failed before executing cases. `codex-start.sh` rerun did not restore a usable dump, and Anvil then failed because its `emacs` symlink points to itself / no executable is present. These are environment/tool failures, not passing verification.
+- Totals include the new comparison: 47 rows / 539 cases compared, 46 complete rows / 529 equal cases plus `subst-char-in-region` at 9/10; 7 fixed operations, 29 open. The new change remains WIP and is not counted fixed. Next: restore a working GNU 31.1 executable and rebuild a valid matching dump; rerun affected rows and the instruction profile before accepting or reverting this WIP.
+
+### anvil
+
+- Used `nested-defun-read`, `nested-defun-list`, `nested-callers`, `file-read`, `nested-defun-replace`, and `file-create`/`file-replace-string` for code and test work. `defs-index-rebuild` initially showed zero indexed files; a later nested-callers search worked. The initial source-load row passed.
+- After forced build, Anvil stopped responding: `/tmp/anvil-batch-stdio.err` reports `exec: emacs: not found`; `/tmp/nelisp-cloud/bin/emacs-31.1` is a self-referential symlink. No Anvil patch was written because this is a missing executable in the container, not a missing Anvil operation. Shell edits were used only for this handoff append after Anvil became unavailable.

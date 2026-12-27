@@ -18083,14 +18083,15 @@ lines moved forward; N plus lines moved backward).  Never signals."
          (lo (or (nelisp-buffer-narrow-start b) 1))
          (hi (or (nelisp-buffer-narrow-end b) (1+ (nelisp-buffer-len b))))
          (distance (or n 1)))
-    ;; Compare distances before calculating the target. Even adding a
-    ;; valid fixnum to point, or negating the smallest fixnum, can overflow.
+    ;; GNU's move_point clamps point before signaling on either boundary.
+    ;; These bounds are already known here, so update PEND directly instead
+    ;; of calling nelisp-goto-char and repeating its clamp and buffer reads.
     (cond
      ((if backward (< distance (- pt hi)) (> distance (- hi pt)))
-      (nelisp-goto-char hi b)
+      (setf (nelisp-buffer-pend b) (if (= hi gap) nil hi))
       (signal 'end-of-buffer nil))
      ((if backward (> distance (- pt lo)) (< distance (- lo pt)))
-      (nelisp-goto-char lo b)
+      (setf (nelisp-buffer-pend b) lo)
       (signal 'beginning-of-buffer nil))
      (t (let ((target (if backward (- pt distance) (+ pt distance))))
           (setf (nelisp-buffer-pend b) (if (= target gap) nil target)))
