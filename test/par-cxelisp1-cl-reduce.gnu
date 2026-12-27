@@ -1,10 +1,18 @@
-(cl-reduce '+ nil) => 0
-(cl-reduce '+ 'nil) => 0
-(cl-reduce '+ '(3)) => 3
-(cl-reduce '+ '(1 2 3 4)) => 10
-(cl-reduce '- '(1 2 3)) => -4
-(cl-reduce '- '(1 2 3) :from-end t) => 2
-(cl-reduce '+ '(1 2 3 4) :start 1 :end 3) => 5
-(cl-reduce '+ '(1 2 3) :initial-value 10) => 16
-(cl-reduce '+ [1 2 3]) => 6
-(cl-reduce '+ "λaλ") => 2007
+((cl-reduce #'+ nil) (ok 0))
+((cl-reduce #'list nil) (ok nil))
+((cl-reduce #'+ '(7)) (ok 7))
+((cl-reduce #'+ '(1 2 3 4)) (ok 10))
+((cl-reduce #'- '(20 3 2)) (ok 15))
+((cl-reduce #'- '(20 3 2) :from-end t) (ok 19))
+((cl-reduce #'+ [1 2 3] :initial-value 10) (ok 16))
+((cl-reduce #'- '(1 2 3) :initial-value 20 :from-end t) (ok -18))
+((cl-reduce #'+ '(1 2 3 4) :start 1 :end 3) (ok 5))
+((cl-reduce #'+ [1 2 3 4] :start 1 :end 3) (ok 5))
+((cl-reduce #'+ '(1 2 3) :key #'1+) (ok 9))
+((cl-reduce #'+ '((1 . a) (2 . b)) :key #'car) (ok 3))
+((cl-reduce #'+ nil :initial-value 9) (ok 9))
+((cl-reduce #'identity nil) (error wrong-number-of-arguments (#<subr identity> 0)))
+((cl-reduce #'+ '(1 a 3)) (error wrong-type-argument (number-or-marker-p a)))
+((cl-reduce #'+ '(a . b)) (error wrong-type-argument (listp b)))
+((cl-reduce #'+ 17) (error wrong-type-argument (sequencep 17)))
+((cl-reduce #'+ '(1 2) :bogus t) (error error ("Bad keyword argument :bogus")))

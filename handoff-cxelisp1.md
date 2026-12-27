@@ -926,3 +926,6 @@ Added `par-cxelisp1-cl-mapc-list` with 22 guarded calls for GNU `cl-maplist` and
 
 
 Added `par-cxelisp1-cl-mapl` with 14 guarded calls for tail-list mapping, multi-list traversal, nil and improper lists, invalid inputs, and argument preservation. Twelve match; two wrong-arity cases from its multi-list apply path produce GNU `#<subr identity>` versus runtime `(1 . 1)`, the same evaluator callable-object diagnostic group seen in cl-mapc/cl-mapcar/apply. Stable golden; direct rowdiff and selfgate 12/14. Focused tally: 2420 compared, 2389 equal, 31 left, 20 owner fixes. Next: leave the shared evaluator diagnostic cause written down and proceed to other public API names.
+
+
+Added `par-cxelisp1-cl-reduce` with 18 guarded calls for empty/single/multiple sequences, vectors, bounds, `:from-end`, `:initial-value`, `:key`, callback errors, and malformed inputs. GNU source confirms the empty-without-initial-value case calls FUNCTION with zero arguments. Seventeen match; `(cl-reduce #'identity nil)` is the same callable-object wrong-arity data mismatch (`#<subr identity>` vs `(1 . 1)`). Stable golden; direct rowdiff and selfgate 17/18. Focused tally: 2438 compared, 2406 equal, 32 left, 20 owner fixes. Next: leave that evaluator cause documented and continue independent APIs.
