@@ -550,3 +550,6 @@ Text/color continuation: swept 13 rows for base64, color, format-spec, ansi-colo
 
 
 Editor helper continuation: swept the seven existing comint/tabulated-list/ewoc/wid-edit/button rows with `xargs -P4`; 114 compared, 114 equal, no new differences. This pass has added 21,695 equal calls across JSON, XML/DOM/URL, base64/color/format-spec/ANSI, and editor helpers. Next: continue the requested `time-date`, `iso8601`, `parse-time`, `pcase`, `gv`, `ring`, `avl-tree`, `generator`, `thunk`, `eieio`, `cl-generic`, print and inline/nadvice surfaces with targeted uncovered calls, then revisit the two documented owner decisions.
+
+
+Time continuation: four rows for `time-date`, `iso8601`, and `parse-time` matched 51/51. The next requested surfaces are `pcase`, `gv`, `ring`/`avl-tree`, `generator`/`thunk`, EIEIO/cl-generic, and print/inline/nadvice; continue those with targeted rows and source review. The 21,695 prior additional calls remain equal; this adds 51 equal calls.

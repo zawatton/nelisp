@@ -274,3 +274,6 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 
 | comint / tabulated-list / ewoc / wid-edit / button sweep | 7 existing rows covering filename quoting, table navigation/rendering, ewoc traversal, widget editing and button actions | 114 | 114 | 0 | All selected public helper calls and state changes match the GNU goldens. |
+
+
+| time-date / iso8601 / parse-time sweep | 4 existing rows covering parsing, formatting, time arithmetic, ISO8601 forms and string-oriented parse-time | 51 | 51 | 0 | All selected UTC-stable dates, offsets and malformed inputs match the GNU goldens. |
