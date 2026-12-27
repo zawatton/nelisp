@@ -476,3 +476,9 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - This item used `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, `file-replace-string`, `file-read`, and `anvil-affected`. `anvil-affected` did not see the native-unit change (no changed Lisp definitions), so the new comparison row and neighboring native-row test were run explicitly. No Anvil patches written.
+
+## `goto-char` direct dispatch experiment WIP
+
+- The first measured fix cut `goto-char` to 300.7/298.8/295.1 Ir/op. Its after profile still spends 101 Ir in `nl_buf_leaf_run` and 89 Ir in `nl_buf_leaf_more` for each short call. This is evidence for removing the second helper dispatch for ID 43.
+- Added an ID 43 branch at the `nl_buf_leaf_run` owner that does the validated/clamped target update directly, preserving the existing `nl_buf_leaf_more` fallback for IDs 46–49 and malformed inputs. `regen-native-pins.sh` and `nested-parens-check` passed. No gain is claimed yet.
+- Next: forced dynamic build, `par-goto-char-speed2` (including restricted and error cases), Callgrind 1,000-call short/long/multibyte, and neighboring `par-bolp-eolp-speed3`; revert if it does not improve the current 300.7/298.8/295.1 baseline or introduces a regression. Current completed totals remain 50 rows / 568 equal outputs, 12 fixes, 24 open; this experiment is not counted.
