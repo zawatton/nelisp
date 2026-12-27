@@ -557,3 +557,5 @@ read-char-from-minibuffer
 read-multiple-choice
 minibuffer-prompt-end
 undefined
+digit-argument
+negative-argument

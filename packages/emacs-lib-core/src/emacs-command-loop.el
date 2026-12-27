@@ -4744,4 +4744,21 @@ in app/session glue)."
             (list '(0 . 0) (length arguments))))
   (apply emacs-command-loop--original-undefined arguments))
 
+(defvar emacs-command-loop--original-digit-argument
+  (and (fboundp 'digit-argument) (symbol-function 'digit-argument)))
+(defvar emacs-command-loop--original-negative-argument
+  (and (fboundp 'negative-argument) (symbol-function 'negative-argument)))
+(defun digit-argument (&rest arguments)
+  "Part of the numeric argument for the next command."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list '(1 . 1) (length arguments))))
+  (apply emacs-command-loop--original-digit-argument arguments))
+(defun negative-argument (&rest arguments)
+  "Begin a negative numeric argument for the next command."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list '(1 . 1) (length arguments))))
+  (apply emacs-command-loop--original-negative-argument arguments))
+
 ;;; emacs-command-loop.el ends here
