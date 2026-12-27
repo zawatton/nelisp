@@ -1,0 +1,13 @@
+;;; par-cxelisp1-string-trim-left.el --- string-trim-left parity -*- lexical-binding: t; -*-
+(require 'subr-x)
+(defun cxelisp-string-trim-left-call (value regexp)
+  (condition-case err (list 'ok (string-trim-left value regexp))
+    (error (list 'error (car err) (cdr err)))))
+(dolist (case '(("  abc" nil) ("  abc  " nil) ("" nil) ("  " nil)
+                ("\n\tabc" nil) ("abc  " nil) ("λxλ" "\\`λ+")
+                ("123abc" "\\`[0-9]+") ("x123abc" "\\`[0-9]+")
+                ("...abc" "\\`[.]+") ((unibyte-string 32 9 97 98) nil)
+                (17 nil) ("abc" "[[")))
+  (let ((value (eval (car case) t)))
+    (prin1 (list (car case) (cadr case) (cxelisp-string-trim-left-call value (cadr case))))
+    (terpri)))
