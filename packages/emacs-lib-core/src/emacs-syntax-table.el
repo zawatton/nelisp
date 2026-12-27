@@ -810,6 +810,28 @@ to the Lisp loop."
 (defvar emacs-syntax-table--parse-roots nil
   "Live objects for the dynamically active partial parse.")
 
+(defun emacs-syntax-table--run-after (runs pos)
+  "Index of the first of RUNS, [START END CODE 0]..., ending after POS."
+  (let ((a 0) (b (/ (length runs) 4)))
+    (while (< a b)
+      (let ((m (/ (+ a b) 2)))
+        (if (> (aref runs (1+ (* 4 m))) pos)
+            (setq b m)
+          (setq a (1+ m)))))
+    a))
+
+(defun emacs-syntax-table--properties-in-p (lo hi)
+  "Non-nil when some character of LO..HI may have a `syntax-table' property."
+  (or (and (boundp 'default-text-properties)
+           (memq 'syntax-table default-text-properties)
+           t)
+      (let ((runs (nelisp--cc03-scan-runs lo hi)))
+        (if (not (vectorp runs))
+            runs
+          (let ((k (* 4 (emacs-syntax-table--run-after runs lo))))
+            (and (< k (length runs))
+                 (< (aref runs k) hi)))))))
+
 (defun emacs-syntax-table-parse-partial-sexp
     (from to &optional buffer table state targetdepth stopbefore commentstop)
   "Scan BUFFER from FROM to TO and return an Emacs parse-partial-sexp state.
@@ -870,7 +892,9 @@ nesting, escapes and continuation states use the raw syntax flag bits."
           (and parse-sexp-lookup-properties
                (or buffer (not (fboundp 'nelisp-syntax-table-properties-p))
                    (and (< from propertize-end)
-                        (nelisp-syntax-table-properties-p nil from propertize-end)))))
+                        (if (and native (fboundp 'nelisp--cc03-scan-runs))
+                            (emacs-syntax-table--properties-in-p from propertize-end)
+                          (nelisp-syntax-table-properties-p nil from propertize-end))))))
          (property-end (if parse-sexp-lookup-properties i propertize-end))
          syntax-property
          (ascii (emacs-syntax-table--parse-ascii-codes tbl))
@@ -908,17 +932,29 @@ nesting, escapes and continuation states use the raw syntax flag bits."
                     (min n nelisp--syntax-propertize-limit)
                   n)))
         ;; The propertizer can change the effective property at the next boundary.
-        (setq syntax-property
-              (and parse-sexp-lookup-properties
-                   (if buffer
-                       (emacs-buffer-get-text-property i 'syntax-table buffer)
-                     (get-text-property i 'syntax-table)))
-              property-end
-              (if parse-sexp-lookup-properties
-                  (if buffer
-                      (emacs-buffer-next-property-change i buffer propertize-end)
-                    (next-single-property-change i 'syntax-table nil propertize-end))
-                propertize-end)))
+        (let ((runs (and parse-sexp-lookup-properties native
+                         (fboundp 'nelisp--cc03-scan-runs)
+                         (nelisp--cc03-scan-runs i propertize-end))))
+          (if (vectorp runs)
+              ;; The runs give the next boundary without walking the
+              ;; intervals of other properties.
+              (let* ((k (* 4 (emacs-syntax-table--run-after runs i)))
+                     (start (if (< k (length runs)) (aref runs k) propertize-end))
+                     (inside (and (< k (length runs)) (<= start i))))
+                (setq syntax-property (and inside (get-text-property i 'syntax-table))
+                      property-end (min (if inside (aref runs (1+ k)) start)
+                                        propertize-end)))
+            (setq syntax-property
+                  (and parse-sexp-lookup-properties
+                       (if buffer
+                           (emacs-buffer-get-text-property i 'syntax-table buffer)
+                         (get-text-property i 'syntax-table)))
+                  property-end
+                  (if parse-sexp-lookup-properties
+                      (if buffer
+                          (emacs-buffer-next-property-change i buffer propertize-end)
+                        (next-single-property-change i 'syntax-table nil propertize-end))
+                    propertize-end)))))
       (when (>= i region-end)
         (if native
             (setq view (emacs-syntax-table--parse-subject native i n)
