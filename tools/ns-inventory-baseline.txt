@@ -2740,13 +2740,11 @@ pinned-collision ns-collision-divergent	temporary-file-directory	lisp/nelisp-std
 pinned-collision ns-collision-divergent	terminal-frame	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-server-polyfills.el	e13042757d75
 pinned-collision ns-collision-divergent	terminal-take-winsize-changed	packages/emacs-lib-core/src/emacs-fns.el packages/emacs-lib-core/src/emacs-tui-event.el	35bfae8ea0ef
 pinned-collision ns-collision-divergent	terpri	lisp/nelisp-stdlib-prn.el packages/emacs-lib-core/src/emacs-cc-print-1.el scripts/nelisp-stdlib-prelude.el	29bb52eeb763
-pinned-collision ns-collision-divergent	test-completion	packages/emacs-lib-core/src/emacs-minibuffer-builtins.el scripts/nelisp-stdlib-prelude.el	4f99a6200570
 pinned-collision ns-collision-divergent	text-properties-at	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	737d0daa86a3
 pinned-collision ns-collision-divergent	tool-bar-mode	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/nemacs-gnu-startup.el	6aa59364c837
 pinned-collision ns-collision-divergent	top-level	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-command-loop-builtins.el packages/emacs-lib-core/src/emacs-vars.el	5447f31e5acd
 pinned-collision ns-collision-divergent	transient-mark-mode	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-mark-state.el	c3cc375cb850
 pinned-collision ns-collision-divergent	treesit-available-p	packages/emacs-lib-core/src/emacs-cc-treesit-1.el packages/emacs-lib-core/src/emacs-parity-misc.el packages/emacs-lib-core/src/emacs-subr-extras.el	60932bd84872
-pinned-collision ns-collision-divergent	try-completion	packages/emacs-lib-core/src/emacs-minibuffer-builtins.el scripts/nelisp-stdlib-prelude.el	a6c48da912a7
 pinned-collision ns-collision-divergent	tty-defined-color-alist	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-frame-pixels.el packages/emacs-lib-core/src/emacs-parity-fns2.el	0ffcc2390a8d
 pinned-collision ns-collision-divergent	undo-boundary	packages/emacs-lib-core/src/emacs-undo-builtins.el packages/emacs-lib-core/src/emacs-undo-ui.el	789f7da3e8b8
 pinned-collision ns-collision-divergent	user-emacs-directory	packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/emacs-vars.el scripts/nelisp-stdlib-prelude.el	4f575c38d90b
