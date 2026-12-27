@@ -104,11 +104,15 @@ to the current buffer."
     "Return ACL entries of file named FILENAME, or nil if it does not exist."
     (and (stringp filename) nil)))
 
-(unless (fboundp 'file-selinux-context)
-  (defun file-selinux-context (filename)
-    "Return SELinux context of file named FILENAME."
-    (unless (stringp filename) (signal 'wrong-type-argument (list 'stringp filename)))
-    '(nil nil nil nil)))
+(defun file-selinux-context (filename)
+  "Return SELinux context of file named FILENAME."
+  (unless (stringp filename)
+    (signal 'wrong-type-argument (list 'stringp filename)))
+  (let* ((absname (expand-file-name filename))
+         (handler (find-file-name-handler absname 'file-selinux-context)))
+    (if handler
+        (funcall handler 'file-selinux-context absname)
+      '(nil nil nil nil))))
 
 (unless (fboundp 'file-system-info)
   (defun file-system-info (filename)

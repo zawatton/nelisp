@@ -43,12 +43,15 @@
     (ignore filename acl-string)
     nil))
 
-(unless (fboundp 'set-file-selinux-context)
-  (defun set-file-selinux-context (filename context)
-    "Set SELinux context of file named FILENAME to CONTEXT."
-    (unless (stringp filename) (signal 'wrong-type-argument (list 'stringp filename)))
-    (ignore context)
-    nil))
+(defun set-file-selinux-context (filename context)
+  "Set SELinux context of file named FILENAME to CONTEXT."
+  (unless (stringp filename)
+    (signal 'wrong-type-argument (list 'stringp filename)))
+  (let* ((absname (expand-file-name filename))
+         (handler (find-file-name-handler absname 'set-file-selinux-context)))
+    (if handler
+        (funcall handler 'set-file-selinux-context absname context)
+      nil)))
 
 (unless (fboundp 'unix-sync)
   (defun unix-sync ()
