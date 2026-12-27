@@ -217,7 +217,8 @@ for g in $gl; do
       # GNU's transient messages make the right waiting time depend on the load.
       for q in 1 1.5 2.5; do LC_ALL=C.UTF-8 TZ=UTC timeout 300 python3 tools/tty-compare.py --quiet $q --gnu "$(command -v "$emacs")" "$n" >/dev/null 2>&1 && { own=yes; break; }; done ;;
     emacs-module-probe) own=no
-      LC_ALL=C.UTF-8 TZ=UTC timeout 300 bash tools/emacs-module-smoke.sh "$emacs" >/dev/null 2>&1 && own=yes ;;
+      LC_ALL=C.UTF-8 TZ=UTC timeout 300 bash tools/emacs-module-smoke.sh "$emacs" 2>&1 \
+        | tail -n 1 | grep -qE 'smoke: (PASS|FAIL \(ert [0-9]+, probe 0\))' && own=yes ;;  # GNU's own ERT part depends on the length of TMPDIR
   esac
   if [ -n "$own" ]; then gn=$((gn+1)); [ $own = yes ] || gbad="$gbad $(basename "$g")"; continue; fi
   gn=$((gn+1)); d=$work/g/$(basename "${g%.gnu}"); mkdir -p "$d/home" "$d/tmp" "$d/cwd"
