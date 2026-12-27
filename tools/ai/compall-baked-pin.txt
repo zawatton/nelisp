@@ -432,6 +432,7 @@ nelisp--synmemo-clip
 nlre--nat-bsearch-narrowed
 nlre--nat-bsearch-late
 nlre--nat-maps-fill-1
+nelisp--syntax-scan-ascii
 nelisp--syntax-scan-boring
 nelisp--syntax-scan-aliased-p
 nelisp--tp-split-in

@@ -49633,20 +49633,27 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 1 0))
         0))
      (defun bf_eight_wide_chars_p (data pos)
-      (if (= (bf_wide_word_p (ptr-read-u64 data pos)
-                             -4543920089111412496 -9160180351060901664
-                             4222124902318095 35747324172959871
-                             3659174915342349 36028799166447744) 1)
-          (if (= (bf_wide_word_p (ptr-read-u64 data (+ pos 8))
-                                 -1098666168819846976 -2269672510477770624
-                                 1080863974993432320 9151314988277726976
-                                 936748778327641344 -9223371487098929152) 1)
-              (bf_wide_word_p (ptr-read-u64 data (+ pos 16))
-                              -4557378112237551424 -9187096397313179520
-                              16492675399680 139637985050624
-                              14293652013056 140737496743936)
-            0)
-        0))
+      ;; The three leads of each word lie at different byte positions, so
+      ;; their low nibbles fit one word: each is then tested once for being
+      ;; neither 0 (E0) nor D (ED).  No sum carries out of its byte.
+      (let* ((w0 (ptr-read-u64 data pos)))
+        (if (= (logand w0 -4543920089111412496) -9160180351060901664)
+            (let* ((w1 (ptr-read-u64 data (+ pos 8))))
+              (if (= (logand w1 -1098666168819846976) -2269672510477770624)
+                  (let* ((w2 (ptr-read-u64 data (+ pos 16))))
+                    (if (= (logand w2 -4557378112237551424) -9187096397313179520)
+                        (let* ((n (logior (logior (logand w0 4222124902318095)
+                                                  (logand w1 1080863974993432320))
+                                          (logand w2 16492675399680))))
+                          (if (= (logand (logand (+ n 1085102592571150095)
+                                                 (+ (logxor n 940422246894996749)
+                                                    1085102592571150095))
+                                         1157442765409226768)
+                                 1157442765409226768)
+                              1 0))
+                      0))
+                0))
+          0)))
      (defun bf_two_wide_chars_p (w)
       (if (= (logand w 211934905417968) 141291010687200)
           (let* ((n (logand w 251658255)))
@@ -49659,7 +49666,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((src (wf_arg_ptr args 0)))
         (if (/= (bf_string_unibyte_p src) 1) 3
           (let* ((data (nl_bi_strptr src)) (end (bf_str_len src)) (pos 0)
-                 (flags 0) (high -1) (bad -1))
+                 (flags 0) (high -1) (bad -1)
+                 ;; MORE counts the bytes which continue a character.
+                 (more 0))
             (seq
              (while (< pos end)
                ;; Eight ASCII bytes with no control character among them say
@@ -49673,10 +49682,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (if (and (<= (+ pos 24) end)
                          (= (bf_eight_wide_chars_p data pos) 1))
                     (seq (if (< high 0) (setq high pos) 0)
+                         (setq more (+ more 16))
                          (setq pos (+ pos 24)))
                 (if (and (<= (+ pos 8) end)
                          (= (bf_two_wide_chars_p (ptr-read-u64 data pos)) 1))
                     (seq (if (< high 0) (setq high pos) 0)
+                         (setq more (+ more 4))
                          (setq pos (+ pos 6)))
                  (let* ((b (heap-read-u8 data pos)))
                    (if (< b 128)
@@ -49692,13 +49703,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           (seq
                            (if (and (= b 237) (>= (heap-read-u8 data (+ pos 1)) 160))
                                (setq flags (logior flags 32)) 0)
+                           (setq more (+ more 2))
                            (setq pos (+ pos 3)))
                         (if (and (>= b 194) (< b 224) (<= (+ pos 2) end)
                                  (= (logand (heap-read-u8 data (+ pos 1)) 192) 128))
-                            (setq pos (+ pos 2))
+                            (seq (setq more (+ more 1)) (setq pos (+ pos 2)))
                           (let* ((width (bf_external_sequence_width src pos end)))
                             (if (> width 0)
-                                (setq pos (+ pos width))
+                                (seq (setq more (+ more (- width 1)))
+                                     (setq pos (+ pos width)))
                               (seq
                                (if (< bad 0) (setq bad pos) 0)
                                ;; The surrogate test looks at bytes, whether or
@@ -49710,18 +49723,30 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (let* ((box (nl_alloc_consbox)))
                (seq
                 (ptr-write-u64 box 0 (nl_word_int_word (+ flags (* (+ high 1) 64))))
-                (ptr-write-u64 box 8 (nl_word_int_word bad))
+                ;; Valid UTF-8 has its character count here, as -2 - COUNT.
+                (ptr-write-u64 box 8 (nl_word_int_word
+                                      (if (< bad 0) (- -2 (- end more)) bad)))
                 (+ box 2))))))))
     ;; A unibyte string the caller alone holds, whose bytes are valid UTF-8,
     ;; becomes multibyte text where it lies.  Only the header changes.
     (defun bf_string_multibyte_in_place_w (args _pad)
       (let* ((src (wf_arg_ptr args 0))
-             (word (wf_arg_word args 0)))
+             (word (wf_arg_word args 0))
+             ;; The count `nelisp--scan-file-bytes' found, if the caller has it.
+             (chars (if (= (if (= (logand args 7) 2)
+                              (heap-read-u64 (- args 2) 8)
+                            (nl_cons_cdr_word args))
+                          3)
+                       0
+                     (wf_arg_ptr args 1))))
         (seq
          (if (and (= (sexp-tag src) 14) (= (logand word 7) 4))
              (let* ((s (- word 4)) (n (nl_string_nbytes s)))
                (seq
-                (ptr-write-u64 s 0 (nl_string_char_count (heap-read-u64 s 24) n))
+                (ptr-write-u64
+                 s 0 (if (and (/= chars 0) (= (sexp-tag chars) 2))
+                         (sexp-int-unwrap chars)
+                       (nl_string_char_count (heap-read-u64 s 24) n)))
                 (ptr-write-u64 s 8 n)))
            0)
          word)))
@@ -53000,7 +53025,6 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--clear-string-bytes nelisp--declare-local-special
       nelisp--intern-lookup nelisp--json-encode nelisp--native-runtime-contract-word
       nelisp--load-external-utf8-p nelisp--scan-file-bytes
-      nelisp--string-multibyte-in-place
       nelisp--native-callsite-symbol-addr
       nelisp--native-runtime-symbol-addr nelisp--native-subr-arity
       nelisp--native-subr-live-count nelisp--native-symbol-addr nelisp--record-expand
@@ -53020,6 +53044,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       symbol-function symbol-name symbol-value symbol-with-pos-p symbolp thread-spawn
       type-of unibyte-string-p vectorp zerop)
     ((1 . 2)
+      nelisp--string-multibyte-in-place
       commandp delete-char
       atan butlast ceiling eval featurep floor intern intern-soft last log make-char-table
       nelisp--debug-switch nelisp--gc-diag nelisp--eval-source-string nelisp--load-loop-form-p
