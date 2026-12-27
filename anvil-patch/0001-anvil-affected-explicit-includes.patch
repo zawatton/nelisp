@@ -1,0 +1,96 @@
+diff --git a/bin/anvil-affected b/bin/anvil-affected
+index e9a6806..a487a02 100755
+--- a/bin/anvil-affected
++++ b/bin/anvil-affected
+@@ -1,8 +1,15 @@
+ #!/usr/bin/env python3
+ """anvil-affected REF TEST-GLOB... rank tests using changed definitions directly or through one caller."""
+ import fnmatch, glob, os, re, subprocess, sys
+-if len(sys.argv) < 3: sys.exit('usage: anvil-affected REF TEST-GLOB...')
+-ref, globs = sys.argv[1], sys.argv[2:]
++if len(sys.argv) < 3: sys.exit('usage: anvil-affected REF TEST-GLOB... [--include=TEST-GLOB]')
++ref = sys.argv[1]
++globs = []
++include_globs = []
++for arg in sys.argv[2:]:
++    if arg.startswith('--include='):
++        include_globs.append(arg.split('=', 1)[1])
++    else:
++        globs.append(arg)
+ def git(*args):
+     r = subprocess.run(['git', *args], capture_output=True, text=True)
+     if r.returncode: sys.exit('anvil-affected: git command failed')
+@@ -44,9 +51,15 @@ for n, (_, body) in owners.items():
+     for name in call(body, changed_defs):
+         if name != n: callers[name].add(n)
+ test_files = set()
++explicit_files = set()
+ for pattern in globs:
+     test_files.update(p for p in files if fnmatch.fnmatch(p, pattern))
+     test_files.update(os.path.relpath(p, root) for p in glob.glob(pattern, recursive=True) if os.path.isfile(p))
++for pattern in include_globs:
++    matches = {p for p in files if fnmatch.fnmatch(p, pattern)}
++    matches.update(os.path.relpath(p, root) for p in glob.glob(pattern, recursive=True) if os.path.isfile(p))
++    test_files.update(matches)
++    explicit_files.update(matches)
+ via_names = set().union(*callers.values()) if callers else set()
+ ranked = []
+ for path in sorted(test_files):
+@@ -56,12 +69,13 @@ for path in sorted(test_files):
+         except OSError: continue
+     direct = call(text, changed_defs)
+     indirect = call(text, via_names) - direct
+-    if direct or indirect: ranked.append((len(direct), len(indirect), path, sorted(direct), sorted(indirect)))
++    if direct or indirect or path in explicit_files:
++        ranked.append((len(direct), len(indirect), path, sorted(direct), sorted(indirect), path in explicit_files))
+ ranked.sort(key=lambda x: (-x[0], -x[1], x[2]))
+ print(f'anvil-affected: {len(changed_defs)} changed definitions; {len(ranked)} affected test files')
+ shown = 0; printed = 0
+-for direct, indirect, path, names, via in ranked:
+-    detail = ','.join(names[:5]) + (f' via {",".join(via[:5])}' if via else '')
++for direct, indirect, path, names, via, explicit in ranked:
++    detail = 'explicit include' if explicit and not (direct or indirect) else ','.join(names[:5]) + (f' via {",".join(via[:5])}' if via else '')
+     line = f'{direct + indirect:3d}  {path}  [direct {direct}, through caller {indirect}: {detail}]'
+     if shown + len(line) + 1 > 1700: break
+     print(line); shown += len(line) + 1; printed += 1
+diff --git a/tests/anvil-affected-test.el b/tests/anvil-affected-test.el
+new file mode 100644
+index 0000000..f5439bb
+--- /dev/null
++++ b/tests/anvil-affected-test.el
+@@ -0,0 +1,35 @@
++;;; anvil-affected-test.el --- explicit native test dependencies -*- lexical-binding: t; -*-
++(require 'ert)
++
++(defconst anvil-affected-test--script
++  (expand-file-name "../bin/anvil-affected"
++                    (file-name-directory load-file-name)))
++
++(ert-deftest anvil-affected-explicit-include-finds-native-row ()
++  (let ((repo (make-temp-file "anvil-affected-" t)))
++    (unwind-protect
++        (let ((default-directory (file-name-as-directory repo)))
++          (make-directory "lisp")
++          (make-directory "test")
++          (should (= 0 (process-file "git" nil nil nil "init" "-q")))
++          (should (= 0 (process-file "git" nil nil nil "config" "user.name" "Anvil Test")))
++          (should (= 0 (process-file "git" nil nil nil "config" "user.email" "anvil-test@example.invalid")))
++          (with-temp-file "lisp/changed.el" (insert "(defun changed-owner () 1)\n"))
++          (with-temp-file "test/opaque-row.el" (insert "(native-id-row 56)\n"))
++          (should (= 0 (process-file "git" nil nil nil "add" "lisp/changed.el" "test/opaque-row.el")))
++          (should (= 0 (process-file "git" nil nil nil "commit" "-qm" "base")))
++          (with-temp-file "lisp/changed.el" (insert "(defun changed-owner () 2)\n"))
++          (let ((plain (with-temp-buffer
++                         (let ((status (process-file "python3" nil t nil anvil-affected-test--script
++                                                     "HEAD" "test/*.el")))
++                           (cons status (buffer-string))))))
++            (should (= 0 (car plain)))
++            (should-not (string-match-p "test/opaque-row.el" (cdr plain))))
++          (let ((included (with-temp-buffer
++                            (let ((status (process-file "python3" nil t nil anvil-affected-test--script
++                                                        "HEAD" "test/*.el"
++                                                        "--include=test/opaque-row.el")))
++                              (cons status (buffer-string))))))
++            (should (= 0 (car included)))
++            (should (string-match-p "test/opaque-row.el.*explicit include" (cdr included)))))
++      (delete-directory repo t))))

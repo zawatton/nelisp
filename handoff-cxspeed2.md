@@ -336,3 +336,4 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - Used `nested-defun-read`, `nested-callers`, `file-read`, `nested-defun-replace`, `file-create`, and `file-append`. `anvil-affected 22110d005 'par-*'` reported 3 changed definitions and 0 affected test files even though native ids 56/57 changed and the predicate rows cover them; the numeric id dispatch has no symbol call edge. This is a concrete graph limitation. Patch pending: add an explicit test-glob include option, with an ERT integration test, to make manually known native-row dependencies visible.
+- `anvil-affected` improvement is now in `anvil-patch/0001-anvil-affected-explicit-includes.patch`, based on the Anvil `develop` checkout. It adds `--include=TEST-GLOB` for known numeric/native dependencies and an ERT integration test; `anvil-affected-test.el` passed 1/1. The explicit include path correctly surfaced the new predicate row in the workspace.
