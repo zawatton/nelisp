@@ -595,3 +595,20 @@ the returned query-replace session stateful for GUI dispatch loops."
              (if (= count 1) "line" "lines"))
     count))
 (defalias 'keep-lines 'delete-non-matching-lines)
+(defun read-regexp (prompt &optional defaults _history)
+  "Read and return a regular expression, using DEFAULTS for empty input."
+  (let* ((default (cond ((stringp defaults) defaults)
+                        ((consp defaults) (car defaults))))
+         (suffix ": ")
+         (prompt
+          (if (save-match-data (string-suffix-p suffix prompt))
+              prompt
+            (concat prompt (if (and (stringp default)
+                                    (not (string-empty-p default)))
+                               (concat " (" default ")")
+                             "")
+                    ": ")))
+         (input (read-from-minibuffer prompt)))
+    (if (equal input "")
+        (or default input)
+      input)))
