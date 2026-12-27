@@ -87,7 +87,7 @@ for test in files:
         if dump is None:
             raise SystemExit('dump required for NeLisp')
         reloads = ' '.join(f'(load {json.dumps(str(src.resolve()))} nil t t)' for src in a.load_source)
-        form = f'(progn (nemacs-runtime-dump-reinit) {reloads} (load {json.dumps(str(test.resolve()))} nil t t t) (terpri) (princ "NEMLSPAR-END\\n") (kill-emacs 0))'
+        form = f'(progn (when (fboundp \'nemacs-runtime-dump-reinit) (nemacs-runtime-dump-reinit)) {reloads} (load {json.dumps(str(test.resolve()))} nil t t t) (terpri) (princ "NEMLSPAR-END\\n") (kill-emacs 0))'
         cmd = [str(binary), '--cold-load-from', str(dump), '--eval', form]
     source_sha256 = hashlib.sha256(test.read_bytes()).hexdigest()
     golden_bytes = fixture.read_bytes()
