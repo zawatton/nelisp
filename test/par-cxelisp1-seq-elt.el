@@ -1,0 +1,12 @@
+;;; par-cxelisp1-seq-elt.el --- seq-elt parity -*- lexical-binding: t; -*-
+(require 'seq)
+(dolist (form '((seq-elt nil 0) (seq-elt '(a b c) 0) (seq-elt '(a b c) 2)
+                (seq-elt [a b c] 1) (seq-elt "abc" 1) (seq-elt "aé中" 1)
+                (seq-elt (unibyte-string 97 98 99) 2)
+                (seq-elt '(a . b) 0) (seq-elt '(a . b) 2)
+                (seq-elt '(a b) -1) (seq-elt '(a b) 2)
+                (seq-elt '(a b) 1.5) (seq-elt 9 0)
+                (seq-elt '(a b) 0 1)))
+  (prin1 (list form (condition-case err (list 'ok (eval form t))
+                       (error (list 'error (car err) (cdr err))))))
+  (terpri))

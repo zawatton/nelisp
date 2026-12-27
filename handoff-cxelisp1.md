@@ -993,3 +993,6 @@ Added `par-cxelisp1-seq-filter-count`: 10 `seq-filter` and 10 `seq-count` calls 
 
 
 Added `par-cxelisp1-seq-predicates`: 10 calls each for `seq-every-p` and `seq-some`, covering empty and nonempty lists, vectors, multibyte/unibyte strings, dotted sequences, false/first-match cases, and invalid predicate/sequence/arity. Read GNU's `seq-every-p` source via Anvil `elisp-get-function-definition` and checked the paired generic in `seq.el`. Stable golden; rowdiff and selfgate pass 20/20. Focused tally: 2740 compared, 2708 equal, 32 left, 20 owner fixes. Next: continue public sequence APIs and classify/fix independent differences.
+
+
+Added `par-cxelisp1-seq-elt`: 14 cases cover lists, vectors, multibyte/unibyte strings, dotted lists, negative/out-of-range/noninteger indices, invalid sequences, and wrong arity. Read GNU's generic via Anvil `elisp-get-function-definition` (`seq.el:107-110`). Stable golden; 13/14 match. The sole mismatch is wrong-arity `wrong-number-of-arguments` data: GNU emits the generic callable `(2 . 2)`, runtime emits a byte-code function object. This joins the documented central callable-diagnostic cause; no `seq-elt` local workaround is justified. Focused tally: 2754 compared, 2721 equal, 33 left, 20 owner fixes. Next: continue independent APIs; keep central callable representation issue documented.
