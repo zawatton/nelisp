@@ -341,13 +341,12 @@ KEYS, when non-nil, must be a vector of invoking events."
          (minor-mode-command (and mode-command (boundp function)))
          (pretty-mode-name
           (and minor-mode-command
-               (let ((pretty
-                      (mapconcat (lambda (part) (capitalize part))
-                                 (split-string (substring name 0 (- length 5)) "-")
-                                 "-")))
-                 (if (string-prefix-p "Global-" pretty)
-                     (concat "Global " (substring pretty 7))
-                   pretty))))
+               (if (fboundp 'easy-mmode-pretty-mode-name)
+                   (easy-mmode-pretty-mode-name function)
+                 (concat (mapconcat (lambda (part) (capitalize part))
+                                    (split-string (substring name 0 (- length 5)) "-")
+                                    "-")
+                         " mode"))))
          (message-buffer
           (and (boundp 'messages-buffer-name)
                (get-buffer messages-buffer-name)))
@@ -390,8 +389,10 @@ KEYS, when non-nil, must be a vector of invoking events."
                          (with-current-buffer message-buffer (point-max))))
                    (status-message
                     (and pretty-mode-name (boundp function)
-                         (format "%s mode %sabled" pretty-mode-name
-                                 (if (symbol-value function) "en" "dis"))))
+                         (format "%s %sabled%s" pretty-mode-name
+                                 (if (symbol-value function) "en" "dis")
+                                 (if (local-variable-p function)
+                                     " in current buffer" ""))))
                    (status-logged
                     (and status-message message-buffer messages-after
                          (with-current-buffer message-buffer

@@ -919,3 +919,9 @@ gamma delta
 - Added `par-cxcmd1-load-file-message.el/.gnu` and a stable `.eld` fixture. The row redacts the machine-specific fixture path and passes 2/2. With the updated loader source included, `recentf-mode` now compares equal in the current-source probe. The generic mode-status fallback also now emits status after body messages unless the exact status was already logged; battery and prior message rows pass.
 - Focused totals: 271 compared, 271 equal, 22 fixed, 0 left. Remaining mode probes: doc-view match data, strokes match data, type-break match data, and global-highlight-changes match data. The broad census remains stale.
 - anvil: `nested-defun-read` read GNU `recentf-load-list`, runtime `load-file`, and command-loop wrapper; `file-read`, `nested-defun-replace`, `nested-parens-check`, `anvil-golden`, and row runner helped. No Anvil patch.
+## Generated minor-mode message format (2026-12-27)
+
+- GNU `define-minor-mode` uses `easy-mmode-pretty-mode-name` and appends `in current buffer` for a local minor mode. The runtime fallback assembled each hyphenated name itself and checked locality before the command toggled the buffer-local mode, so `doc-view-minor-mode` emitted `Doc-View-Minor mode enabled` without GNU's local suffix.
+- Updated the runtime fallback to use the GNU pretty-name helper and inspect local-variable state after the mode body. Added `par-cxcmd1-doc-view-minor-mode-message.el/.gnu`; its message row now passes. Existing CUA, column, delete-selection, global-highlight, load-file, and mode-match rows pass after this change.
+- Focused totals: 272 compared, 272 equal, 23 fixed, 0 left. `doc-view-minor-mode` still differs in match data `(0 0)` vs nil. Strokes and type-break retain separate match-data mismatches.
+- anvil: GNU `easy-mmode-pretty-mode-name` / `define-minor-mode` read; `file-replace-string`, `nested-parens-check`, `anvil-golden`, and row runner used. No Anvil patch.
