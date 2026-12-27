@@ -134,7 +134,32 @@ and EMACSDOC override, as in GNU."
             (enable-dir-local-variables nil))
         (hack-local-variables)))))
 
+(defun nemacs-runtime-dump-reinit--info-file-coding-after-insert (orig &rest args)
+  "Restore the UTF-8 coding that Info decompression leaves undecided."
+  (let ((result (apply orig args)))
+    ;; GNU records the decoded Info file coding while reading compressed
+    ;; manuals.  The standalone process output path inserts the same UTF-8
+    ;; text but leaves this field undecided, breaking Info byte-offset maps.
+    (when (and (eq buffer-file-coding-system 'undecided)
+               (> (buffer-size) 0)
+               (> (string-bytes (buffer-string)) (buffer-size)))
+      (setq buffer-file-coding-system 'utf-8-unix))
+    result))
+
+(defun nemacs-runtime-dump-reinit--install-info-file-coding-advice ()
+  "Install coding restoration after `info-insert-file-contents'."
+  (if (fboundp 'info-insert-file-contents)
+      (unless (advice-member-p
+               #'nemacs-runtime-dump-reinit--info-file-coding-after-insert
+               'info-insert-file-contents)
+        (advice-add 'info-insert-file-contents :around
+                    #'nemacs-runtime-dump-reinit--info-file-coding-after-insert))
+    (eval-after-load 'info
+      '(advice-add 'info-insert-file-contents :around
+                   #'nemacs-runtime-dump-reinit--info-file-coding-after-insert))))
+
 (defun nemacs-runtime-dump-reinit--install-view-help-file-advice ()
+
   "Install the file-local refresh used by help file viewers."
   (if (fboundp 'view-help-file)
       (unless (advice-member-p
@@ -590,6 +615,7 @@ the Lisp watcher registry."
   ;; The Windows image holds the bake environment's shell; use this process's.
   (when (fboundp 'emacs-process-windows-init-shell)
     (emacs-process-windows-init-shell))
+  (nemacs-runtime-dump-reinit--install-info-file-coding-advice)
   (nemacs-runtime-dump-reinit--install-view-help-file-advice)
   t)
 

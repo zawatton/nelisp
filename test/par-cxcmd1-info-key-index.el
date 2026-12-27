@@ -1,0 +1,25 @@
+;; -*- lexical-binding: t; -*-
+(require 'info)
+(info-initialize)
+(unless (subr-primitive-p (symbol-function 'call-interactively))
+  (let ((inhibit-message t))
+    (load (expand-file-name "../scripts/nemacs-runtime-dump-reinit.el"
+                            (file-name-directory load-file-name)) nil t t))
+  (nemacs-runtime-dump-reinit--relocate-tree)
+  (nemacs-runtime-dump-reinit--install-info-file-coding-advice))
+(defun par-cxcmd1-info-key-index-command ()
+  (interactive)
+  (let ((caller (current-buffer)))
+    (Info-find-node "emacs" "Key Index")
+    (let ((node (with-current-buffer "*info*" Info-current-node))
+          (coding (with-current-buffer "*info*" buffer-file-coding-system))
+          (point-pos (with-current-buffer "*info*" (point))))
+      (with-current-buffer caller
+        (erase-buffer)
+        (insert (format "node=%S coding=%S point=%d\n" node coding point-pos))))
+    (set-buffer caller)))
+(load (expand-file-name "../tools/ai/command-sweep.el"
+                        (file-name-directory load-file-name)) nil t)
+(setenv "COMMAND_SWEEP_CHILD" "par-cxcmd1-info-key-index-command")
+(setenv "COMMAND_SWEEP_MODE" "text-mode")
+(command-sweep-main)
