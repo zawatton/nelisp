@@ -49299,6 +49299,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                      0))))
            0)
          1)))
+    ;; -*- lexical-binding: t; -*-
+    ;; -*- lexical-binding: t; -*-
     (defun bf_wrong_number_of_args (name argc)
       (let* ((sig-tag (alloc-bytes 32 8))
              (sig-val (alloc-bytes 32 8))
@@ -49322,7 +49324,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                              (wf_write_int_w 0 (logand template 127))
                              (wf_write_int_w 0 (/ template 256)) 0))
                         name))
-                  name))))
+                  (if (= (sexp-tag name) 4)
+                      (if (= (sexp-name-eq name "alist-get") 1)
+                          (nelisp_cons_construct_w
+                           (wf_write_int_w 0 2) (wf_write_int_w 0 5) 0)
+                        name)
+                    name)))))
         (seq
          (ptr-write-u64 wbuf 0 8461750672133419639)
          (ptr-write-u64 (+ wbuf 8) 0 3271424420314702445)

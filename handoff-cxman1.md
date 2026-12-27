@@ -109,8 +109,8 @@ Anvil source search/read traced the interpreted function route: `nl_apply_closur
 - `alist-get` source is GNU `subr.el:1110`, a byte-code Lisp definition with arity `(2 . 5)`; runtime binds it as a C subr and direct-call arity errors name the symbol. Updated the generated direct-arity helper to use GNU byte-code function metadata when the host definition is bytecode, emitting a `(min . max)` pair for these compatibility implementations. GNU batch generation confirmed the `alist-get` branch emits `(cons 2 '5)`. This group is pending its one build/dump/row verification.
 - Anvil update: `nested-defun-read`, `defs-search`, `defs-references`, `file-read-regexp`, `nested-defun-replace`, and `nested-parens-check` helped. `defs-references` omitted generated quoted callers and the index needed rebuild after an earlier edit; nested read still found the actual generated definitions. No new patch.
 ### Current state (WIP, 2025-12-27)
-Working: explicit arity guard in `wf_alist_get_w`; native build was stopped at 20:17 per the command limit, before producing a testable image.
-Measured: first marker-only build/dump still showed 953/963 exact and left eight wrong-argument mismatches; no result yet for the explicit guard.
-Blocker: the forced whole-runtime build exceeds 20 minutes; existing `target/nelisp-dynamic` predates the guard.
-Anvil: `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-append`, `file-replace-string`, `nested-parens-check`; no patch; initial client needed explicit `ANVIL_EMACS` and writable `HOME`.
-Next: try incremental build without force-rebuild, then run only `par-cxman1-lists`; if still slow, test the owner through a smaller generated-unit path and continue with `seq-*`.
+Working: error emitter now maps the direct `alist-get` symbol to GNU’s `(2 . 5)` range (`subr.el:1110`); incremental build is next.
+Measured: explicit guard at `wf_alist_get_w` did not affect the row because the arity error is emitted before the owner body; eight mismatches remain.
+Blocker: only the first marker-only build/dump is verified (953/963 exact); newest emitter change is unbuilt.
+Anvil: `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-append`, `file-replace-string`, `nested-parens-check`; no patch; client needed `ANVIL_EMACS` and writable `HOME`.
+Next: incremental build without force (cap 18m), dump and compare lists; then address four `seq-*` calls, aliases `/`, `string=`, `string<`.
