@@ -1,0 +1,5 @@
+(generic-normal (t 3))
+(generic-edge fallback)
+(next-method-normal t)
+(next-method-edge (ERR error ("cl-next-method-p only allowed inside primary and around methods")))
+(call-next-wrong (ERR error ("cl-call-next-method only allowed inside primary and around methods")))

@@ -1,0 +1,6 @@
+(defsubst-normal 3)
+(defsubst-edge nil)
+(defsubst-wrong (ERR wrong-type-argument (symbolp 17)))
+(declare-function-normal nil)
+(declare-function-edge nil)
+(declare-function-wrong nil)

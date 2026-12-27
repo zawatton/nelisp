@@ -1,0 +1,6 @@
+(cl-functionp-normal (primitive-function native-comp-function module-function interpreted-function byte-code-function))
+(cl-functionp-edge (interpreted-function byte-code-function))
+(cl-functionp-wrong nil)
+(cl-functionp-symbol nil)
+(cl-functionp-bytecode (byte-code-function))
+(cl-functionp-special nil)

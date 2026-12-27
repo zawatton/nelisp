@@ -1,0 +1,6 @@
+(byte-code-normal 5)
+(byte-code-edge nil)
+(byte-code-wrong #[17 "" [] 0])
+(interpreted-normal 5)
+(interpreted-edge nil)
+(interpreted-wrong (ERR wrong-type-argument (consp nil)))

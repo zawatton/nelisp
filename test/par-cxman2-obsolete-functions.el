@@ -1,0 +1,12 @@
+;;; par-cxman2-obsolete-functions.el --- Obsolete function calls -*- lexical-binding: t; -*-
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'ERR (car err) (cdr err)))))
+(defun cxman2-obsolete-target (x) x)
+(prin1 (list 'make-obsolete-normal (make-obsolete 'cxman2-old 'cxman2-obsolete-target "31.1"))) (terpri)
+(prin1 (list 'make-obsolete-edge (make-obsolete 'cxman2-old-edge "use the new function." nil))) (terpri)
+(prin1 (list 'make-obsolete-wrong (cxman2-capture (lambda () (make-obsolete 17 'cxman2-obsolete-target "31.1"))))) (terpri)
+(prin1 (list 'make-obsolete-arity (cxman2-capture (lambda () (make-obsolete 'cxman2-old-arity 'cxman2-obsolete-target))))) (terpri)
+(prin1 (list 'define-obsolete-normal (progn (define-obsolete-function-alias 'cxman2-old-alias 'cxman2-obsolete-target "31.1") (eq (symbol-function 'cxman2-old-alias) (symbol-function 'cxman2-obsolete-target))))) (terpri)
+(prin1 (list 'define-obsolete-edge (progn (define-obsolete-function-alias 'cxman2-old-edge-alias 'cxman2-obsolete-target "31.1" "old doc") (documentation 'cxman2-old-edge-alias)))) (terpri)
+(prin1 (list 'define-obsolete-wrong (cxman2-capture (lambda () (eval '(define-obsolete-function-alias 17 'cxman2-obsolete-target "31.1")))))) (terpri)

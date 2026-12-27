@@ -1,0 +1,12 @@
+;;; cxman2 iteration calls -*- lexical-binding: t; -*-
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk) (error (list 'ERR (car err) (cdr err)))))
+(prin1 (list 'while-normal (let ((i 0)) (while (< i 2) (setq i (1+ i)))))) (terpri)
+(prin1 (list 'while-edge (while nil))) (terpri)
+(prin1 (list 'while-wrong (cxman2-capture (lambda () (while))))) (terpri)
+(prin1 (list 'dolist-normal (dolist (x '(a b) 'done) x))) (terpri)
+(prin1 (list 'dolist-edge (dolist (x nil 'empty) x))) (terpri)
+(prin1 (list 'dolist-wrong (cxman2-capture (lambda () (dolist (x 17) x))))) (terpri)
+(prin1 (list 'dotimes-normal (dotimes (i 3 i) i))) (terpri)
+(prin1 (list 'dotimes-edge (dotimes (i 0 i) i))) (terpri)
+(prin1 (list 'dotimes-wrong (cxman2-capture (lambda () (dotimes (i 'bad i) i))))) (terpri)

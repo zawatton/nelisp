@@ -83,17 +83,20 @@ effect."
   (unless (and (fboundp 'with-demoted-errors)
                (not (get 'with-demoted-errors 'emacs-stub-bulk)))
     (defmacro with-demoted-errors (format &rest body)
-      "Standalone polyfill: run BODY and turn `error' signals into messages."
-      (declare (indent 1) (debug (form body)))
-      `(condition-case err
-           (progn ,@body)
-	 (error
-          (let ((msg (if (fboundp 'error-message-string)
-			 (error-message-string err)
-                       (format "%S" err))))
-            (when (fboundp 'message)
-              (message ,format msg))
-            nil))))
+  "Run BODY and demote any errors to simple messages."
+  (declare (debug t) (indent 1))
+  (let* ((err (make-symbol "err"))
+         (orig-body body)
+         (orig-format format)
+         (format (if (and (stringp format) body) format
+                   (prog1 "Error: %S"
+                     (if format (push format body)))))
+         (exp
+          `(condition-case-unless-debug ,err
+               ,(macroexp-progn body)
+             (error (message ,format ,err) nil))))
+    (if (eq orig-body body) exp
+      exp)))
     (put 'with-demoted-errors 'emacs-stub-bulk nil)))
 
 (unless (boundp 'after-load-alist)
