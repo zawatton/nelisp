@@ -157,3 +157,4 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | Obarray iteration | `mapatoms` | 10 | 10 | 0 | Wrong obarrays, empty/private tables, callback mutation, symbol membership, callback errors, and nil return match. |
 
 | cl-defmacro arguments | `cl-defmacro` | 11 | 11 | 0 | Optional defaults, rest/key arguments, destructuring, nested destructuring, unknown-key errors, macroexpansion, and byte-compiled invocation match. |
+| `cl-macs` load-time phase | `cl-load-time-value` and `cl-eval-when`, including interpreted and byte-compiled forms | 12 | 12 | 1 | Added a standalone wrapper at the `cl-load-time-value` owner so in-memory compilation evaluates the form once and compiled functions retain the value; `par-cxelisp1-cl-macs-phase` passes 12/12 with the owner source loaded. The baked-runtime test path still needs to load this package source before the row. |
