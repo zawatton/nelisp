@@ -1,0 +1,10 @@
+;;; par-cxelisp1-seq-empty-p.el --- seq-empty-p parity -*- lexical-binding: t; -*-
+(require 'seq)
+(dolist (form '((seq-empty-p nil) (seq-empty-p '()) (seq-empty-p '(a))
+                (seq-empty-p []) (seq-empty-p [a]) (seq-empty-p "")
+                (seq-empty-p "aé") (seq-empty-p (unibyte-string))
+                (seq-empty-p (unibyte-string 0)) (seq-empty-p '(a . b))
+                (seq-empty-p 9) (seq-empty-p '(a) 1)))
+  (prin1 (list form (condition-case err (list 'ok (eval form t))
+                       (error (list 'error (car err) (cdr err))))))
+  (terpri))
