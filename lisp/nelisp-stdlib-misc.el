@@ -130,6 +130,8 @@ FRESH buffer (the old `(t seq)' arm returned the same object, so a following
    (t (signal 'wrong-type-argument (list 'sequencep seq)))))
 (defun message (&rest args)
   (cond
+   ((fboundp 'emacs-special-buffers-message)
+    (apply #'emacs-special-buffers-message args))
    ((null args) nil)
    ;; In batch, GNU message(nil) writes a newline while clearing the echo area.
    ((null (car args))
