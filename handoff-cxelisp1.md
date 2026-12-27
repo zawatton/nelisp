@@ -694,3 +694,6 @@ Added a dedicated `cl-isqrt` row from GNU `cl-extra.el`'s integer Newton iterati
 
 
 Added dedicated `cl-signum` parity from GNU `cl-extra.el`. Thirteen guarded calls cover positive/negative/zero integers, signed zero, fractions, bignums, wrong types and arity. Twelve outputs match; only wrong-arity data differs by compiled-function object. Golden is stable. Focused tally: 1332 compared, 1322 equal, 10 left output rows, seven owner fixes. Next: continue the remaining public cl-extra helpers and retain the evaluator design decision.
+
+
+Added dedicated `cl-intersection` coverage using GNU `cl-seq.el`'s implementation. Thirteen guarded calls cover empty/duplicate lists, strings/numbers, `:test`, `:test-not`, `:key`, bad keyword, dotted and wrong-type inputs. Golden is stable and runtime matches 13/13. Focused tally: 1345 compared, 1335 equal, 10 left outputs in the function-object diagnostic group, seven owner fixes. Next: add `cl-union` and continue the surface.
