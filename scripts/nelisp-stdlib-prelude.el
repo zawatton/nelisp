@@ -38847,62 +38847,49 @@ SYNTAX should be \" \", \"w\", \".\" or \"_\"."
 ;; providers; a function defined after that stays a plain closure).
 (when (fboundp 'nelisp--make-lisp-primitive)
   (nelisp--mark-lisp-primitives))
-;; Keep the eager generic dispatchers' GNU arity contract when their lazy
-;; first call is replaced by a method function.  Capture each base only once.
+;; Protect the generic dispatchers' original wrong-arity contracts after their
+;; lazy first call installs a narrower method function.  The around advice
+;; keeps each implementation and only reports the original call on rejection.
 (ignore-errors (seq-drop nil 0))
 (ignore-errors (seq-take nil 0))
 (ignore-errors (seq-empty-p nil))
 (ignore-errors (seq-uniq nil))
-(unless (get 'seq-drop 'nelisp--seq-arity-base)
-  (put 'seq-drop 'nelisp--seq-arity-base (symbol-function 'seq-drop)))
-(unless (get 'seq-take 'nelisp--seq-arity-base)
-  (put 'seq-take 'nelisp--seq-arity-base (symbol-function 'seq-take)))
-(unless (get 'seq-empty-p 'nelisp--seq-arity-base)
-  (put 'seq-empty-p 'nelisp--seq-arity-base (symbol-function 'seq-empty-p)))
-(unless (get 'seq-uniq 'nelisp--seq-arity-base)
-  (put 'seq-uniq 'nelisp--seq-arity-base (symbol-function 'seq-uniq)))
-(defalias 'seq-drop
-  '(lambda (&rest args)
-     (if (null args)
-         (signal 'wrong-number-of-arguments (list '(1 . 1) 0))
-       (apply (get 'seq-drop 'nelisp--seq-arity-base) args))))
-(defalias 'seq-take
-  '(lambda (&rest args)
-     (if (null args)
-         (signal 'wrong-number-of-arguments (list '(1 . 1) 0))
-       (apply (get 'seq-take 'nelisp--seq-arity-base) args))))
-(defalias 'seq-empty-p
-  '(lambda (&rest args)
-     (if (= (length args) 1)
-         (apply (get 'seq-empty-p 'nelisp--seq-arity-base) args)
-       (signal 'wrong-number-of-arguments
-               (list '(1 . 1) (length args))))))
-(defalias 'seq-uniq
-  '(lambda (&rest args)
-     (cond ((null args)
-            (signal 'wrong-number-of-arguments (list '(1 . 1) 0)))
-           ((> (length args) 2)
-            (signal 'wrong-number-of-arguments
-                    (list '(1 . 2) (length args))))
-           (t (apply (get 'seq-uniq 'nelisp--seq-arity-base) args)))))
-(unless (get '/ 'nelisp--alias-arity-base)
-  (put '/ 'nelisp--alias-arity-base (symbol-function '/)))
-(unless (get 'string= 'nelisp--alias-arity-base)
-  (put 'string= 'nelisp--alias-arity-base (symbol-function 'string=)))
-(unless (get 'string< 'nelisp--alias-arity-base)
-  (put 'string< 'nelisp--alias-arity-base (symbol-function 'string<)))
-(defalias '/
-  '(lambda (&rest args)
-     (if (null args)
-         (signal 'wrong-number-of-arguments (list '/ 0))
-       (apply (get '/ 'nelisp--alias-arity-base) args))))
-(defalias 'string=
-  '(lambda (&rest args)
-     (if (= (length args) 2)
-         (apply (get 'string= 'nelisp--alias-arity-base) args)
-       (signal 'wrong-number-of-arguments (list 'string= (length args))))))
-(defalias 'string<
-  '(lambda (&rest args)
-     (if (= (length args) 2)
-         (apply (get 'string< 'nelisp--alias-arity-base) args)
-       (signal 'wrong-number-of-arguments (list 'string< (length args))))))
+(advice-add 'seq-drop :around
+  (lambda (orig &rest args)
+    (if (null args)
+        (signal 'wrong-number-of-arguments (list '(1 . 1) 0))
+      (apply orig args))))
+(advice-add 'seq-take :around
+  (lambda (orig &rest args)
+    (if (null args)
+        (signal 'wrong-number-of-arguments (list '(1 . 1) 0))
+      (apply orig args))))
+(advice-add 'seq-empty-p :around
+  (lambda (orig &rest args)
+    (if (= (length args) 1)
+        (apply orig args)
+      (signal 'wrong-number-of-arguments
+              (list '(1 . 1) (length args))))))
+(advice-add 'seq-uniq :around
+  (lambda (orig &rest args)
+    (cond ((null args)
+           (signal 'wrong-number-of-arguments (list '(1 . 1) 0)))
+          ((> (length args) 2)
+           (signal 'wrong-number-of-arguments
+                   (list '(1 . 2) (length args))))
+          (t (apply orig args)))))
+(advice-add '/ :around
+  (lambda (orig &rest args)
+    (if (null args)
+        (signal 'wrong-number-of-arguments (list '/ 0))
+      (apply orig args))))
+(advice-add 'string= :around
+  (lambda (orig &rest args)
+    (if (= (length args) 2)
+        (apply orig args)
+      (signal 'wrong-number-of-arguments (list 'string= (length args))))))
+(advice-add 'string< :around
+  (lambda (orig &rest args)
+    (if (= (length args) 2)
+        (apply orig args)
+      (signal 'wrong-number-of-arguments (list 'string< (length args))))))
