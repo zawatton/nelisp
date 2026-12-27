@@ -371,3 +371,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-assert macro | success/failure, custom errors, show-args, deferred message arguments, expansion and compiled execution | 10 | 10 | 0 | GNU expansion, interpreted behavior and byte-compiled behavior agree, including error data and unevaluated success-only messages. |
 
 | cl-check-type macro | valid/wrong values, custom message, satisfies/type specs, side-effect count, expansion and compiled execution | 10 | 10 | 0 | GNU macroexpansion and interpreted/byte-compiled errors and values match, with each place expression evaluated once. |
+
+| cl-destructuring-bind macro | required/nested/optional/rest/key/aux/dotted patterns, arity errors, normalized expansion and byte-compiled behavior | 10 | 5 | 0 | Interpreted and byte-compiled behavior match GNU. Left: five expansion forms differ because the runtime's `nelisp--cl-destructure-bindings` fallback emits different `pop`/list-check forms than GNU `cl--do-arglist`. |
