@@ -9,8 +9,9 @@
   "Like the GNU macro, with standalone byte compilation support."
   (ignore read-only)
   (if (and (macroexp-compiling-p)
-           (boundp 'byte-compile-current-file)
-           (and byte-compile-current-file (boundp 'byte-compile--outbuffer)))
+           (fboundp 'byte-compile-file-form-defmumble)
+           (boundp 'this-kind)
+           (boundp 'that-one))
       (funcall emacs-cc-cl-macs--load-time-value-original form read-only)
     (list 'quote (eval form lexical-binding))))
 

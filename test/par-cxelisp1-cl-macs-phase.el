@@ -22,3 +22,7 @@
 (cxelisp-cl-phase-run 'compiled-named-load-time (lambda () (funcall (byte-compile (symbol-function 'cxelisp-phase-named)))))
 
 (cxelisp-cl-phase-run 'compiled-load-time-outbuffer (lambda () (with-temp-buffer (let ((byte-compile--outbuffer (current-buffer))) (funcall (byte-compile (lambda () (cl-load-time-value (+ 20 22)))))))))
+(cxelisp-cl-phase-run 'load-time-nested-form (lambda () (cl-load-time-value (list (+ 1 2) (+ 3 4)))))
+(cxelisp-cl-phase-run 'expanded-list-form (lambda () (macroexpand-all '(cl-load-time-value (list (+ 5 6) (+ 7 8))))))
+(let ((compiled (byte-compile (lambda () (cl-load-time-value (* 3 7) t)))))
+  (cxelisp-cl-phase-run 'compiled-read-only (lambda () (funcall compiled))))

@@ -10,3 +10,6 @@ eval-when-expansion (progn (+ 3 4))
 compiled-load-time 21
 compiled-named-load-time 25
 compiled-load-time-outbuffer 42
+load-time-nested-form (3 7)
+expanded-list-form '(11 15)
+compiled-read-only 21
