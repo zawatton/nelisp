@@ -376,8 +376,7 @@ KEYS, when non-nil, must be a vector of invoking events."
               (setq rest (cdr rest)))
             (setq command-history (cons entry command-history))))
         (let ((emacs-command-loop--called-interactively function))
-          (save-match-data
-            (prog1
+          (prog1
                 (apply #'emacs-command-loop-funcall-interactively function args)
               (let ((messages-after
                      (and (boundp 'messages-buffer-name)
@@ -390,7 +389,7 @@ KEYS, when non-nil, must be a vector of invoking events."
                                     (<= messages-after messages-before))))
                   (message "%s mode %sabled" pretty-mode-name
                            (if (symbol-value function) "en" "dis"))))))))))
-))
+)
 
 (when (emacs-command-loop-builtins--install-function-p 'funcall-interactively)
   (defalias 'funcall-interactively
