@@ -971,3 +971,8 @@ Added `par-cxelisp1-gv-deref` with 12 guarded forms covering references to symbo
 
 
 Added `par-cxelisp1-gv-define-expander` with 10 forms comparing normalized expansion and interpreted/byte-compiled behavior of a custom `gv-define-expander` for `setf`, `cl-incf`, `cl-callf`, `gv-ref`, `gv-deref`, and `cl-shiftf`. Cases include once-only index evaluation and invalid bounds. Removed an invalid-arity probe whose diagnostic printed source-dependent byte-code metadata. Stable golden, direct rowdiff and selfgate pass 10/10. Focused tally: 2641 compared, 2609 equal, 32 left, 20 owner fixes. Next: continue the remaining `gv` and requested-library names.
+
+
+Added `par-cxelisp1-gv-define-setter`: 10 cases compare normalized expansion, interpreted execution, and byte-compiled execution for a custom `gv-define-setter`. Cases cover setf, cl-incf, cl-callf, gv-ref callbacks, cl-shiftf, once-only place/value evaluation, bounds errors, and reading a custom place. Read GNU's `gv-define-setter` at `gv.el:242-259`. GNU golden is stable; direct rowdiff and selfgate pass 10/10. Focused tally: 2651 compared, 2619 equal, 32 left, 20 owner fixes. Next: continue other requested public APIs, prioritizing remaining `gv`/sequence functions.
+
+Anvil: used `nested-defun-read`, `nested-parens-check`, `anvil-golden`, and `anvil-rowdiff`; no tool failure in this item. Existing patch `anvil-patch/0001-nested-defun-inline-definition-test.patch` remains the only patch.
