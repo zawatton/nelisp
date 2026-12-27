@@ -984,3 +984,6 @@ Added `par-cxelisp1-seq-take`: 16 guarded inputs cover empty, list/vector, multi
 Added `par-cxelisp1-seq-drop`: 16 guarded cases cover empty, list/vector, multibyte/unibyte strings, improper lists, negative/oversized/noninteger counts, wrong sequence types, and arity. Checked GNU's generic `seq-drop` definition in `seq.el`; stable golden, direct rowdiff and selfgate pass 16/16. Anvil `file-read` pagination was confusing for this later definition, so source reading used its `file-read` output for the seq section. Focused tally: 2683 compared, 2651 equal, 32 left, 20 owner fixes. Next: continue remaining sequence operations.
 
 Anvil note: `defs-search` returned empty after the runtime-only index rebuild, and `nested-defun-read` does not recognize GNU `cl-defgeneric` declarations. The tools still read standard forms and test files. No new patch added.
+
+
+Added `par-cxelisp1-seq-subseq`: 17 calls cover list/vector/string slices, multibyte and unibyte strings, omitted ends, negative and reversed bounds, improper lists, invalid types, and arity. Read the GNU list method for `seq-subseq` in `seq.el` with Anvil `file-read`. Golden stable; rowdiff and selfgate pass 17/17. Focused tally: 2700 compared, 2668 equal, 32 left, 20 owner fixes. Next: continue remaining public sequence APIs.
