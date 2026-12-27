@@ -247,3 +247,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-sort / cl-stable-sort | destructive list/vector/string sorting, key extraction, equal keys, empty and error cases | 11 | 11 | 0 | GNU cl-seq uses destructive list sort and copies values back for vectors/strings; returned sequences and original storage match in selected cases. |
 
 | cl place macros | cl-rotatef / cl-shiftf / cl-psetf expansion, parallel evaluation order, place updates and byte-compiled behavior | 11 | 11 | 0 | GNU cl-macs place expansions and interpreted/compiled results agree for symbol and vector places, including empty and singleton forms. |
+
+| subr-x threading macros | thread-first / thread-last forms, bare symbols, empty/single forms, expansions and compiled behavior | 12 | 12 | 0 | GNU subr-x inserts the threaded value as first/last argument and wraps bare symbols as calls; expansion and evaluation results match. |
