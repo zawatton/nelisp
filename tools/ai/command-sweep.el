@@ -494,8 +494,9 @@
 
 
 (defun command-sweep--run-exit-hooks ()
-  "Run and clear exit hooks before the sweep snapshot is printed."
+  "Run and clear exit hooks without changing the command's match data."
   (let ((hooks kill-emacs-hook))
     (setq kill-emacs-hook nil)
     (let ((kill-emacs-hook hooks))
-      (run-hooks 'kill-emacs-hook))))
+      (save-match-data
+        (run-hooks 'kill-emacs-hook)))))

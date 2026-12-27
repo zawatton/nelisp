@@ -955,3 +955,9 @@ gamma delta
 - Added `par-cxcmd1-describe-current-display-table-current-source.el/.gnu`; the complete command-sweep row now passes 13/13. `describe-current-coding-system` remains equal after the coding-default initialization row, and `describe-buffer-case-table` remains equal with current `describe-vector` source loaded.
 - Focused totals: 282 compared, 282 equal, 33 fixed, 0 left. Refreshed current-source sample 2: 30 equal, 10 different, 0 failed. Next: inspect `dynamic-completion-mode`'s `(0 4)` match-data difference and then the remaining sample candidates.
 - anvil: `file-read`, `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, `anvil-golden`, and the row runner helped. No Anvil patch.
+## Command-sweep exit-hook match isolation (2026-12-27)
+
+- `dynamic-completion-mode` matched GNU when called directly with nil match data, but the harness differed after running `kill-emacs-hook`: NeLisp's completion save hook left `(0 4)` while GNU's exit hook left nil. That cleanup was running before the command snapshot and contaminated the command's match-data result.
+- Updated `command-sweep--run-exit-hooks` to preserve match data around exit-hook cleanup while retaining hook side effects and logged messages. Added `par-cxcmd1-dynamic-completion-mode-match.el/.gnu`; it passes 14/14. The four interactive mode match rows still pass.
+- Focused totals: 283 compared, 283 equal, 34 fixed, 0 left. Current-source sample 2 before this harness correction was 30 equal / 10 different / 0 failed; rerun it after the correction. Next command mismatch targets: display-time, package description, and eldoc buffer output.
+- anvil: `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, `anvil-golden`, and row runner helped. No Anvil patch.
