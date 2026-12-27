@@ -87,6 +87,11 @@ nil, use point and move point to the result."
         (when (and (not (and (boundp 'inhibit-field-text-motion)
                              inhibit-field-text-motion))
                    (/= new-pos old-pos)
+                   ;; A buffer with no overlays, intervals or default
+                   ;; properties has no fields, so there is none to look up.
+                   (or (nelisp-buffer-text-properties nelisp--current-buffer)
+                       (nelisp-buffer-overlays nelisp--current-buffer)
+                       default-text-properties)
                    (or (get-char-property new-pos 'field)
                        (get-char-property old-pos 'field)
                        (and (> new-pos lo)

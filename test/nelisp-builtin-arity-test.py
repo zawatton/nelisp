@@ -72,6 +72,8 @@ FIXED_VALUES = {
     'nelisp--gb-insert-file': ("(subrp (symbol-function 'nelisp--gb-insert-file))", 't'),
     'nelisp--gb-move-column': ("(subrp (symbol-function 'nelisp--gb-move-column))", 't'),
     'nelisp--tp-find': ("(subrp (symbol-function 'nelisp--tp-find))", 't'),
+    'nelisp--syntax-parse-run': ("(subrp (symbol-function 'nelisp--syntax-parse-run))", 't'),
+    'nelisp--syntax-scan-run': ("(subrp (symbol-function 'nelisp--syntax-scan-run))", 't'),
     'type-of': ('(type-of 1)', 'integer'),
     'symbol-function': ("(not (null (symbol-function 'car)))", 't'),
     'functionp': ("(functionp #'car)", 't'),

@@ -303,3 +303,5 @@ warning-suppress-p	r189: byte code in the image (dump-bytecode-functions.txt); w
 nelisp--copy-local-file	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
 nelisp-process-buffer-deliver	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
 nelisp-process-buffer-finish	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
+emacs-cc-z-textentry-1--install	runs once, when emacs-cc-z-textentry-1.el loads and after the category.c install at bake; never on an edit path
+emacs-cc-z-textentry-1--make-state	runs once, inside emacs-cc-z-textentry-1--install
