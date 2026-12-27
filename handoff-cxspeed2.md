@@ -337,3 +337,9 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 
 - Used `nested-defun-read`, `nested-callers`, `file-read`, `nested-defun-replace`, `file-create`, and `file-append`. `anvil-affected 22110d005 'par-*'` reported 3 changed definitions and 0 affected test files even though native ids 56/57 changed and the predicate rows cover them; the numeric id dispatch has no symbol call edge. This is a concrete graph limitation. Patch pending: add an explicit test-glob include option, with an ERT integration test, to make manually known native-row dependencies visible.
 - `anvil-affected` improvement is now in `anvil-patch/0001-anvil-affected-explicit-includes.patch`, based on the Anvil `develop` checkout. It adds `--include=TEST-GLOB` for known numeric/native dependencies and an ERT integration test; `anvil-affected-test.el` passed 1/1. The explicit include path correctly surfaced the new predicate row in the workspace.
+
+## Character reader leaf WIP
+
+- Read GNU `editfns.c` `char-after`/`char-before` and added a focused row for current point, explicit positions, 4,096-char ASCII, multibyte, narrowing, live/detached markers, wrong types, and arity errors. The row passed 9/9.
+- Added a native character leaf for ids 50/51. First measured shape results show `char-before` improved 579.7/593.0/849.9 → 508.9/523.3/650.4 instr/op, but `char-after` regressed 353.4/353.7/516.5 → 382.5/368.1/510.1. This is not acceptable as a combined change. Next: restrict the leaf to id 51 (`char-before`) so id 50 retains its measured fast route, then rebuild and measure both names again.
+- Totals include the comparison row: 49 rows / 555 cases; 48 complete equal rows / 545 equal cases plus `subst-char-in-region` at 9/10; 9 fixed operations, 27 open. This character leaf remains WIP and is not counted fixed.
