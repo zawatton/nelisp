@@ -230,7 +230,6 @@ declare-equiv-charset
 decode-big5-char
 decode-sjis-char
 decompose-region
-default-file-modes
 default-line-height
 default-toplevel-value
 define-charset-alias
@@ -374,7 +373,6 @@ file-has-changed-p
 file-in-directory-p
 file-local-copy
 file-local-name
-file-locked-p
 file-modes-char-to-right
 file-modes-char-to-who
 file-modes-number-to-symbolic
@@ -532,7 +530,6 @@ frexp
 fringe-bitmap-p
 fringe-bitmaps-at-pos
 full-calc
-func-arity
 funcall-interactively
 funcall-with-delayed-message
 function-documentation
@@ -601,7 +598,6 @@ hack-one-local-variable--obsolete
 hack-one-local-variable-eval-safep
 hack-one-local-variable-quotep
 handle-switch-frame
-handler-bind-1
 hash-table-rehash-size
 hash-table-rehash-threshold
 help-function-arglist
@@ -695,9 +691,6 @@ last-nonminibuffer-frame
 ldexp
 left-char
 left-word
-length<
-length=
-length>
 libxml-available-p
 line-move-visual
 line-number-display-width
@@ -801,7 +794,6 @@ native-comp-unit-file
 native-comp-unit-set-file
 network-interface-info
 network-interface-list
-network-lookup-address-info
 new-fontset
 newline
 newline-and-indent
@@ -813,7 +805,6 @@ next-read-file-uses-dialog-p
 next-window
 normal-backup-enable-predicate
 not-modified
-null-device
 number-or-marker-p
 obarray-clear
 obarray-make
@@ -875,7 +866,6 @@ print--preprocess
 process-attributes
 process-coding-system
 process-command
-process-contact
 process-datagram-address
 process-file
 process-id
@@ -1013,7 +1003,6 @@ set-buffer-redisplay
 set-charset-plist
 set-charset-priority
 set-coding-system-priority
-set-default-file-modes
 set-default-toplevel-value
 set-file-acl
 set-file-extended-attributes
@@ -1286,7 +1275,6 @@ unify-charset
 uniquify-rationalize-file-buffer-names
 unix-sync
 unlock-buffer
-unlock-file
 upcase-initials-region
 upcase-region
 upcase-word
