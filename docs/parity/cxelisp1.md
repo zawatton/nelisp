@@ -293,3 +293,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | rx / let-alist / text-property-search / map / inline / nadvice sweep | 47 existing rows covering regexp macros and routes, alist destructuring, text-property search, map callbacks/mutation/merge and inline/advice helpers | 27,277 | 27,277 | 0 | All selected rows match. Three `rx-route-zero*` cases took 79–151 seconds but completed inside their 180-second per-row limit. |
 
 
+
+| seq-into conversions | list/vector/string conversion, empty inputs, multibyte and unibyte strings, source preservation, invalid type and invalid elements | 14 | 14 | 0 | GNU `seq-into` supports list/vector/string destinations and leaves input storage unchanged; selected conversions and error data match. |

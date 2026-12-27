@@ -637,3 +637,6 @@ Current continuation count update: the 10-case dotted-call row is now 10/10 on t
 
 
 Anvil hang diagnostic on the cyclic designator: `/tmp/anvil-dev/bin/anvil-hang --method proc` produced no readable frames in all three samples; `--method gdb` could not run because gdb is not installed. The CLI is present in the Anvil checkout but not on setup PATH, so I invoked it by absolute path. This did not locate the runtime loop. No patch was written: the missing gdb executable is an environment capability, and proc sampling already reports its limitation.
+
+
+Next requested API row: added `par-cxelisp1-seq-into` with fourteen guarded calls for all three destination types, empty values, multibyte/unibyte strings, input preservation, and invalid type/element cases. Read GNU `seq.el` `seq-into` source via Anvil. Golden regenerated and stable; direct comparison against rebuilt `target/nelisp-dynamic --no-runtime-dump` reports 14/14 equal. Focused continuation tally: 1110 compared, 1109 equal, 1 left (`seq-mapn` callable error datum), 5 owner fixes; closure design blockers remain separate. Next: continue the requested-name census with uncovered `seq`/`cl-seq` public functions and fix any differences found.
