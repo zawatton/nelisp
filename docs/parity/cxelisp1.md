@@ -295,3 +295,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 
 | seq-into conversions | list/vector/string conversion, empty inputs, multibyte and unibyte strings, source preservation, invalid type and invalid elements | 14 | 14 | 0 | GNU `seq-into` supports list/vector/string destinations and leaves input storage unchanged; selected conversions and error data match. |
+
+| seq-into-sequence default generic | nil/list/vector/multibyte/unibyte/bool-vector, identity preservation, and invalid scalar/symbol/dotted/hash inputs | 12 | 12 | 1 | Fixed the seq loader fallback for GNU 31's public generic when a cached vendor byte-code lacks it; its default method and error data now match. |
