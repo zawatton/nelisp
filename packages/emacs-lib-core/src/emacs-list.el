@@ -295,6 +295,16 @@ TEST defaults to `equal'."
             (list '(0 . 0) (length arguments))))
   (apply emacs-list--original-tabulated-list-init-header arguments))
 
+(defvar emacs-list--original-tabulated-list-clear-all-tags
+  (and (fboundp 'tabulated-list-clear-all-tags)
+       (symbol-function 'tabulated-list-clear-all-tags)))
+(defun tabulated-list-clear-all-tags (&rest arguments)
+  "Clear all tags from the padding area in the current buffer."
+  (unless (= (length arguments) 0)
+    (signal 'wrong-number-of-arguments
+            (list '(0 . 0) (length arguments))))
+  (apply emacs-list--original-tabulated-list-clear-all-tags arguments))
+
 (defun tabulated-list-delete-entry (&rest arguments)
   "Delete the Tabulated List entry at point.
 Return a list (ID COLS), where ID is the ID of the deleted entry
