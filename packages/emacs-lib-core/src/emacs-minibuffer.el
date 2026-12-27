@@ -557,20 +557,25 @@ minibuffer command loop; `exit-minibuffer' ends the read."
 Returns the line as a string.  Accepts optional `:abort' / `:exit'
 sentinels for control-flow tests."
   (if (and (null emacs-minibuffer--input-queue)
-           (fboundp 'emacs-command-loop-read-event)
-           (or (and (fboundp 'emacs-command-loop-pending-p)
-                    (emacs-command-loop-pending-p))
-               (bound-and-true-p emacs-command-loop-input-poll-function)))
-      (emacs-minibuffer--read-line-events prompt initial default hist read
-                                          keymap)
-    (when (null emacs-minibuffer--input-queue)
-      (signal 'emacs-minibuffer-no-input (list prompt)))
-    (let ((next (pop emacs-minibuffer--input-queue)))
-    (cond
-     ((eq next :abort) (signal 'quit nil))
-     ((eq next :exit)  "")
-     ((stringp next)   next)
-     (t (signal 'emacs-minibuffer-error (list "unrecognized input" next)))))))
+           (bound-and-true-p noninteractive)
+           (fboundp 'nelisp--stdin-read-line-with-default))
+      (progn (princ prompt) (nelisp--stdin-read-line-with-default default))
+    (if (and (null emacs-minibuffer--input-queue)
+             (fboundp 'emacs-command-loop-read-event)
+             (or (and (fboundp 'emacs-command-loop-pending-p)
+                      (emacs-command-loop-pending-p))
+                 (bound-and-true-p emacs-command-loop-input-poll-function)))
+        (emacs-minibuffer--read-line-events prompt initial default hist read
+                                            keymap)
+      (when (null emacs-minibuffer--input-queue)
+        (signal 'emacs-minibuffer-no-input (list prompt)))
+      (let ((next (pop emacs-minibuffer--input-queue)))
+        (cond
+         ((eq next :abort) (signal 'quit nil))
+         ((eq next :exit) "")
+         ((stringp next) next)
+         (t (signal 'emacs-minibuffer-error
+                    (list "unrecognized input" next))))))))
 
 (defun emacs-minibuffer--read-line (prompt initial default hist keymap read)
   (let ((fn (or emacs-minibuffer--read-fn

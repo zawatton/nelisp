@@ -155,20 +155,18 @@ Minibuffers here never start a nested command loop, so this is the
 innermost-minibuffer test."
     (emacs-cc-minibuf-1--innermost-p buffer)))
 
-(unless (fboundp 'read-variable)
-  (defun read-variable (prompt &optional default-value)
-    "Read the name of a user option and return it as a symbol."
-    (unless (stringp prompt) (signal 'wrong-type-argument (list 'stringp prompt)))
-    (let* ((default (if (consp default-value) (car default-value) default-value))
-           (answer (condition-case err
-                       (completing-read prompt obarray
-                                        (lambda (symbol)
-                                          (and (custom-variable-p symbol)
-                                               (stringp symbol)))
-                                        t nil nil default)
-                     (emacs-minibuffer-no-input
-                      (signal 'end-of-file (list "Error reading from stdin"))))))
-      (intern answer))))
+(defun read-variable (prompt &optional default-value)
+  "Read the name of a user option and return it as a symbol."
+  (unless (stringp prompt) (signal 'wrong-type-argument (list 'stringp prompt)))
+  (let* ((default (if (consp default-value) (car default-value) default-value))
+         (default-string (if (symbolp default) (symbol-name default) default))
+         (answer
+          (condition-case err
+              (completing-read prompt obarray #'custom-variable-p
+                               t nil nil default-string)
+            (emacs-minibuffer-no-input
+             (signal 'end-of-file (list "Error reading from stdin"))))))
+    (intern answer)))
 
 (unless (fboundp 'set-minibuffer-window)
   (defun set-minibuffer-window (window)

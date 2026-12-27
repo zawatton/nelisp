@@ -545,3 +545,5 @@ abbrev-get
 complete-with-action
 file-selinux-context
 set-file-selinux-context
+
+read-variable
