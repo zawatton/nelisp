@@ -1,5 +1,5 @@
 ;; -*- lexical-binding: t; -*-
-(unless (subr-primitive-p 'call-interactively)
+(unless (subr-primitive-p (symbol-function 'call-interactively))
   (let ((inhibit-message t))
     (load (expand-file-name "../scripts/nemacs-runtime-dump-reinit.el" (file-name-directory load-file-name)) nil t t))
   (nemacs-runtime-dump-reinit--relocate-tree))

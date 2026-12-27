@@ -1,5 +1,5 @@
 ;; -*- lexical-binding: t; -*-
-(unless (subr-primitive-p 'call-interactively)
+(unless (subr-primitive-p (symbol-function 'call-interactively))
   (add-to-list 'load-path
                (expand-file-name "../packages/emacs-lib-core/src"
                                  (file-name-directory load-file-name)))
