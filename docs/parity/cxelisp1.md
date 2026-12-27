@@ -262,3 +262,6 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 
 | Closure capture of explicit special-variable environments | `eval` closure environment results for `nv-s1`, `nv-ns1`, `nv-s2` across let, parameter and nested let cases (`par-nested-env2`) | 12 | 9 | 0 | 3 outputs remain: KD B1/B3 include `(nv-s1 nv-ns1)` and KD B4 includes `(nv-s1 nv-ns1 nv-s2)`. Two filtered-capture approaches at `nl_capture_local_names_w` failed to remove the names; the next investigation must trace where the explicit eval alist is added to the captured environment. |
+
+
+| json full row sweep | `json-parse-string`, `json-serialize`, JSON table/record/motion/random/scan helpers across all 12 `par-json*.el` rows | 21,351 | 21,351 | 0 | GNU `src/json.c` defines `json-parse-string` options for object/array/null/false values. The full current-runtime row sweep of all 12 JSON files matched, including large generated records and scan cases. |
