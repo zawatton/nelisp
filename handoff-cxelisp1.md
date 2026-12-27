@@ -908,3 +908,6 @@ Added `par-cxelisp1-subr-x-string-join` with 14 guarded calls covering nil and s
 
 
 Added `par-cxelisp1-cl-list-length` with 12 guarded calls. GNU `cl-extra.el` defines it as list type checking plus `length`, returning nil for circular lists; cases cover empty/nested/long lists, dotted and invalid types, plus one-, two-, and three-cell cycles. Stable golden, direct rowdiff 12/12, and selfgate 12/12. Focused tally: 2316 compared, 2289 equal, 27 left, 20 owner fixes. Next: continue public `cl-extra` and other requested-library names.
+
+
+Added `par-cxelisp1-cl-substitute` with 16 guarded calls covering list/string/vector replacement, count and from-end, range bounds, key/test/test-not, no-op cases, dotted/invalid inputs, keyword errors, and source preservation. Read GNU `cl-seq.el`; stable golden, direct rowdiff 16/16, and selfgate 16/16. Focused tally: 2332 compared, 2305 equal, 27 left, 20 owner fixes. Next: continue uncovered public `cl-seq`/`cl-extra` and other requested-library names.
