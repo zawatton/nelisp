@@ -1074,3 +1074,6 @@ Added `par-cxelisp1-cl-copy-revappend`: 10 cases each for `cl-copy-list` and `cl
 
 
 Added `par-cxelisp1-cl-copy-seq-subseq`: 10 cases each for `cl-copy-seq` and `cl-subseq`, covering list/vector/string copies, identity and shallow structure, multibyte/unibyte strings, negative and out-of-range bounds, reversed bounds, and invalid sequences. Read GNU definitions with Anvil `elisp-get-function-definition` (`cl-lib.el:359`, `cl-lib.el` cl-subseq). Stable golden; rowdiff and selfgate pass 20/20. Focused tally: 3157 compared, 3122 equal, 35 left, 20 owner fixes. Next: continue remaining requested API names.
+
+
+Added `par-cxelisp1-cl-sublis`: 10 calls each for `cl-sublis` and `cl-nsublis`, covering proper/dotted/atomic trees, nested substitutions, custom `:test`, `:test-not`, `:key`, `:if-not`, and destructive post-call argument structure. Read GNU definitions via Anvil `elisp-get-function-definition` (`cl-seq.el:1055-1064, 1080-1091`). Stable golden; rowdiff and selfgate pass 20/20. Focused tally: 3177 compared, 3142 equal, 35 left, 20 owner fixes. Next: continue requested API coverage.
