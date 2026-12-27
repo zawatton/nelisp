@@ -15,3 +15,4 @@
 ((cl-mapcar #'1+ "a") (ok (98)))
 ((cl-mapcar #'1+ 17) (error wrong-type-argument (sequencep 17)))
 ((cl-mapcar #'+ '(1 2) '(a b)) (error wrong-type-argument (number-or-marker-p a)))
+((progn (setq cxelisp-cl-mapcar-visits 0) (condition-case err (cl-mapcar #'cxelisp-cl-mapcar-visit '(a . bad) '(1 2)) (error (list 'error (car err) cxelisp-cl-mapcar-visits)))) (ok (error wrong-type-argument 1)))

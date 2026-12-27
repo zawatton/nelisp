@@ -1,5 +1,9 @@
 ;;; par-cxelisp1-cl-mapcar.el --- cl-mapcar parity -*- lexical-binding: t; -*-
 (require 'cl-lib)
+(defvar cxelisp-cl-mapcar-visits 0)
+(defun cxelisp-cl-mapcar-visit (_x _y)
+  (setq cxelisp-cl-mapcar-visits (1+ cxelisp-cl-mapcar-visits)))
+
 (defun cxelisp-cl-mapcar-call (form)
   (condition-case err (list 'ok (eval form t))
     (error (list 'error (car err) (cdr err)))))
@@ -19,6 +23,10 @@
                 (cl-mapcar #'1+ [1 2] [3 4])
                 (cl-mapcar #'1+ "a")
                 (cl-mapcar #'1+ 17)
-                (cl-mapcar #'+ '(1 2) '(a b))))
+                (cl-mapcar #'+ '(1 2) '(a b))
+                (progn (setq cxelisp-cl-mapcar-visits 0)
+                        (condition-case err
+                            (cl-mapcar #'cxelisp-cl-mapcar-visit '(a . bad) '(1 2))
+                          (error (list 'error (car err) cxelisp-cl-mapcar-visits))))))
   (prin1 (list form (cxelisp-cl-mapcar-call form)))
   (terpri))
