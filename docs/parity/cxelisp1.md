@@ -311,3 +311,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-revappend | empty/single/multiple lists, nil/list tails, tail sharing, source preservation, dotted and wrong types | 12 | 12 | 0 | GNU implements this as `nconc` of a fresh reverse; the input list remains unchanged and the supplied tail is shared. |
 
 | cl-nreconc | nil/single/multiple/dotted lists, tail sharing, and destructive input state | 12 | 12 | 0 | GNU applies `nconc` to `nreverse`; returned values, original-head mutation, shared tail, and wrong-type errors match. |
+
+| cl-mapcon | single/multiple list traversal, unequal lengths, nil outputs, callback order, bad callback return and malformed lists | 12 | 12 | 0 | GNU maps over list tails and `nconc`s callback results; selected concatenation, order and errors match. |
