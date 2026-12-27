@@ -2069,7 +2069,11 @@ The walk stops at the shortest sequence.  Like Emacs `cl-mapcar'."
                       (aref sequence index))
                     arguments))
             (setq current (cdr current)))
-          (push (apply fn (nreverse arguments)) result))
+          (let ((call-arguments (nreverse arguments)))
+            (push (if (= (length call-arguments) 2)
+                      (funcall fn (car call-arguments) (cadr call-arguments))
+                    (apply fn call-arguments))
+                  result)))
         (setq index (1+ index)))
       (nreverse result))))
 

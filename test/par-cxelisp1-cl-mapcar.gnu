@@ -10,6 +10,8 @@
 ((cl-mapcar #'car '((a . 1) (b . 2))) (ok (a b)))
 ((cl-mapcar #'identity '(a b . c)) (error wrong-type-argument (listp c)))
 ((cl-mapcar #'list [1 2] "xy") (ok ((1 120) (2 121))))
+((cl-mapcar #'identity [1 2] "xy") (error wrong-number-of-arguments (#<subr identity> 2)))
+((cl-mapcar #'1+ [1 2] [3 4]) (error wrong-number-of-arguments (#<subr 1+> 2)))
 ((cl-mapcar #'1+ "a") (ok (98)))
 ((cl-mapcar #'1+ 17) (error wrong-type-argument (sequencep 17)))
 ((cl-mapcar #'+ '(1 2) '(a b)) (error wrong-type-argument (number-or-marker-p a)))

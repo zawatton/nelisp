@@ -15,6 +15,8 @@
                 (cl-mapcar #'car '((a . 1) (b . 2)))
                 (cl-mapcar #'identity '(a b . c))
                 (cl-mapcar #'list [1 2] "xy")
+                (cl-mapcar #'identity [1 2] "xy")
+                (cl-mapcar #'1+ [1 2] [3 4])
                 (cl-mapcar #'1+ "a")
                 (cl-mapcar #'1+ 17)
                 (cl-mapcar #'+ '(1 2) '(a b))))
