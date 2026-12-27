@@ -1,0 +1,15 @@
+;;; par-cxelisp1-cl-gentemp.el --- cl-gentemp parity -*- lexical-binding: t; -*-
+(require 'cl-lib)
+(defvar cl--gentemp-counter 0)
+(defun cxelisp-gentemp-observe (prefix counter collisions)
+  (let ((cl--gentemp-counter counter))
+    (dolist (n collisions) (intern (format "%s%d" (if (stringp prefix) prefix "T") n)))
+    (condition-case err
+        (let ((sym (if (eq prefix :no-arg) (cl-gentemp) (cl-gentemp prefix))))
+          (list 'ok (symbol-name sym) (eq sym (intern-soft (symbol-name sym))) cl--gentemp-counter))
+      (error (list 'error (car err) (cdr err))))))
+(dolist (case '((:no-arg 0 nil) (:no-arg 7 nil) ("P" 0 nil) ("P" 2 (2))
+                ("P" 5 (5 6 7)) ("" 3 (3)) ("X-Y" 9 (9))
+                (nil 4 nil) (t 6 nil) (42 8 nil) ("Q" 0 (0 1 3))))
+  (prin1 (list case (cxelisp-gentemp-observe (car case) (cadr case) (nth 2 case))))
+  (terpri))
