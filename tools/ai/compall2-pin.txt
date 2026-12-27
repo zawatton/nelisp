@@ -553,4 +553,6 @@ y-or-n-p
 emacs-minibuffer-read-command
 read-answer
 read-char-choice
+read-char-from-minibuffer
+read-multiple-choice
 minibuffer-prompt-end
