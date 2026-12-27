@@ -2102,6 +2102,9 @@ that buffer's.  A nil START, the whole buffer, reaches them as nil:
                    (null end)
                    (null visit)
                    (not (integerp append))
+                   ;; The native writer converts nothing: UTF-8 with LF only.
+                   (memq (or coding-system-for-write buffer-file-coding-system)
+                         '(nil utf-8 utf-8-unix prefer-utf-8 prefer-utf-8-unix))
                    (not (and (boundp 'write-region-annotate-functions)
                              write-region-annotate-functions))
                    (not (and (boundp 'write-region-post-annotation-function)
