@@ -1,0 +1,13 @@
+;;; par-cxelisp1-seq-position.el --- seq-position parity -*- lexical-binding: t; -*-
+(require 'seq)
+(dolist (form '((seq-position nil 'a) (seq-position '(a b a) 'a)
+                (seq-position '(a b) 'z) (seq-position [x y z] 'y)
+                (seq-position "abc" ?c) (seq-position "aé中" ?é)
+                (seq-position (unibyte-string 1 2 3) 3)
+                (seq-position '(a . b) 'a)
+                (seq-position '(1 2 3) 2 (lambda (a b) (= a b)))
+                (seq-position '(a b) 'a #'eq)
+                (seq-position 9 'a) (seq-position '(a b) 'a 9)))
+  (prin1 (list form (condition-case err (list 'ok (eval form t))
+                       (error (list 'error (car err) (cdr err))))))
+  (terpri))

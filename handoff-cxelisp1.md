@@ -1014,3 +1014,6 @@ Added `par-cxelisp1-subr-x-string-trim-edges`: 10 calls each for `string-trim-le
 
 
 Added `par-cxelisp1-seq-contains-p`: 12 cases cover lists, vectors, multibyte/unibyte strings, dotted input, match/miss, custom predicates (including a non-boolean return), invalid sequences and predicates. Read GNU's generic via Anvil `elisp-get-function-definition` (`seq.el:448-456`). Stable golden; rowdiff and selfgate pass 12/12. Focused tally: 2837 compared, 2802 equal, 35 left, 20 owner fixes. Next: continue remaining requested APIs and focus non-representation differences.
+
+
+Added `par-cxelisp1-seq-position`: 12 cases cover list/vector/string inputs, multibyte and unibyte strings, first/missing matches, custom equality functions, dotted lists, invalid sequences and predicates. Read GNU's generic via Anvil `elisp-get-function-definition` (`seq.el:466-476`). Stable golden; rowdiff and selfgate pass 12/12. Focused tally: 2849 compared, 2814 equal, 35 left, 20 owner fixes. Next: continue the public API census, then make owner-level fixes for any independently actionable mismatches.
