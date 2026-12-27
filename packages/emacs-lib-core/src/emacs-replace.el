@@ -520,3 +520,20 @@ the returned query-replace session stateful for GUI dispatch loops."
 (provide 'emacs-replace)
 
 ;;; emacs-replace.el ends here
+(defun delete-matching-lines (regexp)
+  "Delete lines containing matches for REGEXP and report the count."
+  (interactive
+   (list (read-from-minibuffer
+          "Flush lines containing match for regexp: ")))
+  (let ((count 0))
+    (save-excursion
+      (while (re-search-forward regexp nil t)
+        (delete-region
+         (save-excursion
+           (goto-char (match-beginning 0))
+           (line-beginning-position))
+         (progn (forward-line 1) (point)))
+        (setq count (1+ count))))
+    (message "Deleted %d matching %s" count
+             (if (= count 1) "line" "lines"))
+    count))
