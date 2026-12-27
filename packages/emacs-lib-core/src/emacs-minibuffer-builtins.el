@@ -690,7 +690,15 @@ text properties."
     (buffer-substring (minibuffer-prompt-end) (point-max))))
 
 (when (emacs-minibuffer-builtins--install-function-p 'minibuffer-prompt-end)
-  (defun minibuffer-prompt-end (&rest arguments)
+  (defun minibuffer-prompt-width (&rest arguments)
+  "Return the display width of the minibuffer prompt.
+Return 0 if current buffer is not a minibuffer."
+  (unless (= (length arguments) 0)
+    (signal 'wrong-number-of-arguments
+            (list '(0 . 0) (length arguments))))
+  (1- (minibuffer-prompt-end)))
+
+(defun minibuffer-prompt-end (&rest arguments)
     "Return the end of the current minibuffer's prompt field.
 Return `point-min' in an ordinary buffer or when no prompt field exists."
     (emacs-minibuffer-builtins--check-arity 'minibuffer-prompt-end arguments 0 0)
