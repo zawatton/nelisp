@@ -462,3 +462,5 @@ Added cl-mismatch row: ten cases cover equal/prefix/middle mismatch, list/vector
 Added cl-set-difference/cl-subsetp row: 12/12 match for empty, duplicates, custom :test/:test-not/:key and wrong type. Read GNU cl-seq definitions. Total: 1010 compared, 1009 equal, 1 left, 2 owner fixes. Next: continue requested cl-seq and remaining libraries; the broad sweep still has closure free-variable representation differences.
 
 Added cl-sort/cl-stable-sort row: 11 calls cover list mutation/identity, vector/string, key extraction, stable equal keys, empty, descending and errors; reviewed GNU cl-seq implementation, 11/11 match. Total: 1021 compared, 1020 equal, 1 left, 2 owner fixes. Next: continue cl-seq and use the documented closure design blocker as a separate follow-up after coverage.
+
+Added cl-rotatef/cl-shiftf/cl-psetf macro row: 11 cases include macroexpansions, generalized vector places, side-effect order, empty/singleton forms, and byte-compiled behavior; GNU cl-macs source reviewed, 11/11 match. Total: 1032 compared, 1031 equal, 1 left, 2 owner fixes. Next: another requested macro/API family and investigate the five closure outputs after coverage.
