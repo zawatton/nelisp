@@ -755,3 +755,10 @@ csharp-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter gr
 php-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
 tsx-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
 typescript-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+Buffer-menu-mode-menu	window system: requires an interactive mode-menu event with window parameters
+close-display-connection	window system: closes a graphical display connection
+context-menu-open	window system: opens a context menu at a graphical event location
+delete-other-frames	window system: deletes other live graphical frames
+emacs-lisp-mode-menu	window system: requires an interactive mode-menu event with window parameters
+handle-focus-in	window system: handles a graphical focus event
+handle-focus-out	window system: handles a graphical focus event
