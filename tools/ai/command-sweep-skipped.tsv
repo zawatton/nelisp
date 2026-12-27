@@ -764,3 +764,4 @@ handle-focus-in	window system: handles a graphical focus event
 handle-focus-out	window system: handles a graphical focus event
 whois	network access
 whois-reverse-lookup	network access
+close-display-connection	window system: closes a graphical frame

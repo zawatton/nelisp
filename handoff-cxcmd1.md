@@ -1147,3 +1147,9 @@ gamma delta
 - GNU resolves `name-last-kbd-macro` to `kmacro-name-last-macro` with the same `SName for last kbd macro: ` spec. Added the alias comparison using the same prepared `cx-test` input; its GNU golden was generated from GNU 31.1 and the row passes 12/12.
 - Focused suite accounting: 292 compared, 292 equal, 0 left, 0 failures; fixed rows 48. Broad census refresh remains the next step.
 - anvil: GNU alias and interactive form were confirmed through GNU batch plus the prior `nested-defun-read`; no tool defect or patch.
+
+## Graphical display command skip (2026-12-27)
+
+- Added `close-display-connection` to `command-sweep-skipped.tsv`: GNU `lisp/frame.el`'s command enumerates frame displays, prompts, deletes frames, then closes the connection, so a batch text sweep cannot prepare a safe representative window-system context. This follows the requested window-system skip rule; no runtime behavior was changed.
+- Focused count remains 292/292 equal; 0 left. Next: refresh the broad census against current source owners.
+- anvil: `nested-defun-read` confirmed GNU's frame-dependent body; `file-append` updated the skip ledger. No issue or patch.
