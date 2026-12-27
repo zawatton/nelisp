@@ -108,9 +108,10 @@ Anvil source search/read traced the interpreted function route: `nl_apply_closur
 - Sequence-guard attempt: GNU `seq.el:237`, `248`, `271`, and `496` uses `cl-defgeneric`; bare zero-argument calls signal `((1 . 1) 0)` through that dispatcher, while one-argument `seq-drop`/`seq-take` calls report `((2 . 2) 1)`. Runtime `seq-drop`, `seq-take`, and `seq-empty-p` are generic dispatchers; `seq-uniq` is the prelude bytecode function. A temporary wrapper passed `seq-take`/`seq-uniq` but `seq-drop`/`seq-empty-p` were reset to their generic dispatcher during the row load; a second wrapper ordering/require attempt did the same. A first `apply-partially` wrapper failed broadly. These are two failed runtime-injection attempts; next fix the generic-dispatch owner or leave a sourced blocker after another focused source trace.
 - `alist-get` source is GNU `subr.el:1110`, a byte-code Lisp definition with arity `(2 . 5)`; runtime binds it as a C subr and direct-call arity errors name the symbol. Updated the generated direct-arity helper to use GNU byte-code function metadata when the host definition is bytecode, emitting a `(min . max)` pair for these compatibility implementations. GNU batch generation confirmed the `alist-get` branch emits `(cons 2 '5)`. This group is pending its one build/dump/row verification.
 - Anvil update: `nested-defun-read`, `defs-search`, `defs-references`, `file-read-regexp`, `nested-defun-replace`, and `nested-parens-check` helped. `defs-references` omitted generated quoted callers and the index needed rebuild after an earlier edit; nested read still found the actual generated definitions. No new patch.
-### Current state (WIP, 2025-12-27)
-Working: `bf_wrong_number_of_args` now maps direct `alist-get` calls to GNU `(2 . 5)`; latest incremental build hit its 18m cap before an image was emitted.
-Measured: explicit `wf_alist_get_w` guard failed because the emitter runs first; first marker-only dump stayed at 953/963 exact and left eight error mismatches.
-Blocker: native builds repeatedly exceed the 20m task cap; the latest emitter change is untested.
-Anvil: used `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-append`, `file-replace-string`, and `nested-parens-check`; no patch.
-Next: find a targeted generated-unit build/test for the error emitter; then compare `alist-get`, followed by the four `seq-*` calls and three direct aliases.
+### Current state (2025-12-27)
+Fixed: `alist-get` wrong-arity data now reports `((2 . 5) 0)`; fresh `lists` row passes all 198 calls.
+Measured: 963 calls, 954 exact; seven wrong-argument mismatches remain (`/`, `string=`, `string<`, `seq-drop`, `seq-take`, `seq-empty-p`, `seq-uniq`) plus unrelated `random`/`obarray-make`.
+GNU source: `alist-get` arity `(2 . 5)` at `subr.el:1110`; remaining alias reporting at `eval.c:2612-2648`, generic declarations at `seq.el:237,248,271,496`.
+Blocker: none for the finished `alist-get` group; next generic and alias fixes still need owner tracing.
+Anvil: `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-replace-string`, `nested-parens-check`; no new patch; client needed `ANVIL_EMACS` and writable `HOME`.
+Next: group and fix the four `seq-*` dispatcher arity differences, then `/`, `string=`, and `string<`; leave unrelated random/obarray behavior alone.
