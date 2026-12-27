@@ -3169,7 +3169,8 @@ DESIGNATOR says whether the first argument of NAME designates a process."
     ;; The bare reader has no `get-process'.  Only a name, a buffer or nil
     ;; stands for another object; `processp' is not asked about the rest,
     ;; since it is wrapped itself and this runs for every send and status.
-    (when (and designator (null proc) next
+    ;; With no argument the next layer signals the arity error.
+    (when (and designator args (null proc) next
                (or (null first) (stringp first) (bufferp first))
                (fboundp 'get-process) (fboundp 'get-buffer-process))
       (setq args (cons (nelisp-net--designated name first) (cdr args))))
