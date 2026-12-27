@@ -399,3 +399,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | thunk-delay macro | 13 bodies: literals, side effects, dotted/vector values, condition-case; normalized expansion plus interpreted and byte-compiled force behavior | 13 | 13 | 0 | GNU expansion, lazy evaluation, cached return values and byte-compiled behavior match. |
 
 | thunk-let macro | 12 empty, unused, dependent, side-effect, duplicate, invalid, nested and failing bindings; normalized expansion, interpreted and byte-compiled behavior | 12 | 12 | 0 | GNU expansion and lazy/eager scope behavior match in the selected cases. |
+
+| thunk-let* macro | 12 sequential, unused, side-effect, nested, invalid and failing bindings; normalized expansion, interpreted and byte-compiled behavior | 12 | 12 | 0 | GNU sequential binding expansion, lazy evaluation, errors and byte-compiled results match. |
