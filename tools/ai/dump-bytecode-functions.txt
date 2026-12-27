@@ -32,3 +32,6 @@ nelisp--ipv4-dotted-p
 system-name
 process-mark
 set-process-coding-system
+nemacs-main--minibuffer-after-string
+nemacs-main--window-state
+nl-ffi--open-declared-known-libraries
