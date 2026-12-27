@@ -22098,6 +22098,43 @@ account for).  The point stays where it was."
           (nelisp-goto-char pos nelisp--current-buffer)
           (list full-name n))))))
 (unless (fboundp 'insert-file-contents)
+  (defun nelisp--insert-file-contents-range (filename beg end literal)
+    "Insert bytes BEG to END of the regular file FILENAME at point, reading only those.
+Return the (NAME CHARS) list `insert-file-contents' answers, or nil when
+the file is not regular or this system has no positioned read here."
+    (let* ((full (expand-file-name filename))
+           (mode (and (eq system-type 'gnu/linux)
+                      (string-prefix-p "x86_64" system-configuration)
+                      (fboundp 'syscall-direct) (fboundp 'ptr-read-bytes)
+                      (fboundp 'nelisp--syscall-stat-field)
+                      (nelisp--syscall-stat-field full 24)))
+           (size (and (integerp mode) (>= mode 0)
+                      (= (logand mode #o170000) #o100000)
+                      (nelisp--syscall-stat-field full 48))))
+      (when (and (integerp size) (> size 0))
+        (let* ((from (if beg (max 0 (min beg size)) 0))
+               (count (- (if end (max from (min end size)) size) from))
+               (fd (nelisp--syscall-path-int 2 full #o2000000))
+               (buffer -1) (done 0) (got 1) (bytes nil))
+          (when (>= fd 0)
+            (unwind-protect
+                (if (= count 0)
+                    (setq bytes "")
+                  (when (> (setq buffer (syscall-direct 9 0 count 3 34 -1 0)) 0)
+                    (while (and (> got 0) (< done count))
+                      (setq got (syscall-direct 17 fd (+ buffer done) (- count done)
+                                                (+ from done) 0 0))
+                      (when (> got 0) (setq done (+ done got))))
+                    (when (>= got 0) (setq bytes (ptr-read-bytes buffer done)))))
+              (when (> buffer 0) (syscall-direct 11 buffer count 0 0 0 0))
+              (syscall-direct 3 fd 0 0 0 0 0)))
+          (when bytes
+            (let ((text (if literal bytes (decode-coding-string bytes 'utf-8-unix)))
+                  (pos (nelisp-point nelisp--current-buffer)))
+              (nelisp-insert text nelisp--current-buffer)
+              (nelisp-goto-char pos nelisp--current-buffer)
+              (list full (length text))))))))
+
   (defun insert-file-contents (filename &optional visit beg end replace)
     ;; Real Emacs's `insert-file-contents' does NOT move point past the
     ;; inserted text the way plain `insert' does -- point is left where it
@@ -22136,6 +22173,13 @@ account for).  The point stays where it was."
       (erase-buffer)
       (setq replace nil))
     (or
+     ;; A part of a regular file: read that part alone.  `nelisp-insert-file'
+     ;; reads and drops everything before BEG.
+     (and (not replace) (or beg end)
+          (nelisp--insert-file-contents-range
+           filename beg end
+           (and (boundp 'coding-system-for-read)
+                (memq coding-system-for-read '(no-conversion binary)) t)))
      ;; GNU fileio.c: read straight into the gap (`nelisp-insert-file'); the general decoder below
      ;; runs when the bytes are not plain ASCII / well-formed UTF-8 text or REPLACE is set.
      (and (not replace)
