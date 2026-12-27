@@ -1265,3 +1265,10 @@ gamma delta
 - Added `par-cxcmd1-project-list-file-current-home`; it compares the resolved-home property without emitting a machine-specific path and passes 1/1. Focused suite now has 303 compared, 303 equal, 0 left, 0 process failures; cumulative fixed comparison rows: 53.
 - Next: re-run the affected project command group with the current reinit helper, then continue other reproducible behavioral differences.
 - anvil: `nested-defun-read` read GNU's `project-list-file` defcustom; `file-replace-string`, `file-create`, `nested-parens-check`, `anvil-golden`, the row runner, and the parallel focused suite verified the change. A first extra command row exposed an unstable absolute path, so it was removed; the stable home-property row covers the fix. No Anvil patch.
+
+## Project command replay after HOME refresh (2026-12-27)
+
+- Replayed `project-any-command`, `project-switch-to-buffer`, `project-remember-project`, and `project-list-buffers` with the project list path reset and separate/clean HOME state for GNU and runtime. The stale bake HOME error is gone. Remaining output difference for all four is match data: GNU `(1 1)`, runtime `(0 0)`; text, point, mark, messages, and error fields match after excluding the GNU source-load banner.
+- This did not justify an owner fix: GNU and vendored `project-current`, `project-any-command`, and `project-remember-project` source bodies are identical, while the change comes from lower match-data state in the runtime. A speculative wrapper around the project commands was tried and reverted because preserving the incoming match data would not match GNU's `(1 1)`.
+- Next: isolate the lower match-data producer with a minimal command, then fix at its runtime owner or take the next reproducible command group.
+- anvil: `nested-defun-read` and `nested-defun-list` compared GNU and vendored project definitions; direct replay exposed the common match-data difference. No Anvil defect or patch.
