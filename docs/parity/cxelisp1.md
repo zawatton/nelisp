@@ -434,3 +434,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | seq-keep | 12 nil/list/vector/Unicode/unibyte, dotted/invalid sequence, callback and result filtering cases | 12 | 12 | 1 | Added the missing guarded seq prelude fallback as `delq nil` over `seq-map`, matching GNU. |
 
 | seq-count | 12 nil/list/vector/multibyte/unibyte, dotted/invalid sequence and callback cases | 12 | 12 | 0 | GNU counts matching values in sequence order; selected inputs and errors match. |
+
+| seq-find | 12 empty/default, first/middle/last/no-match, list/vector/Unicode/unibyte and invalid sequence/predicate cases | 12 | 12 | 0 | GNU first-match and fallback default behavior match. |
