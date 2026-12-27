@@ -989,8 +989,12 @@ This is GNU buffer.c's `restore_buffer_modified_p'."
 Read only that part where the system allows it: a part of a large file
 must not cost as much as the file."
   (let* ((mode (files--stat-field filename files--stat-off-mode))
-         (size (and mode (= (logand mode #o170000) #o100000)
-                    (nelisp--syscall-stat-field filename files--stat-off-size)))
+         ;; A device or a pipe has no size: with TO read only that much,
+         ;; since /dev/zero has no end at all.
+         (size (cond ((null mode) nil)
+                     ((= (logand mode #o170000) #o100000)
+                      (nelisp--syscall-stat-field filename files--stat-off-size))
+                     ((/= (logand mode #o170000) #o040000) to)))
          (reader (cond ((not (and size (fboundp 'ptr-read-bytes))) nil)
                        ((eq system-type 'windows-nt)
                         (and (fboundp 'nelisp-native-windows-wide) #'files--read-range-windows))
@@ -1463,6 +1467,10 @@ the whole accessible buffer is decoded.  Return the new count."
 
 (defun files--insert-file-contents-1 (filename visit beg end replace)
   "Insert FILENAME for `insert-file-contents' when no handler applies."
+  ;; insert-fileio.c: readability, the offsets, and a start position in
+  ;; something other than a regular file.  A visit keeps its own order.
+  (when (and (not visit) (fboundp 'nelisp--insert-file-contents-check))
+    (nelisp--insert-file-contents-check filename beg end))
   (dolist (offset (list beg end))
     (when (and offset
                (not (and (numberp offset) (>= offset 0)
