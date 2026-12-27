@@ -2,15 +2,12 @@
 
 ## Counts
 
-- Bounded text batch: 41 compared, 41 equal
-- One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Broad command census snapshot is stale: 2,443 compared, 1,818 equal, 467 fixed, 574 left (450 output differences, 114 process failures). Latest focused matrix before these items: 263 compared, 263 equal, 14 fixed, 0 left. Added passing `par-cxcmd1-message-log`, `par-cxcmd1-column-number-mode-message`, `par-cxcmd1-cua-mode-message`, `par-cxcmd1-delete-selection-mode-message`, and `par-cxcmd1-dired-match-data` rows; focused total is now 268 compared, 268 equal, 19 fixed, 0 left. The broad census snapshot is stale and still has 574 left.
+- Focused comparison suite: 310 compared, 310 equal, 0 left, 0 process failures; 60 comparison rows have been added to cover confirmed fixes.
+- Most recent broad census snapshot is stale: 631 compared, 298 equal, 333 left, 0 timeouts. Its TSV predates the Info/project and help-resource startup fixes.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
-- Next: current-source mode probes started from 89 commands. The buffer-backed `substitute-command-keys` fix now closes eight mode differences; four actionable mismatches remain: `global-highlight-changes-mode`, `recentf-mode`, `strokes-mode`, and `type-break-mode`. The broad TSV still reflects the older prebuilt runtime.
-- GNU command universe discovered: 3,121
-- Safety-skipped commands: 749, listed by name and reason in tools/ai/command-sweep-skipped.tsv
-- Remaining first differing line per command: tools/ai/command-sweep-differences.tsv
-- Process failures and GNU/runtime exit codes: tools/ai/command-sweep-process-failures.tsv
+- Outstanding reproductions: Info `Key Index` lookup (runtime errors while GNU selects the node), and match-data state after four project commands. Current next step: trace Info tag-table lookup/read ownership, then retry project match-data isolation.
+- Remaining first differing line per command: `tools/ai/command-sweep-differences.tsv`
+- Process failures and GNU/runtime exit codes: `tools/ai/command-sweep-process-failures.tsv`
 
 
 ## Confirmed fixes and rows
@@ -69,9 +66,9 @@ Current census: 2,372 compared, 1,783 equal, 589 left; 474 output differences pl
 
 ## anvil
 
-- Tools used this turn: `nested-defun-read`, `nested-defun-replace`, `file-replace-string`, `nested-parens-check`, `anvil-golden`, `anvil-rowdiff`, `anvil-affected`, and `anvil-ert-compare`; both comparison rows passed through `run-par-dump-rows.py`.
+- Tools used in the current continuation: `nested-defun-read`, `defs-search`, `file-read`, and `file-replace-string`; focused comparison results remain 310/310 equal. No Anvil patch was needed. The exact requested setup script completed, but the bundled valgrind launcher fails twice with `failed to start tool memcheck ... No such file or directory`; callgrind profiling is currently blocked until the tool installation is repaired.
 - `anvil-ert-compare` was first given git refs instead of source-tree directories and correctly rejected them; `anvil-log` helped inspect the rebuild failures. `ert-run-distilled` got zero tests from the attempted invocation. No Anvil defect confirmed, so no patch written. An initial replacement targeted the wrong file, was restored from HEAD, and the corrected edit was applied with Anvil.
-- Next: fix the largest source-backed group in `tools/ai/command-sweep-differences.tsv`; prioritize `ido-kill-buffer` after the shared missing-buffer case, then related buffer commands. Continue the remaining 489 output differences and 124 process failures.
+- Next: continue the current focused defects in order: trace Info tag-table lookup without modifying vendored `info.el`, then isolate the shared project match-data producer. The prior broad TSV count is stale and must be regenerated after the fixes.
 
 - ERT follow-up: `emacs-buffer-local-swap-test.el` ran 9 / 8 unexpected; `emacs-minibuffer-builtins-test.el` ran 12 / 2 unexpected on the prebuilt runtime. Failing groups include buffer-local state restoration and two minibuffer bridge/reader tests. `anvil-ert-compare` was invoked with git refs instead of source-tree directories and could not compare; `ert-run-distilled` returned exit 255 with 0 tests. Use direct target ERT after the rebuilt runtime and compare against a real baseline tree.
 
@@ -1318,3 +1315,4 @@ gamma delta
 - Added a around-advice helper in runtime reinitialization with deferred install if `help` is not loaded. `par-cxcmd1-view-emacs-debugging-file-local-vars`, `...-view-emacs-todo-file-local-vars`, and `...-view-emacs-problems-file-local-vars` now match GNU (1412/1412, 1924/1924, and 4784/4784).
 - Focused suite: 310 compared, 310 equal, 0 left, 0 process failures; cumulative fixed comparison rows: 60. Broad snapshot remains stale at 631 compared, 298 equal, 333 left before the recent path and mode fixes. Next: continue with the residual Info node and project match-data differences, then update the broad sweep.
 - anvil: `nested-defun-read` inspected GNU `view-help-file`, `view-emacs-problems`, and startup local-variable handling; `file-replace-string`, `file-create`, `nested-parens-check`, `anvil-golden`, all three comparison rows, and the focused suite passed. Earlier fundamental/text fixture attempts were reverted; the post-mode safe local-variable refresh fixed the root cause. No Anvil patch.
+## Current continuation checkpoint (2026-12-27)\n\n- Re-ran the requested cloud setup successfully. The installed `valgrind` launcher is unusable: both setup validation and `valgrind --version` fail with `failed to start tool memcheck for platform amd64-linux: No such file or directory`. Callgrind profiling was not run.\n- Compared GNU 31.1 and runtime through `Info-find-node` advice traces. `Info-find-in-tag-table` returns the same Key Index file position in both; GNU `Info-find-node-in-buffer` returns position 2539087 while runtime returns nil for the same regexp and 3,118,055-character Info buffer. This narrows the first failure to search behavior used by that routine, not Info path discovery or tag-table lookup. Source read with Anvil: GNU `Info-find-node-in-buffer-1`, `Info-find-node-in-buffer`, `Info-find-node-2`, and runtime `nelisp-ec-re-search-backward`. No runtime fix or comparison row yet; next step: reproduce the bounded backward search on the exact Info buffer, then fix the search owner and add an Info node row.\n- The generated `Info-find-node` instrumentation was diagnostic only and was not retained as a test. Earlier attempt to run a probe without lexical setup failed to parse; the corrected trace completed.\n- anvil: used `nested-defun-read`, `defs-search`, `file-read`, and `file-replace-string`; no Anvil patch written. `anvil-golden` and row runner were not run in this continuation.
