@@ -712,3 +712,6 @@ Added `cl-rassoc-if` parity from GNU `cl-seq.el`: twelve guarded calls cover cdr
 
 
 Added `cl-rassoc-if-not` parity from GNU `cl-seq.el`; twelve guarded calls cover negated cdr predicates, empty/no match, `:key`, dotted alists and invalid types/keywords. Golden is stable, runtime matches 12/12. Focused tally: 1406 compared, 1396 equal, 10 left in the shared evaluator error-data group, seven owner fixes. Next: continue remaining public cl-seq functions.
+
+
+Added `cl-delete-if-not` parity after reading GNU `cl-seq.el`. Thirteen guarded cases cover destructive lists, vector/string, count/from-end/key/ranges and malformed/wrong-type inputs. Golden is stable and runtime matches 13/13. Focused tally: 1419 compared, 1409 equal, 10 left in the shared evaluator arity group, seven owner fixes. Next: cover the remaining `cl-seq` predicate/substitution variants.

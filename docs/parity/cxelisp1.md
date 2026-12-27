@@ -341,3 +341,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-rassoc-if | predicate lookup on cdrs, empty/no match, `:key`, dotted entries and invalid alist/keyword | 12 | 12 | 0 | GNU applies PREDICATE to keyed association values through `cl-rassoc`; selected outputs and errors match. |
 
 | cl-rassoc-if-not | negated predicate on cdrs, empty/no match, `:key`, dotted entries and invalid alist/keyword | 12 | 12 | 0 | GNU applies the negated predicate to keyed association values; selected outputs and errors match. |
+
+| cl-delete-if-not | destructive list/vector/string filtering, `:count`, `:from-end`, `:key`, ranges and invalid inputs | 13 | 13 | 0 | GNU removes items failing the predicate and mutates list storage where possible; values, mutations and errors match. |
