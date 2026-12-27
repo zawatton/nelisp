@@ -905,3 +905,6 @@ Added `par-cxelisp1-subr-x-truncate-left` with 17 `string-truncate-left` calls. 
 
 
 Added `par-cxelisp1-subr-x-string-join` with 14 guarded calls covering nil and singleton input, list/vector sequences, default and character/list/vector separators, Unicode and unibyte strings, dotted input, nonstring elements, and invalid separator/input types. Read GNU `string-join` in `subr-x.el`; stable golden, direct rowdiff 14/14, and selfgate 14/14. Focused tally: 2304 compared, 2277 equal, 27 left, 20 owner fixes. Next: continue the uncovered public API census and repair any newly found mismatch.
+
+
+Added `par-cxelisp1-cl-list-length` with 12 guarded calls. GNU `cl-extra.el` defines it as list type checking plus `length`, returning nil for circular lists; cases cover empty/nested/long lists, dotted and invalid types, plus one-, two-, and three-cell cycles. Stable golden, direct rowdiff 12/12, and selfgate 12/12. Focused tally: 2316 compared, 2289 equal, 27 left, 20 owner fixes. Next: continue public `cl-extra` and other requested-library names.

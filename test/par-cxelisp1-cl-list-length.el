@@ -1,0 +1,18 @@
+;;; par-cxelisp1-cl-list-length.el --- cl-list-length parity -*- lexical-binding: t; -*-
+(require 'cl-extra)
+(dolist (form '((cl-list-length nil)
+                (cl-list-length '(a))
+                (cl-list-length '(a b c))
+                (cl-list-length '(nil (b c) d))
+                (cl-list-length '(a . b))
+                (cl-list-length 17)
+                (cl-list-length [a b])
+                (cl-list-length "abc")
+                (let ((x (list 'a))) (setcdr x x) (cl-list-length x))
+                (let ((x (list 'a 'b))) (setcdr (cdr x) x) (cl-list-length x))
+                (let ((x (list 'a 'b 'c))) (setcdr (cddr x) (cdr x)) (cl-list-length x))
+                (cl-list-length '(1 2 3 4 5 6 7 8 9 10))))
+  (prin1 (list form
+               (condition-case err (list 'ok (eval form t))
+                 (error (list 'error (car err) (cdr err))))))
+  (terpri))
