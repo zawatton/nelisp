@@ -26,7 +26,7 @@ processes.
 | hydra | `0.9.0` / `0c0896446281` | pass/pass | pass/pass (3) | no test files found | — | 46/44 → 35/63 | 136,833,081/84,607,666 |
 | use-package / bind-key | `2.4.4` / `9090080b1548` | pass/pass | pass/pass (15) | no test files found | — | 110/92 → 61/85 | 265,479,714/212,317,047 |
 | magit-section | `v4.3.3` / `531e7ca6190e` | fail/fail | pass/pass (48) | 0 (GNU test setup error) | — | 53/63* | 335,848,849/682,943,250 |
-| compat | `31.1.0.0` / `90880f814195` | pass/pass | pass/pass (10) | 222 | 204 → pending | 29/59 | 48,598,939/71,111,739 |
+| compat | `31.1.0.0` / `90880f814195` | pass/pass | pass/pass (10) | 222 | 204 → 218 (current-source overlay) | 29/59 | 48,598,939/71,111,739 |
 | f | `v0.20.0` / `de6d4d40ddc8` | pass/pass | pass/pass (2) | 134 | 132 → 134 | 87/142 → 70/150 | 273,236,109/312,821,813 |
 | ht | `2.3` / `2eddb85a6650` | pass/pass | pass/pass (1) | 41 | 41 → 41 | 73/145 | 239,295,543/270,392,898 |
 | yasnippet | `0.14.0` / `3bf9a3b1af37` | pass/pass | pass/pass (3) | 82 | 36 → 80 | 143/592 | 469,007,835/1,437,552,360 |
