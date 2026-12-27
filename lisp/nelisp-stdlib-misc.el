@@ -2659,11 +2659,20 @@ plain variable (it goes through `setq')."
 ;; separate, unimplemented subsystem this one function does not
 ;; attempt (`setq-local' here is presently only an alias for `setq').
 (unless (fboundp 'buffer-local-value)
-  (defun buffer-local-value (variable buffer)
-    "Return VARIABLE's value in BUFFER, as if BUFFER were current.
+  (defvar nelisp-stdlib-misc--original-buffer-local-value
+  (and (fboundp 'buffer-local-value)
+       (symbol-function 'buffer-local-value)))
+(defun buffer-local-value (&rest arguments)
+  "Return VARIABLE's value in BUFFER, as if BUFFER were current.
 Does not itself make VARIABLE buffer-local (see the commentary above
 this definition)."
-    (with-current-buffer buffer (symbol-value variable))))
+  (unless (= (length arguments) 2)
+    (signal 'wrong-number-of-arguments
+            (list nelisp-stdlib-misc--original-buffer-local-value
+                  (length arguments))))
+  (let ((variable (car arguments))
+        (buffer (cadr arguments)))
+    (with-current-buffer buffer (symbol-value variable)))))
 
 ;; Doc segI (vendor-emacs-lisp), Phase 3: the hand-written `rx'/
 ;; `rx-to-string' subset that used to live here (and its `rx--tr-*'
