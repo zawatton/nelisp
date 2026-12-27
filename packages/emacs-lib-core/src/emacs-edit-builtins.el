@@ -3852,3 +3852,116 @@ Host Emacs keeps its own commands.  Editor semantics remain in this module."
           ((> nlines 0) (setq nlines (1- nlines)) (forward-line 1))
           ((< nlines 0) (setq nlines (1+ nlines)) (forward-line -1)))))
 )
+(defvar subword-forward-function 'subword-forward-internal)
+(defvar subword-backward-function 'subword-backward-internal)
+(defvar subword-forward-regexp
+  "\\W*\\(\\([[:upper:]]*\\(\\W\\)?\\)[[:lower:][:digit:]]*\\)")
+(defvar subword-backward-regexp
+  "\\(\\(\\W\\|[[:lower:][:digit:]]\\)\\([[:upper:]]+\\W*\\)\\|\\W\\w+\\)")
+(defvar subword-mode nil)
+(defvar superword-mode nil)
+(make-variable-buffer-local 'subword-mode)
+(make-variable-buffer-local 'superword-mode)
+(defvar subword-empty-char-table (make-char-table nil))
+(defvar subword-find-word-boundary-function-table
+  (let ((table (make-char-table nil)))
+    (set-char-table-range table t #'subword-find-word-boundary)
+    table))
+(defun subword-setup-buffer ()
+  (setq-local find-word-boundary-function-table
+              (if (or subword-mode superword-mode)
+                  subword-find-word-boundary-function-table
+                subword-empty-char-table)))
+(defun subword-find-word-boundary (pos limit)
+  (let ((find-word-boundary-function-table subword-empty-char-table))
+    (save-match-data
+      (save-excursion
+        (save-restriction
+          (if (< pos limit)
+              (progn
+                (goto-char pos)
+                (narrow-to-region (point-min) limit)
+                (funcall subword-forward-function))
+            (goto-char (1+ pos))
+            (narrow-to-region limit (point-max))
+            (funcall subword-backward-function))
+          (point))))))
+(defun subword-forward-internal ()
+  (if superword-mode
+      (forward-symbol 1)
+    (if (and (save-excursion
+               (let ((case-fold-search nil))
+                 (re-search-forward subword-forward-regexp nil t)))
+             (> (match-end 0) (point)))
+        (goto-char
+         (if (and (< 1 (- (match-end 2) (match-beginning 2)))
+                  (not (and (null (match-beginning 3))
+                            (eq (match-end 2) (match-end 1)))))
+             (1- (match-end 2))
+           (match-end 0)))
+      (forward-word 1))))
+(defun subword-backward-internal ()
+  (if superword-mode
+      (forward-symbol -1)
+    (if (save-excursion
+          (let ((case-fold-search nil))
+            (re-search-backward subword-backward-regexp nil t)))
+        (goto-char
+         (if (and (match-end 3)
+                  (< 1 (- (match-end 3) (match-beginning 3)))
+                  (not (eq (point) (match-end 3))))
+             (1- (match-end 3))
+           (1+ (match-beginning 0))))
+      (backward-word 1))))
+(defun subword-mode (&optional arg)
+  "Toggle subword movement for mixed-case identifiers."
+  (interactive "P")
+  (setq subword-mode
+        (if (null arg) (not subword-mode)
+          (if (eq arg 'toggle) (not subword-mode)
+            (> (prefix-numeric-value arg) 0))))
+  (when (and subword-mode superword-mode)
+    (superword-mode -1))
+  (subword-setup-buffer)
+  (run-hooks 'subword-mode-hook)
+  subword-mode)
+(defun superword-mode (&optional arg)
+  "Toggle treating symbol characters as word constituents."
+  (interactive "P")
+  (setq superword-mode
+        (if (null arg) (not superword-mode)
+          (if (eq arg 'toggle) (not superword-mode)
+            (> (prefix-numeric-value arg) 0))))
+  (when (and superword-mode subword-mode)
+    (subword-mode -1))
+  (subword-setup-buffer)
+  (run-hooks 'superword-mode-hook)
+  superword-mode)
+(defalias 'capitalized-words-mode #'subword-mode)
+(defvar global-subword-mode nil)
+(defun global-subword-mode--enable-in-buffer ()
+  (when global-subword-mode
+    (subword-mode 1)))
+(defun global-subword-mode (&optional arg)
+  "Toggle Subword mode in all buffers."
+  (interactive "P")
+  (save-match-data
+    (setq global-subword-mode
+          (if (null arg) (not global-subword-mode)
+            (if (eq arg 'toggle) (not global-subword-mode)
+              (> (prefix-numeric-value arg) 0))))
+    (if global-subword-mode
+        (progn
+          (add-hook 'after-change-major-mode-hook
+                    #'global-subword-mode--enable-in-buffer)
+          (dolist (buffer (buffer-list))
+            (with-current-buffer buffer (subword-mode 1)))
+          (let ((inhibit-message (and noninteractive (fboundp 'nelisp-ec-buffer-p))))
+            (message "Global Subword mode enabled")))
+      (remove-hook 'after-change-major-mode-hook
+                   #'global-subword-mode--enable-in-buffer)
+      (dolist (buffer (buffer-list))
+        (with-current-buffer buffer (subword-mode -1)))
+      (let ((inhibit-message (and noninteractive (fboundp 'nelisp-ec-buffer-p))))
+        (message "Global Subword mode disabled")))
+    global-subword-mode))
