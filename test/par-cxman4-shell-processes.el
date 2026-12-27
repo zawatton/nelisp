@@ -1,0 +1,20 @@
+;;; par-cxman4-shell-processes.el --- shell process starters parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(defun cxman4-shell-result (function command)
+  (let ((process (funcall function "cxman4-shell" nil command)))
+    (unwind-protect
+        (progn
+          (while (process-live-p process)
+            (accept-process-output process 0.05))
+          (list (processp process) (process-status process)
+                (process-exit-status process)))
+      (when (process-live-p process) (delete-process process)))))
+(prin1 (list (cxman4-shell-result #'start-process-shell-command "exit 0")
+             (cxman4-shell-result #'start-file-process-shell-command "exit 7")
+             (cxman4-capture-call #'start-process-shell-command)
+             (cxman4-capture-call #'start-process-shell-command "x" nil "exit 0" "extra")
+             (cxman4-capture-call #'start-file-process-shell-command)
+             (cxman4-capture-call #'start-file-process-shell-command "x" nil "exit 0" "extra")))
+(terpri)
