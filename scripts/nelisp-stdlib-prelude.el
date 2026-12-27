@@ -24039,7 +24039,59 @@ without the `charset' property, `plain' to print the string without intervals."
                                  (nelisp--prn-to-string pl t depth)))))
            nil))
         (concat out ")")))))
+(defun nelisp--prn-contains-char-table-p (object)
+  "Return non-nil when OBJECT contains a NeLisp char-table."
+  (let ((pending (list object))
+        (seen (make-hash-table :test 'eq))
+        (found nil))
+    (while (and pending (not found))
+      (let ((item (pop pending)))
+        (cond
+         ((and (fboundp 'emacs-char-table-p) (emacs-char-table-p item))
+          (setq found t))
+         ((consp item)
+          (unless (gethash item seen)
+            (puthash item t seen)
+            (setq pending (cons (car item) (cons (cdr item) pending)))))
+         ((vectorp item)
+          (unless (gethash item seen)
+            (puthash item t seen)
+            (let ((index (length item)))
+              (while (> index 0)
+                (setq index (1- index)
+                      pending (cons (aref item index) pending)))))))))
+    found))
+
+(defun nelisp--prn-emacs-char-table (table escape depth)
+  "Print empty TABLE in GNU's readable char-table shape."
+  (let ((ascii (emacs-char-table--raw-ref table emacs-char-table--i-ascii))
+        (extra (emacs-char-table--raw-ref table emacs-char-table--i-extra))
+        (empty (and (null (emacs-char-table--raw-ref table emacs-char-table--i-default))
+                    (null (emacs-char-table--raw-ref table emacs-char-table--i-parent))
+                    (null (emacs-char-table--ranges table))))
+        (index 0))
+    (while (and empty (< index (length ascii)))
+      (unless (null (aref ascii index)) (setq empty nil))
+      (setq index (1+ index)))
+    (setq index 0)
+    (while (and empty (< index (length extra)))
+      (unless (null (aref extra index)) (setq empty nil))
+      (setq index (1+ index)))
+    (if empty
+        (let ((fields (append
+                       (list (emacs-char-table--raw-ref table emacs-char-table--i-default)
+                             (emacs-char-table--raw-ref table emacs-char-table--i-parent)
+                             (emacs-char-table--raw-ref table emacs-char-table--i-subtype)
+                             nil)
+                       (make-list 64 nil) (append extra nil))))
+          (concat "#^["
+                  (mapconcat (lambda (value)
+                               (nelisp--prn-to-string value escape depth))
+                             fields " ") "]"))
+      (nelisp--prn-vector table escape depth))))
+
 (defun nelisp--prn-to-string (obj escape &optional depth)
+
   (if (not (nelisp--prn-graph-p obj))
       (nelisp--prn-object obj escape depth)
     (if (not nelisp--prn-active)
@@ -24096,6 +24148,7 @@ without the `charset' property, `plain' to print the string without intervals."
              (text (nelisp--prn-object obj escape depth)))
         (if label (concat "#" (number-to-string (aref entry 1)) "=" text)
           text))))))
+;; -*- lexical-binding: t; -*-
 (defun nelisp--prn-object (obj escape &optional depth)
   (setq depth (or depth 0))
   (let* ((cache (and escape (not print-length) (not print-level)
@@ -24248,6 +24301,8 @@ without the `charset' property, `plain' to print the string without intervals."
    ((and (fboundp 'nelisp--char-table-slots) (nelisp--chartab-native-object-p obj)
          (vectorp (nelisp--char-table-slots obj)))
     (nelisp--prn-char-table obj escape (1+ depth)))
+   ((and (fboundp 'emacs-char-table-p) (emacs-char-table-p obj))
+    (nelisp--prn-emacs-char-table obj escape (1+ depth)))
    ((vectorp obj) (nelisp--prn-vector obj escape (1+ depth) cache))
    ((recordp obj) (nelisp--prn-record obj escape cache))
    ;; NOT (format "#<unprintable %S>" obj): `%S' re-enters this function on
@@ -24289,7 +24344,8 @@ without the `charset' property, `plain' to print the string without intervals."
               (signal 'wrong-type-argument (list 'symbolp nil))))
           (setq l (cdr l)))))))
 (unless (fboundp 'prin1-to-string)
-  (defun prin1-to-string (object &optional noescape overrides)
+  ;; -*- lexical-binding: t; -*-
+(defun prin1-to-string (object &optional noescape overrides)
     ;; OVERRIDES is nil in the overwhelming majority of calls (every
     ;; unadorned `prin1-to-string'/`prin1'/`princ'/`print' call site) --
     ;; `nelisp--check-print-overrides' returns nil immediately for that
@@ -24305,6 +24361,7 @@ without the `charset' property, `plain' to print the string without intervals."
     ;; everything else (records, hash tables, circular data, print-length,
     ;; escapes, text properties ...) through the Lisp printer below.
     (or (and (null overrides)
+             (not (nelisp--prn-contains-char-table-p object))
              (or (not noescape) (not (stringp object)))
              ;; format writes the empty symbol as nothing, princ as "##".
              (not (and noescape (symbolp object) (equal (symbol-name object) "")))

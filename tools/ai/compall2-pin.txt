@@ -532,3 +532,14 @@ provided-mode-derived-p
 remove-hook
 set-buffer-major-mode
 substitute-command-keys
+nelisp--prn-contains-char-table-p
+nelisp--prn-emacs-char-table
+abbrev--table-symbols
+completion-table-dynamic
+completion-table-with-cache
+keymap-set-after
+suppress-keymap
+abbrev--describe
+abbrev--write
+abbrev-get
+complete-with-action
