@@ -489,3 +489,9 @@ GNU `src/cmds.c` implements `beginning-of-line` by computing `line-beginning-pos
 ### `make-overlay` marker validation probe rejected
 
 GNU `src/buffer.c` checks endpoint markers belong to the target buffer, then coerces each endpoint to a fixnum before clipping and tree insertion. I cached the two marker predicates in `nelisp-ov--make-overlay` and used marker-position directly after the same-buffer check to avoid the repeated type and buffer checks in `nelisp-ov--pos`. The marker comparison row remained equal at 8/8, but same-shape 100-call Callgrind was 95,938.5 before and 95,976.9 after (within noise and not an improvement). Reverted the owner; no make-overlay speed change is accepted.
+
+### `set-marker` same-buffer integer branch rejected
+
+GNU `src/marker.c`'s `set_marker_internal` clips a fixnum and directly updates the character position for an existing marker. I tried a Lisp owner branch for the same-buffer integer case. Its focused `par-set-marker-direct3` row matches GNU 10/10, and the existing marker row remains 5/5, but same-build Callgrind across short/long/multibyte shapes changed 511.6/517.5/516.0 to 517.4/523.8/521.5 instructions/op (+1.1%/1.2%/1.1%). Reverted the branch. The new comparison row remains for full setter corner coverage.
+
+The next design is a direct native marker leaf at the `set-marker` owner: accept a marker record, same-buffer live target, and fixnum; clamp to `[1, buffer-length+1]`; write the position slot; decline all other cases to the existing Lisp path. This should remove the measured 302-ish instructions/op in the setter's bytecode and interpreter call chain, targeting below 200 instructions/op while preserving the marker list and insertion type. The Lisp-only branch failed because it retained the generic word-call work and added a branch.

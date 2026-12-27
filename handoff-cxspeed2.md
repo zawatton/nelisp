@@ -384,3 +384,14 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - Used `nested-defun-read`, `nested-defun-replace`, and `nested-parens-check`; the first profile showed no total improvement. Restored the original definition and re-tested. No Anvil defect or patch arose.
+
+## `set-marker` native leaf design after rejected Lisp branch
+
+- Read GNU `src/marker.c` `set_marker_internal` and Anvil-read the runtime `set-marker` owner. A same-buffer fixnum branch passed its focused row but regressed same-build Callgrind in all shapes: short/long/multibyte 511.6/517.5/516.0→517.4/523.8/521.5 (+1.1%/1.2%/1.1%). Reverted the branch.
+- Added `par-set-marker-direct3` with short/long/multibyte, explicit buffer, marker position, nil detach, foreign buffer, wrong position type, wrong marker type, and dead-buffer cases. GNU golden is byte-for-byte from the 31.1 batch run. New row passes 10/10; marker, make/move overlay, overlay-put, and char-around related rows pass 34/34.
+- Totals: 50 rows / 565 cases compared; 49 fully equal rows / 555 equal cases plus `subst-char-in-region` at 9/10; 11 functions fixed, 25 open.
+- Remaining `set-marker` speed requires a direct native leaf: guarded same-buffer live marker + fixnum; clamp and slot write; decline marker positions, nil/dead buffer, and all errors to Lisp. Target under 200 instructions/op from 517.4, preserving marker chain and insertion type. Next: implement this at the native owner, or take the next documented outlier if the native bridge cannot expose the record safely.
+
+### anvil
+
+- `nested-defun-read`, `nested-defun-replace`, and `nested-parens-check` used. `anvil-affected HEAD 'par-*'` again reported 2 changed definitions and 0 affected tests because call edges do not connect these primitive rows; the existing explicit-include patch covers that limitation. Manual marker/overlay/character row selection was required. No new Anvil patch.
