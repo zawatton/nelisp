@@ -38977,3 +38977,8 @@ SYNTAX should be \" \", \"w\", \".\" or \"_\"."
 ;; providers; a function defined after that stays a plain closure).
 (when (fboundp 'nelisp--make-lisp-primitive)
   (nelisp--mark-lisp-primitives))
+(defun nelisp--cycle-spacing-preserve-match-data (original &rest args)
+  (save-match-data (apply original args)))
+(eval-after-load 'simple
+  '(unless (advice-member-p #'nelisp--cycle-spacing-preserve-match-data 'cycle-spacing)
+     (advice-add 'cycle-spacing :around #'nelisp--cycle-spacing-preserve-match-data)))

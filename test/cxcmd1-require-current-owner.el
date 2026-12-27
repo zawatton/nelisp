@@ -67,3 +67,8 @@ headless runtime cannot answer Emacs's own confirmation prompt."
     (when (and (or (eq visit t) (stringp visit)) nelisp--current-buffer)
       (nelisp-buffer-set-modified nil nelisp--current-buffer)))
   nil)
+(defun nelisp--cycle-spacing-preserve-match-data (original &rest args)
+  (save-match-data (apply original args)))
+(eval-after-load 'simple
+  '(unless (advice-member-p #'nelisp--cycle-spacing-preserve-match-data 'cycle-spacing)
+     (advice-add 'cycle-spacing :around #'nelisp--cycle-spacing-preserve-match-data)))
