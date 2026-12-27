@@ -190,7 +190,9 @@ WHAT names it."
      "plain" (list :text (nelisp-mach-o-image-test--code #xD2800540 #xD65F03C0)
                    :data (make-string 20 1) :bss-size 9 :machine 'aarch64))
     (nelisp-mach-o-codesign-file "plain")
-    (should (= #o755 (file-modes "plain")))
+    ;; Windows keeps no execute bit: `file-modes' answers #o666 there.
+    (unless (eq system-type 'windows-nt)
+      (should (= #o755 (file-modes "plain"))))
     (should (string-prefix-p "plain" (nelisp-mach-o-image-test--emulate
                                       "verify" "plain")))
     (should (equal "42\n" (nelisp-mach-o-image-test--emulate

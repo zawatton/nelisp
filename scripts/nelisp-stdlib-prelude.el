@@ -5123,8 +5123,7 @@ residual x - g*g cancels catastrophically in a double and cannot steer the
 final rounding.  Computing that residual EXACTLY with Dekker's two-product
 gives a correction that is right to the last bit, and the range reduction
 to [1,4) by powers of four is exact, so the scaling back cannot spoil it.
-Measured against the host over 24 arguments: only the largest finite double
-still differs, by one ULP."
+The one tie in [1,4), below 4.0, is settled after the correction."
     (unless (numberp x) (signal 'wrong-type-argument (list 'numberp x)))
     (let ((xf (float x)))
       (cond
@@ -5137,6 +5136,9 @@ still differs, by one ULP."
               (while (< n 20) (setq g (/ (+ g (/ m g)) 2.0)) (setq n (1+ n)))
               (let* ((p (* g g)) (e (nelisp--two-prod-err g g p)) (r (- (- m p) e)))
                 (setq g (+ g (/ r (* 2.0 g)))))
+              ;; The largest double below 4 has a root just under the middle
+              ;; of 2 and its predecessor; the sum above rounds that tie up.
+              (when (and (= g 2.0) (< m 4.0)) (setq g 1.9999999999999998))
               (let ((acc g) (j (abs k)))
                 (while (> j 0)
                   (setq acc (if (< k 0) (/ acc 2.0) (* acc 2.0)))

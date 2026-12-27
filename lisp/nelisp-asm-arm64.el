@@ -388,21 +388,23 @@ externalized."
 (defun nelisp-asm-arm64-patch-adr-far (vec slot disp)
   "Fill the three words of an `adr-far' load at SLOT of VEC for DISP bytes.
 They are ADR, then ADD/SUB #A, LSL #12, then ADD/SUB #B, LSL #12, all on one
-register.  ADR takes the low 12 bits, never negative; the others the pages, so
-the reach is 8190 pages of 4 KiB, about 32 MiB, either way."
-  (let* ((low (logand disp #xFFF))
-         (pages (ash (- disp low) -12))
+register.  The two additions take the whole pages, at most 8190 of 4 KiB, and
+ADR the rest: the low 12 bits, never negative, until DISP is past those pages,
+then up to its own 1 MiB either way.  So the reach is about 33 MiB."
+  (let* ((pages (max -8190 (min 8190 (ash (- disp (logand disp #xFFF)) -12))))
+         (low (- disp (ash pages 12)))
          (count (abs pages))
          (first (min count #xFFF))
          (second (- count first))
          (adr (nelisp-asm-arm64--read-word-le vec slot))
          (reg (logand adr #x1F))
          (base (logior (if (< pages 0) #xD1400000 #x91400000) (ash reg 5) reg)))
-    (when (> second #xFFF)
+    (unless (and (>= low -1048576) (< low 1048576))
       (signal 'nelisp-asm-arm64-error
               (list :adr-out-of-range disp :at-slot slot)))
     (nelisp-asm-arm64--write-word-le
-     vec slot (logior adr (ash (logand low 3) 29) (ash (ash low -2) 5)))
+     vec slot (logior adr (ash (logand low 3) 29)
+                      (ash (logand (ash low -2) #x7FFFF) 5)))
     (nelisp-asm-arm64--write-word-le vec (+ slot 4) (logior base (ash first 10)))
     (nelisp-asm-arm64--write-word-le vec (+ slot 8) (logior base (ash second 10)))))
 
