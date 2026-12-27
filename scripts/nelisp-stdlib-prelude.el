@@ -36919,7 +36919,8 @@ call made right after a search (GNU compile.el's
   (let ((md (and (fboundp 'match-data) (match-data t))))
     (unwind-protect
         (nelisp--fx-compile-1 form params)
-      (when (and md (fboundp 'set-match-data))
+      ;; Empty match data are the caller's too: restore them as well.
+      (when (fboundp 'set-match-data)
         (set-match-data md t)))))
 
 (defun nelisp--fx-compile-1 (form &optional params)
