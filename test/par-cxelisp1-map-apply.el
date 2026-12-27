@@ -1,0 +1,16 @@
+(require 'map)
+(defconst cx-map-apply-cases
+  '((alist-apply . (map-apply #'list '((a . 1) (b . 2))))
+    (plist-apply . (map-apply #'list '(:a 1 :b 2)))
+    (array-apply . (map-apply #'list [x y]))
+    (hash-apply . (let ((h (make-hash-table :test 'equal))) (puthash 'a 1 h) (puthash 'b 2 h) (sort (map-apply #'list h) (lambda (x y) (string< (symbol-name (car x)) (symbol-name (car y)))))))
+    (empty-apply . (map-apply #'list nil))
+    (alist-do . (let ((seen nil)) (list (map-do (lambda (k v) (push (list k v) seen)) '((a . 1) (b . 2))) (nreverse seen))))
+    (plist-do . (let ((seen nil)) (map-do (lambda (k v) (push (list k v) seen)) '(:a 1 :b 2)) (nreverse seen)))
+    (array-do . (let ((seen nil)) (map-do (lambda (k v) (push (list k v) seen)) [x y]) (nreverse seen)))
+    (empty-do . (map-do #'ignore nil))
+    (nested-do . (let ((seen nil)) (map-do (lambda (k v) (push (cons k v) seen)) '((x . 3) (y . 4))) (nreverse seen)))))
+(dolist (case cx-map-apply-cases)
+  (condition-case err
+      (princ (format "%S %S\n" (car case) (eval (cdr case))))
+    (error (princ (format "%S (error %S %S)\n" (car case) (car err) (cdr err))))))
