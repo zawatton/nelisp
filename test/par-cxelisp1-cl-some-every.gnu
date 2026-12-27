@@ -1,0 +1,10 @@
+(cl-some #'identity nil) => nil
+(cl-every #'identity nil) => t
+(cl-some #'identity '(nil 4 5)) => 4
+(cl-every #'numberp '(1 2 3)) => t
+(cl-every #'numberp '(1 x 3)) => nil
+(cl-some #'numberp [x 7 9]) => t
+(cl-every #'numberp [1 2 3]) => t
+(cl-some #'eq '(a b c) '(x b y)) => t
+(cl-every #'eq '(a b) '(a b c)) => t
+(cl-some #'identity '(1 . 2)) => 1
