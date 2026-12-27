@@ -519,3 +519,8 @@ Current closure handoff remains 12 calls/9 equal/3 left. The last strict local-n
 
 
 Artifact correction: after reverting the strict filter experiment, `target/nelisp-dynamic` and `build/nemacs-runtime.dump` still contain the experimentally compiled version. They are a valid pair with each other but do not represent current Lisp source. Do not use them for a current-source comparison until rebuilding and rebaking after the next owner change.
+
+
+Closure diagnostic split: forcing `nl_capture_name_allowed` to reject every name did not change the B1/B3/B4 capture rows, so those names do not pass through that predicate in the path under test (or filtering is disabled before it). Replacing `nl_capture_local_declarations_w` with `acc` made the bootstrap fail during FFI provider replay with `void-variable cl--loop-conditions`, proving that the declaration path is needed for ordinary bootstrap closures. Both diagnostic edits were reverted; current source is clean and generated pins were restored. The next step is to inspect the actual `lambda-args` and `filtered` values entering `nl_env_capture_lexical_filtered_w` for `eval`-created lambdas, ideally with an instrumented temporary row that prints those values; do not blanket-drop local declarations.
+
+The last diagnostic bake is invalid because it was built from the temporary edits and failed at bootstrap. Current committed source has no experimental native edit. Rebuild and rebake before any further runtime comparison.
