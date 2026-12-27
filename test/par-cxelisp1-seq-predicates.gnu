@@ -1,0 +1,10 @@
+(seq-some #'numberp nil) => nil
+(seq-every-p #'numberp nil) => t
+(seq-some #'numberp '(a 2 3)) => t
+(seq-every-p #'numberp '(1 2 3)) => t
+(seq-some #'numberp [1 2 3]) => t
+(seq-every-p #'numberp [1 a 3]) => nil
+(seq-some #'identity "") => nil
+(seq-every-p #'identity "ab") => t
+(seq-some #'identity '(1 . 2)) => (error (wrong-type-argument listp 2))
+(seq-every-p #'numberp 12) => (error (wrong-type-argument sequencep 12))
