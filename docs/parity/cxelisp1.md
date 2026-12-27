@@ -256,3 +256,6 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 | cl-flet function scope | local/global function-cell separation, nested/shadowed flet, function values, mapping, expansion and errors | 10 | 10 | 0 | GNU cl-flet defines local functions only in BODY; selected scope and restoration behavior match on the runtime build. |
 
+
+
+| POSIX process group routing | `kill-process` on pipe, PTY, and default child processes with both name and process arguments and nil/t current-group | 12 | 12 | 0 | GNU `process_send_signal` treats absent private process groups as a signal-routing fallback. The Lisp owner previously raised `Child has no private process group` for PTYs and when current-group was nil. `emacs-process-posix--send` now sends to the child PID when no safe private group exists and permits PTY current-group routing through the tty foreground group. |

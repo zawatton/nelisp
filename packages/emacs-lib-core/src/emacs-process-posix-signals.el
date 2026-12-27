@@ -96,14 +96,12 @@
         (ptr-write-u64 word 0 0)
         (when (= (emacs-process-posix--syscall 16 #x2000036 master #x540f word) 0)
           (setq group (ptr-read-u64 word 0)))))
-    (if (and (not master) (/= private pid))
+    (if (and (or (not master) (not current-group)) (/= private pid))
         ;; A child that did not enter a private pgrp must still be
         ;; signalable directly. GNU falls back to its PID when pgrps are
         ;; unavailable; sending to the inherited parent group is unsafe.
         (unless (= (emacs-process-posix--signal process signal) 0)
           (error "Cannot signal process %s" (process-name process)))
-      (unless (= private pid)
-        (error "Child has no private process group"))
       (if (and master (eq current-group 'lambda) (= group pid))
           (emacs-process--native-set-metadata process :control-inhibited t)
         (unless (and (> group 0) (= (emacs-process-posix--signal (- group) signal) 0))
