@@ -3634,15 +3634,18 @@ buffer is set, so the host `current-buffer' is unrelated to it."
   (when (or (< start (nelisp-ec-point-min)) (> end (nelisp-ec-point-max)))
     (signal 'args-out-of-range
             (list (nelisp-ec-current-buffer) start end)))
-  (let ((text (copy-sequence (nelisp-ec-buffer-substring start end)))
-        (i 0) (changed nil))
+  (let* ((source (nelisp-ec-buffer-substring start end))
+         (multi (multibyte-string-p source))
+         (text (if multi (vconcat source) (copy-sequence source)))
+         (i 0) (changed nil))
     (while (< i (length text))
       (when (= (aref text i) fromchar)
         (aset text i tochar)
         (setq changed t))
       (setq i (1+ i)))
     (when changed
-      (let ((saved-point (nelisp-ec-point)))
+      (let ((saved-point (nelisp-ec-point))
+            (text (if multi (concat text) text)))
         (nelisp-ec-goto-char start)
         (nelisp-ec-delete-region start end)
         (nelisp-ec-insert text)
@@ -3661,22 +3664,21 @@ buffer is set, so the host `current-buffer' is unrelated to it."
   (when (or (< start (point-min)) (> end (point-max)))
     (signal 'args-out-of-range (list (current-buffer) start end)))
   (when (and (if (and (fboundp 'nelisp--buffer-multibyte-p)
-                       (nelisp-buffer-p (current-buffer)))
-                  (nelisp--buffer-multibyte-p (current-buffer))
-                (and (boundp 'enable-multibyte-characters)
-                     enable-multibyte-characters))
+                      (nelisp-buffer-p (current-buffer)))
+                 (nelisp--buffer-multibyte-p (current-buffer))
+               (and (boundp 'enable-multibyte-characters)
+                    enable-multibyte-characters))
              (/= (string-bytes (string fromchar))
                  (string-bytes (string tochar))))
     (error "Characters in ‘subst-char-in-region’ have different byte-lengths"))
-  (let ((original-text (buffer-substring start end))
-        (text (buffer-substring start end))
-        (i 0) (changed nil) (first-change nil))
+  (let* ((original-text (buffer-substring start end))
+         (multi (multibyte-string-p original-text))
+         (text (if multi (vconcat original-text)
+                 (copy-sequence original-text)))
+         (i 0) (changed nil) (first-change nil))
     (while (< i (length text))
       (when (= (aref text i) fromchar)
         (unless changed
-          ;; editfns.c Fsubst_char_in_region: the first match calls
-          ;; modify_text (POS, END), whose prepare_to_modify_buffer checks
-          ;; the buffer and the read-only text from there to END.
           (emacs-buffer-builtins--barf-if-buffer-read-only (+ start i) end))
         (aset text i tochar)
         (unless first-change
@@ -3684,10 +3686,9 @@ buffer is set, so the host `current-buffer' is unrelated to it."
         (setq changed t))
       (setq i (1+ i)))
     (when changed
-      (let ((buffer (current-buffer)))
+      (let ((text (if multi (concat text) text))
+            (buffer (current-buffer)))
         (if (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p buffer))
-            ;; Replacing characters in place must not detach or move markers,
-            ;; or shift property intervals as delete-and-insert would do.
             (let* ((full (nelisp-buffer-string buffer))
                    (saved-point (nelisp-point buffer))
                    (replacement (concat (substring full 0 (1- start))
@@ -3697,10 +3698,6 @@ buffer is set, so the host `current-buffer' is unrelated to it."
                    (undo-list buffer-undo-list)
                    (undo-recording (and (not noundo) (not (eq undo-list t))))
                    (undo-records nil))
-              ;; GNU records each replaced character as an insertion range
-              ;; followed by the original character.  Its old-character
-              ;; position sign depends on whether point was just after that
-              ;; character before the replacement.
               (when undo-recording
                 (let ((index 0))
                   (while (< index (length text))
@@ -3709,17 +3706,12 @@ buffer is set, so the host `current-buffer' is unrelated to it."
                             (old-character
                              (substring original-text index (1+ index))))
                         (setq undo-records
-                              (cons
-                               (cons position (1+ position))
-                               (cons
-                                (cons old-character
-                                      (if (= saved-point (1+ position))
-                                          (- position)
-                                        position))
-                                undo-records)))))
+                              (cons (cons position (1+ position))
+                                    (cons (cons old-character
+                                                (if (= saved-point (1+ position))
+                                                    (- position) position))
+                                          undo-records)))))
                     (setq index (1+ index)))
-                  ;; undo.c record_point, before the first change record of
-                  ;; a command.
                   (when (and (null (car-safe undo-list))
                              (fboundp 'files--undo-point-context))
                     (let ((context (files--undo-point-context)))
@@ -3730,17 +3722,16 @@ buffer is set, so the host `current-buffer' is unrelated to it."
                   (unless old-public-modified
                     (setq undo-records
                           (nconc undo-records (list (cons t 0))))))
-                (when (fboundp 'files--note-undoable-change) (files--note-undoable-change))
+                (when (fboundp 'files--note-undoable-change)
+                  (files--note-undoable-change))
                 (setq buffer-undo-list (append undo-records undo-list)))
               (nelisp-buffer--set-text buffer replacement (1- saved-point))
               (setf (nelisp-buffer-pend buffer) nil)
               (nelisp-buffer--bump-tick buffer)
               (setf (nelisp-buffer-modified buffer)
                     (if (and noundo (= (- end first-change) 1))
-                        old-native-modified
-                      t))
+                        old-native-modified t))
               (emacs-buffer-builtins--share-text buffer)
-              ;; The file layer can own a separate saved-modification flag.
               (when (fboundp 'set-buffer-modified-p)
                 (if noundo
                     (if (= (- end first-change) 1)

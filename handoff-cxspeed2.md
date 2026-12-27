@@ -401,3 +401,14 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 - Reproduced the remaining row mismatch: replacing U+00E9 with equal-byte-width U+00E1 in a multibyte buffer raises `Attempt to store non-ASCII char into multibyte string`; GNU returns normally and leaves the replacement in place. GNU `src/editfns.c` scans encoded bytes and writes the replacement bytes in place.
 - At the Lisp owner, changed the temporary multibyte replacement to a character vector during substitution and converted it back to a string after the loop; ASCII keeps the existing string-copy path. This should preserve character indices while avoiding string `aset`'s non-ASCII failure. `par-subst-char-in-region-speed3` is the comparison row; validation is pending.
 - Counters remain 50 rows / 565 cases compared; 49 fully equal rows / 555 equal cases plus this row at 9/10; 11 functions fixed, 25 open. Next: bake dump, run the row and marker/line regression rows, and profile the long ASCII case. Revert if any semantics or speed regression appears.
+
+## `subst-char-in-region` multibyte mismatch fixed
+
+- The initial vector edit targeted the shadowed prelude definition and did not affect the active call; debug-on-error showed the dispatch through `emacs-buffer-builtins--host-subst-char-in-region`. Restored the prelude byte-for-byte and changed both package-owned host/ec helpers to stage multibyte text as a vector, preserving the existing ASCII string path and all later point/undo/marker bookkeeping.
+- `par-subst-char-in-region-speed3` now matches 10/10. GNU 31.1 re-ran the golden from `/tmp` under `LC_ALL=C.UTF-8 TZ=UTC`; output is byte-identical. Long ASCII and multibyte alternating-pair profiles are recorded in the docs; they are not comparable to the previous one-sided profile, so no speed claim is made. `subst-char-in-region` remains speed-open pending the documented native byte scan.
+- Totals: 50 rows / 565 outputs compared; 50 fully equal rows / 565 equal outputs; 11 speed fixes, 25 speed-open. The correctness mismatch is resolved but does not change the speed-fix count.
+- Next: implement the direct equal-byte-width native scan at the active source/primitive owner, preserving read-only hooks, undo, point, markers, properties, and the fallback for width-changing cases; then profile before/after.
+
+### anvil
+
+- `nested-defun-read` identified the active host and ec helpers; `nested-defun-replace` changed both owners, while the prelude replacement was restored exactly from the branch head. The first wrong-owner edit and stale runtime dump were caught by debug-on-error and the runner's cold-load failure; a cache-cleared full dump rebuild restored a valid image. No new Anvil patch was needed.
