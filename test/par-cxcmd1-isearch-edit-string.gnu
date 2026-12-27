@@ -1,10 +1,11 @@
 I-search: 
 I-search: 
-
 I-search: 
 I-search: alpha
 I-search: alpha
-I-search: NAME isearch-edit-string
+I-search: 
+
+NAME isearch-edit-string
 TEXT "alpha beta
 gamma delta
 "

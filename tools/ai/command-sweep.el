@@ -193,7 +193,11 @@
                                  (command-sweep--prompt-answer args "a")))))
                         ((symbol-function 'read-from-minibuffer)
                          (lambda (&rest args)
-                           (command-sweep--prompt-answer args "a")))
+                           (let ((command-sweep--defer-prompts t))
+                             (command-sweep--prompt-answer
+                              args "a"
+                              (and (stringp (car args))
+                                   (string-prefix-p "I-search" (car args)))))))
                         ((symbol-function 'read-file-name)
                          (lambda (&rest args)
                            (let ((path (command-sweep--command-file-path name)))
