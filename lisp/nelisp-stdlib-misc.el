@@ -267,6 +267,10 @@ obarray returned by `obarray-make' for supported iteration."
            (nelisp--obarray-table obarray))
   nil)
 
+
+
+
+
 ;; Rust-min batch 6m (2026-05-06): `error' migrated from Rust to
 ;; elisp.  The previous `bi_error' was a 3-step pipeline:
 ;;   (1) build msg = `bi_format'(format-string, &args[1..]) when
@@ -2698,84 +2702,6 @@ this definition)."
 ;; keeps working without a `(require 'rx)' of its own -- matching real
 ;; Emacs, where `rx' is preloaded.  See vendor/README.md.
 
-(defun abbrev-table-get (&rest arguments)
-  "Get PROP from abbrev TABLE."
-  (unless (= (length arguments) 2)
-    (signal 'wrong-number-of-arguments (list '(2 . 2) (length arguments))))
-  (let ((sym (intern-soft "" (car arguments))))
-    (if sym (get sym (cadr arguments)))))
-(defun abbrev-table-put (&rest arguments)
-  "Set PROP to VALUE in abbrev TABLE."
-  (unless (= (length arguments) 3)
-    (signal 'wrong-number-of-arguments (list '(3 . 3) (length arguments))))
-  (put (intern "" (car arguments)) (cadr arguments) (nth 2 arguments)))
-(defun make-abbrev-table (&rest arguments)
-  "Create an empty abbrev table with optional PROPS."
-  (unless (<= (length arguments) 1)
-    (signal 'wrong-number-of-arguments (list '(0 . 1) (length arguments))))
-  (let ((table (obarray-make))
-        (props (car arguments)))
-    (abbrev-table-put table :abbrev-table-modiff 0)
-    (while (consp props)
-      (abbrev-table-put table (pop props) (pop props)))
-    table))
-(defun abbrev-table-p (&rest arguments)
-  "Return non-nil if OBJECT is an abbrev table."
-  (unless (= (length arguments) 1)
-    (signal 'wrong-number-of-arguments (list '(1 . 1) (length arguments))))
-  (let ((object (car arguments)))
-    (and (obarrayp object)
-         (numberp (abbrev-table-get object :abbrev-table-modiff)))))
-
-(defun abbrev-symbol (&rest arguments)
-  "Return the symbol for ABBREV in abbrev TABLE, if defined."
-  (unless (<= 1 (length arguments) 2)
-    (signal 'wrong-number-of-arguments (list '(1 . 2) (length arguments))))
-  (let* ((abbrev (car arguments))
-         (table (if (cadr arguments) (cadr arguments)
-                  (and (fboundp 'current-buffer-abbrev-table)
-                       (current-buffer-abbrev-table))))
-         (case-fixed (and table (abbrev-table-get table :case-fixed)))
-         (symbol (and table
-                      (or (intern-soft abbrev table)
-                          (and (not case-fixed)
-                               (intern-soft (downcase abbrev) table))))))
-    (and symbol (boundp symbol) (symbol-value symbol) symbol)))
-(defun abbrev-expansion (&rest arguments)
-  "Return the expansion of ABBREV in an abbrev TABLE."
-  (unless (<= 1 (length arguments) 2)
-    (signal 'wrong-number-of-arguments (list '(1 . 2) (length arguments))))
-  (let ((symbol (apply #'abbrev-symbol arguments)))
-    (and symbol (symbol-value symbol))))
-
-(defun define-abbrev (&rest arguments)
-  "Define ABBREV in TABLE with EXPANSION and optional properties."
-  (when (< (length arguments) 3)
-    (signal 'wrong-number-of-arguments
-            (list '(3 . 4) (length arguments))))
-  (let* ((table (nth 0 arguments))
-         (abbrev (nth 1 arguments))
-         (expansion (nth 2 arguments))
-         (hook (nth 3 arguments))
-         (props (nthcdr 4 arguments))
-         (symbol (intern abbrev table)))
-    (set symbol expansion)
-    (fset symbol hook)
-    (while (consp props)
-      (put symbol (pop props) (pop props)))
-    (abbrev-table-put table :abbrev-table-modiff
-                      (1+ (abbrev-table-get table :abbrev-table-modiff)))
-    abbrev))
-(defun abbrev-get (&rest arguments)
-  "Return PROP from abbreviation symbol ABBREV."
-  (unless (= (length arguments) 2)
-    (signal 'wrong-number-of-arguments (list 'abbrev-get (length arguments))))
-  (get (car arguments) (cadr arguments)))
-(defun abbrev-put (&rest arguments)
-  "Set PROP to VALUE on abbreviation symbol ABBREV."
-  (unless (= (length arguments) 3)
-    (signal 'wrong-number-of-arguments (list 'abbrev-put (length arguments))))
-  (put (car arguments) (cadr arguments) (nth 2 arguments)))
 
 (defvar nelisp-stdlib-misc--add-hook-implementation (symbol-function 'add-hook))
 (defvar nelisp-stdlib-misc--remove-hook-implementation (symbol-function 'remove-hook))
@@ -2799,57 +2725,6 @@ this definition)."
   (unless arguments
     (signal 'wrong-number-of-arguments (list '(1 . 2) 0)))
   (apply nelisp-stdlib-misc--provided-mode-derived-implementation arguments))
-
-(defun clear-abbrev-table (&rest arguments)
-  "Undefine all abbreviations in TABLE, leaving it empty."
-  (unless (= (length arguments) 1)
-    (signal 'wrong-number-of-arguments (list '(1 . 1) (length arguments))))
-  (let* ((table (car arguments))
-         (symbol (intern-soft "" table))
-         (properties (and symbol (symbol-plist symbol)))
-         (modiff (abbrev-table-get table :abbrev-table-modiff)))
-    (setq abbrevs-changed t)
-    (obarray-clear table)
-    (let ((new-symbol (intern "" table)))
-      (set new-symbol nil)
-      (setplist new-symbol properties))
-    (abbrev-table-put table :abbrev-table-modiff (1+ modiff))
-    nil))
-(defun copy-abbrev-table (&rest arguments)
-  "Make a new abbrev table with the same abbreviations as TABLE."
-  (unless (= (length arguments) 1)
-    (signal 'wrong-number-of-arguments (list '(1 . 1) (length arguments))))
-  (let ((table (car arguments))
-        (copy (make-abbrev-table)))
-    (mapatoms (lambda (symbol)
-                (unless (string= (symbol-name symbol) "")
-                  (define-abbrev copy (symbol-name symbol)
-                    (symbol-value symbol) (symbol-function symbol))))
-              table)
-    copy))
-
-(defun define-abbrev-table (&rest arguments)
-  "Define TABLENAME as an abbrev table initialized by DEFINITIONS."
-  (unless (>= (length arguments) 2)
-    (signal 'wrong-number-of-arguments (list '(2 . 3) (length arguments))))
-  (let* ((tablename (car arguments))
-         (definitions (cadr arguments))
-         (props (nthcdr 3 arguments))
-         (table (and (boundp tablename) (symbol-value tablename))))
-    (unless table
-      (setq table (make-abbrev-table))
-      (set tablename table)
-      (unless (boundp 'abbrev-table-name-list)
-        (setq abbrev-table-name-list nil))
-      (unless (memq tablename abbrev-table-name-list)
-        (setq abbrev-table-name-list (cons tablename abbrev-table-name-list))))
-    (while (consp props)
-      (unless (cdr props)
-        (error "Missing value for property %S" (car props)))
-      (abbrev-table-put table (pop props) (pop props)))
-    (dolist (definition definitions)
-      (apply #'define-abbrev table definition))
-    nil))
 
 (defvar nelisp-stdlib-misc--substitute-command-keys-implementation
   (symbol-function 'substitute-command-keys))
