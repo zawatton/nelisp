@@ -209,12 +209,13 @@
                          (lambda (&rest args)
                            (let* ((prompt (car args))
                                   (default (cadr args))
+                                  (default-name (cond ((bufferp default) (buffer-name default))
+                                                      ((and (stringp default) (get-buffer default)) default)))
                                   (buffer-prompt
                                    (if (and (= (length args) 3)
-                                            (null (nth 2 args))
-                                            (bufferp default))
+                                            default-name)
                                        (concat (string-remove-suffix ": " prompt)
-                                               " (default " (buffer-name default) "): ")
+                                               " (default " default-name "): ")
                                      prompt)))
                              (command-sweep--prompt-answer
                               (cons buffer-prompt (cdr args))
