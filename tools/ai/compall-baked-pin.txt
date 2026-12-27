@@ -185,7 +185,6 @@ rx--translate-not
 nlre--nat-words-string
 emacs-buffer-builtins--get-text-property
 indirect-function
-mod
 nelisp--cc03-scan-lists-backward
 nelisp--cc03-scan-lists-forward
 nelisp--syntax-comment-before
@@ -382,7 +381,6 @@ emacs-cc-dired-1--read-batch
 nelisp--rris-expand
 cl-typep
 nelisp--rris
-add-face-text-property
 emacs-cc-face-text-1--combine
 nelisp--tp-get-intervals
 nelisp--tp-set-intervals
