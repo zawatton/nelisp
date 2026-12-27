@@ -18,3 +18,10 @@
 (cxelisp-cl-defun-run 'key-sup-nil (lambda () (cxelisp-cl-defun-key-sup 1 :y nil)))
 (cxelisp-cl-defun-run 'key-sup-value (lambda () (cxelisp-cl-defun-key-sup 1 :y 6)))
 (cxelisp-cl-defun-run 'key-repeated (lambda () (cxelisp-cl-defun-key-sup 1 :y 2 :y 3)))
+
+(require 'bytecomp)
+(cl-defun cxelisp-cl-defun-compiled (x &optional (y 4 y-p)) (list x y y-p))
+(let ((compiled (byte-compile (symbol-function 'cxelisp-cl-defun-compiled))))
+  (cxelisp-cl-defun-run 'compiled-default (lambda () (list (cxelisp-cl-defun-compiled 1) (funcall compiled 1))))
+  (cxelisp-cl-defun-run 'compiled-nil (lambda () (list (cxelisp-cl-defun-compiled 1 nil) (funcall compiled 1 nil))))
+  (cxelisp-cl-defun-run 'compiled-value (lambda () (list (cxelisp-cl-defun-compiled 1 8) (funcall compiled 1 8)))))
