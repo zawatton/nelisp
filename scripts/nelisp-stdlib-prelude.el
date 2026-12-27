@@ -1252,6 +1252,13 @@ incremental and non-transactional."
         (nelisp--autoload-do-load-1 autoload name macro-only))
     autoload))
 
+(defun nelisp--require-preserve-match-data (original &rest args)
+  "Call ORIGINAL `require' without exposing regexp matches from its loader."
+  (save-match-data (apply original args)))
+
+(unless (advice-member-p #'nelisp--require-preserve-match-data 'require)
+  (advice-add 'require :around #'nelisp--require-preserve-match-data))
+
 (defun nelisp--package-initialize-preserve-match-data (original &rest args)
   "Call package initialization without exposing compiler match data."
   (save-match-data (apply original args)))
