@@ -38,6 +38,13 @@
 # endif
 #endif
 
+/* glibc 2.42 made speed_t the baud rate itself, so B38400 reads 38400
+   there; nelisp hands the kernel's termios word (015) to ioctl.  */
+#if !defined(__APPLE__) && B38400 == 38400
+#undef B38400
+#define B38400 0000017
+#endif
+
 #define V(name, value) \
   __asm__ volatile ("\n#@ABI " name " %c0" :: "i" ((long) (value)));
 #define C(name) V (#name, name)
