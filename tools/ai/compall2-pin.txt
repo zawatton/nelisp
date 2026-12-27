@@ -537,6 +537,7 @@ nelisp--prn-emacs-char-table
 abbrev--table-symbols
 completion-table-dynamic
 completion-table-with-cache
+completion-table-subvert--impl
 keymap-set-after
 suppress-keymap
 abbrev--describe

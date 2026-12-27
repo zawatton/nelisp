@@ -618,20 +618,47 @@ and t.  Matching honors the standard completion variables."
           (cons 'metadata metadata)
         (complete-with-action action table string predicate)))))
 
-(defun completion-table-with-cache (&rest arguments)
-  "Create a dynamic completion table from function FUN, with cache."
-  (unless (<= 1 (length arguments) 2)
-    (signal 'wrong-number-of-arguments (list '(1 . 2) (length arguments))))
-  (let* ((fun (car arguments))
-         (ignore-case (cadr arguments))
-         last-arg last-result
-         (new-fun
-          (lambda (arg)
-            (if (and last-arg (string-prefix-p last-arg arg ignore-case))
-                last-result
-              (prog1 (setq last-result (funcall fun arg))
-                (setq last-arg arg))))))
-    (completion-table-dynamic new-fun)))
+(defun completion-table-subvert (&rest arguments)
+  "Return a completion table with S1 replaced by S2."
+  (if (= (length arguments) 3)
+      (apply #'completion-table-subvert--impl arguments)
+    (signal 'wrong-number-of-arguments
+            (list '(3 . 3) (length arguments)))))
+
+(defun completion-table-subvert--impl (table s1 s2)
+  "Return a completion table from TABLE with S1 replaced by S2.
+The result is a completion table which completes strings of the
+form (concat S1 S) in the same way as TABLE completes strings of the
+form (concat S2 S)."
+  (lambda (string pred action)
+    (let* ((str (if (string-prefix-p s1 string completion-ignore-case)
+                    (concat s2 (substring string (length s1)))))
+           (res (if str (complete-with-action action table str pred))))
+      (when (or res (eq (car-safe action) 'boundaries))
+        (cond
+         ((eq (car-safe action) 'boundaries)
+          (let ((beg (or (and (eq (car-safe res) 'boundaries) (cadr res)) 0)))
+            `(boundaries
+              ,(min (length string)
+                    (max (length s1)
+                         (+ beg (- (length s1) (length s2)))))
+              . ,(and (eq (car-safe res) 'boundaries) (cddr res)))))
+         ((stringp res)
+          (if (string-prefix-p s2 res completion-ignore-case)
+              (concat s1 (substring res (length s2)))))
+         ((eq action t)
+          (let ((bounds (completion-boundaries str table pred "")))
+            (if (>= (car bounds) (length s2))
+                res
+              (let ((re (concat "\\`"
+                                (regexp-quote (substring s2 (car bounds))))))
+                (delq nil
+                      (mapcar (lambda (c)
+                                (if (string-match re c)
+                                    (substring c (match-end 0))))
+                              res))))))
+         ;; E.g. action=nil and it's the only completion.
+         (res))))))
 
 ;;;; --- minibuffer state / control --------------------------------------
 
