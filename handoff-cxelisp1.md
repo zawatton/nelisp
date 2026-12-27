@@ -766,3 +766,6 @@ Added `cl-multiple-value-bind` macro parity with normalized gensyms and interpre
 
 
 Added `cl-block`/`cl-return-from` macro parity: ten cases compare macroexpansion, interpreted behavior and byte-compiled behavior for early, nested, outer and missing-block returns, values and side effects. Golden is stable and all 10/10 match. Focused tally: 1624 compared, 1609 equal, 15 left (evaluator arity and destructuring macro expansion), seven owner fixes. Next: continue other cl-macs public macros.
+
+
+Added `cl-with-gensyms` macro parity. Ten cases compare normalized macroexpansions, interpreted and byte-compiled results for empty/single/multiple/duplicate names, nested scopes, uniqueness and uninterned identity. Normalization removes gensym symbols and numeric name suffixes. Golden is stable and runtime matches 10/10. Focused tally: 1634 compared, 1619 equal, 15 left (10 evaluator arity outputs, 5 destructuring expansion outputs), seven owner fixes. Next: continue cl-macs public macros.
