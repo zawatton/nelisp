@@ -1,0 +1,10 @@
+(seq-min '(3 1 2)) => 1
+(seq-max [2 8 4]) => 8
+(seq-min [2 8 4]) => 2
+(seq-max '(3 9 1)) => 9
+(seq-min nil) => (error (wrong-number-of-arguments #<subr min> 0))
+(seq-max "abc") => 99
+(if (memq (seq-random-elt '(a b c)) '(a b c)) t nil) => t
+(if (memq (seq-random-elt [a b c]) '(a b c)) t nil) => t
+(if (memq (seq-random-elt "abc") '(97 98 99)) t nil) => t
+(seq-random-elt nil) => (error (error "Sequence cannot be empty"))
