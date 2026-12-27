@@ -543,6 +543,9 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   (load (concat repo-root "/scripts/nemacs-runtime-frame-tab-preload.el")
         nil 'no-message t t)
   (nemacs-runtime-image-preload--install-daily-driver-core)
+  ;; vc-hooks.el was read before menu-bar.el's tools menu existed here.
+  (when (fboundp 'emacs-parity-shims--install-vc-tools-menu)
+    (emacs-parity-shims--install-vc-tools-menu))
   ;; The bootstrap can replay rx's definitions and feature as data,
   ;; bypassing the normal after-load callback used by a bare reader.
   (when (featurep 'rx)
