@@ -15,11 +15,11 @@
 # name the host Emacs lacks (oracle gap) or whose calls all abort is neither
 # new nor stale.
 #
-# Host-dependent entries: acos asin atan cos sin tan.  On the CI runner
-# (ubuntu-26.04) all 3 cases of each disagree; the runtime answers
-# (nelisp-unsupported-primitive acos) where its libm call does not work.
-# On Debian 13 (glibc 2.41) they agree, so a local run reports exactly
-# these six as stale.  Keep them until the libm call works on the runner.
+# Build-dependent entries: acos asin atan cos sin tan.  The default
+# (static) reader, which CI builds, has no native libm arms and answers
+# (nelisp-unsupported-primitive acos) and the like.  A binary built with
+# NELISP_READER_DYNAMIC=1 agrees with GNU, so a run on it reports exactly
+# these six as stale.  Keep them while the default reader is static.
 Snarf-documentation
 abbrev-mode
 abort-if-file-too-large
