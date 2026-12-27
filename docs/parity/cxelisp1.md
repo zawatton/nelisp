@@ -83,6 +83,8 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | generator / `iter-yield-from` | Nested delegation under lexical binding | 5 | 5 | 0 | `par-cxelisp1-generator-macro` compares normalized expansions and interpreted/byte-compiled behavior and passes 5/5 on the rebuilt runtime. |
 
 
+| DOM helper mutation | `dom-remove-node` and the underlying destructive `delq` effect | 12 | 12 | 1 | `par-cxelisp1-dom-helpers` has one wrong parent-list mutation in the prebuilt image. GNU's `dom-remove-node` calls destructive `delq`; loading the current `delq` owner form from `scripts/nelisp-stdlib-prelude.el` restores the expected DOM mutation and passes 12/12. |
+
 ## Requested library inventory
 
 The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `map`, `subr-x`, `pcase`, `gv`, `generator`, `thunk`, `ring`, `avl-tree`, `rx`, `let-alist`, `inline`, `nadvice`, `eieio`, `cl-generic`, `cl-print`, `text-property-search`, `time-date`, `iso8601`, `parse-time`, `json`, `xml`, `dom`, `url-parse`, `url-util`, `base64`, `color`, `format-spec`, `ansi-color`, `ansi-osc`, comint helpers, `tabulated-list`, `ewoc`, `wid-edit`, and `button`. The measured rows below are a partial sample; they are not an exhaustive per-function census.
