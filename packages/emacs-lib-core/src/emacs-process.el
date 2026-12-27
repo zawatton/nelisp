@@ -2034,7 +2034,8 @@ Return nil for none, t for both, or the side that gets a pipe instead
     ;; fires the sentinel; keep it in step so the old value is not used.
     (when (and (fboundp 'process-put) (not (emacs-process--core-owned-p process)))
       (condition-case nil (process-put process :filter filter) (error nil)))
-    filter)
+    ;; GNU returns the function now installed, the default one for nil.
+    (or filter #'internal-default-process-filter))
    (t (emacs-process--delegate 'set-process-filter (list process filter)))))
 
 (defun emacs-process-set-process-sentinel (process sentinel)
@@ -2049,7 +2050,8 @@ Return nil for none, t for both, or the side that gets a pipe instead
     ;; fires the sentinel; keep it in step so the old value is not used.
     (when (and (fboundp 'process-put) (not (emacs-process--core-owned-p process)))
       (condition-case nil (process-put process :sentinel sentinel) (error nil)))
-    sentinel)
+    ;; GNU returns the function now installed, the default one for nil.
+    (or sentinel #'internal-default-process-sentinel))
    (t (emacs-process--delegate 'set-process-sentinel
                                (list process sentinel)))))
 
