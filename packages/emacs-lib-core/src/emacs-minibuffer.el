@@ -1821,6 +1821,26 @@ that always returns a string and never `read's it back."
                        predicate require-match nil 'buffer-name-history
                        default))))
 
+(defun read-answer (question answers)
+  "Read a long answer from ANSWERS in response to QUESTION.
+Return the matching answer string."
+  (unless (listp answers)
+    (signal 'wrong-type-argument (list 'listp answers)))
+  (let* ((answers-with-help
+          (if (assoc "help" answers)
+              answers
+            (append answers '(("help" ?? "show this help message")))))
+         (answers-without-help
+          (assoc-delete-all "help" (copy-alist answers-with-help)))
+         (prompt
+          (format "%s(%s) " question
+                  (mapconcat #'car answers-with-help ", ")))
+         (answer nil))
+    (while (not (assoc answer answers-without-help))
+      (princ prompt)
+      (setq answer (downcase (nelisp--stdin-read-line))))
+    answer))
+
 (defun emacs-minibuffer-read-command (prompt &optional default)
   "Read a command name from the minibuffer and return its symbol."
   (unless (stringp prompt)
