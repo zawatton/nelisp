@@ -79,7 +79,16 @@ headless runtime cannot answer Emacs's own confirmation prompt."
   '(unless (advice-member-p #'nelisp--cycle-spacing-preserve-match-data 'cycle-spacing)
      (advice-add 'cycle-spacing :around #'nelisp--cycle-spacing-preserve-match-data)))
 (defun nelisp--cua-mode-preserve-match-data (original &rest args)
-  (save-match-data (apply original args)))
+  (let ((interactivep
+         (or (called-interactively-p 'interactive)
+             (and (boundp 'emacs-command-loop--called-interactively)
+                  (eq emacs-command-loop--called-interactively 'cua-mode))))
+        (old-message (and (fboundp 'current-message) (current-message))))
+    (prog1 (save-match-data (apply original args))
+      (when (and interactivep
+                 (or (not (fboundp 'current-message))
+                     (equal old-message (current-message))))
+        (message "Cua mode %sabled" (if cua-mode "en" "dis"))))))
 (eval-after-load 'cua-base
   '(unless (advice-member-p #'nelisp--cua-mode-preserve-match-data 'cua-mode)
      (advice-add 'cua-mode :around #'nelisp--cua-mode-preserve-match-data)))
