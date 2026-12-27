@@ -1,0 +1,18 @@
+;;; par-cxelisp1-cl-assoc-if.el --- cl-assoc-if parity -*- lexical-binding: t; -*-
+(require 'cl-lib)
+(dolist (form '((cl-assoc-if #'numberp '((a . x) (2 . y) (3 . z)))
+                (cl-assoc-if #'symbolp '((1 . x) (a . y) (b . z)))
+                (cl-assoc-if #'null '((a . x) (nil . y)))
+                (cl-assoc-if #'numberp nil)
+                (cl-assoc-if #'numberp '((a . x) (b . y)))
+                (cl-assoc-if #'numberp '((a . 1) (b . 2)) :key #'cdr)
+                (cl-assoc-if #'numberp '((a 1) (b 2)) :key #'cadr)
+                (cl-assoc-if #'stringp '((a . "x") (b . "y")) :key #'cdr)
+                (cl-assoc-if #'numberp '((a . x) (2 . y)) :key #'car)
+                (cl-assoc-if #'numberp '((a . x) . bad))
+                (cl-assoc-if #'numberp 42)
+                (cl-assoc-if #'numberp '((a . 1)) :unknown t)))
+  (prin1 (condition-case err
+             (list form (eval form))
+           (error (list form 'error (car err) (cdr err)))))
+  (terpri))

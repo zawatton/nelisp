@@ -700,3 +700,6 @@ Added dedicated `cl-intersection` coverage using GNU `cl-seq.el`'s implementatio
 
 
 Added `cl-union` parity from GNU `cl-seq.el`: thirteen guarded calls cover empty/equal/duplicate inputs, numbers/strings, custom `:test`/`:test-not`/`:key`, argument preservation, bad keywords, dotted and wrong-type inputs. Golden is stable; runtime matches 13/13. Focused tally: 1358 compared, 1348 equal, 10 left outputs in the shared arity diagnostic group, seven owner fixes. Next: continue the unmentioned public cl-seq helpers.
+
+
+Added an independent `cl-assoc-if` row after reading GNU `cl-seq.el`. Twelve guarded cases cover key predicates, empty/no match, `:key`, dotted alists and invalid list/keyword inputs. Golden is stable and the runtime matches 12/12. Focused tally: 1370 compared, 1360 equal, 10 left output rows from the evaluator function-object error group, seven owner fixes. Next: `cl-assoc-if-not`/other predicate association variants.
