@@ -277,3 +277,6 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 
 | time-date / iso8601 / parse-time sweep | 4 existing rows covering parsing, formatting, time arithmetic, ISO8601 forms and string-oriented parse-time | 51 | 51 | 0 | All selected UTC-stable dates, offsets and malformed inputs match the GNU goldens. |
+
+
+| pcase / gv / ring / avl-tree / generator / thunk / EIEIO / cl-generic / cl-print / inline / nadvice sweep | 21 existing rows covering sequence storage, dispatch, expansion, lifecycle and advice behavior | 259 | 259 | 0 | All selected rows match GNU, including macro expansion and interpreted/byte-compiled cases represented in these tests. |

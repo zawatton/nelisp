@@ -553,3 +553,6 @@ Editor helper continuation: swept the seven existing comint/tabulated-list/ewoc/
 
 
 Time continuation: four rows for `time-date`, `iso8601`, and `parse-time` matched 51/51. The next requested surfaces are `pcase`, `gv`, `ring`/`avl-tree`, `generator`/`thunk`, EIEIO/cl-generic, and print/inline/nadvice; continue those with targeted rows and source review. The 21,695 prior additional calls remain equal; this adds 51 equal calls.
+
+
+Macro/sequence continuation: swept 21 rows for `pcase`, `gv`, `ring`, `avl-tree`, `generator`, `thunk`, EIEIO, `cl-generic`, `cl-print`, `inline`, and `nadvice`; 259/259 calls match. Totals for the additional library sweeps in this continuation: 22,136 compared, 22,136 equal, 0 fixed, 0 left. Correction to an earlier note: the pre-macro subtotal was 21,877 (not 21,695). The 161-row cxelisp corpus remains 160 equal/1 left with four owner-source rows loaded; nested-env2 remains 12/9. Next: continue remaining requested libraries and fill per-public-function gaps, then revisit seq-mapn's representation design and run final gates only when the census is ready.
