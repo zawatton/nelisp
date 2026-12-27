@@ -4095,3 +4095,24 @@ The obsolete NOERROR argument is accepted and ignored."
      (list (if (equal val "") var (intern val)))))
   (add-variable-watcher variable #'debug--implement-debug-watch))
 (defalias 'debug-watch #'debug-on-variable-change)
+(defun debug--variable-list ()
+  "List variables currently set for debug on set."
+  (let ((vars nil))
+    (mapatoms
+     (lambda (symbol)
+       (when (memq #'debug--implement-debug-watch (get symbol #'watchers))
+         (push symbol vars))))
+    vars))
+(defun cancel-debug-on-variable-change (&optional variable)
+  "Undo debug-on-variable-change for VARIABLE, or all watched variables."
+  (interactive
+   (list (let ((name
+                (completing-read
+                 (format-prompt "Cancel debug on set for variable" "all variables")
+                 (mapcar #'symbol-name (debug--variable-list)) nil t)))
+           (when (and name (not (string= name ""))) (intern name)))))
+  (if variable
+      (remove-variable-watcher variable #'debug--implement-debug-watch)
+    (message "Canceling debug-watch for all variables")
+    (mapc #'cancel-debug-watch (debug--variable-list))))
+(defalias #'cancel-debug-watch #'cancel-debug-on-variable-change)
