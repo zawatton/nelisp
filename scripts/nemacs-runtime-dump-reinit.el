@@ -124,6 +124,28 @@ and EMACSDOC override, as in GNU."
                     (delete (file-name-as-directory info-dir)
                             Info-directory-list)))))))
 
+(defun nemacs-runtime-dump-reinit--view-help-file-reset-locals
+    (original &rest args)
+  "Reapply file-local settings after VIEW-HELP-FILE chooses a major mode."
+  (prog1 (apply original args)
+    (when (and (fboundp 'hack-local-variables) (buffer-file-name))
+      (let ((enable-local-variables :safe)
+            (enable-local-eval nil)
+            (enable-dir-local-variables nil))
+        (hack-local-variables)))))
+
+(defun nemacs-runtime-dump-reinit--install-view-help-file-advice ()
+  "Install the file-local refresh used by help file viewers."
+  (if (fboundp 'view-help-file)
+      (unless (advice-member-p
+               #'nemacs-runtime-dump-reinit--view-help-file-reset-locals
+               'view-help-file)
+        (advice-add 'view-help-file :around
+                    #'nemacs-runtime-dump-reinit--view-help-file-reset-locals))
+    (eval-after-load 'help
+      '(advice-add 'view-help-file :around
+                   #'nemacs-runtime-dump-reinit--view-help-file-reset-locals))))
+
 (defvar nemacs-runtime-dump-reinit--local-path nil
   "Pair of the bake root and a snapshot of its unique tree-local load path.")
 
@@ -568,6 +590,7 @@ the Lisp watcher registry."
   ;; The Windows image holds the bake environment's shell; use this process's.
   (when (fboundp 'emacs-process-windows-init-shell)
     (emacs-process-windows-init-shell))
+  (nemacs-runtime-dump-reinit--install-view-help-file-advice)
   t)
 
 (defconst nemacs-runtime-dump--required-fx-names
