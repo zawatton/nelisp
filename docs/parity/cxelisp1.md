@@ -152,4 +152,6 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 | subr-x pixel width and truncation | `string-pixel-width`, `truncate-string-pixelwise` | 12 | 12 | 0 | Covers empty, ASCII/multibyte, buffer, nil/wrong type, width boundaries and ellipsis; all match in batch. |
 
-| cl-defun arguments | `cl-defun` | 16 | 13 | 0 | Required/optional arguments, supplied-p variables, `&aux`, and keyword cases match interpreted. Three byte-compiled optional/supplied-p calls fail with `invalid-function`; see handoff. |
+| cl-defun arguments | `cl-defun` | 19 | 19 | 0 | Required/optional arguments, supplied-p variables, `&aux`, keyword cases, interpreted/byte-compiled calls, and normalized macroexpansion match. |
+
+| Obarray iteration | `mapatoms` | 10 | 10 | 0 | Wrong obarrays, empty/private tables, callback mutation, symbol membership, callback errors, and nil return match. |

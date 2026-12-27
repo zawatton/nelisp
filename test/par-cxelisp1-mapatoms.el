@@ -1,0 +1,15 @@
+;;; -*- lexical-binding: t; -*-
+(defun cxelisp-mapatoms-run (name thunk)
+  (condition-case err
+      (princ (format "%S %S\n" name (funcall thunk)))
+    (error (princ (format "%S (error %S %S)\n" name (car err) (cdr err))))))
+(cxelisp-mapatoms-run 'nil-obarray (lambda () (let ((obarray nil)) (mapatoms #'ignore))))
+(cxelisp-mapatoms-run 'explicit-nil (lambda () (mapatoms #'ignore nil)))
+(cxelisp-mapatoms-run 'integer-obarray (lambda () (mapatoms #'ignore 3)))
+(cxelisp-mapatoms-run 'vector-obarray (lambda () (mapatoms #'ignore [a b])))
+(cxelisp-mapatoms-run 'empty-private (lambda () (mapatoms #'ignore (obarray-make 16))))
+(cxelisp-mapatoms-run 'private-two (lambda () (let ((o (obarray-make 16))) (intern "cx-map-a" o) (intern "cx-map-b" o) (let (seen) (mapatoms (lambda (s) (push (symbol-name s) seen)) o) (sort seen #'string<)))))
+(cxelisp-mapatoms-run 'mutation-snapshot (lambda () (let ((o (obarray-make 64)) seen started) (dolist (n '("cx-map-a" "cx-map-b" "cx-map-c" "cx-map-d")) (intern n o)) (mapatoms (lambda (s) (push (symbol-name s) seen) (unless started (setq started t) (intern "cx-map-new" o))) o) (length (delete "cx-map-new" seen)))))
+(cxelisp-mapatoms-run 'bad-function (lambda () (mapatoms 3 (obarray-make 8))))
+(cxelisp-mapatoms-run 'empty-return (lambda () (mapatoms #'ignore (obarray-make 8))))
+(cxelisp-mapatoms-run 'private-return (lambda () (let ((o (obarray-make 8))) (intern "cx-map-last" o) (mapatoms #'ignore o))))

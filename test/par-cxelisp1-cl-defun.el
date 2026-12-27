@@ -25,3 +25,5 @@
   (cxelisp-cl-defun-run 'compiled-default (lambda () (list (cxelisp-cl-defun-compiled 1) (funcall compiled 1))))
   (cxelisp-cl-defun-run 'compiled-nil (lambda () (list (cxelisp-cl-defun-compiled 1 nil) (funcall compiled 1 nil))))
   (cxelisp-cl-defun-run 'compiled-value (lambda () (list (cxelisp-cl-defun-compiled 1 8) (funcall compiled 1 8)))))
+
+(cxelisp-cl-defun-run 'macroexpand (lambda () (macroexpand-all '(cl-defun cxelisp-cl-defun-expansion (x &optional (y 4 y-p)) (list x y y-p)))))
