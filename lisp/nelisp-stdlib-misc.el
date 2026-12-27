@@ -1655,6 +1655,9 @@ splicing, is the honest match for Emacs's own documented contract.
      ((nelisp--plist-p map)
       (let ((cur map))
         (while cur (funcall function (car cur) (cadr cur)) (setq cur (cddr cur)))))
+     ((arrayp map)
+      (dotimes (index (length map))
+        (funcall function index (aref map index))))
      (t (dolist (pair map) (funcall function (car pair) (cdr pair)))))
     nil))
 
