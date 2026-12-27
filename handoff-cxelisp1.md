@@ -820,3 +820,5 @@ Added `map-values-apply` coverage from GNU `map.el`: 12 cases cover nil, alist, 
 Added `string-trim-right` coverage from GNU `subr.el`: 14 calls cover default/custom regexp, no match, empty/whitespace, leading content, Unicode and unibyte strings, wrong type and invalid regexp. Stable golden; 14/14 match. Focused tally: 1927 compared, 1902 equal, 25 left, 11 owner fixes. Next: continue per-function coverage of the requested libraries.
 
 Added `string-trim-left` coverage from GNU `subr.el`: 14 calls cover default/custom regexp, no match, empty/whitespace, trailing content, Unicode and unibyte strings, wrong type and invalid regexp. Stable golden; 14/14 match. Focused tally: 1941 compared, 1916 equal, 25 left, 11 owner fixes. Next: continue per-function coverage in the requested libraries.
+
+Added `string-trim` coverage from GNU `subr.el`: 15 calls cover default and independent custom left/right patterns, empty/whitespace, Unicode and unibyte strings, no match, wrong type and invalid regexps. Stable golden; 15/15 match. Focused tally: 1956 compared, 1931 equal, 25 left, 11 owner fixes. Next: continue per-function coverage in the remaining requested libraries.
