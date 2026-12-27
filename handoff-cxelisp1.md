@@ -914,3 +914,6 @@ Added `par-cxelisp1-cl-substitute` with 16 guarded calls covering list/string/ve
 
 
 Added `par-cxelisp1-cl-tree-equal` with 14 guarded calls covering atoms, nested/improper cons trees, eql leaf differences, custom `:test`, `:test-not`, `:key`, invalid keywords, and vector inputs. Read GNU `cl-tree-equal` and its recursive helper in `cl-seq.el`; stable golden, direct rowdiff 14/14, and selfgate 14/14. Focused tally: 2346 compared, 2319 equal, 27 left, 20 owner fixes. Next: continue uncovered names in the requested libraries.
+
+
+Added `par-cxelisp1-cl-substitute-predicates` with 24 guarded calls across `cl-substitute-if` and `cl-substitute-if-not`. It covers list/vector/string sequences, count and from-end, ranges, keys, empty/no-match cases, dotted sequences, invalid predicates/keywords, and input preservation. Read both GNU wrappers in `cl-seq.el`; stable golden, direct rowdiff 24/24, and selfgate 24/24. Focused tally: 2370 compared, 2343 equal, 27 left, 20 owner fixes. Next: continue uncovered `cl-seq` and other requested-library names.
