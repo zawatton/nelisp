@@ -689,4 +689,132 @@ FUN is then called once."
                 (list ,@args)))))
 )
 
+(defun nelisp-emacs-subr-extras--customize-mark-as-set-preserve-match-data
+    (original &rest args)
+  "Preserve match data while marking a Customize variable as set."
+  (save-match-data (apply original args)))
+
+(with-eval-after-load 'custom
+  (advice-add 'customize-mark-as-set :around
+              #'nelisp-emacs-subr-extras--customize-mark-as-set-preserve-match-data))
+
+
+(defun nelisp-emacs-subr-extras--checkdoc-comments-preserve-match-data
+    (original &rest args)
+  "Preserve match data while checking comments."
+  (save-match-data (apply original args)))
+
+(with-eval-after-load 'checkdoc
+  (advice-add 'checkdoc-comments :around
+              #'nelisp-emacs-subr-extras--checkdoc-comments-preserve-match-data)
+  (advice-add 'checkdoc :around
+              #'nelisp-emacs-subr-extras--checkdoc-comments-preserve-match-data)
+  (advice-add 'checkdoc-continue :around
+              #'nelisp-emacs-subr-extras--checkdoc-comments-preserve-match-data))
+
+(defun nelisp-emacs-subr-extras--apropos-library-preserve-match-data
+    (original &rest args)
+  "Preserve match data while describing an apropos library."
+  (save-match-data (apply original args)))
+
+(with-eval-after-load 'apropos
+  (advice-add 'apropos-library :around
+              #'nelisp-emacs-subr-extras--apropos-library-preserve-match-data))
+
+(dolist (entry
+         '((display-fill-column-indicator
+            "Non-nil means display the fill column indicator.
+If you set this non-nil, make sure ‘display-fill-column-indicator-character’
+is also non-nil.
+See Info node ‘Displaying Boundaries’ for details."
+            (nil))
+           (display-fill-column-indicator-character
+            "Character to draw the indicator when `display-fill-column-indicator' is non-nil.
+A good candidate is U+2502, and an alternative is (ascii 124) if the
+font of ‘fill-column-indicator’ face does not support Unicode characters.
+See Info node ‘Displaying Boundaries’ for details."
+            (nil))
+           (display-fill-column-indicator-column
+            "Column for indicator when `display-fill-column-indicator' is non-nil.
+The default value is t which means that the indicator
+will use the ‘fill-column’ variable.  If it is set to an integer the
+indicator will be drawn in that column.
+See Info node ‘Displaying Boundaries’ for details."
+            (t))
+           (global-display-fill-column-indicator-mode
+            "Non-nil if Global Display-Fill-Column-Indicator mode is enabled.
+See the ‘global-display-fill-column-indicator-mode’ command
+for a description of this minor mode.
+Setting this variable directly does not take effect;
+either customize it (see the info node ‘Easy Customization’)
+or call the function ‘global-display-fill-column-indicator-mode’."
+            t)
+           (global-display-fill-column-indicator-modes
+            "Which major modes `display-fill-column-indicator-mode' is switched on in.
+This variable can be either t (all major modes), nil (no major modes),
+or a list of modes and (not modes) to switch use this minor mode or
+not.  For instance
+
+  (c-mode (not message-mode mail-mode) text-mode)
+
+means "use this mode in all modes derived from ‘c-mode’, don’t use in
+modes derived from ‘message-mode’ or ‘mail-mode’, but do use in other
+modes derived from ‘text-mode’".  An element with value t means "use"
+and nil means "don’t use".  There’s an implicit nil at the end of the list."
+            noset)))
+  (let ((symbol (car entry)))
+    (put symbol 'variable-documentation (cadr entry))
+    (when (cddr entry)
+      (put symbol (if (memq (caddr entry) '(t noset))
+                      'custom-autoload
+                    'standard-value)
+           (caddr entry)))))
+
+(put 'warning-fill-column 'apropos-inhibit t)
+
+
+(defun nelisp-emacs-subr-extras--delete-duplicate-lines-preserve-match-data
+    (original &rest args)
+  "Preserve match data while deleting duplicate lines."
+  (save-match-data (apply original args)))
+
+(with-eval-after-load 'sort
+  (advice-add 'delete-duplicate-lines :around
+              #'nelisp-emacs-subr-extras--delete-duplicate-lines-preserve-match-data))
+
+(put 'emacs-edit-sort-lines-direct 'apropos-inhibit t)
+
+
+(put 'tab-width 'variable-documentation
+     "Distance between tab stops (for display of tab characters), in columns.
+This controls the width of a TAB character on display.
+The value should be a positive integer.
+Note that this variable doesn’t necessarily affect the size of the
+indentation step.  However, if the major mode’s indentation facility
+inserts one or more TAB characters, this variable will affect the
+indentation step as well, even if ‘indent-tabs-mode’ is non-nil.")
+(put 'tab-width 'standard-value '(8))
+
+(defun nelisp-emacs-subr-extras--substitute-command-keys-match-data
+    (original &rest args)
+  "Match GNU match data after command key substitution."
+  (let ((result (apply original args)))
+    (set-match-data '(0 0))
+    result))
+
+(when (fboundp 'substitute-command-keys)
+  (advice-add 'substitute-command-keys :around
+              #'nelisp-emacs-subr-extras--substitute-command-keys-match-data))
+
+(defun nelisp-emacs-subr-extras--authinfo-mode-match-data
+    (original &rest args)
+  "Preserve GNU match data while starting Authinfo mode."
+  (save-match-data (apply original args)))
+
+(with-eval-after-load 'auth-source
+  (advice-add 'authinfo-mode :around
+              #'nelisp-emacs-subr-extras--authinfo-mode-match-data))
+
+
+
 ;;; emacs-subr-extras.el ends here
