@@ -436,3 +436,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | seq-count | 12 nil/list/vector/multibyte/unibyte, dotted/invalid sequence and callback cases | 12 | 12 | 0 | GNU counts matching values in sequence order; selected inputs and errors match. |
 
 | seq-find | 12 empty/default, first/middle/last/no-match, list/vector/Unicode/unibyte and invalid sequence/predicate cases | 12 | 12 | 0 | GNU first-match and fallback default behavior match. |
+
+| seq-reduce | 12 empty, numeric/list/string/vector/multibyte/unibyte, nil values, accumulator order and invalid inputs | 12 | 12 | 0 | GNU accumulator-first fold order and initial-value behavior match. |
