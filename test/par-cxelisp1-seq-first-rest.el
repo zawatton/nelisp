@@ -1,0 +1,13 @@
+;;; par-cxelisp1-seq-first-rest.el --- seq-first/rest parity -*- lexical-binding: t; -*-
+(require 'seq)
+(dolist (form '((seq-first nil) (seq-first '(a b)) (seq-first [a b])
+                (seq-first "abc") (seq-first "aé中")
+                (seq-first (unibyte-string 97 98)) (seq-first [])
+                (seq-first "") (seq-first 9) (seq-first '(a . b))
+                (seq-rest nil) (seq-rest '(a b c)) (seq-rest [a b c])
+                (seq-rest "abc") (seq-rest "aé中")
+                (seq-rest (unibyte-string 97 98)) (seq-rest [])
+                (seq-rest "") (seq-rest 9) (seq-rest '(a . b))))
+  (prin1 (list form (condition-case err (list 'ok (eval form t))
+                       (error (list 'error (car err) (cdr err))))))
+  (terpri))
