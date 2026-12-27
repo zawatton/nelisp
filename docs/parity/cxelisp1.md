@@ -305,3 +305,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | seq-each alias | list/vector/string/empty/improper, callback order, return value, callback errors, multibyte/unibyte | 12 | 12 | 1 | Fixed the boot prelude alias to `seq-do`; startup now exposes `seq-each` and preserves GNU callback order, return value and errors. |
 
 | cl-gcd | zero/one/many integer arguments, signs, large bignums, zero values and wrong types | 12 | 12 | 0 | GNU returns the nonnegative greatest common divisor, using 0 for no arguments; all selected values and error data match. |
+
+| cl-lcm | zero/one/many integer arguments, signs, large bignums, zero values and wrong types | 13 | 13 | 0 | GNU returns the nonnegative least common multiple, using 1 for no arguments and 0 when an argument is zero; selected values and errors match. |

@@ -658,3 +658,6 @@ Fixed missing public `seq-each` at the boot prelude owner: minimal `(seq-each #'
 
 
 Added a dedicated `cl-gcd` row after reading GNU `cl-extra.el`: 12 guarded calls cover no/one/many arguments, negative and zero inputs, large bignums, and invalid number types. Golden is stable and the configured runtime matches 12/12. Focused tally now 1174 compared, 1173 equal, 1 left, 7 owner fixes. Next: `cl-lcm`.
+
+
+Added dedicated `cl-lcm` parity after reviewing GNU `cl-extra.el`: thirteen guarded calls cover no/one/many arguments, signs, zero, large bignums and wrong types. The stable golden and runtime comparison match 13/13. Focused tally is 1187 compared, 1186 equal, 1 left (`seq-mapn` error object), 7 owner fixes. Next: continue uncovered `cl-extra` public helpers; fbound census currently confirms 67 GNU cl-extra names and no missing runtime names.
