@@ -412,3 +412,15 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - `nested-defun-read` identified the active host and ec helpers; `nested-defun-replace` changed both owners, while the prelude replacement was restored exactly from the branch head. The first wrong-owner edit and stale runtime dump were caught by debug-on-error and the runner's cold-load failure; a cache-cleared full dump rebuild restored a valid image. No new Anvil patch was needed.
+
+
+## `line-number-at-pos` nil fast path WIP
+
+- Read GNU `src/fns.c` `Fline_number_at_pos`: omitted/nil POS uses current PT directly; explicit positions alone take fixnum/range checks. The runtime owner is `line-number-at-pos` in `scripts/nelisp-stdlib-prelude.el`; nil now skips `nelisp-buffer-size` and its range check. Explicit position/marker/narrowing and error paths retain their previous code.
+- Extended `par-line-number-at-pos-speed3` with explicit nil and nil at narrowed point-min. GNU 31.1 golden regenerated from `/tmp` under `LC_ALL=C.UTF-8 TZ=UTC`; comparison passed 10/10. Existing short, long, multibyte, marker, absolute, type-error and range-error cases remain in the row.
+- Profile baseline on baked runtime: 7,344.5 instructions/op, 1,000 calls. Loading the edited def into the older prebuilt dump measured 85,649.3, due to its interpreted reload path; this comparison is invalid and no speed fix is claimed. `bake-runtime-dump` with old `target/nelisp` failed once at `void-function nelisp--gb-edit`. The forced dynamic build is running; next: if it completes, bake the current source, collect same-image baseline/current counts and affected row profiles; otherwise record the error and leave this WIP uncounted.
+- Totals: 50 comparison rows / 567 outputs, all equal; 11 speed fixes, 25 speed-open. This WIP does not increment the speed-fix count.
+
+### anvil
+
+- `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, `file-read`, and `file-replace-string` used for the owner and test. `defs-winner` required an ordered-files argument; the optional index remained empty. No Anvil patch added.
