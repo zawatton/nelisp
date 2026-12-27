@@ -606,7 +606,15 @@ and t.  Matching honors the standard completion variables."
                   (current-buffer))))
           (complete-with-action action (funcall fun string) string predicate))))))
 
-(defun completion-table-with-metadata (&rest arguments)
+(defvar emacs-minibuffer-builtins--original-read-char-choice
+  (and (fboundp 'read-char-choice)
+       (symbol-function 'read-char-choice)))
+(defun read-char-choice (&rest arguments)
+  "Read and return one of the characters in CHARS, prompting with PROMPT."
+  (unless (<= 2 (length arguments) 3)
+    (signal 'wrong-number-of-arguments
+            (list '(2 . 3) (length arguments))))
+  (apply emacs-minibuffer-builtins--original-read-char-choice arguments))
   "Return new completion TABLE with METADATA.\nMETADATA should be an alist of completion metadata.  See\n`completion-metadata'  for a list of supported metadata."
   (unless (= (length arguments) 2)
     (signal 'wrong-number-of-arguments

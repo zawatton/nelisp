@@ -552,3 +552,5 @@ yes-or-no-p
 y-or-n-p
 emacs-minibuffer-read-command
 read-answer
+read-char-choice
+minibuffer-prompt-end
