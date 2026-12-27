@@ -1,0 +1,20 @@
+;; -*- lexical-binding: t; -*-
+(when (fboundp 'nelisp-ec-buffer-p)
+  (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-keymap-builtins.el"
+                               (file-name-directory load-file-name))))
+(require 'help)
+(with-temp-buffer
+  (insert "abcx")
+  (goto-char 1)
+  (search-forward "x")
+  (let ((before (match-data t))
+        (value (substitute-command-keys "plain text")))
+    (princ (format "PLAIN=%S BEFORE=%S AFTER=%S" value before (match-data t)))
+    (terpri)))
+(let ((map (make-sparse-keymap)))
+  (define-key map (kbd "C-c C-c") 'picture-mode-exit)
+  (use-local-map map)
+  (set-match-data nil)
+  (let ((value (substitute-command-keys "Type \\[picture-mode-exit]")))
+    (princ (format "KEYS=%S MATCH=%S" value (match-data t)))
+    (terpri)))

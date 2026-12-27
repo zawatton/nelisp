@@ -1159,9 +1159,10 @@ documentation links use ORIGINAL."
           (string-search "\\{" string))
       (funcall original string no-face include-menus)
     (let ((style (text-quoting-style))
+            (saved-match-data (match-data t))
             (map overriding-local-map)
             (length (length string))
-            (start 0) (position 0)
+            (start 0) (position 0) last-search-end
             chunks)
         (while (setq position (string-match "[\\`']" string position))
           (let* ((character (aref string position))
@@ -1195,7 +1196,7 @@ documentation links use ORIGINAL."
                     (let* ((command (intern (substring string (+ position 2) end)))
                            (keys (or (where-is-internal command (and map (list map)) t)
                                      (and map (where-is-internal command map t)))))
-                      (when keys (set-match-data (list 0 0)))
+                      ;; The final buffer-backed match is restored after the fast path.
                       (setq next (1+ end))
                       (if keys
                           (if no-face (key-description keys)
@@ -1214,14 +1215,22 @@ documentation links use ORIGINAL."
                    ((eq character ?\`)
                     (cond ((eq style 'curve) "‘") ((eq style 'straight) "'")))
                    ((and (eq character ?') (eq style 'curve)) "’"))))
+            (when end (setq last-search-end end))
             (when replacement
               (push (substring string start position) chunks)
               (push replacement chunks)
               (setq start next))
             (setq position next)))
-        (if chunks
-            (apply #'concat (nreverse (cons (substring string start) chunks)))
-          string))))
+        (let ((result (if chunks
+                         (apply #'concat (nreverse (cons (substring string start) chunks)))
+                       string)))
+          (if last-search-end
+              (with-temp-buffer
+                (insert string)
+                (goto-char (1+ last-search-end))
+                (search-forward (substring string last-search-end (1+ last-search-end))))
+            (set-match-data saved-match-data t))
+          result))))
 
 ;;;; --- easymenu batch/keymap substrate --------------------------------
 
