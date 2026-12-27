@@ -405,3 +405,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | iter-lambda macro | 12 generators: scalar/nil/Unicode/vector/dotted yields, sequences, local bindings, empty body; normalized expansion, interpreted and byte-compiled output | 12 | 12 | 0 | GNU generator expansion and both execution modes match for selected yield sequences. |
 
 | iter-defun macro | 12 named generators: scalar/nil/Unicode/vector/dotted yields, sequences, local binding, empty body; normalized expansion and interpreted/byte-compiled runs | 12 | 12 | 0 | GNU macro expansion and iterator results match across both execution modes. |
+
+| iter-yield | 12 value types passed outside a generator; error condition and data | 12 | 12 | 0 | GNU `iter-yield` signals the documented outside-generator error for all tested values. |
