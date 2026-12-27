@@ -481,8 +481,6 @@ nelisp--char-syntax-reference
 nelisp--syntax-table-reference
 nelisp--syntax-class-to-char-reference
 nelisp--syntax-after-reference
-nelisp-backtrace--note-signal
-nelisp-backtrace--records
 nelisp--cc03-word-syntax-p
 nelisp--float-mod
 nelisp--lock-user
@@ -525,8 +523,3 @@ nelisp-casetab--modify-syntax-entry
 nelisp-unicode-syntax
 nlre--provider-char-syntax
 syntax-class
-nelisp--lock-attacker
-nelisp--delq-reference
-nelisp--mod-reference
-nelisp--reverse-reference
-nelisp--string-reference
