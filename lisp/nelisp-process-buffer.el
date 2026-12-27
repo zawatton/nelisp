@@ -228,12 +228,18 @@ NAME is the owning process name; GNU calls a stderr buffer's channel
   (defun process-put (process key value)
     (nelisp-process-kind--call 'process-put (list process key value)
                                #'nelisp-process-buffer-put))
-  (defun processp (object)
-    (nelisp-process-kind--call
-     'processp (list object)
-     (lambda (object)
-       (or (nelisp-process-buffer-p object)
-           (funcall nelisp-process-buffer--original-p object)))))
+  (defun processp (&rest arguments)
+    (unless (= (length arguments) 1)
+      (signal 'wrong-number-of-arguments
+              (list nelisp-process-buffer--original-p (length arguments))))
+    (let ((object (car arguments)))
+      (nelisp-process-kind--call
+       'processp (list object)
+       (lambda (object)
+	 (or (nelisp-process-buffer-p object)
+             (funcall nelisp-process-buffer--original-p object)))))
+
+    )
   (defun process-status (&rest arguments)
   (unless (= (length arguments) 1)
     (signal 'wrong-number-of-arguments (list 'process-status (length arguments))))
