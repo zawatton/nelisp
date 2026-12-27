@@ -283,3 +283,6 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 
 | Requested-library existing-row sweep | 29 additional `par-*` files across cl/seq/subr-x/map/pcase/gv/ring/avl-tree/generator/thunk/EIEIO/print/time/JSON/XML/URL/color/ANSI/comint/editor helpers | 25,199 | 25,199 | 0 | Ran with four workers, 180-second per-row limits and isolated evidence directories. All rows matched the current paired runtime. |
+
+
+| rx / let-alist / text-property-search / map / inline / nadvice sweep | 47 existing rows covering regexp macros and routes, alist destructuring, text-property search, map callbacks/mutation/merge and inline/advice helpers | 27,277 | 27,277 | 0 | All selected rows match. Three `rx-route-zero*` cases took 79–151 seconds but completed inside their 180-second per-row limit. |

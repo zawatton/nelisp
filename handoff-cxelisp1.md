@@ -562,3 +562,6 @@ Additional requested-row sweep: 29 non-cxelisp `par-*` files ran with `xargs -P4
 
 
 Count note: the 25,199-call 29-row sweep overlaps prior JSON/XML/URL/editor/time checks. The 47,335 total is executed comparisons including those reruns, not unique cases. Keep the per-sweep counts above as recorded; do not sum them as a unique census.
+
+
+Regex/map continuation: swept 47 rows across `rx`, `let-alist`, text-property-search, `map`, inline and nadvice. Result 27,277 compared, 27,277 equal, 0 fixed, 0 left. Three route-zero rows took 79–151s but passed under the 180s limit. Repeated-sweep totals are execution counts with overlap: 74,612 calls across the JSON, XML/URL, text/color, editor, time, macro and regex/map sweeps, all equal. Not a unique-call census. Next remaining user-requested rows: inspect any not yet covered by the existing corpus, especially native json parity vs its separate source-load owner paths, then address the two documented open design questions.
