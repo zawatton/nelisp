@@ -1068,3 +1068,6 @@ Added `par-cxelisp1-subr-x-prefix-suffix-p`: 10 calls each for `string-prefix-p`
 
 
 Added `par-cxelisp1-subr-x-string-replace`: 12 calls cover repeated/no matches, empty replacement, multibyte and unibyte strings, empty search strings, and invalid string arguments. Read GNU source with Anvil `elisp-get-function-definition` (`subr.el` string-replace). Stable golden; rowdiff and selfgate pass 12/12. Focused tally: 3117 compared, 3082 equal, 35 left, 20 owner fixes. Next: continue requested public APIs.
+
+
+Added `par-cxelisp1-cl-copy-revappend`: 10 cases each for `cl-copy-list` and `cl-revappend`, covering nil/proper/dotted lists, atoms and invalid sequences, nested elements, copy identity, output order, and post-call argument structure. Read both GNU definitions via Anvil `elisp-get-function-definition` (`cl-lib.el:486-494`, `cl-extra.el:595-599`). Stable golden; rowdiff and selfgate pass 20/20. Focused tally: 3137 compared, 3102 equal, 35 left, 20 owner fixes. Next: continue other requested functions.
