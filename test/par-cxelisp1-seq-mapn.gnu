@@ -1,0 +1,10 @@
+(seq-mapn #'+ '(1 2 3) '(10 20)) => (11 22)
+(seq-mapn #'list '(a b) [1 2]) => ((a 1) (b 2))
+(seq-mapn #'list "ab" '(x y z)) => ((97 x) (98 y))
+(seq-mapn #'list nil '(a b)) => nil
+(seq-mapn #'list '(a b)) => ((a) (b))
+(seq-mapn #'+ [1 2 3] "ab") => (98 100)
+(seq-mapn #'+ '(1 2) '(10)) => (11)
+(seq-mapn #'list '(a . b) '(1 2)) => (error (wrong-type-argument listp b))
+(seq-mapn #'+ 42 '(1 2)) => (error (wrong-type-argument sequencep 42))
+(seq-mapn #'identity '(1 2) '(3 4)) => (error (wrong-number-of-arguments #<subr identity> 2))
