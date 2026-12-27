@@ -1327,6 +1327,23 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
       (unless (byte-code-function-p loop) (error "Expected a byte-code caller"))
       (selfgate-fmt2-run n loop (concat "abc-" (number-to-string (1- n)))))))
 
+(defvar selfgate-pipe-reply-text "")
+
+(defun selfgate-pipe-reply (n)
+  "Send eight bytes through `cat' and wait for them, N times."
+  (let ((p (make-process :name "selfgate-cat" :command (list "cat")
+                         :coding 'binary :connection-type 'pipe :noquery t
+                         :filter (lambda (_ s)
+                                   (setq selfgate-pipe-reply-text
+                                         (concat selfgate-pipe-reply-text s))))))
+    (dotimes (_ n)
+      (setq selfgate-pipe-reply-text "")
+      (process-send-string p "abcdefgh")
+      (while (< (length selfgate-pipe-reply-text) 8)
+        (accept-process-output p 10)))
+    (delete-process p)
+    (princ "IR-ROW-COMPLETE\n")))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)

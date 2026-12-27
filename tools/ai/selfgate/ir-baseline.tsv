@@ -571,3 +571,5 @@ sort-lines-el	2000	154779	verify
 # replrange: search-forward and replace-match, per match
 replace-range	3000	26061	verify
 fill-paragraphs	40	6228257	verify
+# pipereply: one eight-byte reply of cat, per round trip
+pipe-reply	1000	372597	verify
