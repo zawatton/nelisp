@@ -2,10 +2,10 @@
 
 ## Counts
 
-- Focused comparison suite: 315 compared, 315 equal, 0 left, 0 process failures; 65 comparison rows cover confirmed fixes.
-- Most recent broad census snapshot is stale: 631 compared, 298 equal, 333 left, 0 timeouts. Its TSV predates the recent Info, project, and help-resource fixes.
+- Focused comparison suite: 316 compared, 316 equal, 0 left, 0 process failures; 66 comparison rows cover confirmed fixes.
+- Most recent broad census snapshot is stale: 631 compared, 298 equal, 333 left, 0 timeouts. Its TSV predates the recent Info, project, display-time, and help-resource fixes.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
-- The four project-command match-data reproductions are now closed. Next: refresh the broad census and take its largest remaining source-backed group.
+- The four project-command match-data reproductions and display-time-mode message case are now closed. Next: refresh the broad census and take its largest remaining source-backed group.
 - Remaining first differing line per command: `tools/ai/command-sweep-differences.tsv`
 - Process failures and GNU/runtime exit codes: `tools/ai/command-sweep-process-failures.tsv`
 
@@ -1322,3 +1322,4 @@ gamma delta
 - Added comparison rows for `project-any-command`, `project-switch-to-buffer`, `project-remember-project`, and `project-list-buffers`. They load the changed owner definition into the older prebuilt runtime, use a temporary project-list file, and now pass 12/12, 10/10, 13/13, and 12/12.
 - Focused total: 315 compared, 315 equal, 0 left, 0 process failures; 65 fixed rows. Next: refresh the broad census and take its largest remaining source-backed group.
 - anvil: used `nested-defun-read`, `file-read`, `file-replace-string`, `file-create`, `nested-parens-check`, `anvil-golden`, and the parallel row runner. All four GNU goldens match from `/tmp`; no Anvil patch. `valgrind` startup failed as noted above.
+## Display-Time command continuation (2026-12-28)\n\n- Refreshed the `display-time-mode` reproduction: GNU enabled the mode and emitted `Display-Time mode enabled`; the older runtime followed an upstream autoload that failed with a void `now` variable and logged no message.\n- GNU `lisp/time.el` defines this as a global minor mode. The runtime owner had an `ignore` fallback behind a live-function check, so its prebuilt autoload was incorrectly treated as usable. `emacs-time.el` now installs a headless toggle for that runtime autoload, updates `display-time-mode`, and emits the generated minor-mode message for interactive calls.\n- Added `par-cxcmd1-display-time-mode-message`; row passes 1/1 and its GNU golden matches via `anvil-golden --check`. Existing display-time status and match-data rows also pass. Focused total: 316/316 equal, 66 fix rows.\n- anvil: `nested-defun-read` inspected GNU `define-minor-mode` source and the runtime owner; `file-replace-string` changed the owner; `file-create`, `nested-parens-check`, `anvil-golden`, and `anvil-rowdiff` verified it. No Anvil patch.\n- Next: refresh command sweep status and close the next source-backed group.

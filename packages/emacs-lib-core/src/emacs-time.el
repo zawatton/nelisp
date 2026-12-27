@@ -148,8 +148,16 @@ not route through the standalone `float-time', which ignores its argument."
   (defvar display-time-mode nil
     "Headless no-op compatibility toggle for `display-time-mode'."))
 
-(unless (emacs-time--function-cell-live-p 'display-time-mode)
-  (defalias 'display-time-mode #'ignore))
+(when (or (not (emacs-time--function-cell-live-p 'display-time-mode))
+          (and (fboundp 'nelisp-ec-match-data)
+               (autoloadp (symbol-function 'display-time-mode))))
+  (defun display-time-mode (&optional arg)
+    "Toggle display of time, load level, and mail flag in mode lines."
+    (interactive "P")
+    (setq display-time-mode
+          (if arg (> (prefix-numeric-value arg) 0) (not display-time-mode)))
+    (when (called-interactively-p 'any)
+      (message "Display-Time mode %sabled" (if display-time-mode "en" "dis")))))
 
 (defun emacs-time--display-time-preserve-match-data (function &rest args)
   "Call display-time FUNCTION without allowing it to replace match data."
