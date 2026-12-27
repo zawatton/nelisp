@@ -93,12 +93,21 @@
       (setq command-sweep-mode 'emacs-lisp-mode
             command-sweep-text "(+ 1 2)\n")
       (setenv "COMMAND_SWEEP_POINT" "8"))
+    (when (equal name "edebug-defun")
+      (setq command-sweep-mode 'emacs-lisp-mode
+            command-sweep-text "(defun cxcmd1-edebug-test () 1)\n")
+      (setenv "COMMAND_SWEEP_POINT" "2"))
     (setq command-sweep-prefix
           (command-sweep--read-env "COMMAND_SWEEP_PREFIX" command-sweep-prefix)
           command-sweep-input
           (command-sweep--read-env "COMMAND_SWEEP_INPUT" command-sweep-input)
           command-sweep-minibuffer-answers
           (command-sweep--read-env "COMMAND_SWEEP_ANSWERS" command-sweep-minibuffer-answers))
+    ;; `multi-occur' reads buffer names until an empty answer, then a regexp.
+    (when (equal name "multi-occur")
+      (setq command-sweep-mode 'text-mode
+            command-sweep-minibuffer-answers
+            '("*command-sweep-target*" "" "a")))
     (when (string-prefix-p "ebnf-" name)
       (setq command-sweep-text
             (command-sweep--command-text name command-sweep-text))
@@ -166,6 +175,10 @@
                              (push (substring-no-properties
                                    (apply #'format-message fmt args)) messages)
                              (when old-message (apply old-message fmt args)))))
+                        ((symbol-function 'save-buffers-kill-emacs)
+                         (if (equal name "restart-emacs")
+                             (lambda (&rest _args) nil)
+                           (symbol-function 'save-buffers-kill-emacs)))
                         ((symbol-function 'read-face-name)
                          (lambda (&rest args)
                            (let ((value (command-sweep--prompt-answer args (cadr args))))
@@ -221,9 +234,10 @@
                                        (concat (string-remove-suffix ": " prompt)
                                                " (default " default-name "): ")
                                      prompt)))
-                             (command-sweep--prompt-answer
-                              (cons buffer-prompt (cdr args))
-                              "*command-sweep-target*"))))
+                             (let ((command-sweep--defer-prompts t))
+                               (command-sweep--prompt-answer
+                                (cons buffer-prompt (cdr args))
+                                "*command-sweep-target*")))))
                         ((symbol-function 'read-face-name)
                          (lambda (&rest _args) 'default))
                         ((symbol-function 'yes-or-no-p)

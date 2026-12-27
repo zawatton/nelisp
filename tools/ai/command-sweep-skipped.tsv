@@ -127,6 +127,7 @@ ebrowse-tags-view-definition-other-window	window-system command
 ebrowse-tree-mode	network or remote service
 ediff-backup	file mutation or package installation
 edt-set-scroll-margins	window-system command
+eglot-update	network command
 eieio-browse	network or remote service
 elisp-byte-compile-buffer	external process
 elisp-byte-compile-file	external process
@@ -316,6 +317,7 @@ menu-bar-bottom-window-divider	window-system command
 menu-bar-left-scroll-bar	window-system command
 menu-bar-no-scroll-bar	window-system command
 menu-bar-no-window-divider	window-system command
+menu-bar-open	window-system command
 menu-bar-open-mouse	window-system command
 menu-bar-options-save	file mutation or package installation
 menu-bar-read-mail	network or remote service
