@@ -358,3 +358,6 @@ Correction and owner fix for `terpri`: a fresh standalone build showed that `lis
 
 
 The new owner-level terpri fix is committed as `f914ad4da`. The test row passes 17/17 when `emacs-cc-print-1.el` is loaded into the freshly built runtime before the row. `run-par-dump-rows.py` cannot use setup's r187 `build/nemacs-runtime.dump` with the r188 branch binary; a temporary `dump-runtime-image` attempt produced a different image format and was abandoned. Direct dynamic CLI plus Anvil rowdiff gives exact 17/17 output parity after removing the CLI's final `nil` result in `/tmp`.
+
+
+Anvil follow-up: `/tmp/anvil-source/bin/anvil-affected origin/lane/cloud-base-r188d 'test/par-*.el'` marks 696 test rows affected by the `terpri` owner change (15 listed directly, 681 omitted by the tool cap). `tier-precheck.py origin/lane/cloud-base-r188d` passes, 5 callees checked. The broad suite was not rerun because its supplied packed dump is incompatible with the rebuilt binary.
