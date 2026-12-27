@@ -1918,7 +1918,7 @@ pinned-collision ns-collision-divergent	input-pending-p	packages/emacs-lib-core/
 pinned-collision ns-collision-divergent	insert-and-inherit	packages/emacs-lib-core/src/emacs-cc-census-buffer-w202.el scripts/nelisp-stdlib-prelude.el	677f62cf8592
 pinned-collision ns-collision-divergent	insert-before-markers-and-inherit	packages/emacs-lib-core/src/emacs-cc-editfns-2.el scripts/nelisp-stdlib-prelude.el	25565a489da4
 pinned-collision ns-collision-divergent	insert-buffer-substring	packages/emacs-lib-core/src/emacs-cc-census-buffer-w202.el scripts/nelisp-stdlib-prelude.el	175de53d34f4
-pinned-collision ns-collision-divergent	insert-file-contents-literally	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-fileio-builtins.el packages/emacs-lib-core/src/emacs-server-client-polyfills.el scripts/nelisp-stdlib-prelude.el	1ec67c87e3fe
+pinned-collision ns-collision-divergent	insert-file-contents-literally	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-fileio-builtins.el packages/emacs-lib-core/src/emacs-server-client-polyfills.el scripts/nelisp-stdlib-prelude.el	0dcdcf9699f9
 pinned-collision ns-collision-divergent	install-jobctrl-handlers	packages/emacs-lib-core/src/emacs-fns.el packages/emacs-lib-core/src/emacs-tui-event.el	2d8d6d818f18
 pinned-collision ns-collision-divergent	install-sigint-handler	packages/emacs-lib-core/src/emacs-command-loop-builtins.el packages/emacs-lib-core/src/emacs-fns.el	f31333a104e4
 pinned-collision ns-collision-divergent	install-winsize-handler	packages/emacs-lib-core/src/emacs-fns.el packages/emacs-lib-core/src/emacs-tui-event.el	1fb1f03aa9e3
@@ -2562,7 +2562,7 @@ pinned-collision ns-collision-divergent	insert-before-markers	lisp/nelisp-stdlib
 pinned-collision ns-collision-divergent	insert-char	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer-builtins.el	93d47e1e96e1
 # 2026-12-26: insert-file-contents re-digested; auto-save bookkeeping added to the
 # buffer override (autosaved flag, saved size).  Same definitions collide.
-pinned-collision ns-collision-divergent	insert-file-contents	packages/emacs-lib-core/src/emacs-server-client-polyfills.el packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	c9b18297db4e
+pinned-collision ns-collision-divergent	insert-file-contents	packages/emacs-lib-core/src/emacs-server-client-polyfills.el packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	d4f5c07a2be0
 pinned-collision ns-collision-divergent	intern-soft	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	55db1a7bf978
 pinned-collision ns-collision-divergent	internal--define-uninitialized-variable	packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	3cdc05702efa
 pinned-collision ns-collision-divergent	internal-copy-lisp-face	packages/emacs-lib-core/src/emacs-cc-xfaces-1.el scripts/nelisp-stdlib-prelude.el	1091efa61281
