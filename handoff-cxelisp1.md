@@ -911,3 +911,6 @@ Added `par-cxelisp1-cl-list-length` with 12 guarded calls. GNU `cl-extra.el` def
 
 
 Added `par-cxelisp1-cl-substitute` with 16 guarded calls covering list/string/vector replacement, count and from-end, range bounds, key/test/test-not, no-op cases, dotted/invalid inputs, keyword errors, and source preservation. Read GNU `cl-seq.el`; stable golden, direct rowdiff 16/16, and selfgate 16/16. Focused tally: 2332 compared, 2305 equal, 27 left, 20 owner fixes. Next: continue uncovered public `cl-seq`/`cl-extra` and other requested-library names.
+
+
+Added `par-cxelisp1-cl-tree-equal` with 14 guarded calls covering atoms, nested/improper cons trees, eql leaf differences, custom `:test`, `:test-not`, `:key`, invalid keywords, and vector inputs. Read GNU `cl-tree-equal` and its recursive helper in `cl-seq.el`; stable golden, direct rowdiff 14/14, and selfgate 14/14. Focused tally: 2346 compared, 2319 equal, 27 left, 20 owner fixes. Next: continue uncovered names in the requested libraries.
