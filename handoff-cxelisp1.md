@@ -902,3 +902,6 @@ Added `par-cxelisp1-subr-x-string-blank` for 12 guarded calls to `string-blank-p
 
 
 Added `par-cxelisp1-subr-x-truncate-left` with 17 `string-truncate-left` calls. GNU source is `lisp/emacs-lisp/subr-x.el`; the cases cover lengths 0 through larger-than-input, small truncation limits, Unicode and unibyte strings, nil, and wrong types. Stable golden, direct rowdiff 17/17, and selfgate 17/17. Focused tally: 2290 compared, 2263 equal, 27 left, 20 owner fixes. Next: continue uncovered requested APIs and address any non-design mismatch discovered.
+
+
+Added `par-cxelisp1-subr-x-string-join` with 14 guarded calls covering nil and singleton input, list/vector sequences, default and character/list/vector separators, Unicode and unibyte strings, dotted input, nonstring elements, and invalid separator/input types. Read GNU `string-join` in `subr-x.el`; stable golden, direct rowdiff 14/14, and selfgate 14/14. Focused tally: 2304 compared, 2277 equal, 27 left, 20 owner fixes. Next: continue the uncovered public API census and repair any newly found mismatch.
