@@ -146,6 +146,10 @@ Latest added table coverage brings the tracked requested-library tables to 71 fi
 
 ## anvil
 
+Latest continuation: `anvil-golden`, `anvil-affected`, and `anvil-rowdiff` command-line tools are present and worked. The active `anvil-call --list` server omits `anvil-rowdiff` and `anvil-ert-compare`. `nested-defun-read` rejects GNU `cl-defgeneric seq-group-by`; wrote `anvil-patch/0003-nested-defun-read-cl-defgeneric.patch` with an ERT regression (1/1 passed). Patch list: `0001-anvil-hang-explicit-gdb.patch`, `0002-nested-defun-read-quoted-unit.patch`, and `0003-nested-defun-read-cl-defgeneric.patch`.
+
+
+
 Tools used: `defs-index-rebuild`, `defs-search`, `defs-references`, `nested-defun-list`, `nested-defun-read`, `nested-defun-replace`, `file-read`, `file-insert-at-line`, `nested-parens-check`, `ert-run-distilled`, and `anvil-affected` (from develop).
 
 Failed or limited: startup `anvil-call` initially could not start because `/tmp/nelisp-cloud/bin/emacs` pointed through a broken/self-referential toolchain path; repairing that symlink restored Anvil. `anvil-golden` and `anvil-affected` were absent from the active PATH even though both exist in Anvil develop (checked at 76a2ecb); GNU batch output plus `cmp` and the repository runner were used. `rt-eval.sh` selected the stale default binary/dump pair, so the requested dynamic binary was run with the official parity runner. The closure `nested-defun-list` guard context was correct; I initially misread the fallback guard and reverted that experiment.
