@@ -1,4 +1,4 @@
-;;; par-cxman4-process-datagram-address.el --- datagram API guard parity -*- lexical-binding: t; -*-
+;;; par-cxman4-process-datagram-address.el --- datagram address guard parity -*- lexical-binding: t; -*-
 (defun cxman4-process-capture (fn &rest args)
   (condition-case err (apply fn args) (error (list (car err) (cdr err)))))
 (let ((process (make-network-process :name "cxman4-stream-server"

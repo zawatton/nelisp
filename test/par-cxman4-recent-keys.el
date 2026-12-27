@@ -1,4 +1,4 @@
-;;; par-cxman4-recent-keys.el --- recent key query parity -*- lexical-binding: t; -*-
+;;; par-cxman4-recent-keys.el --- recent input history parity -*- lexical-binding: t; -*-
 (defun cxman4-recent-capture (&rest args)
   (condition-case err (apply #'recent-keys args)
     (error (list (car err) (cdr err)))))

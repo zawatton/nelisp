@@ -1,4 +1,4 @@
-;;; par-cxman4-posn-col-row.el --- no-window position parity -*- lexical-binding: t; -*-
+;;; par-cxman4-posn-col-row.el --- no-window position coordinate parity -*- lexical-binding: t; -*-
 (defun cxman4-posn-capture (&rest args)
   (condition-case err (apply #'posn-col-row args)
     (error (list (car err) (cdr err)))))

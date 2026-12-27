@@ -1,4 +1,4 @@
-;;; par-cxman4-file-context-handlers.el --- ACL and SELinux handler parity -*- lexical-binding: t; -*-
+;;; par-cxman4-file-context-handlers.el --- file context and extended attribute parity -*- lexical-binding: t; -*-
 (defun cxman4-file-context-handler (operation &rest args)
   (if (eq operation 'expand-file-name)
       (car args)

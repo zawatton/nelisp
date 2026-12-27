@@ -1,1 +1,1 @@
-(t t (wrong-number-of-arguments (#<subr network-lookup-address-info> 0)) (wrong-number-of-arguments (#<subr network-lookup-address-info> 4)))
+(([127 0 0 1 0]) ([127 0 0 1 0]) ([127 0 0 1 0]) ([127 0 0 1 0]) nil ([0 0 0 0 0 0 0 1 0]) nil (wrong-type-argument (stringp nil)))
