@@ -947,3 +947,6 @@ Added `par-cxelisp1-cl-replace-edges` with 12 guarded mutation checks for list/v
 
 
 Added macro parity row `par-cxelisp1-cl-rotatef` with 12 cases. Each row compares normalized macroexpansion, interpreted behavior, and byte-compiled behavior for zero/two/three places, lexical and generalized places (`car`, `nth`, `aref`, symbol variables), repeated places, single-evaluation indexing, and invalid places. GNU golden is stable; direct rowdiff and selfgate pass 12/12. Focused tally: 2539 compared, 2507 equal, 32 left, 20 owner fixes. Next: continue uncovered macros and generalized-variable APIs.
+
+
+Added macro parity row `par-cxelisp1-cl-shiftf` with 11 forms comparing normalized expansion, interpreted behavior, and byte-compiled behavior. Cases cover two/three places, symbols and generalized places (`car`, `nth`, `aref`), single evaluation of place/value expressions, repeated places, and an invalid place. Read GNU `cl-shiftf` in `cl-macs.el`; stable golden, direct rowdiff and selfgate pass 11/11. Focused tally: 2550 compared, 2518 equal, 32 left, 20 owner fixes. Next: continue the public macro and `gv` census.
