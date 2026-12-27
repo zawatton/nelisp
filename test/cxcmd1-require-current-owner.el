@@ -72,3 +72,8 @@ headless runtime cannot answer Emacs's own confirmation prompt."
 (eval-after-load 'simple
   '(unless (advice-member-p #'nelisp--cycle-spacing-preserve-match-data 'cycle-spacing)
      (advice-add 'cycle-spacing :around #'nelisp--cycle-spacing-preserve-match-data)))
+(defun nelisp--cua-mode-preserve-match-data (original &rest args)
+  (save-match-data (apply original args)))
+(eval-after-load 'cua-base
+  '(unless (advice-member-p #'nelisp--cua-mode-preserve-match-data 'cua-mode)
+     (advice-add 'cua-mode :around #'nelisp--cua-mode-preserve-match-data)))
