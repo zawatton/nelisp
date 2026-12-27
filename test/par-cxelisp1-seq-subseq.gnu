@@ -1,0 +1,12 @@
+(seq-subseq '(a b c d) 1 3) => (b c)
+(seq-subseq [a b c] 2) => [c]
+(seq-subseq "λaβ" -2 -1) => "a"
+(seq-subseq '(a b c) -2) => (b c)
+(seq-subseq '(a b c) 1 1) => nil
+(seq-subseq '(a b c) 4 4) => (error (error "Start index out of bounds: 4"))
+(seq-subseq '(a b c) 5) => (error (error "Start index out of bounds: 5"))
+(seq-subseq '(a b c) -5) => (error (error "Start index out of bounds: -5"))
+(seq-subseq [a b] 0 3) => (error (args-out-of-range [a b] 0 3))
+(seq-subseq "abc" 2 1) => (error (args-out-of-range "abc" 2 1))
+(seq-subseq nil 0 0) => nil
+(seq-subseq 42 0 1) => (error (error "Unsupported sequence: 42"))
