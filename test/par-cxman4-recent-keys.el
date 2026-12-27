@@ -1,0 +1,10 @@
+;;; par-cxman4-recent-keys.el --- recent key query parity -*- lexical-binding: t; -*-
+(defun cxman4-recent-capture (&rest args)
+  (condition-case err (apply #'recent-keys args)
+    (error (list (car err) (cdr err)))))
+(let ((plain (recent-keys)))
+  (prin1 (list (vectorp plain)
+               (= (length plain) (length (recent-keys nil)))
+               (vectorp (recent-keys t))
+               (cxman4-recent-capture t nil)))
+  (terpri))
