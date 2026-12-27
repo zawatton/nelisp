@@ -286,3 +286,9 @@
 - Reworked the one-byte native path to use the existing ffind scanner on long gaps and switch to a direct batch scan when the next newline is within one word. Pins regenerated. Forced build and comparison/profile validation are next; no performance claim yet.
 
 Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in `par-line-motion`.
+
+## `forward-line` adaptive scan result
+
+- Replaced the failing word-mask branch with an adaptive search: long line spans use existing `nl_gb_ffind`; short line spans batch scan bytes. The prior word-mask experiment differed in exactly 38/68 `par-line-motion` cases and is not in this source.
+- Final rows: `par-line-motion` 68/68; `par-beginning-of-line-speed3` 7/7; `par-count-lines-speed3` 8/8; `par-line-number-at-pos-speed3` 8/8. Final profiles: dense 4,096 newlines, 100 lines/call 2,339.1 instructions/op versus original 18,946.1 (-87.7%); sparse 4,096-char single line, 1 line/call 14,349.4 instructions/op versus scalar probe 50,065.1.
+- This operation remains slower than GNU in the census and stays open; the measured speed reduction is real but not parity. `make` forced dynamic build, runtime dump, and native pin regeneration succeeded. Next: implement a direct common-case `make-marker` or `make-overlay` route after reading both GNU source and current record allocator; keep per-row comparison and profiles.

@@ -428,3 +428,9 @@ A 4,096-character single-line buffer measured 50,065.1 instructions/op. The scal
 
 - The 8-byte mask version from `1b02d0c44` failed `par-line-motion` (30? output rows mismatched); it skipped newline-bearing words in the runtime's gap representation. The safe `nl_gb_fscan` skip passed all four comparison rows but measured 3,572.9 dense and 42,902.6 sparse instructions/op.
 - Reworked the one-byte native path to use the existing ffind scanner on long gaps and switch to a direct batch scan when the next newline is within one word. Pins regenerated. Forced build and comparison/profile validation are next; no performance claim yet.
+
+### `forward-line` adaptive scan result
+
+The word-mask attempt from `1b02d0c44` was rejected after 38/68 `par-line-motion` outputs differed. The corrected adaptive path uses `nl_gb_ffind` when the next newline is farther than one word, and a direct byte batch for short-line runs. All comparison rows now match: line-motion 68/68, beginning-of-line 7/7, count-lines 8/8, line-number-at-pos 8/8.
+
+Callgrind for a 4,096-newline buffer and 100 lines/call fell from 18,946.1 to 2,339.1 instructions/op (-87.7%). A 4,096-character single line and forward-line 1 measured 14,349.4 instructions/op; this avoids the 50,065.1 scalar-probe cost. Dense top costs: `nl_gb_forward_line` 1,601; `nl_buf_leaf_run` 200; `nl_gb_ffindb` 114.
