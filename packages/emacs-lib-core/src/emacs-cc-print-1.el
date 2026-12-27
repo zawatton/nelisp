@@ -605,6 +605,11 @@ slower even when it takes the other branch."
     ;; GNU passes the numeric value of each unibyte character to a
     ;; function. Promote those values before concatenating with Unicode.
     (mapconcat #'char-to-string object ""))
+   ;; GNU prints in C: the recursion here must not use up the depth of the
+   ;; caller.  The printer's own nesting check still bounds it.
+   ((memq depth '(nil 0))
+    (let ((max-lisp-eval-depth (max max-lisp-eval-depth 16000)))
+      (funcall orig object escape depth)))
    (t (funcall orig object escape depth))))
 
 (defun emacs-cc-print-1--call-with-overrides (overrides function)
@@ -760,11 +765,14 @@ raw bytes of a string as octal escapes under NOESCAPE."
     (signal 'wrong-number-of-arguments
             (list 'prin1-to-string (+ 3 (length more)))))
   ;; The native printer declines a buffer-local setting that would differ.
+  ;; The walks before printing recurse in Lisp too; see
+  ;; `emacs-cc-print-1--prn-to-string-around'.
   (or (and (not noescape) (not overrides)
            (nelisp--native-format "%S" object))
-      (if overrides
-          (emacs-cc-print-1--prin1-to-string-overridden object noescape overrides)
-        (emacs-cc-print-1--prin1-to-string-default object noescape nil))))
+      (let ((max-lisp-eval-depth (max max-lisp-eval-depth 16000)))
+        (if overrides
+            (emacs-cc-print-1--prin1-to-string-overridden object noescape overrides)
+          (emacs-cc-print-1--prin1-to-string-default object noescape nil)))))
 
 (defun emacs-cc-print-1--prin1-to-string-overridden (object noescape overrides)
   "Render OBJECT for a string result under the print OVERRIDES."
