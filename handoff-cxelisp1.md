@@ -962,3 +962,6 @@ Added `par-cxelisp1-gv-setter` with 12 guarded calls covering ordinary, built-in
 
 
 Added `par-cxelisp1-gv-setter-macro` with 12 table forms plus a normalized expansion check for `gv-define-simple-setter`. It exercises custom simple setters, `fix-return`, `setf`, `cl-incf`, `cl-callf`, `cl-shiftf`, `gv-ref`, once-only place evaluation, and invalid slots. Read GNU setter macro definitions in `gv.el`; stable golden, direct rowdiff 13/13, and selfgate 13/13. Focused tally: 2607 compared, 2575 equal, 32 left, 20 owner fixes. Next: continue remaining `gv` and requested-library public names.
+
+
+Added `par-cxelisp1-gv-get` with 12 guarded calls for symbol, `car`/`cdr`, `aref`, `nth`, computed-index, special-variable, custom, invalid, and non-function generalized-variable requests. Read GNU `gv-get`; stable golden, direct rowdiff 12/12, and selfgate 12/12. Focused tally: 2619 compared, 2587 equal, 32 left, 20 owner fixes. Next: continue the remaining `gv` and library API names.
