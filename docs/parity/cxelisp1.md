@@ -359,3 +359,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-nsubst-if-not | destructive atom/nested/vector trees, matching/nonmatching predicates, identity, `:key` and invalid inputs | 12 | 12 | 0 | GNU mutates tree cells for elements failing PREDICATE; selected result identity, mutations and errors match. |
 
 | cl-member-if-not | list tail results, keyed predicates, empty/no-match, dotted list and invalid input/keyword | 12 | 12 | 0 | GNU returns the original tail beginning at the first element that fails PREDICATE; all selected results and errors match. |
+
+| cl-notany | empty/all-false/any-true, list/vector/string, parallel sequences, short-circuit mutation and bad inputs | 12 | 12 | 0 | GNU negates `cl-some` while preserving short-circuit and multi-sequence behavior; all selected results/errors match. |

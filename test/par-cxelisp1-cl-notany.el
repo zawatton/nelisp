@@ -1,0 +1,18 @@
+;;; par-cxelisp1-cl-notany.el --- cl-notany parity -*- lexical-binding: t; -*-
+(require 'cl-extra)
+(dolist (form '((cl-notany #'numberp nil)
+                (cl-notany #'numberp '(a b c))
+                (cl-notany #'numberp '(a 1 b))
+                (cl-notany #'identity '(nil nil))
+                (cl-notany #'identity '(nil 0))
+                (cl-notany #'numberp [a b c])
+                (cl-notany #'numberp "abc")
+                (cl-notany #'= '(1 2 3) '(4 5 6))
+                (cl-notany #'= '(1 2) '(9 2 3))
+                (let ((seen nil)) (list (cl-notany (lambda (x) (push x seen) (numberp x)) '(a 1 b)) (nreverse seen)))
+                (cl-notany #'numberp '(a . b))
+                (cl-notany #'numberp 42)))
+  (prin1 (condition-case err
+             (list form (eval form))
+           (error (list form 'error (car err) (cdr err)))))
+  (terpri))
