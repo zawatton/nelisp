@@ -4822,6 +4822,9 @@ OLD at BEG..END was replaced by text now ending, after OLD, at NEW-END."
 (defun emacs-buffer-builtins--run-change-hook (hook &rest args)
   "Run HOOK with ARGS as insdel.c signal_before_change / signal_after_change
 do: not at all under `inhibit-modification-hooks', which they bind to t."
+  ;; insdel.c prepare_to_modify_buffer sets `deactivate-mark' whatever the hooks.
+  (when (eq hook 'before-change-functions)
+    (setq deactivate-mark t))
   (unless (and (boundp 'inhibit-modification-hooks) inhibit-modification-hooks)
     (cond ((eq hook 'before-change-functions)
            (apply #'emacs-buffer-builtins--run-before-change args))
@@ -4876,13 +4879,7 @@ do: not at all under `inhibit-modification-hooks', which they bind to t."
   (when (and (emacs-buffer-builtins--standalone-p) (fboundp 'string-replace))
   (fset 'string-replace
         (apply-partially #'emacs-buffer-builtins--checked-function-arity
-                         (symbol-function 'string-replace))))
-  (dolist (function '(point point-min point-max bobp eobp bolp eolp
-                      following-char preceding-char current-column buffer-string get-buffer rename-buffer buffer-modified-p set-buffer-modified-p skip-syntax-forward skip-syntax-backward forward-line delete-char buffer-modified-tick buffer-chars-modified-tick))
-    (when (fboundp function)
-      (fset function
-            (apply-partially #'emacs-buffer-builtins--checked-subr-arity
-                             function (symbol-function function))))))
+                         (symbol-function 'string-replace)))))
 
 (unless (fboundp 'clone-indirect-buffer)
 (defun clone-indirect-buffer (newname display-flag &optional norecord)

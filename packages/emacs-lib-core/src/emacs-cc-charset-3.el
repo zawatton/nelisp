@@ -432,12 +432,11 @@ FUNCTION is called with two arguments: RANGE (FROM . TO) and ARG."
         (push id head)))
     (nconc head tail)))
 
-(defun set-charset-priority (&rest charsets)
+(defun set-charset-priority (charset &rest others)
   "Assign higher priority to the charsets given as arguments.
 usage: (set-charset-priority &rest charsets)"
-  (unless charsets
-    (signal 'wrong-number-of-arguments (list 'set-charset-priority 0)))
-  (let* ((requested charsets)
+  (let* ((charsets (cons charset others))
+         (requested charsets)
          (key (list requested emacs-cc-charset--ordered
                     emacs-cc-charset--priority-charset-count))
          (saved (cdr (assoc key emacs-cc-charset--priority-cache))))
