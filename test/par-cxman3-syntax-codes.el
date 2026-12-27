@@ -1,0 +1,11 @@
+(defun cxman3-syntax-codes-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (emacs-lisp-mode)
+  (prin1 (list (char-syntax ?\() (char-syntax ?a)
+               (syntax-class (string-to-syntax "("))
+               (string-to-syntax "w")
+               (cxman3-syntax-codes-capture (lambda () (char-syntax "x")))
+               (cxman3-syntax-codes-capture (lambda () (string-to-syntax "bogus")))))
+  (terpri))

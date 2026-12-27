@@ -1,0 +1,16 @@
+(defun cxman3-file-buffer-lookup-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (let ((name "/tmp/cxman3-visited-file"))
+    (set-visited-file-name name)
+    (prin1 (list
+            (eq (get-file-buffer name) (current-buffer))
+            (eq (find-buffer-visiting name) (current-buffer))
+            (get-file-buffer "/tmp/cxman3-not-visited")
+            (find-buffer-visiting "/tmp/cxman3-not-visited")
+            (cxman3-file-buffer-lookup-capture (lambda () (get-file-buffer 9)))
+            (cxman3-file-buffer-lookup-capture (lambda () (find-buffer-visiting 9)))
+            (cxman3-file-buffer-lookup-capture (lambda () (get-file-buffer)))
+            (cxman3-file-buffer-lookup-capture (lambda () (find-buffer-visiting)))))
+    (terpri)))

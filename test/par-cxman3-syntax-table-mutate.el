@@ -1,0 +1,11 @@
+;; -*- lexical-binding: t; -*-
+(defun cxman3-sytab-capture (thunk)
+  (condition-case err (funcall thunk) (error (list 'error (car err) (cdr err)))))
+(let* ((base (standard-syntax-table)) (copy (copy-syntax-table base)))
+  (modify-syntax-entry ?@ "_" copy)
+  (prin1 (list (syntax-table-p base) (syntax-table-p copy)
+               (with-syntax-table copy (char-syntax ?@))
+               (cxman3-sytab-capture (lambda () (modify-syntax-entry ?@ "bad" copy)))
+               (cxman3-sytab-capture (lambda () (modify-syntax-entry ?@ "_" nil)))
+               (cxman3-sytab-capture (lambda () (copy-syntax-table 'bad)))))
+  (terpri))

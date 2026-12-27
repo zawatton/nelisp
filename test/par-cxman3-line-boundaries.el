@@ -1,0 +1,18 @@
+(defun cxman3-line-boundary-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "a\nλb\nc")
+  (goto-char 4)
+  (prin1 (list (line-beginning-position) (line-end-position)
+               (pos-bol) (pos-eol)
+               (line-beginning-position -1)
+               (cxman3-line-boundary-capture (lambda () (line-end-position "x")))))
+  (terpri))
+(with-temp-buffer
+  (insert "a\nb\nc")
+  (narrow-to-region 3 6)
+  (goto-char (point-min))
+  (prin1 (list (line-beginning-position) (line-end-position)
+               (pos-bol) (pos-eol)))
+  (terpri))

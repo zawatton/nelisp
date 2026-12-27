@@ -1,0 +1,10 @@
+;;; -*- lexical-binding: t; -*-
+(let ((encoded (encode-coding-string "λ" 'utf-8)))
+  (prin1 (list (string-to-list encoded)
+               (decode-coding-string encoded 'utf-8)
+               (decode-coding-string "" 'utf-8)
+               (condition-case e (encode-coding-string 1 'utf-8)
+                 (error (cons 'error e)))
+               (condition-case e (decode-coding-string "x" 'no-such-coding)
+                 (error (cons 'error e)))))
+  (terpri))

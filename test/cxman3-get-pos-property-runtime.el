@@ -1,0 +1,15 @@
+(defun get-pos-property (&rest args)
+  "Return POSITION's property PROP, observing text-property stickiness."
+  (unless (<= 2 (length args) 3)
+    (signal 'wrong-number-of-arguments (list 'get-pos-property (length args))))
+  (let ((position (nth 0 args))
+        (prop (nth 1 args))
+        (object (nth 2 args)))
+    (unless (integerp position)
+      (signal 'wrong-type-argument (list 'integer-or-marker-p position)))
+    (if (bufferp object)
+        (with-current-buffer object
+          (if (> position (point-min)) (get-text-property (1- position) prop) nil))
+      (if (> position (with-current-buffer (or object (current-buffer)) (point-min)))
+          (get-text-property (1- position) prop object)
+        nil))))
