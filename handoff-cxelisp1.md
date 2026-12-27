@@ -953,3 +953,6 @@ Added macro parity row `par-cxelisp1-cl-shiftf` with 11 forms comparing normaliz
 
 
 Added `par-cxelisp1-cl-callf` with 20 forms comparing normalized macroexpansion plus interpreted and byte-compiled behavior for `cl-callf` and `cl-callf2`, including generalized places and single-evaluation cases. Initial output appeared to differ because the gensym normalizer checked only whether a name existed in the obarray; it failed for an uninterned `a1` that shares a name with an interned symbol. Changed the normalizer in this row, `cl-rotatef`, `cl-shiftf`, and `seq-macros` to test symbol identity against `intern-soft`. Regenerated GNU goldens; all four rows now pass direct rowdiff and selfgate (20/20, 12/12, 11/11, 23/23). Focused tally: 2570 compared, 2538 equal, 32 left, 20 owner fixes. Next: continue other requested macro and `gv` functions.
+
+
+Added `par-cxelisp1-gv-ref` with 12 guarded forms comparing normalized macroexpansion plus interpreted and byte-compiled behavior. It exercises symbol, `car`, `nth`, `aref`, string, and special-variable places; getter/setter closures; one-time place evaluation; repeated reads; and invalid places. Read GNU `gv-ref` in `gv.el`; stable golden, direct rowdiff 12/12, and selfgate 12/12. Focused tally: 2582 compared, 2550 equal, 32 left, 20 owner fixes. Next: continue the remaining `gv` and requested-library names.
