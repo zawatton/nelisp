@@ -2,10 +2,10 @@
 
 ## Counts
 
-- Focused comparison suite baseline: 310 compared, 310 equal. The Info Key Index fix adds one passing row: 311 compared, 311 equal, 0 left, 0 process failures; 61 comparison rows now cover confirmed fixes.
-- Most recent broad census snapshot is stale: 631 compared, 298 equal, 333 left, 0 timeouts. Its TSV predates the Info/project and help-resource startup fixes.
+- Focused comparison suite: 315 compared, 315 equal, 0 left, 0 process failures; 65 comparison rows cover confirmed fixes.
+- Most recent broad census snapshot is stale: 631 compared, 298 equal, 333 left, 0 timeouts. Its TSV predates the recent Info, project, and help-resource fixes.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
-- Outstanding reproduction: match-data state after four project commands. Current next step: isolate the shared project match-data producer and add a row after fixing it.
+- The four project-command match-data reproductions are now closed. Next: refresh the broad census and take its largest remaining source-backed group.
 - Remaining first differing line per command: `tools/ai/command-sweep-differences.tsv`
 - Process failures and GNU/runtime exit codes: `tools/ai/command-sweep-process-failures.tsv`
 
@@ -1318,7 +1318,7 @@ gamma delta
 ## Current continuation checkpoint (2026-12-27)
 
 - Re-ran the requested cloud setup successfully. The installed `valgrind` launcher fails with `failed to start tool memcheck for platform amd64-linux: No such file or directory`; callgrind profiling remains blocked.
-- GNU maps the Key Index tag byte position 2616099 to character position 2539085 because the Info buffer coding is `utf-8-unix`. The runtime left the decoded buffer coding `undecided` and mapped it to 2616100, causing the node scan to miss the header.
-- Added `nemacs-runtime-dump-reinit--info-file-coding-after-insert` and its installer. For decoded multibyte Info content still marked undecided, it records `utf-8-unix`; the runtime now selects the same Key Index node and point as GNU. `par-cxcmd1-info-key-index` passes 11/11, and `anvil-golden --check` passes from `/tmp`.
-- Current focused row total: 311 compared, 311 equal, 0 left, 0 process failures; 61 fixed rows. Next: isolate the shared project command match-data difference, then refresh the broad census.
-- anvil: used `nested-defun-read`, `defs-search`, `file-read`, `file-replace-string`, `nested-parens-check`, `file-create`, and `anvil-golden`; the row runner passed. No Anvil patch. `valgrind` startup failed as noted above.
+- GNU and runtime both leave match data from `pp` pointing at its killed temporary buffer. GNU `write-region` drops the dead buffer tag and preserves numeric offsets; the runtime writer retained the stale tag. Updated `files--write-region-1` to remove a dead trailing match buffer after a successful write.
+- Added comparison rows for `project-any-command`, `project-switch-to-buffer`, `project-remember-project`, and `project-list-buffers`. They load the changed owner definition into the older prebuilt runtime, use a temporary project-list file, and now pass 12/12, 10/10, 13/13, and 12/12.
+- Focused total: 315 compared, 315 equal, 0 left, 0 process failures; 65 fixed rows. Next: refresh the broad census and take its largest remaining source-backed group.
+- anvil: used `nested-defun-read`, `file-read`, `file-replace-string`, `file-create`, `nested-parens-check`, `anvil-golden`, and the parallel row runner. All four GNU goldens match from `/tmp`; no Anvil patch. `valgrind` startup failed as noted above.

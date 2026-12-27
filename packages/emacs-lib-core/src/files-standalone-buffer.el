@@ -1886,6 +1886,12 @@ that buffer's."
       (when (bound-and-true-p write-region-post-annotation-function)
         (with-current-buffer (if (buffer-live-p used) used original)
           (funcall write-region-post-annotation-function)))
+      ;; A match left by a printer may still name its temporary buffer.  GNU's
+      ;; `write-region' leaves the match offsets but drops that dead buffer.
+      (let* ((data (match-data t))
+             (data-buffer (and data (car (last data)))))
+        (when (and (bufferp data-buffer) (not (buffer-live-p data-buffer)))
+          (set-match-data (butlast data))))
       ;; GNU `write-region' returns nil.
       nil)))
 
