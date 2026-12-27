@@ -183,11 +183,16 @@ unfinished character are left in TAIL."
           (unless (eq coding (cdr pair))
             (emacs-process--native-set-metadata
              process :coding (cons (car pair) coding))))
-      ;; Unibyte text is sent as it is, except for line ends.
-      (setq coding (emacs-process-coding-raw-text coding)))
+      ;; Unibyte text is sent as it is, except for line ends; `binary' and
+      ;; `no-conversion' have none to convert, so they are not asked for.
+      (setq coding (if (memq coding '(binary no-conversion))
+                       'raw-text-unix
+                     (emacs-process-coding-raw-text coding))))
     (setq last-coding-system-used coding)
-    (let ((emacs-cc-coding-5--more t))
-      (emacs-process-coding-convert string coding t))))
+    (if (and (eq coding 'raw-text-unix) (not (multibyte-string-p string)))
+        string
+      (let ((emacs-cc-coding-5--more t))
+        (emacs-process-coding-convert string coding t)))))
 
 (defun emacs-process-coding-encode-arguments (call arguments)
   "Encode the program ARGUMENTS of CALL, a `call-process' argument list head."

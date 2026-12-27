@@ -573,12 +573,15 @@ ENCODE, if non-nil, turns each program argument into the bytes the child gets."
 
 (defun emacs-process--native-plain-p (chunk coding carry)
   "Non-nil if decoding CHUNK from CODING with state CARRY would not change it."
-  (and (memq coding '(utf-8-unix undecided-unix undecided))
-       (> (length chunk) 0)
+  (and (> (length chunk) 0)
        (= (length (aref carry 0)) 0)
-       (not inhibit-eol-conversion)
-       ;; ASCII without NUL, CR, SO, SI and ESC.
-       (not (string-match-p "[^\001-\014\020-\032\034-\177]" chunk))))
+       (if (memq coding '(binary no-conversion))
+           ;; The bytes of the process are the text.
+           (not (multibyte-string-p chunk))
+         (and (memq coding '(utf-8-unix undecided-unix undecided))
+              (not inhibit-eol-conversion)
+              ;; ASCII without NUL, CR, SO, SI and ESC.
+              (not (string-match-p "[^\001-\014\020-\032\034-\177]" chunk))))))
 
 (defun emacs-process--native-decode (process chunk &optional last)
   "Decode CHUNK of PROCESS's standard output; LAST says it ends the output.
