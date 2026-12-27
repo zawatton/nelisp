@@ -94,7 +94,7 @@ independent of the production decoder (GNU character.h STRING_CHAR)."
     nl_gb_put nl_gb_wide_p nl_gb_enclen nl_gb_enc nl_gb_ascii_p nl_gb_cache_ins nl_gb_substring
     nl_gb_ascii_char_p nl_gb_modiff nl_gb_insert_w nl_gb_overwrite_w nl_gb_insert_leaf nl_gb_insert_run nl_gb_bol nl_gb_eol
     nl_gb_forward_line nl_gb_fast nl_gb_leaf_run nl_gb_tp_del_ok nl_gb_delete_core nl_gb_delete_text nl_gb_delete_run
-    nl_gb_delete_char nl_gb_insert_char nl_gb_column nl_gb_column_args nl_gb_move_column_scan nl_gb_char_width nl_gb_record nl_gb_wprim nl_gb_wprim_more
+    nl_gb_delete_char nl_gb_insert_char nl_gb_column nl_gb_record nl_gb_wprim nl_gb_wprim_more
     nl_gb_bufsub_w nl_gb_slow_w nl_gb_prim_w nl_gb_wprim_w
     nl_gb_cont nl_gb_utf8_chars nl_gb_insert_file_done nl_gb_insert_file_read nl_gb_insert_file
     nl_ec_no_markers))
@@ -138,8 +138,7 @@ independent of the production decoder (GNU character.h STRING_CHAR)."
                    ((symbol-function 'nl_buf_delegate) (lambda (_args _env buf len) (let ((s (make-string len 0))) (dotimes (i len) (aset s i (nbg--rd8 (+ buf i)))) (push s nbg--delegated) -777)))
                    ((symbol-function 'nl_buf_current) (lambda (_env) nbg--current))
                    ((symbol-function 'm5_list_len) (lambda (args _acc) (length args)))
-                   ((symbol-function 'wf_arg_word) (lambda (args n) (nth n args)))
-              ((symbol-function 'nl_ec_consp) (lambda (x) (if (consp x) 1 0))))
+                   ((symbol-function 'wf_arg_word) (lambda (args n) (nth n args))))
            ,@body)
        (dolist (s saved)
          (if (cdr s) (fset (car s) (cdr s)) (fmakunbound (car s)))))))
@@ -583,7 +582,7 @@ character and byte counts of the record agree with the bytes."
                 (should (equal (cdr (nbg--leaf 56 b nil)) (if (bolp) 7 3)))
                 (should (equal (cdr (nbg--leaf 57 b nil)) (if (eolp) 7 3)))
                 ;; the column and the line count of the accessible part
-                (should (= (nbg--fixval (nbg--call 'nl_gb_column_args (list b (nbg--fix width) 3) 0)) (current-column)))
+                (should (= (nbg--fixval (nbg--wprim 80 b (nbg--fix width))) (current-column)))
                 (let* ((a (+ lo (random (1+ (- hi lo))))) (z (+ lo (random (1+ (- hi lo)))))
                        (l1 (min a z)) (h1 (max a z)))
                   (should (= (nbg--fixval (nbg--wprim 79 b (nbg--fix l1) (nbg--fix h1))) (count-lines l1 h1))))
@@ -721,7 +720,7 @@ character and byte counts of the record agree with the bytes."
                                                         (<= #x3000 c #x301F) (<= #x3041 c #x3096)
                                                         (<= #x30A0 c #x30FF) (<= #x4E00 c #x9FBF)))
                                         line)))
-                (should (= (nbg--call 'nl_gb_column_args (list b (nbg--fix 8) 3) 0)
+                (should (= (nbg--wprim 80 b (nbg--fix 8))
                            (if certain (nbg--fix (current-column)) 0)))
                 (if certain
                     (progn (cl-incf columns)
