@@ -413,3 +413,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | map-every-p / map-do | alist, plist, vector, hash, empty, predicates and invalid map; callback outcomes | 12 | 12 | 1 | `map-do` now visits arrays by index/value and signals `cl-no-applicable-method` for unsupported maps. The row normalizes only callback byte-code source-location metadata in that condition's data. |
 
 | map-some | alist, plist, vector, hash, empty, first matching value, false predicates and invalid map | 12 | 12 | 0 | Uses the fixed `map-do` array iteration and generic unsupported-map condition; the row normalizes callback byte-code source-location metadata. |
+
+| map-filter | alist, plist, vector, string, hash, nil pairs, predicates, invalid predicate/map | 12 | 12 | 1 | Added `seq-map-indexed` and `seq-do-indexed` prelude fallbacks; fixes vector and string map filtering. |
