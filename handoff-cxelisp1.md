@@ -929,3 +929,6 @@ Added `par-cxelisp1-cl-mapl` with 14 guarded calls for tail-list mapping, multi-
 
 
 Added `par-cxelisp1-cl-reduce` with 18 guarded calls for empty/single/multiple sequences, vectors, bounds, `:from-end`, `:initial-value`, `:key`, callback errors, and malformed inputs. GNU source confirms the empty-without-initial-value case calls FUNCTION with zero arguments. Seventeen match; `(cl-reduce #'identity nil)` is the same callable-object wrong-arity data mismatch (`#<subr identity>` vs `(1 . 1)`). Stable golden; direct rowdiff and selfgate 17/18. Focused tally: 2438 compared, 2406 equal, 32 left, 20 owner fixes. Next: leave that evaluator cause documented and continue independent APIs.
+
+
+Added `par-cxelisp1-cl-count-predicates` with 20 guarded calls across `cl-count-if` and `cl-count-if-not`: lists, vectors, strings, key functions, ranges, empty/no-match cases, dotted input, invalid predicates, and bad keywords. Read both GNU wrappers in `cl-seq.el`; stable golden, direct rowdiff 20/20, and selfgate 20/20. Focused tally: 2458 compared, 2426 equal, 32 left, 20 owner fixes. Next: continue the remaining public names and fix any independent behavior difference.
