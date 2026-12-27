@@ -46,6 +46,15 @@
       (require 'nelisp-emacs-vendor)
       (nelisp-emacs-vendor--find-root (file-name-directory here)))))
 
+(defun emacs-init--add-gnu-cedet-load-path ()
+  "Add GNU_SRC's CEDET directory when the runtime vendor lacks it."
+  (let* ((gnu-src (getenv "GNU_SRC"))
+         (directory (and (stringp gnu-src)
+                         (expand-file-name "lisp/cedet" gnu-src))))
+    (when (and directory (file-directory-p directory)
+               (not (member directory load-path)))
+      (setq load-path (append load-path (list directory))))))
+
 (when (emacs-init--standalone-runtime-p)
   (unless (boundp 'load-path)
     (defvar load-path nil))
@@ -63,6 +72,7 @@
           (when (and (file-directory-p path)
                      (not (member path load-path)))
             (setq load-path (append load-path (list path)))))))))
+  (emacs-init--add-gnu-cedet-load-path)
 
 ;; Doc 33 item 224 -- lean `org-modules' default (drop `ol-gnus').
 ;; Doc 33 item 234 -- also drop `ol-bibtex' while its optional module
