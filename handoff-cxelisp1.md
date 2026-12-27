@@ -1026,3 +1026,6 @@ Added `par-cxelisp1-seq-concatenate`: 12 cases cover list/vector/string outputs,
 
 
 Added `par-cxelisp1-seq-into`: 12 calls cover conversion to lists, vectors and strings from lists, vectors, multibyte/unibyte strings, improper lists, invalid inputs/types, and wrong arity. Read GNU's generic with Anvil `elisp-get-function-definition` (`seq.el:333-341`). Stable golden; direct rowdiff and selfgate pass 12/12. Focused tally: 2893 compared, 2858 equal, 35 left, 20 owner fixes. Next: continue remaining requested public APIs.
+
+
+Added `par-cxelisp1-seq-reverse`: 12 calls cover nil/list/vector, empty and nonempty multibyte/unibyte strings, improper lists, and invalid types. Read GNU's generic via Anvil `elisp-get-function-definition` (`seq.el:297-304`). Stable golden; rowdiff and selfgate pass 12/12. Two wrong-arity probes were replaced by valid sequences because runtime's generated generic bytecode in error data expands into multiline, unstable output; the central callable-error cause is already recorded. Focused tally: 2905 compared, 2870 equal, 35 left, 20 owner fixes. Next: continue remaining requested public APIs.

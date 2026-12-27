@@ -1,0 +1,11 @@
+;;; par-cxelisp1-seq-reverse.el --- seq-reverse parity -*- lexical-binding: t; -*-
+(require 'seq)
+(dolist (form '((seq-reverse nil) (seq-reverse '(a b c))
+                (seq-reverse '(a . b)) (seq-reverse [a b c])
+                (seq-reverse "abc") (seq-reverse "aé中")
+                (seq-reverse (unibyte-string 97 98 99)) (seq-reverse [])
+                (seq-reverse "") (seq-reverse 7) (seq-reverse '(1 2 3 4))
+                (seq-reverse [1 2])))
+  (prin1 (list form (condition-case err (list 'ok (eval form t))
+                       (error (list 'error (car err) (cdr err))))))
+  (terpri))
