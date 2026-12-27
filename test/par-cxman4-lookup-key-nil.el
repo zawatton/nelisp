@@ -1,0 +1,13 @@
+;;; par-cxman4-lookup-key-nil.el --- lookup-key nil map parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(let ((map (make-sparse-keymap)))
+  (define-key map [a] 'forward-char)
+  (prin1 (list (lookup-key nil [a])
+               (lookup-key map [a])
+               (lookup-key map [])
+               (lookup-key map [missing])
+               (cxman4-capture-call #'lookup-key)
+               (cxman4-capture-call #'lookup-key map [a] nil nil)))
+  (terpri))
