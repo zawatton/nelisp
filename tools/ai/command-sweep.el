@@ -12,7 +12,6 @@
 (defvar command-sweep--answer-queue nil)
 (defvar command-sweep--defer-prompts nil)
 (defvar command-sweep--deferred-prompts nil)
-(defvar command-sweep-skip-exit-hooks nil)
 
 (defun command-sweep--answer (default)
   (if command-sweep--answer-queue
@@ -495,11 +494,8 @@
 
 
 (defun command-sweep--run-exit-hooks ()
-  "Run and clear unsuppressed exit hooks before printing the snapshot."
+  "Run and clear exit hooks before the sweep snapshot is printed."
   (let ((hooks kill-emacs-hook))
     (setq kill-emacs-hook nil)
-    (let ((kill-emacs-hook
-           (cl-remove-if (lambda (hook)
-                           (memq hook command-sweep-skip-exit-hooks))
-                         hooks)))
+    (let ((kill-emacs-hook hooks))
       (run-hooks 'kill-emacs-hook))))

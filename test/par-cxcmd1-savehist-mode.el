@@ -3,6 +3,6 @@
 (load (expand-file-name "../tools/ai/command-sweep.el" (file-name-directory load-file-name)) nil t)
 (setenv "COMMAND_SWEEP_CHILD" "savehist-mode")
 (setq savehist-file "/tmp/cxcmd1-savehist")
-(setq command-sweep-skip-exit-hooks '(savehist-autosave))
+(when (file-exists-p savehist-file) (delete-file savehist-file))
 (command-sweep-main)
 (remove-hook 'kill-emacs-hook 'savehist-autosave)
