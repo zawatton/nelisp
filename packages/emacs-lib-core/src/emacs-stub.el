@@ -1413,7 +1413,22 @@ other non-nil unit returns pixels, and nil the columns of the number itself."
   (defmacro save-restriction (&rest body) (cons 'progn body)))
 
 (unless (fboundp 'save-match-data)
-  (defmacro save-match-data (&rest body) (cons 'progn body)))
+  (defmacro save-match-data (&rest body)
+  "Execute the BODY forms, restoring the global value of the match data.
+The value returned is the value of the last form in BODY.
+NOTE: The convention in Elisp is that any function, except for a few
+exceptions like car/assoc/+/goto-char, can clobber the match data,
+so `save-match-data' should normally be used to save *your* match data
+rather than your caller's match data."
+  (declare (indent 0) (debug t))
+  ;; Avoid backquote to keep bootstrap compilation independent of the
+  ;; backquote macro.
+  (let ((saved-match-data (make-symbol "saved-match-data")))
+    (list 'let
+          (list (list saved-match-data '(match-data)))
+          (list 'unwind-protect
+                (cons 'progn body)
+                (list 'set-match-data saved-match-data t))))))
 
 (unless (fboundp 'with-current-buffer)
   (defmacro with-current-buffer (buffer &rest body)

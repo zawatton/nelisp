@@ -3456,17 +3456,32 @@ Signal `scan-error' when the requested motion cannot be completed."
       (point))))
 
 (when (emacs-edit-builtins--install-function-p 'kill-sexp)
-  (defun kill-sexp (&optional arg)
-    "Kill ARG sexps forward from point."
-    (interactive "p")
+  (defun kill-sexp (&optional arg interactive)
+  "Kill the sexp following point.
+With ARG, kill that many sexps.  Negative ARG kills backward.
+INTERACTIVE controls whether scan errors are reported as user errors."
+  (interactive "p\nd")
+  (if interactive
+      (condition-case _
+          (kill-sexp arg nil)
+        (scan-error
+         (user-error (if (> (or arg 1) 0)
+                         "No next sexp"
+                       "No previous sexp"))))
     (save-match-data
       (let ((n (or arg 1)))
-	(while (> n 0)
-          (let ((edit (emacs-edit-kill-sexp-direct)))
-            (when (eq (plist-get edit :status) (quote scan-error))
-              (signal (quote scan-error) (list "Unbalanced parentheses"))))
-          (setq n (1- n))))
-      nil)))
+        (cond
+         ((< n 0)
+          (let ((opoint (point)))
+            (forward-sexp n)
+            (kill-region opoint (point))))
+         (t
+          (while (> n 0)
+            (let ((edit (emacs-edit-kill-sexp-direct)))
+              (when (eq (plist-get edit 'status) 'scan-error)
+                (signal 'scan-error (list "Unbalanced parentheses"))))
+            (setq n (1- n))))))
+      nil))))
 
 ;;;; --- kill ring: the standard accessors and customization -----------
 ;;
