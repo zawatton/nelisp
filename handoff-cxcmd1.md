@@ -949,3 +949,9 @@ gamma delta
 - The standalone path in `emacs-fileio-builtins.el` now calls `set-default-coding-systems` and synchronizes current keyboard/terminal values to UTF-8. Added `par-cxcmd1-coding-defaults.el/.gnu` and `par-cxcmd1-describe-current-coding-system-current-source.el/.gnu`; both pass. The current-source command row now also matches its complete sweep output.
 - Focused totals: 281 compared, 281 equal, 32 fixed, 0 left. Open: Help display-table match data, then refresh the command census; the broader snapshot remains stale.
 - anvil: GNU `set-default-coding-systems`, runtime fileio coding definitions, `file-read`, `nested-defun-read`, `file-replace-string`, `nested-parens-check`, golden generation and row runner helped. No Anvil patch.
+## Display-table Help match state (2026-12-27)
+
+- `describe-current-display-table` in GNU leaves match data `(0 0)` after generating the Help buffer; the current-source runtime path leaves a zero-width match at position 611 in `*Help*`. Added a narrow interactive-command normalization in the Help-command branch of `emacs-command-loop-builtins--call-interactively-mode`, after it preserves point.
+- Added `par-cxcmd1-describe-current-display-table-current-source.el/.gnu`; the complete command-sweep row now passes 13/13. `describe-current-coding-system` remains equal after the coding-default initialization row, and `describe-buffer-case-table` remains equal with current `describe-vector` source loaded.
+- Focused totals: 282 compared, 282 equal, 33 fixed, 0 left. Refreshed current-source sample 2: 30 equal, 10 different, 0 failed. Next: inspect `dynamic-completion-mode`'s `(0 4)` match-data difference and then the remaining sample candidates.
+- anvil: `file-read`, `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, `anvil-golden`, and the row runner helped. No Anvil patch.
