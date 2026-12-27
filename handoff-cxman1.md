@@ -109,8 +109,8 @@ Anvil source search/read traced the interpreted function route: `nl_apply_closur
 - `alist-get` source is GNU `subr.el:1110`, a byte-code Lisp definition with arity `(2 . 5)`; runtime binds it as a C subr and direct-call arity errors name the symbol. Updated the generated direct-arity helper to use GNU byte-code function metadata when the host definition is bytecode, emitting a `(min . max)` pair for these compatibility implementations. GNU batch generation confirmed the `alist-get` branch emits `(cons 2 '5)`. This group is pending its one build/dump/row verification.
 - Anvil update: `nested-defun-read`, `defs-search`, `defs-references`, `file-read-regexp`, `nested-defun-replace`, and `nested-parens-check` helped. `defs-references` omitted generated quoted callers and the index needed rebuild after an earlier edit; nested read still found the actual generated definitions. No new patch.
 ### Current state (WIP, 2025-12-27)
-Working: error emitter now maps the direct `alist-get` symbol to GNU’s `(2 . 5)` range (`subr.el:1110`); incremental build is next.
-Measured: explicit guard at `wf_alist_get_w` did not affect the row because the arity error is emitted before the owner body; eight mismatches remain.
-Blocker: only the first marker-only build/dump is verified (953/963 exact); newest emitter change is unbuilt.
-Anvil: `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-append`, `file-replace-string`, `nested-parens-check`; no patch; client needed `ANVIL_EMACS` and writable `HOME`.
-Next: incremental build without force (cap 18m), dump and compare lists; then address four `seq-*` calls, aliases `/`, `string=`, `string<`.
+Working: `bf_wrong_number_of_args` now maps direct `alist-get` calls to GNU `(2 . 5)`; latest incremental build hit its 18m cap before an image was emitted.
+Measured: explicit `wf_alist_get_w` guard failed because the emitter runs first; first marker-only dump stayed at 953/963 exact and left eight error mismatches.
+Blocker: native builds repeatedly exceed the 20m task cap; the latest emitter change is untested.
+Anvil: used `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-append`, `file-replace-string`, and `nested-parens-check`; no patch.
+Next: find a targeted generated-unit build/test for the error emitter; then compare `alist-get`, followed by the four `seq-*` calls and three direct aliases.
