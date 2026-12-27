@@ -899,3 +899,6 @@ Used `defs-index-rebuild`, `defs-search`, `nested-defun-list`, `nested-defun-rea
 
 
 Added `par-cxelisp1-subr-x-string-blank` for 12 guarded calls to `string-blank-p`: nil, empty, ASCII whitespace, Unicode whitespace, unibyte input, nonblank strings, and wrong types. The GNU golden is byte-stable; direct rowdiff and selfgate both pass (15 output rows). Focused tally: 2273 compared, 2246 equal, 27 left, 20 owner fixes. Next: continue missing public subr-x and other requested-library rows, fixing each non-design mismatch at its owner.
+
+
+Added `par-cxelisp1-subr-x-truncate-left` with 17 `string-truncate-left` calls. GNU source is `lisp/emacs-lisp/subr-x.el`; the cases cover lengths 0 through larger-than-input, small truncation limits, Unicode and unibyte strings, nil, and wrong types. Stable golden, direct rowdiff 17/17, and selfgate 17/17. Focused tally: 2290 compared, 2263 equal, 27 left, 20 owner fixes. Next: continue uncovered requested APIs and address any non-design mismatch discovered.
