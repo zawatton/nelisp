@@ -191,8 +191,9 @@
                         ((symbol-function 'completing-read)
                          (lambda (prompt _collection &optional _predicate _require-match
                                         _initial-input _history default _inherit-input-method)
-                           (command-sweep--prompt-answer
-                            (list prompt) (if (consp default) (car default) default))))
+                           (let ((command-sweep--defer-prompts t))
+                             (command-sweep--prompt-answer
+                              (list prompt) (if (consp default) (car default) default)))))
                         ((symbol-function 'read-string)
                          (lambda (&rest args)
                            (let ((command-sweep--defer-prompts t))
@@ -260,7 +261,8 @@
                            (intern (command-sweep--prompt-answer args "ignore"))))
                         ((symbol-function 'read-variable)
                          (lambda (&rest args)
-                           (intern (command-sweep--prompt-answer args "fill-column"))))
+                           (intern (let ((command-sweep--defer-prompts t))
+                                     (command-sweep--prompt-answer args "fill-column")))))
                         ((symbol-function 'read-function)
                          (lambda (&rest args)
                            (intern (command-sweep--prompt-answer args "ignore"))))

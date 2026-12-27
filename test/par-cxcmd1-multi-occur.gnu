@@ -1,4 +1,3 @@
-
 Searched 1 buffer; no matches for "a"
 First buffer to search (default *command-sweep*): Next buffer to search (RET to end): List lines matching regexp: NAME multi-occur
 TEXT "alpha beta
