@@ -549,3 +549,4 @@ set-file-selinux-context
 read-variable
 yes-or-no-p
 y-or-n-p
+emacs-minibuffer-read-command

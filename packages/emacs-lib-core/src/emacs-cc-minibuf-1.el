@@ -159,7 +159,7 @@ innermost-minibuffer test."
   "Read the name of a user option and return it as a symbol."
   (unless (stringp prompt) (signal 'wrong-type-argument (list 'stringp prompt)))
   (let* ((default (if (consp default-value) (car default-value) default-value))
-         (default-string (if (symbolp default) (symbol-name default) default))
+         (default-string (if (and default (symbolp default)) (symbol-name default) default))
          (answer
           (condition-case err
               (completing-read prompt obarray #'custom-variable-p

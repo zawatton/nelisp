@@ -1821,24 +1821,44 @@ that always returns a string and never `read's it back."
                        predicate require-match nil 'buffer-name-history
                        default))))
 
+(defun emacs-minibuffer-read-command (prompt &optional default)
+  "Read a command name from the minibuffer and return its symbol."
+  (unless (stringp prompt)
+    (signal 'wrong-type-argument (list 'stringp prompt)))
+  (when (consp default)
+    (setq default (car default)))
+  (let* ((default-string (if (and default (symbolp default)) (symbol-name default) default))
+         (answer (emacs-minibuffer-read-from-minibuffer
+                  prompt nil nil nil nil default-string)))
+    (if (string= answer "")
+        (if default-string (intern default-string) (intern ""))
+      (let ((symbol (intern-soft answer)))
+        (unless (and symbol (emacs-minibuffer-test-completion
+                             answer obarray #'commandp))
+          (signal 'emacs-minibuffer-error (list "Match required" answer)))
+        symbol))))
+
 (defun emacs-minibuffer-read-buffer (prompt &optional default _require-match
                                             _predicate)
-  "Read a buffer name.  DEFAULT, if non-nil, supplies the default value.
-This is a thin wrapper — completion is offered via `nelisp-ec--buffers'
-when `require-match' is non-nil (Phase 1 best-effort)."
+  "Read a buffer name.  DEFAULT, if non-nil, supplies the default value."
   (if (emacs-minibuffer--gnu-completion-p)
       (emacs-minibuffer--gnu-read-buffer prompt default _require-match _predicate)
-  (let* ((default-str
-          (cond
-           ((null default) nil)
-           ((stringp default) default)
-           ((nelisp-ec-buffer-p default) (nelisp-ec-buffer-name default))
-           (t (signal 'emacs-minibuffer-bad-default (list default)))))
-         (table (mapcar #'car nelisp-ec--buffers))
-         (minibuffer-completion-table table))
-    (let ((s (emacs-minibuffer-read-from-minibuffer
-              prompt nil nil nil nil default-str)))
-      s))))
+    (let* ((default-str
+            (cond
+             ((null default) nil)
+             ((stringp default) default)
+             ((bufferp default) (buffer-name default))
+             (t (signal 'emacs-minibuffer-bad-default (list default)))))
+           (prompt
+            (if (and default-str (fboundp 'format-prompt))
+                (format-prompt
+                 (replace-regexp-in-string "\\(: \\|[: ]\\)\\'" "" prompt)
+                 default-str)
+              prompt))
+           (table (mapcar #'car nelisp-ec--buffers))
+           (minibuffer-completion-table table))
+      (emacs-minibuffer-read-from-minibuffer
+       prompt nil nil nil 'buffer-name-history default-str))))
 
 
 

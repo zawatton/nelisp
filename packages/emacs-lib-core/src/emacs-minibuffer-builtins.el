@@ -68,6 +68,9 @@ primitive to distinguish standalone execution from host Emacs."
 (when (emacs-minibuffer-builtins--install-function-p 'read-buffer)
   (defalias 'read-buffer #'emacs-minibuffer-read-buffer))
 
+(when (emacs-minibuffer-builtins--install-function-p 'read-command)
+  (defalias 'read-command #'emacs-minibuffer-read-command))
+
 ;;;; --- confirmation ---------------------------------------------------
 
 (when (emacs-minibuffer-builtins--install-function-p 'yes-or-no-p)
