@@ -1,10 +1,12 @@
-(seq-mapcat (lambda (x) (list x x)) '(a b c)) => (a a b b c c)
-(seq-mapcat (lambda (x) (vector x x)) [1 2] 'vector) => [1 1 2 2]
-(seq-mapcat (lambda (x) (list x)) "abc") => (97 98 99)
-(seq-mapcat #'identity '((a b) (c) nil)) => (a b c)
-(seq-mapcat (lambda (x) (list x)) nil) => nil
-(seq-mapcat #'identity '([1 2] [3 4]) 'vector) => [1 2 3 4]
-(seq-mapcat (lambda (x) (list x)) '(a b) 'string) => (error (wrong-type-argument characterp a))
-(seq-mapcat (lambda (x) x) '((1 2) (3 4)) 'vector) => [1 2 3 4]
-(seq-mapcat (lambda (x) (list x)) '(a . b)) => (error (wrong-type-argument listp b))
-(seq-mapcat (lambda (x) (list x)) '(a b) 'bad) => (error (error "Not a sequence type name: bad"))
+((seq-mapcat #'list nil) (ok nil))
+((seq-mapcat #'list '(a b)) (ok (a b)))
+((seq-mapcat (lambda (x) (if (numberp x) (list x) nil)) '(a 1 2)) (ok (1 2)))
+((seq-mapcat (lambda (x) (list x x)) [a b]) (ok (a a b b)))
+((seq-mapcat (lambda (x) (list x)) "ab") (ok (97 98)))
+((seq-mapcat (lambda (x) (list x)) "aé" 'string) (ok "aé"))
+((seq-mapcat (lambda (x) (list x)) '(1 2) 'vector) (ok [1 2]))
+((seq-mapcat (lambda (x) (list x)) '(1 2) 'list) (ok (1 2)))
+((seq-mapcat #'identity '(a . b)) (error wrong-type-argument (listp b)))
+((seq-mapcat #'list 9) (error wrong-type-argument (sequencep 9)))
+((seq-mapcat 9 '(a b)) (error invalid-function (9)))
+((seq-mapcat #'list '(a b) 'bad) (error error ("Not a sequence type name: bad")))

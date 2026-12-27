@@ -1002,3 +1002,6 @@ Added `par-cxelisp1-seq-length`: 12 cases cover nil, proper/improper lists, vect
 
 
 Added `par-cxelisp1-seq-empty-p`: 12 calls cover nil/empty and nonempty lists, vectors, multibyte/unibyte strings, dotted lists, invalid types, and arity. Read GNU's generic via Anvil `elisp-get-function-definition` (`seq.el:271-273`). Stable golden; direct rowdiff and selfgate pass 12/12. Focused tally: 2778 compared, 2743 equal, 35 left, 20 owner fixes. Next: continue the broad requested API census and fix non-design-bound runtime causes.
+
+
+Added `par-cxelisp1-seq-mapcat`: 12 cases exercise empty and nonempty inputs, list/vector/string output types, multibyte strings, nil mappings, dotted sequences, invalid functions/sequences/types. Read GNU's generic with Anvil `elisp-get-function-definition` (`seq.el:533-538`). Stable golden; rowdiff and selfgate pass 12/12. Focused tally: 2790 compared, 2755 equal, 35 left, 20 owner fixes. Next: continue requested public API coverage and prioritize independent mismatches for owner fixes.
