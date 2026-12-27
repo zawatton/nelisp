@@ -1146,7 +1146,7 @@ A name bound again since then keeps its newer binding."
       (nelisp--mark-lisp-primitives
        '(bobp bolp buffer-local-variables get-pos-property buffer-modified-p buffer-string copy-keymap eobp eolp
          file-directory-p file-exists-p file-readable-p file-writable-p
-         following-char forward-line keymap-parent kill-local-variable
+         following-char keymap-parent kill-local-variable
          local-variable-p make-local-variable point point-max point-min
          preceding-char recent-auto-save-p replace-match
          set-buffer-modified-p set-keymap-parent)))
