@@ -1,0 +1,1 @@
+result=red match=nil\n

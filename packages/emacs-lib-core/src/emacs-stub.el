@@ -430,17 +430,21 @@ a batch terminal: ASCII always, other characters under a UTF-8 locale."
             (throw 'found buffer))))
       nil)))
 
-(unless (fboundp 'save-window-excursion)
+(when (or (not (fboundp 'save-window-excursion))
+          (and (fboundp 'emacs-standalone-mode-p)
+               (emacs-standalone-mode-p)))
   (defmacro save-window-excursion (&rest body)
     "Evaluate BODY and restore the prior window configuration."
-    `(let ((emacs-stub--saved-window-config
-            (and (fboundp 'current-window-configuration)
-                 (current-window-configuration))))
-       (unwind-protect
-           (progn ,@body)
-         (when (and emacs-stub--saved-window-config
-                    (fboundp 'set-window-configuration))
-           (set-window-configuration emacs-stub--saved-window-config))))))
+    `(save-current-buffer
+       (let ((emacs-stub--saved-window-config
+              (and (fboundp 'current-window-configuration)
+                   (current-window-configuration))))
+         (unwind-protect
+             (progn ,@body)
+           (when (and emacs-stub--saved-window-config
+                      (fboundp 'set-window-configuration))
+             (set-window-configuration emacs-stub--saved-window-config)))))
+))
 
 (unless (fboundp 'untabify)
   (defun untabify (start end &optional _arg)

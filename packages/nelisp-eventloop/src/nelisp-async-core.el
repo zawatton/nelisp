@@ -91,14 +91,14 @@ Sub-second precision is honoured; a non-positive SECS is a no-op."
 (defvar nelisp-async-core--timers nil
   "List of live timer vectors, unordered.")
 
-(defun nelisp-async-core--secs (time)
+(defun nelisp-async-core--secs (time-spec)
   "Coerce a `run-at-time' TIME argument to seconds-from-now (float).
 Accepts a number (seconds) or nil (0); list time specs are not modelled."
-  (cond ((null time) 0.0)
-        ((numberp time) (float time))
+  (cond ((null time-spec) 0.0)
+        ((numberp time-spec) (float time-spec))
         (t 0.0)))
 
-(defun nelisp-async-core-run-at-time (time repeat fn &rest args)
+(defun nelisp-async-core-run-at-time (delay-seconds repeat fn &rest args)
   "Schedule FN to run after TIME seconds, then every REPEAT seconds.
 TIME is a number of seconds (or nil = now); REPEAT is nil (one-shot)
 or a number of seconds.  Returns the timer object for `cancel-timer'.
@@ -129,7 +129,7 @@ real Emacs never reaches FN either."
     (signal 'error (list "Invalid time specification")))
   (let ((tm (make-vector nelisp-async-core--t-length nil)))
     (nelisp-async-core--set-deadline
-     tm (+ (nelisp-async-core--now) (nelisp-async-core--secs time)))
+     tm (+ (nelisp-async-core--now) (nelisp-async-core--secs delay-seconds)))
     (aset tm nelisp-async-core--t-repeat (and (numberp repeat) repeat))
     (aset tm nelisp-async-core--t-fn fn)
     (aset tm nelisp-async-core--t-args args)
@@ -204,19 +204,19 @@ standalone build instead of an opt-in `--load'."
             (setq best d)))))
     best))
 
-(defun nelisp-async-core--fire-due (now)
+(defun nelisp-async-core--fire-due (current-time-seconds)
   "Fire every live timer whose deadline is <= NOW.
 Re-arm repeating timers; drop one-shot timers; prune dead entries.
 Returns the number of timers fired."
   (let ((fired 0))
     (dolist (tm nelisp-async-core--timers)
       (when (and (not (aref tm nelisp-async-core--t-triggered))
-                 (<= (nelisp-async-core--deadline tm) now))
+                 (<= (nelisp-async-core--deadline tm) current-time-seconds))
         (setq fired (1+ fired))
         (let ((repeat (aref tm nelisp-async-core--t-repeat)))
           ;; Re-arm BEFORE running so a callback that cancels wins.
           (if repeat
-              (nelisp-async-core--set-deadline tm (+ now repeat))
+              (nelisp-async-core--set-deadline tm (+ current-time-seconds repeat))
             (aset tm nelisp-async-core--t-triggered t))
           (apply (aref tm nelisp-async-core--t-fn) (aref tm nelisp-async-core--t-args)))))
     ;; Prune dead timers to bound the list.
@@ -234,12 +234,12 @@ Returns the number of timers fired."
 
 ;;; sit-for: wait while servicing timers --------------------------------
 
-(defun nelisp-async-core-sit-for (seconds &rest _)
+(defun nelisp-async-core-sit-for (wait-seconds &rest _)
   "Wait up to SECONDS, firing any due timers along the way.
 Returns t (the headless reader has no input to interrupt on; a TTY
 input layer built on top of this core, e.g. `nelisp-async.el', can
 override this to return nil when a key arrives)."
-  (let ((end (+ (nelisp-async-core--now) (if (numberp seconds) seconds 0))))
+  (let ((end (+ (nelisp-async-core--now) (if (numberp wait-seconds) wait-seconds 0))))
     (nelisp-async-core--fire-due (nelisp-async-core--now))
     (let ((remain (- end (nelisp-async-core--now))))
       (while (> remain 0)
