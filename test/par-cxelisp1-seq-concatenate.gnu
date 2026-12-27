@@ -1,0 +1,10 @@
+(seq-concatenate 'list '(1 2) [3 4] "ab") => (1 2 3 4 97 98)
+(seq-concatenate 'vector '(a b) [c] "de") => [a b c 100 101]
+(seq-concatenate 'string "ab" (vector 99 100)) => "abcd"
+(seq-concatenate 'list) => nil
+(seq-concatenate 'vector) => []
+(seq-concatenate 'string "" "x") => "x"
+(seq-concatenate 'bad '(a b)) => (error (error "Not a sequence type name: bad"))
+(let ((x (list 1 2)) (y [3 4])) (list (seq-concatenate 'list x y) x y)) => ((1 2 3 4) (1 2) [3 4])
+(seq-concatenate 'list "λa" (unibyte-string 98)) => (955 97 98)
+(seq-concatenate 'string '(65 66) [67 68]) => "ABCD"
