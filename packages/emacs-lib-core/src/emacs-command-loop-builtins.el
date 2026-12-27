@@ -393,7 +393,11 @@ KEYS, when non-nil, must be a vector of invoking events."
             (setq command-history (cons entry command-history))))
         (let ((emacs-command-loop--called-interactively function))
           (prog1
-              (save-match-data
+              (if (or custom-command
+                      (memq function '(auto-compression-mode
+                                       dynamic-completion-mode recentf-mode)))
+                  (save-match-data
+                    (apply #'emacs-command-loop-funcall-interactively function args))
                 (apply #'emacs-command-loop-funcall-interactively function args))
             (let* ((messages-after
                     (and message-buffer
