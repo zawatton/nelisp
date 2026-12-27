@@ -316,3 +316,13 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 
 - Used `nested-defun-read`, `nested-defun-list`, `nested-callers`, `file-read`, `nested-defun-replace`, and `file-create`/`file-replace-string` for code and test work. `defs-index-rebuild` initially showed zero indexed files; a later nested-callers search worked. The initial source-load row passed.
 - After forced build, Anvil stopped responding: `/tmp/anvil-batch-stdio.err` reports `exec: emacs: not found`; `/tmp/nelisp-cloud/bin/emacs-31.1` is a self-referential symlink. No Anvil patch was written because this is a missing executable in the container, not a missing Anvil operation. Shell edits were used only for this handoff append after Anvil became unavailable.
+
+## Forward-motion experiment and dump recovery
+
+- Rebuilt the dynamic runtime after finding two bare temporary source-location lines in `scripts/nelisp-stdlib-prelude.el`. They came from old WIP commits (`git log -S` attributes them to the prior BOL and make-overlay edits), and were evaluated as forms during image bake. Removed both lines with Anvil. Forced dynamic build and `make -f mk/emacs-lib.mk bake-runtime-dump NELISP_BIN=target/nelisp-dynamic NEMACS_RUNTIME_DUMP=build/nemacs-runtime.dump` now pass.
+- The direct PEND update for `nelisp--motion-forward-char` was rejected: matching baked Callgrind was 708.0 instructions/op versus the pre-change 704.0 (+0.6%). Reverted that body. Kept `par-forward-char-direct2` as extra corner coverage; with the original body it and five related rows pass 114/114 cases.
+- Totals stay 47 rows / 539 cases compared; 46 complete rows / 529 equal cases plus `subst-char-in-region` at 9/10; 7 fixed operations and 29 open. The forward-char experiment is not counted fixed. Next: profile the largest remaining ratio with the repaired baked runtime, then make the next owner-level change.
+
+### anvil
+
+- `nested-defun-read`, `nested-callers`, `file-read`, `nested-defun-replace`, `file-create`, and `file-replace-string` worked after setup restored GNU Emacs 31.1. The initial zero-file defs index remains a limitation; targeted nested reads/callers sufficed. No Anvil patch was written: the earlier malformed location lines were already present in old commits, while Anvil's replacement handler simply inserts the supplied form; this was caller-side metadata leakage, not a tool defect.

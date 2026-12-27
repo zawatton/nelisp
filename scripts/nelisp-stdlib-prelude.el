@@ -17139,7 +17139,6 @@ With non-nil UNIQUE, pick a different name when NEWNAME is in use."
     (nelisp-overlay-p object)))
 
 (unless (fboundp 'make-overlay)
-  /tmp/mkov-base-prelude:17142-17155
   (defun make-overlay (beg end &optional buffer front-advance rear-advance)
     "Create a new overlay with range BEG to END in BUFFER and return it.
 If omitted, BUFFER defaults to the current buffer.
@@ -18071,7 +18070,6 @@ lines moved forward; N plus lines moved backward).  Never signals."
 (unless (fboundp 'forward-line)
   (fset 'forward-line (symbol-function 'nelisp--forward-line-reference)))
 
-/tmp/base-prelude.el:18065-18087
 (defun nelisp--motion-forward-char (n &optional backward)
   "Move N characters in the requested direction, clamping before signaling."
   (unless (or (null n) (and (integerp n)
@@ -18083,15 +18081,14 @@ lines moved forward; N plus lines moved backward).  Never signals."
          (lo (or (nelisp-buffer-narrow-start b) 1))
          (hi (or (nelisp-buffer-narrow-end b) (1+ (nelisp-buffer-len b))))
          (distance (or n 1)))
-    ;; GNU's move_point clamps point before signaling on either boundary.
-    ;; These bounds are already known here, so update PEND directly instead
-    ;; of calling nelisp-goto-char and repeating its clamp and buffer reads.
+    ;; Compare distances before calculating the target. Even adding a
+    ;; valid fixnum to point, or negating the smallest fixnum, can overflow.
     (cond
      ((if backward (< distance (- pt hi)) (> distance (- hi pt)))
-      (setf (nelisp-buffer-pend b) (if (= hi gap) nil hi))
+      (nelisp-goto-char hi b)
       (signal 'end-of-buffer nil))
      ((if backward (> distance (- pt lo)) (< distance (- lo pt)))
-      (setf (nelisp-buffer-pend b) lo)
+      (nelisp-goto-char lo b)
       (signal 'beginning-of-buffer nil))
      (t (let ((target (if backward (- pt distance) (+ pt distance))))
           (setf (nelisp-buffer-pend b) (if (= target gap) nil target)))
