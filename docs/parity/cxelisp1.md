@@ -365,3 +365,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-notevery | empty/all-true/any-false, list/vector/string, parallel sequences, short-circuit mutation and bad inputs | 12 | 12 | 0 | GNU negates `cl-every` with its short-circuit and multi-sequence behavior; selected results and errors match. |
 
 | cl-getf generalized variable | plist reads/default/duplicates, `setf` replace/insert/nil values, malformed plist and wrong type | 12 | 12 | 0 | Loading the owning `cl-extra` library installs the GNU gv expander; reads, mutations and errors match. |
+
+| cl-random-state-p | generated/copied/random-seeded states, private constructor and nil/scalar/symbol/vector/list/hash impostors | 12 | 12 | 0 | GNU accepts only `cl--random-state` objects; constructor and impostor checks match. |

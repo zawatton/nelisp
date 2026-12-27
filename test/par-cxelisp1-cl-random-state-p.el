@@ -1,0 +1,18 @@
+;;; par-cxelisp1-cl-random-state-p.el --- cl-random-state-p parity -*- lexical-binding: t; -*-
+(require 'cl-extra)
+(dolist (form '((cl-random-state-p (cl-make-random-state t))
+                (cl-random-state-p (cl-make-random-state nil))
+                (cl-random-state-p (cl-make-random-state 42))
+                (cl-random-state-p nil)
+                (cl-random-state-p t)
+                (cl-random-state-p 0)
+                (cl-random-state-p 'random-state)
+                (cl-random-state-p [0 1 2])
+                (cl-random-state-p (list 0 1 2))
+                (cl-random-state-p (make-hash-table))
+                (cl-random-state-p (cl--make-random-state (make-vector 55 1)))
+                (let ((state (cl-make-random-state 123))) (list (cl-random-state-p state) (cl-random-state-p (cl-make-random-state state))))))
+  (prin1 (condition-case err
+             (list form (eval form))
+           (error (list form 'error (car err) (cdr err)))))
+  (terpri))

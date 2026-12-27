@@ -748,3 +748,6 @@ Added `cl-notevery` parity from GNU `cl-extra.el`'s `not cl-every` definition. T
 
 
 Added a dedicated `cl-getf`/gv row. The first probe required only `cl-lib`, so `setf (cl-getf ...)` lacked the `cl-extra` gv expander; corrected the row to load its owning library (`cl-extra`). Twelve calls then match 12/12, including reads/defaults, malformed plist, and generalized-variable update/insert/nil writes. No runtime fix was needed. Golden is stable. Focused tally: 1552 compared, 1542 equal, 10 left in the evaluator function-object error group, seven owner fixes. Next: continue the remaining cl-extra public surface.
+
+
+Added `cl-random-state-p` coverage from GNU `cl-extra.el`'s `cl-defstruct` predicate. Twelve guarded calls test public constructors, copied/seeded state, the internal constructor and non-state impostors. Golden is stable and runtime matches 12/12. Focused tally: 1564 compared, 1554 equal, 10 left in evaluator arity diagnostics, seven owner fixes. Next: continue the remaining cl-extra names.
