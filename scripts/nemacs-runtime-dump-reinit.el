@@ -513,6 +513,13 @@ the Lisp watcher registry."
          (if (or (null arg) (and (fixnump arg) (> arg most-negative-fixnum)))
              (bytecomp--backward-word form arg)
            form)))
+  ;; The same for `char-before', whose macro changes what a bad position
+  ;; signals.  The byte compiler still needs the rewrite.
+  (put 'char-before 'compiler-macro
+       (lambda (form &optional pos)
+         (if (macroexp-compiling-p)
+             (bytecomp--char-before form pos)
+           form)))
   (nemacs-runtime-dump-reinit--relocate-load-path)
   (nemacs-runtime-dump-reinit--relocate-tree)
   ;; The image holds the bake's terminal coding.  GNU takes it from the
