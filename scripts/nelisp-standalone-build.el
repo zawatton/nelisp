@@ -24864,18 +24864,21 @@ eval applyfn.")
   ;; bits 2) are read in place, which pays for the count.
   ;; TAIL_WORD is any value word (fixnum 0 and negative fixnums are below
   ;; 2), so only the word 1 under a counting DEPTH is read as "too long".
+  ;; The word 0 is no value: it says that an inner walk has signalled,
+  ;; and no cell is made over it.
+  (if (= tail_word 0) 0
   (if (= (logand s 7) 2)
       (if (= depth 0) 1
         (let* ((rest_word (wf_append_prepend (ptr-read-u64 s 6) tail_word (- depth 1))))
-          (if (if (= rest_word 1) (> depth 0) 0) rest_word
+          (if (if (= rest_word 0) 1 (if (= rest_word 1) (> depth 0) 0)) rest_word
             (nelisp_cons_construct_w (ptr-read-u64 s -2) rest_word 0))))
     (if (= (nl_val_tag s) 7)
         (if (= depth 0) 1
           (let* ((rest_word (wf_append_prepend (nl_cons_cdr_word s) tail_word (- depth 1))))
-            (if (if (= rest_word 1) (> depth 0) 0) rest_word
+            (if (if (= rest_word 0) 1 (if (= rest_word 1) (> depth 0) 0)) rest_word
               (nelisp_cons_construct_w (nl_cons_car_word s) rest_word 0))))
       (if (= (nl_val_tag s) 0) tail_word
-        (seq (bf_wrong_type_listp (wf_word_view s)) 0)))))
+        (seq (bf_wrong_type_listp (wf_word_view s)) 0))))))
     (defun wf_append_walk (cur)
   (if (= (nl_val_tag (nl_cons_cdr_word cur)) 7)
       (let* ((list_word (nl_cons_car_word cur))
