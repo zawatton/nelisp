@@ -475,6 +475,18 @@ paths, so a bare executable cannot silently search the current directory."
                                      (list (expand-file-name entry))))))
             (setq load-path result)))))))
 
+(defun nemacs-runtime-dump-reinit--reset-project-list-file ()
+  "Refresh PROJECT-LIST-FILE's standard path after the runtime HOME changes."
+  (when (and (boundp 'project-list-file)
+             (not (get 'project-list-file 'customized-value))
+             (get 'project-list-file 'standard-value)
+             (stringp project-list-file))
+    (let ((standard (eval (car (get 'project-list-file 'standard-value)))))
+      (when (and (stringp standard)
+                 (equal (file-name-nondirectory project-list-file)
+                        (file-name-nondirectory standard)))
+        (setq project-list-file standard)))))
+
 (defun nemacs-runtime-dump-reinit ()
   "Re-initialize per-process state that a saved heap froze.
 This includes the random seed (a string argument reseeds this runtime) and
@@ -506,6 +518,7 @@ the Lisp watcher registry."
   ;; each process (startup.el), so `abbreviate-file-name' sees this HOME.
   (when (boundp 'abbreviated-home-dir)
     (setq abbreviated-home-dir nil))
+  (nemacs-runtime-dump-reinit--reset-project-list-file)
   ;; editfns.c init_editfns sets `system-name' from this host at startup
   ;; (frame-title-format reads it); never keep the bake host's name.
   (when (fboundp 'system-name)
