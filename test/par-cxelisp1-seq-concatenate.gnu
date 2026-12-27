@@ -1,10 +1,12 @@
-(seq-concatenate 'list '(1 2) [3 4] "ab") => (1 2 3 4 97 98)
-(seq-concatenate 'vector '(a b) [c] "de") => [a b c 100 101]
-(seq-concatenate 'string "ab" (vector 99 100)) => "abcd"
-(seq-concatenate 'list) => nil
-(seq-concatenate 'vector) => []
-(seq-concatenate 'string "" "x") => "x"
-(seq-concatenate 'bad '(a b)) => (error (error "Not a sequence type name: bad"))
-(let ((x (list 1 2)) (y [3 4])) (list (seq-concatenate 'list x y) x y)) => ((1 2 3 4) (1 2) [3 4])
-(seq-concatenate 'list "λa" (unibyte-string 98)) => (955 97 98)
-(seq-concatenate 'string '(65 66) [67 68]) => "ABCD"
+((seq-concatenate 'list) (ok nil))
+((seq-concatenate 'list nil '(a b) '(c)) (ok (a b c)))
+((seq-concatenate 'vector [a] '(b c)) (ok [a b c]))
+((seq-concatenate 'string "a" "bc") (ok "abc"))
+((seq-concatenate 'string "é" (unibyte-string 98)) (ok "éb"))
+((seq-concatenate 'vector "ab" [c]) (ok [97 98 c]))
+((seq-concatenate 'list "ab" [c]) (ok (97 98 c)))
+((seq-concatenate 'list '(a . b) '(c)) (error wrong-type-argument (listp b)))
+((seq-concatenate 'bad '(a) '(b)) (error error ("Not a sequence type name: bad")))
+((seq-concatenate 'list 7) (error error ("Cannot convert 7 into a sequence")))
+((seq-concatenate) (error wrong-number-of-arguments ((1 . 1) 0)))
+((seq-concatenate 'vector nil) (ok []))
