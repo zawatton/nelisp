@@ -395,3 +395,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | iter-close | controlled iterators returning nil, scalars, dotted/list/vector and Unicode values | 12 | 12 | 0 | GNU delegates `:close nil` to the iterator; selected results match. |
 
 | thunk-evaluated-p | controlled callbacks checking the truth argument and returned value across 12 values | 12 | 12 | 0 | GNU delegates the truth argument to the delayed function; runtime matches return values. |
+
+| thunk-delay macro | 13 bodies: literals, side effects, dotted/vector values, condition-case; normalized expansion plus interpreted and byte-compiled force behavior | 13 | 13 | 0 | GNU expansion, lazy evaluation, cached return values and byte-compiled behavior match. |
