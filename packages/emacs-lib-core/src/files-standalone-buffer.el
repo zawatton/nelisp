@@ -3135,7 +3135,10 @@ Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
                 tab (string-search "\t" text from)))
         (+ col (string-width text from))))))
 
-(when (and (fboundp 'current-column) (subrp (symbol-function 'current-column))
+;; Standalone only: on host Emacs, which compiles this package, `current-column'
+;; is a subr too and must stay.
+(when (and files--standalone-runtime-p
+           (fboundp 'current-column) (subrp (symbol-function 'current-column))
            (fboundp 'files--native-buffer-p))
   (fset 'current-column #'files--current-column)
   ;; The byte-code current-column opcode calls the captured provider.

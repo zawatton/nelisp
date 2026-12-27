@@ -7,8 +7,10 @@
                     elisp-mode imenu compile vc help-mode idna-mapping
                     emoji-labels))
     (require feature))
-  (load "map-ynp" nil t)
-  (require 'cdl))
+  (load "map-ynp" nil t))
+
+;; Neither GNU Emacs nor the image preloads this obsolete library.
+(require 'cdl)
 
 (defun par-vendor-a-owner-p (file symbol &optional kind)
   (let ((owner (symbol-file symbol (or kind 'defun))))

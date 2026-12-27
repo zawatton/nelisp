@@ -2928,25 +2928,28 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
 
 (defun nelisp--expand-file-name-tilde (name)
   "Replace the leading tilde in NAME using the environment or account database."
-  ;; The C primitive leaves the match data alone.
-  (save-match-data
-    (let* ((end (or (string-search "/" name) (length name)))
-         (home (if (= end 1)
-                   (or (nelisp--file-name-environment-home)
-                       (and (fboundp 'user-uid)
-                            (nelisp--file-name-user-home (user-uid)))
-                       "/")
-                 (nelisp--file-name-user-home (substring name 1 end)))))
-    (when home
-      (let ((prefix (nelisp--file-name-trim-directory home)))
-        (unless (nelisp--file-name-absolute-posix-p prefix)
-          (let ((cwd (and (fboundp 'nelisp--syscall-readlink)
-                          (nelisp--syscall-readlink "/proc/self/cwd"))))
-            (setq prefix
-                  (nelisp--file-name-trim-directory
-                   (concat (or cwd "") "/" prefix)))))
-        (if (= end (length name)) (substring-no-properties prefix)
-          (concat prefix (substring name end))))))))
+  ;; The C primitive leaves the match data alone.  The boot calls this before
+  ;; `save-match-data' and `match-data' are defined, hence the guarded form.
+  (let ((saved (and (fboundp 'match-data) (match-data))))
+    (unwind-protect
+        (let* ((end (or (string-search "/" name) (length name)))
+               (home (if (= end 1)
+                         (or (nelisp--file-name-environment-home)
+                             (and (fboundp 'user-uid)
+                                  (nelisp--file-name-user-home (user-uid)))
+                             "/")
+                       (nelisp--file-name-user-home (substring name 1 end)))))
+          (when home
+            (let ((prefix (nelisp--file-name-trim-directory home)))
+              (unless (nelisp--file-name-absolute-posix-p prefix)
+                (let ((cwd (and (fboundp 'nelisp--syscall-readlink)
+                                (nelisp--syscall-readlink "/proc/self/cwd"))))
+                  (setq prefix
+                        (nelisp--file-name-trim-directory
+                         (concat (or cwd "") "/" prefix)))))
+              (if (= end (length name)) (substring-no-properties prefix)
+                (concat prefix (substring name end))))))
+      (when saved (set-match-data saved)))))
 
 (defun nelisp--file-name-tilde-p (name)
   (and (stringp name) (> (length name) 0) (eq (aref name 0) ?~)))

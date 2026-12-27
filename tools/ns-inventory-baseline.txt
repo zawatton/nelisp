@@ -1905,7 +1905,6 @@ pinned-collision ns-collision-divergent	get-advertised-calling-convention	packag
 pinned-collision ns-collision-divergent	get-buffer-process	lisp/nelisp-process-buffer.el packages/emacs-lib-core/src/emacs-cc-census-process-w401.el	29e308a48861
 pinned-collision ns-collision-divergent	get-buffer-window	packages/emacs-lib-core/src/emacs-server-client-polyfills.el packages/emacs-lib-core/src/emacs-window-builtins.el	33ac45ebfc4f
 pinned-collision ns-collision-divergent	get-char-property-and-overlay	packages/emacs-lib-core/src/emacs-cc-char-boundaries-1.el scripts/nelisp-stdlib-prelude.el	9f0afc21b65d
-pinned-collision ns-collision-divergent	get-file-buffer	packages/emacs-lib-core/src/emacs-fileio-builtins.el packages/emacs-lib-core/src/emacs-server-client-polyfills.el	245d120c55e2
 pinned-collision ns-collision-divergent	get-pos-property	packages/emacs-lib-core/src/emacs-cc-editfns-1.el scripts/nelisp-stdlib-prelude.el	18c7d0f1a257
 pinned-collision ns-collision-divergent	get-scratch-buffer-create	packages/emacs-lib-core/src/emacs-server-client-polyfills.el packages/emacs-lib-core/src/emacs-special-buffers.el	1308097824b0
 pinned-collision ns-collision-divergent	goto-char	packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	21e3e270c151
@@ -2455,7 +2454,7 @@ pinned-collision ns-collision-divergent	completion-ignored-extensions	packages/e
 pinned-collision ns-collision-divergent	copy-file	packages/emacs-lib-core/src/emacs-fileio-builtins.el scripts/nelisp-stdlib-prelude.el	319fdafd283e
 # macOS: the prelude's copy-file takes KEEP-TIME on darwin too (utimes through
 # the libSystem layer); the two definitions stay divergent as before.
-pinned-collision ns-collision-divergent	copy-marker	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	8b9d9f514b5b
+pinned-collision ns-collision-divergent	copy-marker	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	8b9d9f514b5b
 pinned-collision ns-collision-divergent	copy-sequence	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer.el packages/emacs-lib-core/src/emacs-list.el scripts/nelisp-stdlib-prelude.el	07bdcc4873d6
 pinned-collision ns-collision-divergent	current-active-maps	packages/emacs-lib-core/src/emacs-keymap-builtins.el scripts/nelisp-stdlib-prelude.el	44392a112f91
 pinned-collision ns-collision-divergent	current-time-string	lisp/nelisp-stdlib-misc.el lisp/nelisp-timefns.el	6ec71ffde5a2

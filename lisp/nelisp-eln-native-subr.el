@@ -1551,10 +1551,15 @@ HANDLERS is the shape's Doc 210 :HANDLERS plist, which alone admits a
               (let ((d (nelisp-eln-native-subr--many-descriptor
                         abi-hash slot arity)))
                 ;; A list ARITY (several argc values through one slot) is
-                ;; admitted only for the variadic `Ffuncall' row, with one
+                ;; admitted only for the variadic `Ffuncall' and `Fappend'
+                ;; rows, with one
                 ;; `lisp' argument kind per position of the largest argc.
                 (unless (and d (if (consp arity)
                                    (and (memq (nth 2 d) '(funcall append))
+                                        ;; `Fappend' is compiled with two
+                                        ;; and three arguments only.
+                                        (or (eq (nth 2 d) 'funcall)
+                                            (equal arity '(2 3)))
                                         (cl-every (lambda (n)
                                                     (and (natnump n) (<= 1 n 8)))
                                                   arity)
