@@ -98,10 +98,6 @@ The native `insert` accepts an integer past the last character: `(insert 4194304
 ### labeled-restriction-widen
 
 In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, NeLisp's `widen` removes the labeled restriction and answers `(1 7)` for a buffer of six characters; GNU Emacs answers `(2 4)`.
-### emacs-mule-malformed-composition
-
-Malformed `emacs-mule` composition sequences (byte 0x80 before random bytes) decode differently for about 1 input in 300: `(decode-coding-string (unibyte-string 128 160 129 242 245 255) 'emacs-mule)` keeps the header bytes in GNU Emacs and composes a `\C-a` in NeLisp. Well formed sequences agree.
-
 ### debugger-not-called-on-errors
 
 `(let ((debug-on-error t) (debugger (lambda (&rest a) (push a log)))) (condition-case-unless-debug nil (car 1) (error nil)))` calls `debugger` with `(error DATA)` in GNU Emacs; NeLisp never calls it from the evaluator (only the native-code handler port does, `lisp/nelisp-eln-handler-port.el`). GNU calls it where the error is signalled, with the bindings of that place, so the native `signal` path has to look for the handler clause before it unwinds; matching the clause after unwinding would run the debugger with the wrong bindings.

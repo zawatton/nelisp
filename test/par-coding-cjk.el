@@ -83,3 +83,25 @@ a①ｱa¥ ①①あ～あ " "a㈱" "漢aa ア～
   (let ((b (encode-coding-string s 'cp932)) (i 0))
     (princ (format "cp932-runs %S %S\n" (object-intervals (decode-coding-string b 'cp932))
                    (with-temp-buffer (insert (string-to-multibyte b)) (decode-coding-region (point-min) (point-max) 'cp932) (object-intervals (buffer-string)))))))
+
+;; Malformed `emacs-mule': the leading code 0 and the components 1 and 2 after
+;; #xA0, the work area of the decoder, short four-byte sequences and a rule
+;; composition whose last rule is invalid.
+(dolist (l '((128 160 128 242 160 161) (128 160 128 242 160 161 98) (128 160 128 129 233 160 176 128)
+             (128 160 129 128 97 177) (128 160 129 161 177 129) (128 160 129 242 245 255)
+             (128 160 130 225 129 177) (128 160 130 160 130 146 129) (128 160 13 10 129 241 160 247)
+             (130 162 13 10 129 246 247) (129 255 146 246 245 243) (246 129 255 13 97 146 176 161 246 245 243)
+             (157 129 225) (156 129 160) (128 255 241 162 160 160 233 129 245 246) (128 255 255 233 160 128 242)))
+  (dolist (coding '(emacs-mule emacs-mule-dos))
+    (let ((s (decode-coding-string (apply #'unibyte-string l) coding)))
+      (princ (format "mule-bad %S %S %S %S\n" coding l (append s nil)
+                     ;; Runs of equal properties, however they are split.
+                     (let ((i 0) (out nil))
+                       (while (< i (length s))
+                         (let ((n (or (next-property-change i s) (length s)))
+                               (plist (text-properties-at i s)))
+                           (if (and out (equal (nth 2 (car out)) plist))
+                               (setcar (cdr (car out)) n)
+                             (push (list i n plist) out))
+                           (setq i n)))
+                       (nreverse out)))))))
