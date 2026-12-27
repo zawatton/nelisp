@@ -937,3 +937,9 @@ gamma delta
 - `describe-buffer-case-table` differed in match data because the prebuilt runtime's older `describe-vector` added four tabs around wide Unicode ranges. Loading the current owner `emacs-cc-census-other-w301.el` makes its output byte-identical to GNU. Added `par-cxcmd1-describe-buffer-case-table-current-source.el/.gnu`, which loads that current owner before the sweep; it passes 12/12.
 - Focused totals: 279 compared, 279 equal, 30 fixed, 0 left. Remaining in these Help commands: match-data mismatches for `describe-current-coding-system` and `describe-current-display-table` still need owner-level fixes. Next: continue with those, then refresh a safe current-source batch.
 - anvil: GNU command implementations and runtime `describe-vector`/`indent-to` read with `file-read` and `nested-defun-read`; `file-replace-string`, `nested-defun-replace`, `anvil-golden`, and row runner helped. No Anvil patch.
+## Help comparison follow-up (2026-12-27)
+
+- Rechecked all three Help rows with current source loaded: the two point rows pass and `describe-buffer-case-table`'s current `describe-vector` row passes. The coding-system Help buffer still has different coding defaults in `emacs -Q`: GNU reports UTF-8 for buffer, keyboard, and terminal coding, while the runtime reports nil/no-conversion/us-ascii. This explains its Help match position difference; fixing runtime coding initialization is the next owner-level task.
+- The setup script completed, but its valgrind check reported `failed to start tool 'memcheck' for platform 'amd64-linux'`; instruction-count profiling was unavailable in this container.
+- Focused totals remain 279 compared, 279 equal, 30 fixed, 0 left. Open differences include Help command match state, and the broader stale census's remaining command rows.
+- anvil: source reads and row runs worked; `anvil-rowdiff` remains unavailable. No patch written.
