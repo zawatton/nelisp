@@ -1067,3 +1067,8 @@ gamma delta
 - Fixed `cua-selection-mode` at its runtime owner in `emacs-edit-builtins.el`. GNU's implementation delegates to `call-interactively 'cua-mode` and marks the option set; the runtime had also emitted a second generic mode message. Removing that extra message made messages agree, and saving match data around the nested `cua-mode` call made the remaining match-data row agree.
 - `par-cxcmd1-cua-selection-mode` now passes with 12/12 rows equal against GNU. Focused counts: 279 compared, 272 equal, 7 left, 0 process failures; fixed rows total 20. Removed it from `command-sweep-focused-open.tsv`. Next open row: `par-cxcmd1-recentf-mode`.
 - anvil: `nested-defun-read` inspected GNU `cua-selection-mode` and the runtime owner; `file-replace-string`, `nested-parens-check`, and `anvil-rowdiff` helped. No Anvil patch.
+## recentf-mode follow-up (2026-12-27)
+
+- `par-cxcmd1-recentf-mode` remains open (GNU nil, runtime `(0 4)`). GNU `recentf-mode` calls recentf loading, cleanup, menu, timer, and hook helpers. Direct recentf helper probes did not reproduce the row's `(0 4)`; a direct `recentf-save-list` probe instead showed GNU `(208 232 220 231)` vs runtime nil. Loading the current `call-interactively` Lisp owner into the row also left the mismatch unchanged, and the test edit was reverted. No owner fix identified yet.
+- Focused counts remain 279 compared, 272 equal, 7 left, 0 process failures. Next open row: `par-cxcmd1-recentf-mode` (isolate command-sweep context before proceeding to sort-columns).
+- anvil: `nested-defun-read` inspected GNU `recentf-mode`, `recentf-load-list`, and `recentf-save-list`; `defs-search`, `file-read`, and `anvil-rowdiff` helped. No Anvil patch.
