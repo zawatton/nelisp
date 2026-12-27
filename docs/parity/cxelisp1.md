@@ -251,3 +251,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | subr-x threading macros | thread-first / thread-last forms, bare symbols, empty/single forms, expansions and compiled behavior | 12 | 12 | 0 | GNU subr-x inserts the threaded value as first/last argument and wraps bare symbols as calls; expansion and evaluation results match. |
 
 | cl-flet / cl-labels | local function calls, mutual/self recursion, `cl-return-from`, macroexpansions, failure and byte compilation | 12 | 12 | 0 | Fixed the owner `cl-labels` expansion to match GNU `letrec` lowering: nonrecursive prefix uses `let*`, recursive group uses `let` plus assignments, and function bodies use GNU-style block/progn forms. Tests load the changed owner source. |
+
+| cl-labels self-tail expansion | tail and non-tail recursive macroexpand forms over if/when/cond/progn/and/or | 10 | 0 | 10 | GNU cl-labels runs `cl--self-tco-on-form` and safe block elimination; NeLisp preserves recursive calls without this expansion pass. Source implementation remains a separate open cause. |
