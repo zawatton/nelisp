@@ -1141,3 +1141,9 @@ gamma delta
 - GNU `kmacro-name-last-macro` uses interactive `SName for last kbd macro: ` and then errors when no macro is defined. The sweep's no-stdin case produced an EOF error before reaching that behavior. Added an `cx-test\n` stdin sidecar and `par-cxcmd1-kmacro-name-last-answer`; its GNU golden is generated with the same redirected stdin and the row passes 12/12.
 - Focused suite: 291 compared, 291 equal, 0 left, 0 process failures; fixed rows 47. Next: refresh the stale broad command census against current source owners.
 - anvil: `nested-defun-read` read GNU `kmacro-name-last-macro`; `file-create` and `anvil-golden` helped. No tool issue or patch.
+
+## Keyboard macro name alias row (2026-12-27)
+
+- GNU resolves `name-last-kbd-macro` to `kmacro-name-last-macro` with the same `SName for last kbd macro: ` spec. Added the alias comparison using the same prepared `cx-test` input; its GNU golden was generated from GNU 31.1 and the row passes 12/12.
+- Focused suite accounting: 292 compared, 292 equal, 0 left, 0 failures; fixed rows 48. Broad census refresh remains the next step.
+- anvil: GNU alias and interactive form were confirmed through GNU batch plus the prior `nested-defun-read`; no tool defect or patch.
