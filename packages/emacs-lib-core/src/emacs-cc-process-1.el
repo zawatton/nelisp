@@ -152,25 +152,59 @@ nil, `ipv4' or `ipv6'."
     (ignore full)
     nil))
 
-(unless (fboundp 'network-lookup-address-info)
-  (defun network-lookup-address-info (name &optional family hint)
+(defun network-lookup-address-info (name &optional family hint)
     "Look up Internet Protocol address info of NAME.
 FAMILY is nil, `ipv4' or `ipv6'; HINT supports `numeric'."
     (unless (stringp name) (signal 'wrong-type-argument (list 'stringp name)))
     (when (and family (not (memq family '(ipv4 ipv6))))
-      (error "Invalid address family: %s" family))
+      (error "Unsupported family"))
     (when (and hint (not (eq hint 'numeric)))
-      (error "Invalid lookup hint: %s" hint))
-    (when (and (eq hint 'numeric) (fboundp 'string-to-number))
-      (condition-case nil
-          (let ((addr (and (fboundp 'make-network-process)
-                           (make-network-process :name "cc-process-probe"
-                                                 :family (or family 'ipv4)
-                                                 :host name :service 0
-                                                 :nowait t))))
-            (when addr (delete-process addr)))
-        (error nil)))
-    nil))
+      (error "Unsupported hints value"))
+    (when (eq hint 'numeric)
+      (let ((address
+             (if (eq family 'ipv6)
+		 (condition-case nil
+                     (let ((groups (nelisp--ipv6-parse name)))
+                       (when (= (length groups) 8) (vconcat groups '(0))))
+                   (error nil))
+               (if (and (not (eq family 'ipv4)) (string-match-p ":" name))
+                   (condition-case nil
+                       (let ((groups (nelisp--ipv6-parse name)))
+			 (when (= (length groups) 8) (vconcat groups '(0))))
+                     (error nil))
+		 (when (string-match-p "^[0-9.]+$" name)
+                   (let* ((parts (split-string name "\\." nil))
+                          (values (mapcar #'string-to-number parts))
+                          (count (length values))
+                          (valid t))
+                     (dolist (part parts)
+                       (unless (string-match-p "^[0-9]+$" part)
+			 (setq valid nil)))
+                     (when valid
+                       (cond
+			((= count 1)
+			 (let ((n (car values)))
+                           (when (<= n 4294967295)
+                             (vector (logand (lsh n -24) 255)
+                                     (logand (lsh n -16) 255)
+                                     (logand (lsh n -8) 255) (logand n 255) 0))))
+			((= count 2)
+			 (let ((n (nth 1 values)))
+                           (when (and (<= (car values) 255) (<= n 16777215))
+                             (vector (car values) (logand (lsh n -16) 255)
+                                     (logand (lsh n -8) 255) (logand n 255) 0))))
+			((= count 3)
+			 (let ((n (nth 2 values)))
+                           (when (and (<= (nth 0 values) 255) (<= (nth 1 values) 255)
+                                      (<= n 65535))
+                             (vector (nth 0 values) (nth 1 values)
+                                     (logand (lsh n -8) 255) (logand n 255) 0))))
+			((= count 4)
+			 (when (and (<= (nth 0 values) 255) (<= (nth 1 values) 255)
+                                    (<= (nth 2 values) 255) (<= (nth 3 values) 255))
+                           (vector (nth 0 values) (nth 1 values) (nth 2 values)
+                                   (nth 3 values) 0)))))))))))
+	    (when address (list address)))))
 
 (defun process-datagram-address (process)
   "Get the current datagram address associated with PROCESS."
