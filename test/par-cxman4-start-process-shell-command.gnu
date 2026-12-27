@@ -1,1 +1,1 @@
-(stub-process ("cmd" nil "sh" "-c" "echo hi") stub-process ("empty" nil "sh" "-c" "") (wrong-number-of-arguments ((3 . 3) 2)) stub-file-process (file "file" nil "sh" "-c" "echo file") (wrong-number-of-arguments ((3 . 3) 1)))
+(stub-process ("cmd" nil "sh" "-c" "echo hi") stub-process ("empty" nil "sh" "-c" "") (wrong-number-of-arguments ((3 . 3) 2)) stub-process ("file" nil "sh" "-c" "echo file") (wrong-number-of-arguments ((3 . 3) 1)) stub-process ("direct" nil "true" "arg") (wrong-number-of-arguments ((3 . 3) 1)))
