@@ -225,3 +225,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | subr-x conditional binding macros | if-let* / when-let* / and-let* sequential, empty, legacy and test-only bindings plus expansion | 14 | 14 | 0 | Read GNU subr.el macro definitions; binding order, nil short circuit, empty forms and observed expansions match in interpreted evaluation. |
 
 | subr-x join and emptiness | string-join and string-empty-p nil, singleton, multibyte, unibyte, separator and wrong-type cases | 13 | 13 | 0 | GNU mapconcat-backed string joining and zero-length checks agree, including the selected wrong-type errors. |
+
+| subr-x legacy conditional macros | if-let / when-let single, multiple and test bindings, empty cases and expansions | 10 | 10 | 0 | GNU 31.1 compatibility macro source and runtime behavior agree for the retained legacy syntax and expansions. |

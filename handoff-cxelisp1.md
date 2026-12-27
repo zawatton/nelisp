@@ -442,3 +442,5 @@ Added subr-x blank and trim comparison rows: 24 calls (10 blank, 14 trim), both 
 Added subr-x conditional binding macro row: 14 calls cover success/failure, sequential and symbol-only bindings, legacy tests, empty forms and two macroexpansions; GNU subr.el source reviewed, 14/14 match. Combined fresh subr-x comparison rows since continuation: 38 calls. Total: 903 compared, 902 equal, 1 left, 2 owner fixes. Next: string-join, then broaden to next requested libraries.
 
 Added subr-x string join/empty row: 13 cases match, including separator forms, Unicode, unibyte, and wrong types. Read string-join and string-empty-p owner definitions. Total: 916 compared, 915 equal, 1 left, 2 owner fixes. Next: continue cl-seq or cl-extra sweeps and seek another actionable mismatch.
+
+Added if-let/when-let legacy macro row: ten cases cover single/multiple/test bindings, nil and empty paths plus macroexpansions; GNU subr.el definitions reviewed, 10/10 match. Total: 926 compared, 925 equal, 1 left, 2 owner fixes. Next: move to another requested library and prioritize surfaced differences.
