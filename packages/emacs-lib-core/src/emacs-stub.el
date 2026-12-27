@@ -865,6 +865,25 @@ Without `combine-change-calls-1' BODY is evaluated uncombined."
 (unless (fboundp 'advice-remove)
   (defun advice-remove (symbol function)
     "Remove FUNCTION advice from SYMBOL."
+    (interactive
+     (let* ((at-point (function-called-at-point))
+            (name
+             (completing-read
+              "Remove advice from function: " obarray
+              (lambda (candidate)
+		(emacs-stub--advice-records candidate))
+              t nil nil (and (emacs-stub--advice-records at-point)
+                             (symbol-name at-point))))
+            (symbol (intern name))
+            (records (emacs-stub--advice-records symbol)))
+       (unless records
+	 (signal 'wrong-type-argument (list 'stringp nil)))
+       (let* ((choices
+               (mapcar (lambda (record)
+			 (cons (prin1-to-string (cdr record)) (cdr record)))
+                       records))
+              (choice (completing-read "Advice to remove: " choices nil t)))
+	 (list symbol (cdr (assoc-string choice choices))))))
     (emacs-stub--advice-remove symbol function)))
 
 (unless (fboundp 'advice-member-p)
