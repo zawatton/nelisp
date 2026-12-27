@@ -1,0 +1,16 @@
+;;; par-cxelisp1-cl-describe-type.el --- cl-describe-type parity -*- lexical-binding: t; -*-
+(require 'cl-extra)
+(dolist (form '((cl-describe-type 'cxelisp-missing-type-a)
+                (cl-describe-type 'cxelisp-missing-type-b)
+                (cl-describe-type 'cxelisp-missing-type-c)
+                (cl-describe-type 'cxelisp-missing-type-d)
+                (cl-describe-type 'cxelisp-missing-type-e)
+                (cl-describe-type 'cxelisp-missing-type-f)
+                (cl-describe-type 'cxelisp-missing-type-g)
+                (cl-describe-type 'cxelisp-missing-type-h)
+                (cl-describe-type 'cxelisp-missing-type-i)
+                (cl-describe-type 'cxelisp-missing-type-j)))
+  (prin1 (condition-case err
+             (list form (eval form))
+           (error (list form 'error (car err) (cdr err)))))
+  (terpri))

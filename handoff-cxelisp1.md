@@ -769,3 +769,6 @@ Added `cl-block`/`cl-return-from` macro parity: ten cases compare macroexpansion
 
 
 Added `cl-with-gensyms` macro parity. Ten cases compare normalized macroexpansions, interpreted and byte-compiled results for empty/single/multiple/duplicate names, nested scopes, uniqueness and uninterned identity. Normalization removes gensym symbols and numeric name suffixes. Golden is stable and runtime matches 10/10. Focused tally: 1634 compared, 1619 equal, 15 left (10 evaluator arity outputs, 5 destructuring expansion outputs), seven owner fixes. Next: continue cl-macs public macros.
+
+
+Added `cl-describe-type` batch-error row from GNU `cl-extra.el`. Ten guarded unknown-type calls all produce GNU `user-error ("Unknown type …")`; runtime instead signals `void-function called-interactively-p` before checking each type. Anvil confirmed GNU's function calls `called-interactively-p` for help xref setup. No stub was added because always returning nil would misreport interactive command state; a correct fix needs an interactive-context API decision at that owner. Golden is stable. Focused tally: 1644 compared, 1619 equal, 25 left (10 evaluator arity, 5 destructuring expansion, 10 interactive helper), seven owner fixes. Next: continue other cl-macs and requested library families.

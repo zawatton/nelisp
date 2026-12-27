@@ -379,3 +379,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-block / cl-return-from macros | empty/no-return, early/outer/nested returns, side effects, macroexpansion, interpreted and compiled behavior | 10 | 10 | 0 | GNU block expansion, lexical exit behavior, values and errors match when interpreted and byte-compiled. |
 
 | cl-with-gensyms macro | empty/single/multiple/duplicate names, nested scopes, expansion, symbol identity and compiled behavior | 10 | 10 | 0 | Gensym symbols and numeric name suffixes are normalized; GNU expansion, interpreted and compiled behavior match. |
+
+| cl-describe-type | ten unknown type symbols and stable batch error data | 10 | 0 | 0 | Left: GNU signals `user-error` for unknown types; runtime fails earlier with `void-function called-interactively-p`. Interactive command context is not available in this runtime path. |
