@@ -496,13 +496,7 @@ nelisp--lock-boot-time
 nelisp--errno-text
 nelisp-backtrace--note-signal
 nelisp-backtrace--records
-nelisp--cc03-case-text
-nelisp--cc03-regexp-error
-nelisp--cc03-regexp-set-end
-nelisp--cc03-scan
-nelisp--motion-forward-line
 nelisp--prn-number-syntax-p
-nelisp--prn-object
 nelisp--syntax-build-emacs-lisp-table
 nelisp--syntax-build-standard-table
 nelisp--syntax-char-quoted-p
@@ -529,9 +523,3 @@ nelisp-casetab--modify-syntax-entry
 nelisp-unicode-syntax
 nlre--provider-char-syntax
 syntax-class
-warning-numeric-level
-warning-suppress-p
-nelisp--check-fixnum
-nelisp--record-too-big
-nemacs-runtime-dump-reinit--application-p
-nemacs-runtime-image--ascii-case-table
