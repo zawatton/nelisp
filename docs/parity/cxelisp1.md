@@ -231,3 +231,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-delete-if destructive behavior | cl-delete-if list/vector, head/middle/all/no removal, key, count and range | 10 | 10 | 0 | GNU cl-seq delegates to destructive cl-delete; observed returned sequence and original storage contents agree across selected cases. |
 
 | cl-remove-duplicates keywords | cl-remove-duplicates default/test/test-not/key/start/end/from-end on lists, vectors, strings | 12 | 12 | 0 | GNU cl-seq delegates to cl--delete-duplicates; selected keyword and sequence behaviors match, including empty inputs. |
+
+| cl-substitute-if keywords | cl-substitute-if default/key/count/start/end/from-end for lists, vectors and strings | 10 | 10 | 0 | GNU cl-seq delegates the predicate to cl-substitute; all selected keyword, sequence and error results match. |
