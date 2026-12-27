@@ -733,3 +733,6 @@ Added dedicated `cl-subst-if` parity from GNU `cl-seq.el`. Twelve guarded calls 
 
 
 Added `cl-nsubst-if` parity from GNU `cl-seq.el`. Twelve guarded calls cover destructive atom/nested/vector trees, matches/no-match, identity and mutation, `:key`, bad keyword and wrong types. Golden is stable and runtime matches 12/12. Focused tally: 1492 compared, 1482 equal, 10 left in evaluator arity diagnostics, seven owner fixes. Next: continue tree/substitution families.
+
+
+Added `cl-nsubst-if-not` parity from GNU `cl-seq.el`. Twelve guarded calls cover destructive atom/nested/vector trees, matches/no-match, result identity, `:key`, bad keyword and wrong types. Stable golden and runtime comparison are 12/12. Focused tally: 1504 compared, 1494 equal, 10 left in the evaluator wrong-arity data group, seven owner fixes. Next: continue cl-seq list/tree helpers.

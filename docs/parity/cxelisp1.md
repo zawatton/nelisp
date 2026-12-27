@@ -355,3 +355,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-subst-if | atom/nested/vector trees, matching/nonmatching predicates, non-destructive source, `:key` and invalid inputs | 12 | 12 | 0 | GNU replaces elements matching PREDICATE and preserves the input tree; selected values and errors match. |
 
 | cl-nsubst-if | destructive atom/nested/vector trees, matching/nonmatching predicates, identity, `:key` and invalid inputs | 12 | 12 | 0 | GNU mutates matching tree cells in place; result identity, mutations and errors match. |
+
+| cl-nsubst-if-not | destructive atom/nested/vector trees, matching/nonmatching predicates, identity, `:key` and invalid inputs | 12 | 12 | 0 | GNU mutates tree cells for elements failing PREDICATE; selected result identity, mutations and errors match. |
