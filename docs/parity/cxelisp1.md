@@ -315,3 +315,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-mapcon | single/multiple list traversal, unequal lengths, nil outputs, callback order, bad callback return and malformed lists | 12 | 12 | 0 | GNU maps over list tails and `nconc`s callback results; selected concatenation, order and errors match. |
 
 | cl-coerce | list/vector/string/array/bool-vector, char/symbol, float, multibyte/unibyte input and invalid types | 16 | 16 | 0 | GNU applies the requested Common Lisp type conversion and reports invalid conversions; all selected values and errors match. |
+
+| cl-parse-integer | sign, radix, whitespace, junk-allowed, substring bounds, unibyte strings and invalid arguments | 15 | 15 | 0 | GNU parses the requested interval and radix, returning nil for allowed junk without digits; selected values and error data match. |

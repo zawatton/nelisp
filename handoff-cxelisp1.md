@@ -673,3 +673,6 @@ Added `cl-mapcon` parity after reading GNU `cl-extra.el`'s `nconc`/`cl-maplist` 
 
 
 Added a dedicated `cl-coerce` row from GNU `cl-extra.el`: sixteen guarded calls cover list/vector/string/array/bool-vector, character, symbol and float conversions, multibyte/unibyte input, and invalid type/value cases. Golden is stable and runtime matches 16/16. Focused tally is 1239 compared, 1238 equal, 1 left (`seq-mapn` error data), 7 owner fixes. Next: continue the uncovered public cl-extra helpers.
+
+
+Added a `cl-parse-integer` row from the GNU `cl-extra.el` implementation. Fifteen guarded calls cover signs, radix, whitespace, junk-allowed, substring intervals, unibyte input, wrong string, bad interval and bad keyword. Golden check and runtime comparison pass 15/15. Focused tally: 1254 compared, 1253 equal, 1 left (`seq-mapn` function-object error data), 7 owner fixes. Next: continue `cl-extra` public names not yet isolated.
