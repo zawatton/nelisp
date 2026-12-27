@@ -3154,10 +3154,9 @@ the call, then promotes `this-command' to `last-command'."
           (and (or (null previous) (eq previous function))
                function)))
     (if mode-command
-        (save-match-data
-          (if (fboundp 'nelisp-backtrace--apply)
-              (nelisp-backtrace--apply function args)
-            (apply function args)))
+        (if (fboundp 'nelisp-backtrace--apply)
+            (nelisp-backtrace--apply function args)
+          (apply function args))
       (if (fboundp 'nelisp-backtrace--apply)
           (nelisp-backtrace--apply function args)
         (apply function args)))))

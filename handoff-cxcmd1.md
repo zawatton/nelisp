@@ -925,3 +925,9 @@ gamma delta
 - Updated the runtime fallback to use the GNU pretty-name helper and inspect local-variable state after the mode body. Added `par-cxcmd1-doc-view-minor-mode-message.el/.gnu`; its message row now passes. Existing CUA, column, delete-selection, global-highlight, load-file, and mode-match rows pass after this change.
 - Focused totals: 272 compared, 272 equal, 23 fixed, 0 left. `doc-view-minor-mode` still differs in match data `(0 0)` vs nil. Strokes and type-break retain separate match-data mismatches.
 - anvil: GNU `easy-mmode-pretty-mode-name` / `define-minor-mode` read; `file-replace-string`, `nested-parens-check`, `anvil-golden`, and row runner used. No Anvil patch.
+## Interactive mode match data group (2026-12-27)
+
+- The live call path had two `save-match-data` wrappers: the around advice `emacs-command-loop-builtins--call-interactively-mode` and the `emacs-command-loop-funcall-interactively` bridge. GNU `call-interactively`/`funcall-interactively` invoke the mode body without these wrappers. Removing both preserves match data from mode bodies and fixes four command-sweep mismatches: `global-highlight-changes-mode`, `strokes-mode`, `type-break-mode`, and `doc-view-minor-mode`.
+- Added per-command rows `par-cxcmd1-{global-highlight-changes-mode,strokes-mode,type-break-mode,doc-view-minor-mode}-interactive-match.el/.gnu`. All four pass with 13/13 or 14/14 output lines. Existing mode message, load-file, and column-number match rows also pass.
+- Focused totals: 276 compared, 276 equal, 27 fixed, 0 left. The current 40-command sample still has 12 differences; next group: the three Help-buffer point/match discrepancies (`describe-current-coding-system`, `describe-current-display-table`, `describe-buffer-case-table`).
+- anvil: `nested-defun-read` inspected both wrappers and the GNU mode sources; `nested-defun-replace`, `file-replace-string`, `nested-parens-check`, `anvil-golden`, and the row runner helped. No Anvil patch.

@@ -396,10 +396,11 @@ KEYS, when non-nil, must be a vector of invoking events."
                    (status-logged
                     (and status-message message-buffer messages-after
                          (with-current-buffer message-buffer
-                           (save-excursion
-                             (goto-char (max (point-min)
-                                             (or messages-before (point-min))))
-                             (search-forward status-message messages-after t)))))
+                           (save-match-data
+                             (save-excursion
+                               (goto-char (max (point-min)
+                                               (or messages-before (point-min))))
+                               (search-forward status-message messages-after t))))))
                    (current-message-changed
                     (and (fboundp 'current-message)
                          (current-message)
@@ -418,14 +419,14 @@ KEYS, when non-nil, must be a vector of invoking events."
 
 (defun emacs-command-loop-builtins--call-interactively-mode
     (original function &rest args)
-  "Preserve mode command context and match data through interactive calls."
+  "Preserve mode command context through interactive calls."
   (let* ((name (and (symbolp function) (symbol-name function)))
          (length (and name (length name)))
          (mode-command (and length (>= length 5)
                             (equal (substring name (- length 5)) "-mode"))))
     (if mode-command
         (let ((emacs-command-loop--called-interactively function))
-          (save-match-data (apply original function args)))
+          (apply original function args))
       (apply original function args))))
 
 (unless (advice-member-p
