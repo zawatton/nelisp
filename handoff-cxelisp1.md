@@ -559,3 +559,6 @@ Macro/sequence continuation: swept 21 rows for `pcase`, `gv`, `ring`, `avl-tree`
 
 
 Additional requested-row sweep: 29 non-cxelisp `par-*` files ran with `xargs -P4`, 180-second per-row timeouts, and isolated evidence dirs. Result 25,199 compared, 25,199 equal, 0 fixed, 0 left. Cumulative additional library sweeps in this continuation now total 47,335 calls, all equal; this is existing-row coverage, not a complete per-public-function census. The focused 161-row cxelisp table is still 160 equal/1 seq-mapn mismatch with owner-source rows loaded; the separate nested-env2 row is 12/9, three closure outputs parked for design review. Next open item remains exact wrong-arity function-object representation; then continue filling uncovered public functions and final gates.
+
+
+Count note: the 25,199-call 29-row sweep overlaps prior JSON/XML/URL/editor/time checks. The 47,335 total is executed comparisons including those reruns, not unique cases. Keep the per-sweep counts above as recorded; do not sum them as a unique census.
