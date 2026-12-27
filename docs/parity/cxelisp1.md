@@ -325,3 +325,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-truncate | positive/negative integers and fractions, quotient/remainder, zero divisor, bignums and arity errors | 13 | 11 | 0 | Numeric results match. Left: `(cl-truncate)` reports GNU arity data `((1 . 2) 0)`; runtime embeds a compiled-function object, the same evaluator diagnostic group as `cl-floor` and `cl-ceiling`. |
 
 | cl-mod | sign combinations, exact/fractional quotient, zero divisor, bignums, bad types and arity | 13 | 12 | 0 | Numeric remainders match. Left: `(cl-mod)` reports GNU arity data `((2 . 2) 0)`; runtime embeds the compiled closure, same evaluator diagnostic cause. |
+
+| cl-isqrt | zero/small/perfect/non-perfect/bignum inputs, negative/noninteger/wrong type and arity | 13 | 12 | 0 | Integer roots and `arith-error` cases match. Left: `(cl-isqrt)` has GNU arity data `((1 . 1) 0)`; runtime embeds a compiled function object, same evaluator diagnostic group. |

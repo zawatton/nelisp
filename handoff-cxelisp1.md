@@ -688,3 +688,6 @@ Added `cl-truncate` parity after reading GNU `cl-extra.el`; thirteen guarded cas
 
 
 Added `cl-mod` parity from GNU `cl-extra.el`'s delegation to `cl-floor`. Twelve of thirteen outputs match; sign, fractional and exact remainders, zero division, bignums and wrong types agree. Only `(cl-mod)` differs in wrong-arity error data (`((2 . 2) 0)` versus a compiled-function object), joining the same evaluator design blocker. Focused tally: 1306 compared, 1298 equal, 8 left rows, seven owner fixes. Next: continue `cl-extra` public helpers.
+
+
+Added a dedicated `cl-isqrt` row from GNU `cl-extra.el`'s integer Newton iteration. Thirteen guarded calls cover zero, small/perfect/nonperfect and bignum values, negative/noninteger/wrong types, and arity. Twelve outputs match; only wrong-arity data differs by compiled-function object. Golden is stable. Focused tally: 1319 compared, 1310 equal, 9 left outputs, seven owner fixes. Next: `cl-signum`.
