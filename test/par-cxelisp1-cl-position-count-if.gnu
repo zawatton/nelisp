@@ -1,0 +1,12 @@
+(cl-position-if #'numberp '(a b 3 4)) => 2
+(cl-position-if #'numberp [a 2 3] :from-end t) => 2
+(cl-position-if #'identity "") => nil
+(cl-position-if #'numberp '(a 1 2 3) :start 2 :end 4) => 2
+(cl-position-if #'numberp '((x . 1) (x . 2)) :key #'cdr) => 0
+(cl-position-if #'numberp 42) => (error (wrong-type-argument sequencep 42))
+(cl-count-if #'numberp nil) => 0
+(cl-count-if #'numberp '(a 1 2 3)) => 3
+(cl-count-if #'numberp [1 a 2 3] :start 1 :end 3) => 1
+(cl-count-if #'identity "a") => 1
+(cl-count-if #'numberp '((x . 1) (x . 2)) :key #'cdr) => 2
+(cl-count-if #'numberp '(1 2) :bogus t) => (error (error "Bad keyword argument :bogus"))
