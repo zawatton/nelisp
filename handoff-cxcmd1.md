@@ -974,3 +974,5 @@ gamma delta
 - anvil: `nested-defun-read`, `file-read`, `nested-parens-check`, `file-replace-string`, and the parallel row runner helped. The first parallel launch had a shared evidence-directory collision; unique per-row paths fixed it. No Anvil patch.
 
 - The 25-row failure list is now persisted in `tools/ai/command-sweep-focused-open.tsv`; each line includes the row and its runner verdict. Next step is to instrument one mode command before the mode body and after it (auto-insert is the smallest example), then trace the first differing operation in GNU `define-minor-mode` expansion/runtime mode helpers.
+
+- Mode-group probe narrowed the first mismatch: direct `auto-insert-mode` and `called-interactively-p` leave nil match data, but interactive mode execution leaves `(0 19 18 19)`. GNU `define-minor-mode` calls `customize-mark-as-set` only on the interactive branch; calling `customize-mark-as-set 'auto-insert-mode` directly in the runtime reproduces `(0 19 18 19)`. Next: isolate the helper inside `customize-mark-as-set` that leaks the mode-name match, then patch its runtime owner; the temporary broad around-advice probe recursed and was removed.
