@@ -109,8 +109,8 @@ Anvil source search/read traced the interpreted function route: `nl_apply_closur
 - `alist-get` source is GNU `subr.el:1110`, a byte-code Lisp definition with arity `(2 . 5)`; runtime binds it as a C subr and direct-call arity errors name the symbol. Updated the generated direct-arity helper to use GNU byte-code function metadata when the host definition is bytecode, emitting a `(min . max)` pair for these compatibility implementations. GNU batch generation confirmed the `alist-get` branch emits `(cons 2 '5)`. This group is pending its one build/dump/row verification.
 - Anvil update: `nested-defun-read`, `defs-search`, `defs-references`, `file-read-regexp`, `nested-defun-replace`, and `nested-parens-check` helped. `defs-references` omitted generated quoted callers and the index needed rebuild after an earlier edit; nested read still found the actual generated definitions. No new patch.
 ### Current state (WIP, 2025-12-27)
-Working: `alist-get` direct arity guard; first generated build is running after the prior metadata-only attempt did not change the mismatch.
-Measured baseline: 963 rows, 953 equal; eight argument mismatches remain: `/`, `string=`, `string<`, `alist-get`, and four `seq-*`; `random`/`obarray-make` are unrelated.
-Blocker: the guard build and dump are not yet complete; earlier source metadata adjustment did not affect the `alist-get` row.
-Anvil: used `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-append`, and `nested-parens-check`; set `ANVIL_EMACS` and writable `HOME` to run it; no new patch.
-Next: verify the guard against GNU after the dump, then fix the four generic `seq-*` errors (`seq.el:237,248,271,496`).
+Working: explicit arity guard in `wf_alist_get_w`; native build was stopped at 20:17 per the command limit, before producing a testable image.
+Measured: first marker-only build/dump still showed 953/963 exact and left eight wrong-argument mismatches; no result yet for the explicit guard.
+Blocker: the forced whole-runtime build exceeds 20 minutes; existing `target/nelisp-dynamic` predates the guard.
+Anvil: `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-append`, `file-replace-string`, `nested-parens-check`; no patch; initial client needed explicit `ANVIL_EMACS` and writable `HOME`.
+Next: try incremental build without force-rebuild, then run only `par-cxman1-lists`; if still slow, test the owner through a smaller generated-unit path and continue with `seq-*`.
