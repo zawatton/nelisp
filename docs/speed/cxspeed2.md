@@ -466,3 +466,18 @@ GNU `src/editfns.c` resolves the optional position and delegates to the buffer c
 | `char-before` | multibyte, current point | 849.9 | 481.7 | -43.3% | `wf_vl_bq` 211, `nl_gb_char_leaf` 182, `wf_vmproto_run` 50 |
 
 The focused `par-char-around-direct3` row passed 9/9, including narrowing, marker positions, and error cases. Regression rows for both predicate paths, forward-char, and line motion passed 103/103 outputs. Callgrind uses 500 measured calls after 50 warmups; setup is outside the measured loop.
+
+### Character reader explicit-position bounds check follow-up
+
+The explicit integer path in `nl_gb_char_leaf` no longer decodes or validates current point. It still checks BEGV/ZV, validates the integer argument, handles out-of-range positions, and reads the adjacent character. Nil position continues to mean current point and retains its point check. `par-char-around-direct3` passed 9/9; the predicate, forward-char, and line-motion guard rows passed 103/103.
+
+| Function | Shape | Prior leaf (instr/op) | Follow-up (instr/op) | Change | Top three follow-up owners |
+|---|---|---:|---:|---:|---|
+| `char-after` | short ASCII, current point | 331.3 | 330.5 | -0.2% | `nl_gb_char_leaf` 182, `wf_vl_bq` 108, `nl_gb_fast` 31 |
+| `char-after` | long ASCII, explicit position | 337.0 | 329.9 | -2.1% | `nl_gb_char_leaf` 180, `wf_vl_bq` 108, `nl_gb_fast` 31 |
+| `char-after` | multibyte, current point | 327.9 | 322.5 | -1.6% | `nl_gb_char_leaf` 182, `wf_vl_bq` 108, `nl_gb_fast` 31 |
+| `char-before` | short ASCII, current point | 470.0 | 473.6 | +0.8%* | `wf_vl_bq` 211, `nl_gb_char_leaf` 176, `wf_vmproto_run` 50 |
+| `char-before` | long ASCII, current point | 470.8 | 465.6 | -1.1% | `wf_vl_bq` 211, `nl_gb_char_leaf` 176, `wf_vmproto_run` 50 |
+| `char-before` | multibyte, current point | 481.7 | 468.0 | -2.8% | `wf_vl_bq` 211, `nl_gb_char_leaf` 176, `wf_vmproto_run` 50 |
+
+*The 3.6-instruction short-shape difference is below the documented Callgrind noise floor (about 1,800 total instructions over 500 calls). The long profile was repeated three times; the median is shown because the run spread was 317.9–344.2 instructions/op.
