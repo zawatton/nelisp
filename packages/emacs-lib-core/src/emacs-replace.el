@@ -612,3 +612,10 @@ the returned query-replace session stateful for GUI dispatch loops."
     (if (equal input "")
         (or default input)
       input)))
+(defun list-matching-lines (regexp &optional nlines region)
+  "Show lines in the current buffer that match REGEXP."
+  (interactive
+   (nconc (occur-read-primary-args)
+          (and (use-region-p) (list (region-bounds)))))
+  (save-excursion
+    (occur regexp nlines region)))
