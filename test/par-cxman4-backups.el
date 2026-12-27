@@ -1,0 +1,18 @@
+;;; par-cxman4-backups.el --- Pure backup filename parity -*- lexical-binding: t; -*-
+
+(prin1 (let ((backup-directory-alist nil))
+         (make-backup-file-name "/tmp/alpha")))
+(terpri)
+(prin1 (let ((backup-directory-alist nil))
+         (make-backup-file-name "λ")))
+(terpri)
+(prin1 (condition-case err (make-backup-file-name)
+         (error (list (car err) (cdr err)))))
+(terpri)
+(prin1 (list (backup-file-name-p "x~")
+             (backup-file-name-p "x.~1~")
+             (backup-file-name-p "x")))
+(terpri)
+(prin1 (condition-case err (backup-file-name-p)
+         (error (list (car err) (cdr err)))))
+(terpri)

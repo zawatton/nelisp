@@ -1,0 +1,1 @@
+((t (("alpha" . font-lock-keyword-face)) ("alpha" (0 font-lock-keyword-face))) nil (t (("alpha" . font-lock-keyword-face)) ("alpha" (0 font-lock-keyword-face))) (t nil) nil (wrong-type-argument (listp 17)) (wrong-type-argument (listp 17)))
