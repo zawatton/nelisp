@@ -10,7 +10,8 @@
 
 (require 'tramp)
 (require 'epa-file)
-(epa-file-enable)
+(let ((inhibit-message t))
+  (epa-file-enable))
 (auto-compression-mode 1)
 
 (let ((process-environment (copy-sequence process-environment)))
@@ -46,6 +47,7 @@
   (par-fnh-show 'before-add (expand-file-name "leaf" "/par-fnh/"))
   (push entry file-name-handler-alist)
   (par-fnh-show 'after-add (expand-file-name "leaf" "/par-fnh/"))
+  (par-fnh-show 'abbrev-handler (abbreviate-file-name name))
   (par-fnh-show 'normalized-result (expand-file-name "down/../leaf" "/par-fnh/"))
   (setcdr entry 'par-fnh-second)
   (par-fnh-show 'changed-handler (expand-file-name name "/tmp/"))

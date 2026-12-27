@@ -1768,7 +1768,8 @@ pinned-collision ns-collision	with-suppressed-warnings	lisp/nelisp-stdlib-eval-s
 pinned-collision ns-collision	zerop	packages/emacs-lib-core/src/emacs-numeric.el packages/emacs-lib-core/src/emacs-stub.el
 pinned-collision ns-collision-divergent	%	packages/emacs-lib-core/src/emacs-numeric.el packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el	dd2bafe0b576
 pinned-collision ns-collision-divergent	--name--	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-fileio-builtins.el	623fc17c8a6c
-pinned-collision ns-collision-divergent	abbreviate-file-name	packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	996c7156a8ba
+# cxspeed6 reason: pinned after reviewed local-path abbreviation fast path; handler and abbreviation fallback conditions stay intact.
+pinned-collision ns-collision-divergent	abbreviate-file-name	packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	965d33d46b8e
 pinned-collision ns-collision-divergent	accept-process-output	packages/emacs-lib-core/src/emacs-eventloop.el packages/emacs-lib-core/src/emacs-process-builtins.el packages/nelisp-process-adapter/src/nelisp-process-adapter.el scripts/nelisp-stdlib-prelude.el	31808274c06e
 pinned-collision ns-collision-divergent	add-hook	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el scripts/nelisp-stdlib-prelude.el	25905e7460ba
 pinned-collision ns-collision-divergent	and-let*	packages/emacs-lib-core/src/emacs-parity-shims.el packages/emacs-lib-core/src/emacs-stub.el	09b3d521bf4c
@@ -2764,7 +2765,8 @@ pinned-collision ns-collision-divergent	with-syntax-table	lisp/nelisp-stdlib-eva
 pinned-collision ns-collision-divergent	word-combining-categories	lisp/nelisp-stdlib-regexp.el packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-edit-builtins.el	1368fcbd7110
 pinned-collision ns-collision-divergent	word-separating-categories	lisp/nelisp-stdlib-regexp.el packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-edit-builtins.el	3ab81b0e3e39
 pinned-collision ns-collision-divergent	write-file	packages/emacs-lib-core/src/emacs-fileio-builtins.el packages/emacs-lib-core/src/emacs-files-gnu.el packages/emacs-lib-core/src/emacs-server-client-polyfills.el	57c9c7c8206e
-pinned-collision ns-collision-divergent	write-region	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	e05583a3ef70
+# cxspeed6 reason: pinned after reviewed native write-region fast path for simple calls; visit/append/hooks remain on Lisp path.
+pinned-collision ns-collision-divergent	write-region	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	412f4b50954e
 # 2026-12-26 cloud/paritytext1: 10 digests refreshed, counts unchanged.  The
 # owner copy (standalone prelude, emacs-cc-print-1 or nelisp-timefns) was
 # changed to answer as GNU 31.1 does (test/par-pt1-*.gnu); the other copy of

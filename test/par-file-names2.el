@@ -24,6 +24,7 @@
   (setq abbreviated-home-dir nil)
   (dolist (f '("/test-home" "/test-home/" "/test-home/a" "/test-homex/a" "/tmp/a" "a" "" "/" "~/a" "/base/dir/x" "//test-home/a" "/x/test-home" "/test-home/文"))
     (par-row (list 'abbrev f) (abbreviate-file-name f)))
+  (par-row 'abbrev-bad (abbreviate-file-name 1))
   (let ((directory-abbrev-alist '(("\\`/base" . "/b") ("\\`/tmp" . "/t"))))
     (dolist (f '("/base/dir/x" "/tmp/a" "/basex" "/test-home/x"))
       (par-row (list 'abbrev-alist f) (abbreviate-file-name f))))
@@ -44,9 +45,18 @@
     (par-row (list 'backup-names f) (let ((version-control nil)) (list (make-backup-file-name f) (file-newest-backup f))))
     (par-row (list 'auto-save-name f) (with-temp-buffer (setq buffer-file-name (expand-file-name f)) (make-auto-save-file-name)))
     (par-row (list 'lock-name f) (make-lock-file-name (expand-file-name f))))
-  (with-temp-buffer
-    (rename-buffer "*par x*")
-    nil))
+  (let* ((root (make-temp-file "par-auto-save-" t))
+         (default-directory "/")
+         (temporary-file-directory (file-name-as-directory root))
+         (process-environment (copy-sequence process-environment)))
+    (unwind-protect
+        (progn
+          (setenv "HOME" root)
+          (with-temp-buffer
+            (rename-buffer "*par x*")
+            (par-row 'auto-save-nofile
+              (not (null (string-match-p "/#%2A?[^/]*#[^#/]*#?\\'\\|#\\*par x\\*#" (make-auto-save-file-name)))))))
+      (delete-directory root t))))
 nil
 (dolist (s '("/:/a//b" "/:/a/~/y" "/:$HOME" "/x//:/a//b"))
   (let ((process-environment '("HOME=/test-home")))
