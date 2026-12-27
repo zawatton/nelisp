@@ -253,3 +253,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-flet / cl-labels | local function calls, mutual/self recursion, `cl-return-from`, macroexpansions, failure and byte compilation | 12 | 12 | 0 | Fixed the owner `cl-labels` expansion to match GNU `letrec` lowering: nonrecursive prefix uses `let*`, recursive group uses `let` plus assignments, and function bodies use GNU-style block/progn forms. Tests load the changed owner source. |
 
 | cl-labels self-tail expansion | tail and non-tail recursive macroexpand forms over if/when/cond/progn/and/or | 10 | 0 | 10 | GNU cl-labels runs `cl--self-tco-on-form` and safe block elimination; NeLisp preserves recursive calls without this expansion pass. Source implementation remains a separate open cause. |
+
+| cl-flet function scope | local/global function-cell separation, nested/shadowed flet, function values, mapping, expansion and errors | 10 | 10 | 0 | GNU cl-flet defines local functions only in BODY; selected scope and restoration behavior match on the runtime build. |
