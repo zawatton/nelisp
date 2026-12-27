@@ -27,7 +27,7 @@ track the replaced region as in GNU's base64 region functions."
     (setq mark-active saved-mark-active)
     new-length))
 
-(unless (fboundp 'base64-encode-region)
+(when (or (not (fboundp 'base64-encode-region)) (fboundp 'nelisp-ec-buffer-p))
   (defun base64-encode-region (beg end &optional no-line-break)
     "Base64-encode the region between BEG and END.
 Optional third argument NO-LINE-BREAK means do not break long lines."
@@ -35,14 +35,14 @@ Optional third argument NO-LINE-BREAK means do not break long lines."
     (emacs-cc-fns-1--replace-region
      beg end (lambda (text) (base64-encode-string text no-line-break)))))
 
-(unless (fboundp 'base64url-encode-region)
+(when (or (not (fboundp 'base64url-encode-region)) (fboundp 'nelisp-ec-buffer-p))
   (defun base64url-encode-region (beg end &optional no-pad)
     "Base64url-encode the region between BEG and END.
 Optional second argument NO-PAD means do not add padding."
     (emacs-cc-fns-1--replace-region
      beg end (lambda (text) (base64url-encode-string text no-pad)))))
 
-(unless (fboundp 'base64-decode-region)
+(when (or (not (fboundp 'base64-decode-region)) (fboundp 'nelisp-ec-buffer-p))
   (defun base64-decode-region (beg end &optional base64url ignore-invalid)
     "Base64-decode the region between BEG and END.
 Return the length of the decoded data."
