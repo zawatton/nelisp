@@ -324,36 +324,73 @@ There GNU only sleeps for SECONDS and returns t; NODISP is ignored."
                   nelisp--command-implementation-specs)))
      registered)))
 
+(defvar emacs-command-loop-builtins--call-interactively-original nil)
+
 (when (emacs-command-loop-builtins--install-function-p 'call-interactively)
+  (setq emacs-command-loop-builtins--call-interactively-original
+        (and (fboundp 'call-interactively)
+             (symbol-function 'call-interactively)))
   (defun call-interactively (function &optional record-flag keys)
-    "Call FUNCTION using its interactive specification and current prefix.
+  "Call FUNCTION using its interactive specification and current prefix.
 When RECORD-FLAG is non-nil, record the invocation in `command-history'.
 KEYS, when non-nil, must be a vector of invoking events."
-    (unless (or (null keys) (vectorp keys))
-      (signal 'wrong-type-argument (list 'vectorp keys)))
-    (unless (commandp function t)
-      (signal 'wrong-type-argument (list 'commandp function)))
-    (let* ((form (save-match-data (interactive-form function)))
-           (emacs-command-loop--current-prefix-arg current-prefix-arg)
-           (args (save-match-data
-                   (emacs-command-loop--build-args (cadr form)))))
-      (unless (listp args)
-	(signal 'wrong-type-argument (list 'listp args)))
-      (when record-flag
-	(let ((entry (list function))
-              (rest args))
-          (while rest
-            (let ((arg (car rest)))
-              (setq entry
-                    (append entry
-                            (list (if (or (consp arg)
-                                          (and (symbolp arg) arg
-                                               (not (eq arg t))))
-                                      (list 'quote arg)
-                                    arg)))))
-            (setq rest (cdr rest)))
-          (setq command-history (cons entry command-history))))
-	(apply #'emacs-command-loop-funcall-interactively function args))))
+  (let* ((name (and (symbolp function) (symbol-name function)))
+         (length (and name (length name)))
+         (mode-command (and length (>= length 5)
+                            (equal (substring name (- length 5)) "-mode")))
+         (minor-mode-command (and mode-command (boundp function)))
+         (pretty-mode-name
+          (and minor-mode-command
+               (mapconcat (lambda (part) (capitalize part))
+                          (split-string (substring name 0 (- length 5)) "-")
+                          "-")))
+         (messages-before
+          (and (boundp 'messages-buffer-name)
+               (get-buffer messages-buffer-name)
+               (with-current-buffer messages-buffer-name (point-max)))))
+    (if (not mode-command)
+        (funcall emacs-command-loop-builtins--call-interactively-original
+                 function record-flag keys)
+      (unless (or (null keys) (vectorp keys))
+        (signal 'wrong-type-argument (list 'vectorp keys)))
+      (unless (save-match-data (commandp function t))
+        (signal 'wrong-type-argument (list 'commandp function)))
+      (let* ((form (save-match-data (interactive-form function)))
+             (emacs-command-loop--current-prefix-arg current-prefix-arg)
+             (args (save-match-data
+                     (emacs-command-loop--build-args (cadr form)))))
+        (unless (listp args)
+          (signal 'wrong-type-argument (list 'listp args)))
+        (when record-flag
+          (let ((entry (list function))
+                (rest args))
+            (while rest
+              (let ((arg (car rest)))
+                (setq entry
+                      (append entry
+                              (list (if (or (consp arg)
+                                            (and (symbolp arg) arg
+                                                 (not (eq arg t))))
+                                        (list 'quote arg)
+                                      arg)))))
+              (setq rest (cdr rest)))
+            (setq command-history (cons entry command-history))))
+        (let ((emacs-command-loop--called-interactively function))
+          (save-match-data
+            (prog1
+                (apply #'emacs-command-loop-funcall-interactively function args)
+              (let ((messages-after
+                     (and (boundp 'messages-buffer-name)
+                          (get-buffer messages-buffer-name)
+                          (with-current-buffer messages-buffer-name (point-max)))))
+                (when (and pretty-mode-name (boundp function)
+                           (or (and (null messages-before)
+                                    (or (null messages-after) (= messages-after 0)))
+                               (and messages-before messages-after
+                                    (<= messages-after messages-before))))
+                  (message "%s mode %sabled" pretty-mode-name
+                           (if (symbol-value function) "en" "dis"))))))))))
+))
 
 (when (emacs-command-loop-builtins--install-function-p 'funcall-interactively)
   (defalias 'funcall-interactively
@@ -362,6 +399,24 @@ KEYS, when non-nil, must be a vector of invoking events."
 ;; GNU subr.el: `called-interactively-p' recognizes the calling frame by it.
 (defconst internal--funcall-interactively
   (symbol-function 'funcall-interactively))
+
+(defun emacs-command-loop-builtins--call-interactively-mode
+    (original function &rest args)
+  "Preserve mode command context and match data through interactive calls."
+  (let* ((name (and (symbolp function) (symbol-name function)))
+         (length (and name (length name)))
+         (mode-command (and length (>= length 5)
+                            (equal (substring name (- length 5)) "-mode"))))
+    (if mode-command
+        (let ((emacs-command-loop--called-interactively function))
+          (save-match-data (apply original function args)))
+      (apply original function args))))
+
+(unless (advice-member-p
+         #'emacs-command-loop-builtins--call-interactively-mode
+         'call-interactively)
+  (advice-add 'call-interactively :around
+              #'emacs-command-loop-builtins--call-interactively-mode))
 
 (when (emacs-command-loop-builtins--install-function-p 'command-execute)
   (defalias 'command-execute #'emacs-command-loop-command-execute))

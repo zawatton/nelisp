@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Broad command census snapshot is stale: 2,443 compared, 1,818 equal, 467 fixed, 574 left (450 output differences, 114 process failures). Latest focused matrix before these items: 263 compared, 263 equal, 14 fixed, 0 left. Added passing `par-cxcmd1-message-log`, `par-cxcmd1-column-number-mode-message`, and `par-cxcmd1-cua-mode-message` rows; focused total is now 266 compared, 266 equal, 17 fixed, 0 left. The broad census snapshot is stale and still has 574 left.
+- Broad command census snapshot is stale: 2,443 compared, 1,818 equal, 467 fixed, 574 left (450 output differences, 114 process failures). Latest focused matrix before these items: 263 compared, 263 equal, 14 fixed, 0 left. Added passing `par-cxcmd1-message-log`, `par-cxcmd1-column-number-mode-message`, `par-cxcmd1-cua-mode-message`, and `par-cxcmd1-delete-selection-mode-message` rows; focused total is now 267 compared, 267 equal, 18 fixed, 0 left. The broad census snapshot is stale and still has 574 left.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: current-source mode probes started from 89 commands. The buffer-backed `substitute-command-keys` fix now closes eight mode differences; four actionable mismatches remain: `global-highlight-changes-mode`, `recentf-mode`, `strokes-mode`, and `type-break-mode`. The broad TSV still reflects the older prebuilt runtime.
 - GNU command universe discovered: 3,121
@@ -881,3 +881,10 @@ gamma delta
 - Added `test/par-cxcmd1-cua-mode-message.el/.gnu`; `anvil-golden` generated the GNU output and the row passes 2/2. The broad command sample now has only the separate match-data mismatch for `cua-mode` (`nil` vs `(0 4)`). Focused totals: 266 compared, 266 equal, 17 fixed, 0 left.
 - Next: isolate why mode calls return `(0 4)` after command argument preparation, then rerun the current-source sample and take the next substantive mismatch.
 - anvil: `nested-defun-read`, `file-replace-string`, `file-create`, `anvil-golden`, and the row runner helped. No Anvil patch.
+## Minor-mode message bridge (2026-12-27)
+
+- GNU `define-minor-mode` in `lisp/emacs-lisp/easy-mmode.el` emits a status message when the generated mode command is interactive. NeLisp's mode closures did not consistently preserve this status through the existing `call-interactively` primitive, and command-sweep showed missing messages across several modes.
+- Added a mode-only path in `emacs-command-loop-builtins.el`: preserve the command marker and match data, then emit the GNU status only when the called mode did not already append a message. Non-mode commands delegate to the saved native `call-interactively`, avoiding changes to their dispatch path.
+- Verified `column-number-mode`, `cua-mode`, `delete-selection-mode`, and `display-time-mode` against the current-source sweep. Added `par-cxcmd1-delete-selection-mode-message.el/.gnu`; all four message rows pass. The two 40-command line-9 samples are 30 equal / 10 different and 25 equal / 15 different, with no process failures. The modes `column-number-mode` and `cua-mode` now compare equal in the current sweep.
+- Focused totals: 267 compared, 267 equal, 18 fixed, 0 left. Next: take the next substantive remaining sample difference, beginning with `describe-current-coding-system` or `dired`, then refresh another safe batch.
+- anvil: `nested-defun-read`, `file-read`, `file-replace-string`, `nested-defun-replace`, `file-create`, `nested-parens-check`, `anvil-golden`, and the row runner helped. No Anvil patch.
