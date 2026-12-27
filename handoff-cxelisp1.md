@@ -495,3 +495,8 @@ Anvil: used defs-index-rebuild, defs-search, nested-defun-read, file-read, file-
 
 
 Updated sweep counts after the process fix and source-loaded macro reruns: the 161-row `par-cxelisp1` corpus has 159 matching rows and two mismatching rows (`par-cxelisp1-seq-mapn`, `par-cxelisp1-cl-macs-phase`). The cl-labels and local-functions rows match when loading their owner source, 10/10 and 12/12 respectively. `par-cxelisp1-kill-process` now matches 12/12. These are row totals; the full public-function census and requested 10–40 cases per name remain incomplete. Current open examples are seq-mapn identity arity metadata and cl-load-time-value compiled bindings, plus three outputs in nested-env2.
+
+
+Correction: after source-loading the package owner `emacs-cc-cl-macs.el`, `par-cxelisp1-cl-macs-phase` matches 12/12. The 161-row `par-cxelisp1` sweep is now 160 matching and one mismatch (`seq-mapn`, 10 calls); the closure outputs belong to the separate `par-nested-env2` row. The fresh bake is valid and paired with the rebuilt dynamic binary.
+
+Closure failure example (GNU vs runtime): `(eval '(lambda () (let ((a 1)) (lambda () a))) '(nv-s1 nv-ns1 t))` should capture `((a . 1))`; runtime capture includes `nv-s1` and `nv-ns1`. A second try to exclude declared-special names inside `nl_capture_local_names_w` also left all three outputs unchanged, so that attempted edit was removed. The remaining location to trace is where explicit eval-alist names enter `acc` before local-declaration filtering. This group is still open and is not being counted fixed.
