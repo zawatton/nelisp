@@ -1,0 +1,10 @@
+(let ((o (make-instance 'cxelisp-eieio-required :x 4))) (list (slot-boundp o 'x) (slot-value o 'x))) => (t 4)
+(let ((o (make-instance 'cxelisp-eieio-required))) (slot-boundp o 'x)) => nil
+(let ((o (make-instance 'cxelisp-eieio-required))) (slot-value o 'x)) => (error unbound-slot oref)
+(let ((o (make-instance 'cxelisp-eieio-defaulted))) (oref o x)) => 3
+(make-instance 'cxelisp-eieio-defaulted :bad 2) => (error invalid-slot-name :bad)
+(let ((o (make-instance 'cxelisp-eieio-defaulted))) (oref o missing)) => (error invalid-slot-name missing)
+(let ((o (make-instance 'cxelisp-eieio-defaulted))) (oset o missing 2)) => (error invalid-slot-name missing)
+(make-instance 'cxelisp-eieio-abstract) => #s(cxelisp-eieio-abstract)
+(let ((o (make-instance 'cxelisp-eieio-defaulted :x 9))) (list (clone o) (slot-value o 'x))) => (#s(cxelisp-eieio-defaulted 9) 9)
+(let ((o (make-instance 'cxelisp-eieio-defaulted :x nil))) (list (slot-boundp o 'x) (slot-value o 'x))) => (t nil)
