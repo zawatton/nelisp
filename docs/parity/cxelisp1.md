@@ -143,3 +143,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | map merge operations | `map-merge`, `map-merge-with` | 10 | 10 | 0 | Covers alist/plist targets, precedence, duplicate keys, combiner behavior, empty inputs, preserved inputs and invalid types; all match. |
 
 | cl-extra/printing | `cl-fresh-line`, `terpri` | 30 | 30 | 1 | Fixed `terpri` to accept GNU’s optional `ENSURE` argument, skip output when already at BOL, and return the matching result/error data. `cl-fresh-line` now matches. |
+
+| cl-seq destructive set and tree APIs | `cl-nunion`, `cl-nintersection`, `cl-nset-difference`, `cl-set-exclusive-or`, `cl-nset-exclusive-or`, `cl-rassoc`, substitution variants | 10 | 10 | 0 | Includes destructive effects on both inputs, dotted trees, predicates and no-match cases; all match. |

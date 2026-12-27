@@ -1,0 +1,13 @@
+;;; -*- lexical-binding: t; -*-
+(require (quote cl-seq))
+(defun cxelisp-cl-setop-run (name thunk) (condition-case err (princ (format "%S %S\n" name (funcall thunk))) (error (princ (format "%S (error %S %S)\n" name (car err) (cdr err))))))
+(cxelisp-cl-setop-run (quote nunion) (lambda () (let ((a (list 1 2)) (b (list 2 3))) (list (cl-nunion a b) a b))))
+(cxelisp-cl-setop-run (quote nintersection) (lambda () (let ((a (list 1 2 3))) (list (cl-nintersection a (quote (2 3))) a))))
+(cxelisp-cl-setop-run (quote nset-difference) (lambda () (let ((a (list 1 2 3))) (list (cl-nset-difference a (quote (2))) a))))
+(cxelisp-cl-setop-run (quote set-exclusive-or) (lambda () (cl-set-exclusive-or (quote (a b c)) (quote (b d)))))
+(cxelisp-cl-setop-run (quote nset-exclusive-or) (lambda () (let ((a (list (quote a) (quote b)))) (list (cl-nset-exclusive-or a (quote (b c))) a))))
+(cxelisp-cl-setop-run (quote rassoc) (lambda () (cl-rassoc 2 (quote ((a . 1) (b . 2))))))
+(cxelisp-cl-setop-run (quote rassoc-if-not) (lambda () (cl-rassoc-if-not (lambda (x) (< x 2)) (quote ((a . 1) (b . 2))))))
+(cxelisp-cl-setop-run (quote subst-if-not) (lambda () (cl-subst-if-not 0 (lambda (x) (and (numberp x) (> x 2))) (quote (1 (2 . 3) . 4)))))
+(cxelisp-cl-setop-run (quote nsubst) (lambda () (let ((x (list (quote a) (list (quote b) (quote a))))) (list (cl-nsubst (quote z) (quote a) x) x))))
+(cxelisp-cl-setop-run (quote nsubst-if-not) (lambda () (let ((x (list 1 (list 2 3)))) (list (cl-nsubst-if-not 9 (lambda (n) (> n 2)) x) x))))

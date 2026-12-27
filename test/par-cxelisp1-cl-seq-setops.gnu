@@ -1,0 +1,10 @@
+nunion ((3 1 2) (1 2) (2 3))
+nintersection ((3 2) (1 2 3))
+nset-difference ((1 3) (1 2 3))
+set-exclusive-or (a c d)
+nset-exclusive-or ((a c) (a b))
+rassoc (b . 2)
+rassoc-if-not (b . 2)
+subst-if-not 0
+nsubst ((z (b z)) (z (b z)))
+nsubst-if-not (error wrong-type-argument (number-or-marker-p (1 (2 3))))
