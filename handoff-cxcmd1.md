@@ -1279,3 +1279,10 @@ gamma delta
 - Added `par-cxcmd1-help-with-tutorial-resource`; it now matches GNU 1166/1166. The golden check passes from the tool's unrelated working directory. Focused suite: 304 compared, 304 equal, 0 left, 0 process failures; cumulative fixed comparison rows: 54.
 - This also validates the runtime's installed `data-directory` fallback, not only the tutorial variable. Next: continue with the largest remaining reproducible mismatch from the command census; Info node lookup and project match data remain outstanding.
 - anvil: `nested-defun-read` read GNU `help-with-tutorial` and startup `tutorial-directory` definitions; `file-replace-string`, `file-create`, `nested-parens-check`, `anvil-golden`, and the row runner plus full focused suite verified the fix. No Anvil defect or patch.
+
+## About screen after variable and resource startup fixes (2026-12-27)
+
+- `about-emacs` initially failed in the prebuilt runtime because `emacs-copyright` was unbound. GNU `display-about-screen` is a primitive that reads this variable; the current owning definition is the fallback in `packages/emacs-lib-core/src/emacs-c-vars-gnu.el`. The regression row loads that exact current owner form into the older prebuilt runtime, then exercises the interactive command.
+- With the installed data directory relocation, the command now produces GNU's about screen. The row fixes the build timestamp to 2000-01-01 so `.gnu` is byte-identical across machines. Added `par-cxcmd1-about-emacs-resource`, which passes 26/26.
+- Focused suite: 305 compared, 305 equal, 0 left, 0 process failures; cumulative fixed comparison rows: 55. Next: refresh remaining reproducible commands and inspect the next error/behavior group.
+- anvil: `nested-defun-read` read GNU `display-about-screen`; `defs-references` found the `emacs-copyright` owner, and `file-read` inspected its fallback. `file-create`, `file-replace-string`, `anvil-golden`, row runner, and full focused suite passed. No Anvil defect or patch.
