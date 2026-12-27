@@ -343,7 +343,7 @@ KEYS, when non-nil, must be a vector of invoking events."
                (save-match-data
                  (and (commandp function t)
                       (let ((spec (cadr (interactive-form function))))
-                   (or (member spec (list "P\nr" "i\ni\np"))
+                   (or (member spec (list "P\nr" "i\ni\np" "p"))
                        (and (equal spec "P")
                             (memq function
                                   '(allout-outlinify-sticky
