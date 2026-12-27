@@ -91,6 +91,7 @@ for test in files:
         cmd = [str(binary), '--cold-load-from', str(dump), '--eval', form]
     source_sha256 = hashlib.sha256(test.read_bytes()).hexdigest()
     golden_bytes = fixture.read_bytes()
+    stdin_fixture = test.with_suffix('.stdin')
     stdout_path = outdir / (name + '.out')
     stderr_path = outdir / (name + '.err')
     # This row allows 180 seconds for its jobs, after setup and timer checks.
@@ -99,9 +100,15 @@ for test in files:
     deadline = 300 if name == 'par-native-comp-async-responsive' else 180
     started = time.monotonic()
     with stdout_path.open('wb') as stdout, stderr_path.open('wb') as stderr:
-        proc = subprocess.run(['timeout', '--kill-after=5', f'{deadline}s', 'taskset', '-c', os.environ.get('SELFGATE_CPUS', '0-3'), *cmd],
-                              cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                              stdout=stdout, stderr=stdout)
+        if stdin_fixture.exists():
+            with stdin_fixture.open('rb') as stdin:
+                proc = subprocess.run(['timeout', '--kill-after=5', f'{deadline}s', 'taskset', '-c', os.environ.get('SELFGATE_CPUS', '0-3'), *cmd],
+                                      cwd=cwd, env=env, stdin=stdin,
+                                      stdout=stdout, stderr=stdout)
+        else:
+            proc = subprocess.run(['timeout', '--kill-after=5', f'{deadline}s', 'taskset', '-c', os.environ.get('SELFGATE_CPUS', '0-3'), *cmd],
+                                  cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                                  stdout=stdout, stderr=stdout)
     elapsed = time.monotonic() - started
     out_lines = stdout_path.read_bytes().splitlines()
     source_unchanged = hashlib.sha256(test.read_bytes()).hexdigest() == source_sha256

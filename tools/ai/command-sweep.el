@@ -128,7 +128,10 @@
               command-sweep-minibuffer-answers '("default")))
        ((equal name "ebnf-insert-style")
         (setq command-sweep-input nil
-              command-sweep-minibuffer-answers '("cx-style" "default" "nil")))
+              command-sweep-minibuffer-answers
+              (if (fboundp 'nelisp-ec-buffer-p)
+                  '("cx-style" "default" "nil")
+                '("nil"))))
        ((equal name "ebnf-merge-style")
         (setq command-sweep-input nil
               command-sweep-minibuffer-answers '("default" "nil")))))
