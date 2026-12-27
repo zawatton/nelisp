@@ -1,0 +1,32 @@
+diff --git a/anvil-sexp.el b/anvil-sexp.el
+index 2ad52b1..b3913d3 100644
+--- a/anvil-sexp.el
++++ b/anvil-sexp.el
+@@ -1322,7 +1322,7 @@ NAME@LINE chooses the definition that starts on LINE."
+   (let* ((line (and (string-match "\\`\\(.+\\)@\\([0-9]+\\)\\'" name)
+                     (string-to-number (match-string 2 name))))
+          (name (if line (match-string 1 name) name))
+-         (re (format "\\((\\(?:\\(?:cl-\\)?def\\(?:un\\|macro\\|subst\\)\\|ert-deftest\\|defconst\\|defvar\\(?:-local\\)?\\|defcustom\\|\\(?:defalias\\|fset\\) '\\) *%s\\_>\\)"
++         (re (format "\\((\\(?:\\(?:cl-\\)?def\\(?:un\\|macro\\|subst\\|generic\\)\\|ert-deftest\\|defconst\\|defvar\\(?:-local\\)?\\|defcustom\\|\\(?:defalias\\|fset\\) '\\) *%s\\_>\\)"
+                      (regexp-quote name)))
+          found)
+     (goto-char (point-min))
+diff --git a/tests/anvil-sexp-nested-cl-generic-read-test.el b/tests/anvil-sexp-nested-cl-generic-read-test.el
+new file mode 100644
+index 0000000..b73dbc7
+--- /dev/null
++++ b/tests/anvil-sexp-nested-cl-generic-read-test.el
+@@ -0,0 +1,13 @@
++;;; anvil-sexp-nested-cl-generic-read-test.el --- cl-defgeneric reads -*- lexical-binding: t; -*-
++
++(require 'ert)
++(require 'anvil-sexp)
++
++(ert-deftest anvil-sexp-nested-read-finds-cl-defgeneric ()
++  (let ((file (make-temp-file "anvil-cl-generic" nil ".el"
++                              "(cl-defgeneric seq-group-by (function sequence)\n  \\\"Group a sequence by FUNCTION.\\\"\n  (seq-reduce #'ignore sequence nil))\n")))
++    (unwind-protect
++        (should (string-match-p
++                 (regexp-quote "(cl-defgeneric seq-group-by (function sequence)")
++                 (anvil-sexp--tool-nested-read file "seq-group-by")))
++      (delete-file file))))
