@@ -419,15 +419,19 @@ KEYS, when non-nil, must be a vector of invoking events."
 
 (defun emacs-command-loop-builtins--call-interactively-mode
     (original function &rest args)
-  "Preserve mode command context through interactive calls."
+  "Preserve mode command context and help-command point through calls."
   (let* ((name (and (symbolp function) (symbol-name function)))
          (length (and name (length name)))
          (mode-command (and length (>= length 5)
                             (equal (substring name (- length 5)) "-mode"))))
-    (if mode-command
-        (let ((emacs-command-loop--called-interactively function))
-          (apply original function args))
-      (apply original function args))))
+    (cond
+     (mode-command
+      (let ((emacs-command-loop--called-interactively function))
+        (apply original function args)))
+     ((memq function '(describe-current-coding-system
+                       describe-current-display-table))
+      (save-excursion (apply original function args)))
+     (t (apply original function args)))))
 
 (unless (advice-member-p
          #'emacs-command-loop-builtins--call-interactively-mode
