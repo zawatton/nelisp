@@ -2113,9 +2113,10 @@ X selection here)."
   (defun kill-region (start end &optional region)
     "Phase E polyfill: push the START..END region to `kill-ring' AND delete it.
 Track E.2: records the deleted text on `buffer-undo-list'."
-    (ignore region)
-    (emacs-edit-kill-region-direct start end)
-    nil))
+    (save-match-data
+      (ignore region)
+      (emacs-edit-kill-region-direct start end)
+      nil)))
 
 (when (emacs-edit-builtins--install-function-p 'kill-line)
   (defun kill-line (&optional arg)
