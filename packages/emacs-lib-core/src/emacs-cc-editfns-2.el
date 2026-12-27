@@ -59,10 +59,12 @@ message line to stderr, whatever the text is."
 (unless (fboundp 'replace-region-contents)
   ;; buffer.c validate_region: either order, markers or integers.
   (defun emacs-cc-editfns-2--validate-region (b e)
-    (let ((beg (cond ((markerp b) (marker-position b))
+    (let ((beg (cond ((markerp b) (or (marker-position b)
+                                    (signal (quote error) (list "Marker does not point anywhere"))))
                      ((integerp b) b)
                      (t (signal 'wrong-type-argument (list 'integer-or-marker-p b)))))
-          (end (cond ((markerp e) (marker-position e))
+          (end (cond ((markerp e) (or (marker-position e)
+                                    (signal (quote error) (list "Marker does not point anywhere"))))
                      ((integerp e) e)
                      (t (signal 'wrong-type-argument (list 'integer-or-marker-p e))))))
       (when (< end beg)
@@ -189,13 +191,17 @@ message line to stderr, whatever the text is."
 (unless (fboundp 'transpose-regions)
   (defun transpose-regions (startr1 endr1 startr2 endr2 &optional leave-markers)
     "Transpose two nonoverlapping regions without changing buffer size."
-    (let* ((a (min startr1 endr1)) (b (max startr1 endr1))
-           (c (min startr2 endr2)) (d (max startr2 endr2)))
+    (let* ((r1 (emacs-cc-editfns-2--validate-region startr1 endr1))
+           (r2 (emacs-cc-editfns-2--validate-region startr2 endr2))
+           (a (car r1)) (b (cdr r1))
+           (c (car r2)) (d (cdr r2)))
       ;; editfns.c Ftranspose_regions: the regions may come in either order.
       (when (< c a)
         (setq a (prog1 c (setq c a)) b (prog1 d (setq d b))))
-      (unless (and (<= (point-min) a b c d) (<= d (point-max)) (<= b c))
+      (unless (and (<= (point-min) a b) (<= a c) (<= c d) (<= d (point-max)))
         (signal 'args-out-of-range (list (current-buffer) a b)))
+      (when (> b c)
+        (signal 'error '("Transposed regions overlap")))
       ;; editfns.c Ftranspose_regions: modify_text (START1, END2) checks the
       ;; whole span before anything changes, so a read-only part leaves
       ;; the buffer untouched.

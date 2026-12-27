@@ -76,6 +76,14 @@ nil, use point and move point to the result."
       (when (markerp old-pos) (setq old-pos (marker-position old-pos)))
       (let ((fwd (> new-pos old-pos))
             (lo (point-min)))
+        ;; GNU reads the field property at both positions, which signals
+        ;; for a position outside the accessible part.
+        (when (and (not (and (boundp (quote inhibit-field-text-motion))
+                             inhibit-field-text-motion))
+                   (/= new-pos old-pos))
+          (dolist (pos (list new-pos old-pos))
+            (unless (<= lo pos (point-max))
+              (signal (quote args-out-of-range) (list pos)))))
         (when (and (not (and (boundp 'inhibit-field-text-motion)
                              inhibit-field-text-motion))
                    (/= new-pos old-pos)

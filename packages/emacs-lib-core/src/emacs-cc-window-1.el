@@ -20,7 +20,7 @@
 (unless (fboundp 'coordinates-in-window-p)
   (defun coordinates-in-window-p (coordinates window)
     "Return non-nil if COORDINATES are in WINDOW."
-    (unless (window-live-p window) (signal 'wrong-type-argument (list 'window-live-p window)))
+    (unless (or (null window) (window-live-p window)) (signal 'wrong-type-argument (list 'window-live-p window)))
     (unless (consp coordinates) (signal 'wrong-type-argument (list 'consp coordinates)))
     (let* ((edges (emacs-window-window-edges window))
            (x (car coordinates)) (y (cdr coordinates)))

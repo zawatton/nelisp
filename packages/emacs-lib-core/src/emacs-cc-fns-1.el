@@ -2,10 +2,10 @@
 
 (defun emacs-cc-fns-1--replace-region (beg end codec)
   "Replace the text between BEG and END by CODEC of it; return its length.
-BEG and END may be markers or be given in either order.  Point stays where
-GNU's base64 region functions leave it."
-  (when (markerp beg) (setq beg (+ beg 0)))
-  (when (markerp end) (setq end (+ end 0)))
+BEG and END may be markers or be given in either order.  Point and mark
+track the replaced region as in GNU's base64 region functions."
+  (let ((region (emacs-cc-editfns-2--validate-region beg end)))
+    (setq beg (car region) end (cdr region)))
   (let* ((text (buffer-substring-no-properties beg end))
          (new (funcall codec text))
          (old (point)))

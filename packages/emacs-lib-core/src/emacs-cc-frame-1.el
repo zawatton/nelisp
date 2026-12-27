@@ -25,7 +25,7 @@
 (unless (fboundp 'frame-after-make-frame)
   (defun frame-after-make-frame (frame made)
     "Mark FRAME as made, optionally notifying configuration hooks."
-    (unless (frame-live-p frame)
+    (unless (or (null frame) (frame-live-p frame))
       (signal 'wrong-type-argument (list 'frame-live-p frame)))
     made))
 
