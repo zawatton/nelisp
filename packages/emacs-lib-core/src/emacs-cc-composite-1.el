@@ -96,7 +96,7 @@
 ;; composite.c find_composition and Ffind_composition_internal, for the
 ;; `composition' property; automatic compositions need a font and never
 ;; happen without one.
-(defun emacs-cc-composite-1--at (pos string)
+(defun emacs-cc-composite-1--at (pos string &optional broken)
   "The valid composition property covering POS of STRING or the buffer.
 Return (START END VALUE), or nil."
   (let ((first (if string 0 (point-min)))
@@ -108,9 +108,11 @@ Return (START END VALUE), or nil."
                         (1+ pos) 'composition string first))
                 (end (next-single-property-change
                       pos 'composition string last)))
-            (when (and (consp (car value))
-                       (= (- end start) (car (car value))))
-              (list start end value))))))))
+            (cond ((and (consp (car value))
+                        (= (- end start) (car (car value))))
+                   (list start end value))
+                  ;; composite.c: a broken one is still reported, invalid.
+                  (broken (list start end nil)))))))))
 
 (defun emacs-cc-composite-1--details (start end value string)
   "`find-composition-internal' detail for the composition of START..END."
@@ -203,8 +205,9 @@ what `emacs-cc-composite-1--continues-p' joins to it, with the glyph string of a
                 (emacs-cc-composite-1--details (nth 0 found) (nth 1 found)
                                                (nth 2 found) string)
               (list (nth 0 found) (nth 1 found) t))
-          ;; No `composition' property: the automatic composition of a window.
-          (and (not string) (emacs-cc-composite-1--automatic pos)))))))
+          (or (emacs-cc-composite-1--at pos string t)
+              ;; No `composition' property: the automatic composition of a window.
+              (and (not string) (emacs-cc-composite-1--automatic pos))))))))
 
 (unless (fboundp 'decompose-region)
   ;; GNU lisp/composite.el (not vendored); org calls it for pretty entities.
