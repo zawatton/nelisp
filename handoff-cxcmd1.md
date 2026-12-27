@@ -1021,3 +1021,9 @@ gamma delta
 - `recentf-mode` remains open. It logs cleanup messages identically, but match data differs: GNU `(208 232 220 231)`, runtime `(0 4)`. GNU `recentf-cleanup` calls `recentf-include-p` and `recentf-keep-p` for the prepared list; next after the unresolved dynamic trace is to isolate those helper calls in the mode setup and read their GNU owners.
 - Current focused total remains 279 compared, 271 equal, 8 left, 0 failed. The 8 open row names are in `tools/ai/command-sweep-focused-open.tsv`.
 - anvil: `nested-defun-read` read GNU `recentf-cleanup`; focused row runner confirmed the output. No Anvil patch.
+
+## Allout component probe and recentf trace status (2026-12-27)
+
+- Further allout probe: on a temp `* Topic` buffer, `allout-mode` leaves `(0 5)`. Calling its six likely helpers individually after resetting match data (`allout-overlay-preparations`, `allout-infer-header-lead-and-primary-bullet`, `allout-infer-body-reindent`, `allout-set-regexp`, `allout-compose-and-institute-keymap`, `allout-produce-mode-menubar-entries`) leaves nil each. The leak depends on their mode activation sequence; record it as an unresolved grouped item and proceed.
+- Recentf helper advice probe produced no traces, so it did not narrow the eight-row sample. The earlier source read and row output remain the minimal evidence. Next candidate after the allout and recentf probes is `auto-compression-mode`.
+- anvil: `nested-defun-read` inspected the GNU allout activation functions and recentf cleanup; `file-replace-string`, `file-read`, and row runner helped. Advice probes did not show function entries. No Anvil patch.
