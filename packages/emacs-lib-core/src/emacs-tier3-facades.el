@@ -104,37 +104,6 @@
 
 (provide 'calc)
 
-;;;; gnus
-
-(unless (fboundp 'gnus)
-  (defun gnus (&optional _arg)
-    "Tier 3 facade: signal unsupported Gnus UI."
-    (interactive "P")
-    (emacs-tier3-facades--unsupported 'gnus 'gnus)))
-
-(unless (fboundp 'gnus-no-server)
-  (defun gnus-no-server (&optional _arg)
-    "Tier 3 facade: signal unsupported Gnus no-server UI."
-    (interactive "P")
-    (emacs-tier3-facades--unsupported 'gnus 'gnus-no-server)))
-
-(unless (fboundp 'gnus-group-read-group)
-  (defun gnus-group-read-group (&rest _args)
-    "Tier 3 facade: signal unsupported Gnus group reading."
-    (emacs-tier3-facades--unsupported 'gnus 'gnus-group-read-group)))
-
-(unless (fboundp 'gnus-summary-read-group)
-  (defun gnus-summary-read-group (&rest _args)
-    "Tier 3 facade: signal unsupported Gnus summary reading."
-    (emacs-tier3-facades--unsupported 'gnus 'gnus-summary-read-group)))
-
-(unless (fboundp 'gnus-summary-show-thread)
-  (defun gnus-summary-show-thread (&rest _args)
-    "Tier 3 facade: signal unsupported Gnus thread display."
-    (emacs-tier3-facades--unsupported 'gnus 'gnus-summary-show-thread)))
-
-(provide 'gnus)
-
 ;;;; nxml
 
 (unless (fboundp 'nxml-validate)

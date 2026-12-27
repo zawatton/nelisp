@@ -26412,7 +26412,7 @@ eval applyfn.")
               (let* ((sqtag (nl_val_tag sqw)))
                 (if (= sqtag 0)
                     3
-                  (if (= sqtag 7)
+                  (if (and (= sqtag 7) (/= (nl_closure_shape_p sqw) 1))
                       (let* ((lenw (wf_mapc_length_w sqw)))
                        ;; GNU Fmapcar calls Flength first: circular and dotted
                        ;; lists signal before FUNCTION is looked at or called.
@@ -38235,7 +38235,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (let* ((d1 (nl_cons_cdr_word vptr)))
                 (if (= (nl_word_tag64 d1) 7)
                     (if (= (m5_sym_is h 31078196194145634 0 7) 1)
-                        (m5_prin1_subr ms vptr)
+                        ;; A subr marker is exactly (builtin NAME); a longer
+                        ;; list which starts with that symbol is data.
+                        (if (= (nl_val_tag (nl_cons_cdr_word d1)) 0)
+                            (m5_prin1_subr ms vptr)
+                          (m5_prin1_plain_cons ms vptr))
                       (if (= (m5_sym_is h 28554821421198435 0 7) 1)
                           (if (= (nl_val_tag (nl_cons_cdr_word d1)) 7)
                               (m5_prin1_closure ms vptr)
@@ -47115,7 +47119,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           ((= tag 12) (if (= (nl_module_function_p def) 1) 7 3))
           ((= tag 7)
            (if (= (nl_n3_special_object def) 1) 3
-             (let* ((head (nl_cons_car_word def)))
+             (let* ((raw (nl_cons_car_word def))
+                    ;; The byte compiler reads symbols with positions.
+                    (head (if (= (nl_val_tag raw) 19)
+                              (if (= (nl_positioned_flag 0) 1) (heap-read-u64 raw 8) raw)
+                            raw)))
                (if (= (nl_val_tag head) 4)
                    (cond
                     ((= (sexp-name-eq head "lambda") 1) 7)

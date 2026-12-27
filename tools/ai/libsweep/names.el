@@ -49,7 +49,7 @@
     (let ((outbuf (current-buffer)))
       (dolist (file (sort (directory-files-recursively root "\\.el\\'") #'string<))
         (let ((rel (file-relative-name file root)))
-          (unless (string-match-p "\\`\\(leim\\|play\\|obsolete\\)/" rel)
+          (progn
             (setq libsweep-names nil libsweep-provides nil)
             (with-temp-buffer
               (insert-file-contents file)

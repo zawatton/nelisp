@@ -110,7 +110,6 @@ evaluator, which consults the hashtable rather than the function cell."
                (fboundp (cdr pair)))
       (defalias (car pair) (cdr pair))
       (emacs-parity-macros2--register-macro (car pair))))
-  (unless (featurep 'cl) (provide 'cl))
 
   ;;;; === D. with-eval-after-load: GNU's lambda expansion =============
   ;;

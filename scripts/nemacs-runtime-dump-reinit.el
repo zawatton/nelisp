@@ -854,6 +854,63 @@ REQUIRED means the package policy selected this source over bytecode."
             (setq found (nelisp--fx-same-list-p env (aref row 8)))))))
     found))
 
+;; GNU built without a window system defines none of these functions, and
+;; term/*-win.el test `fboundp' on some of them to refuse to load.  A batch or terminal
+;; session starts without them; the GUI puts them back before it uses them.
+(defconst nemacs-window-system-functions
+  '(pgtk-backend-display-class pgtk-disown-selection-internal
+    pgtk-display-monitor-attributes-list pgtk-drop-finish pgtk-font-name
+    pgtk-frame-edges pgtk-frame-geometry pgtk-frame-restack
+    pgtk-get-page-setup pgtk-get-selection-internal
+    pgtk-mouse-absolute-pixel-position pgtk-own-selection-internal
+    pgtk-page-setup-dialog pgtk-print-frames-dialog pgtk-register-dnd-targets
+    pgtk-selection-exists-p pgtk-selection-owner-p
+    pgtk-set-monitor-scale-factor pgtk-set-mouse-absolute-pixel-position
+    pgtk-set-resource pgtk-update-drop-status pgtk-use-im-context
+    x-close-connection 
+    x-create-frame x-display-backing-store
+    x-display-color-cells x-display-grayscale-p x-display-list
+    x-display-mm-height x-display-mm-width x-display-pixel-height
+    x-display-pixel-width x-display-planes x-display-save-under
+    x-display-screens x-display-visual-class x-export-frames x-family-fonts
+    x-file-dialog x-frame-edges x-frame-geometry x-get-resource x-gtk-debug
+    x-gtk-launch-uri x-handle-args x-handle-display x-handle-geometry
+    x-handle-iconic x-handle-initial-switch x-handle-name-switch
+    x-handle-numeric-switch x-handle-switch x-handle-xrm-switch x-hide-tip
+    x-list-fonts x-menu-bar-open-internal 
+    x-open-connection x-parse-geometry x-select-font x-server-max-request-size
+    x-setup-function-keys x-show-tip xw-color-defined-p xw-color-values
+    xw-defined-colors xw-display-color-p))
+
+;; Only common-win.el's Lisp variables.  The C variables of window builds
+;; stay: Customize lists them (par-cus-start, from an X11 GNU).
+(defconst nemacs-window-system-variables
+  '(x-alternatives-map x-colors x-command-line-resources x-display-name))
+
+(defvar nemacs-window-system--saved nil
+  "The bindings `nemacs-window-system-names-hide' removed.")
+
+(defun nemacs-window-system-names-hide ()
+  "Unbind the window-system names and remember their bindings."
+  (dolist (name nemacs-window-system-functions)
+    (when (fboundp name)
+      (push (list 'fset name (symbol-function name)) nemacs-window-system--saved)
+      (fmakunbound name)))
+  (dolist (name nemacs-window-system-variables)
+    (when (boundp name)
+      (push (list 'set name (default-value name)) nemacs-window-system--saved)
+      (makunbound name))))
+
+(defun nemacs-window-system-names-restore ()
+  "Put back the bindings `nemacs-window-system-names-hide' removed.
+A name bound again since then keeps its newer binding."
+  (pcase-dolist (`(,kind ,name ,value) nemacs-window-system--saved)
+    (if (eq kind 'fset)
+        (unless (fboundp name) (fset name value))
+      (unless (boundp name) (set-default name value))))
+  (setq nemacs-window-system--saved nil))
+
+
 (defun nemacs-runtime-dump-reinit-prepare (root)
   "Byte-compile runtime helpers and record the load path for ROOT."
   ;; GNU -Q frames have no `tabs' parameter until the tab bar is used, but
@@ -1097,7 +1154,8 @@ REQUIRED means the package policy selected this source over bytecode."
     ;; Finish its retry transaction before freezing the image: otherwise a
     ;; user's first .elc definition incorrectly takes the public fset path.
     (when (fboundp 'nelisp--fx-retry-errored)
-      (nelisp--fx-retry-errored))))
+      (nelisp--fx-retry-errored)))
+  (nemacs-window-system-names-hide))
 
 (defun nemacs-runtime-dump-reinit--record-load-path (root)
   "Record the baked load path and its relocation matches for ROOT."

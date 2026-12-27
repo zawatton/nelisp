@@ -90,6 +90,46 @@ configure-time feature list, so it is empty, as for a minimal build."))
             nelisp--eln-abi-hash (substring comp-native-version-dir -8)
             comp-abi-hash nelisp--eln-abi-hash))))
 
+;; GNU is dumped by loadup.el and keeps its definitions; these are the
+;; ones the file binds, copied from it.
+(defvar load--bin-dest-dir nil
+  "Store the original value passed by \"--bin-dest\" during dump.
+Internal use only.")
+(defvar load--eln-dest-dir nil
+  "Store the original value passed by \"--eln-dest\" during dump.
+Internal use only.")
+
+(defun load--fixup-all-elns ()
+  "Fix all compilation unit filename.
+This to have it working when installed or if Emacs source
+directory got moved.  This is set to be a pair in the form of:
+\(rel-filename-from-install-bin . rel-filename-from-local-bin)."
+  (when (and load--bin-dest-dir load--eln-dest-dir)
+      (setq eln-dest-dir
+          (concat load--eln-dest-dir "native-lisp/" comp-native-version-dir "/"))
+      (maphash (lambda (_ cu)
+               (when (stringp (native-comp-unit-file cu))
+                 (let* ((file (native-comp-unit-file cu))
+                        (preloaded (equal (substring (file-name-directory file)
+                                                     -10 -1)
+                                          "preloaded"))
+                        (eln-dest-dir-eff (if preloaded
+                                              (expand-file-name "preloaded"
+                                                                eln-dest-dir)
+                                            eln-dest-dir)))
+                   (native-comp-unit-set-file
+                    cu
+	            (cons
+                     ;; Relative filename from the installed binary.
+                     (file-relative-name (expand-file-name
+                                          (file-name-nondirectory
+                                           file)
+                                          eln-dest-dir-eff)
+                                         load--bin-dest-dir)
+                     ;; Relative filename from the built uninstalled binary.
+                     (file-relative-name file invocation-directory))))))
+	     comp-loaded-comp-units-h)))
+
 (defvar native-comp-eln-load-path nil)
 (defvar nelisp--default-eln-load-path nil)
 (defvar native-comp-enable-subr-trampolines t
@@ -555,6 +595,19 @@ A terminal or batch window has no fringes, so nothing is stored there."
 (unless (boundp 'system-uses-terminfo)
   (defvar system-uses-terminfo t
     "Non-nil means the system uses terminfo rather than termcap."))
+
+;; GNU's `get' reads `overriding-plist-environment' first, which only the byte
+;; compiler binds: that is how a file uses a `pcase' macro it defines itself.
+;; Here `get' is native, so the one reader which needs it looks there.
+(defun emacs-pcase--overriding-macroexpander (symbol)
+  "Return SYMBOL's `pcase' macroexpander from `overriding-plist-environment'."
+  (and (boundp 'overriding-plist-environment)
+       (plist-get (cdr (assq symbol overriding-plist-environment))
+                  'pcase-macroexpander)))
+
+(with-eval-after-load 'pcase
+  (advice-add 'pcase--get-macroexpander :before-until
+              #'emacs-pcase--overriding-macroexpander))
 
 (provide 'emacs-parity-core-vars)
 

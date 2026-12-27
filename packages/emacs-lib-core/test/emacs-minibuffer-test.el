@@ -1550,3 +1550,12 @@
     (should observed)
     (should-not (memq emacs-minibuffer--window (emacs-window-window-list)))
     (should (memq emacs-minibuffer--window (emacs-window-window-list nil t)))))
+
+(ert-deftest emacs-minibuffer-test/local-command-remaps-a-symbol-binding ()
+  "A key bound to a non-command symbol runs that symbol's remapping."
+  (let ((map (make-sparse-keymap))
+        (parent (make-sparse-keymap)))
+    (define-key parent "n" 'skip)
+    (define-key map [remap skip] #'ignore)
+    (set-keymap-parent map parent)
+    (should (eq (emacs-minibuffer--local-command map ?n) 'ignore))))
