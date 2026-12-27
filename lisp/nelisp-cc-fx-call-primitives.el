@@ -2380,8 +2380,12 @@
       (let* ((h (nl_gb_ok r)))
 	(if (= h 0) -3
 	  (let* ((a (if (= argc 1) (heap-read-u64 (+ stk (* (- sp 1) 8)) 0) 3))
+		 (blen (sar (ptr-read-u64 r 112) 2))
 		 (len (sar (ptr-read-u64 r 120) 2))
+		 (pend (ptr-read-u64 r 104))
 		 (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+		 (pt (if (= pend 3) (+ blen 1)
+                       (if (= (logand pend 3) 1) (sar pend 2) -9)))
 		 (lo (if (= ns 3) 1
                        (if (= (logand ns 3) 1) (sar ns 2) -9)))
 		 (hi (if (= ne 3) (+ len 1)
@@ -2391,9 +2395,11 @@
 		  (if (= argc 1) (if (= a 3) 0 (if (= (logand a 3) 1) 0 1)) 0))
 		-3
               (if (if (< lo 1) 1
-                    (if (> hi (+ len 1)) 1 (< hi lo)))
+                    (if (> hi (+ len 1)) 1
+                      (if (< hi lo) 1
+			(if (= a 3) (if (< pt lo) 1 (> pt hi)) 0))))
 		  -3
-		(let* ((pos (if (= a 3) 0 (sar a 2))))
+		(let* ((pos (if (= a 3) pt (sar a 2))))
 		  (seq
 		   (ptr-write-u64 resw 0
 				  (if (= id 50)
