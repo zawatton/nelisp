@@ -3994,3 +3994,23 @@ Host Emacs keeps its own commands.  Editor semantics remain in this module."
         (with-current-buffer buffer (superword-mode -1)))
       (message "Global Superword mode disabled"))
     global-superword-mode))
+(defvar emacs-edit--forward-button-original nil)
+(defvar emacs-edit--backward-button-original nil)
+(when (and (fboundp 'forward-button)
+           (null emacs-edit--forward-button-original))
+  (setq emacs-edit--forward-button-original (symbol-function 'forward-button))
+  (defalias 'forward-button
+    (lambda (&optional n wrap display-message no-error)
+      "Move to the Nth next button."
+      (interactive "p\nd\nd")
+      (save-match-data
+        (funcall emacs-edit--forward-button-original n wrap display-message no-error)))))
+(when (and (fboundp 'backward-button)
+           (null emacs-edit--backward-button-original))
+  (setq emacs-edit--backward-button-original (symbol-function 'backward-button))
+  (defalias 'backward-button
+    (lambda (&optional n wrap display-message no-error)
+      "Move to the Nth previous button."
+      (interactive "p\nd\nd")
+      (save-match-data
+        (funcall emacs-edit--backward-button-original n wrap display-message no-error)))))
