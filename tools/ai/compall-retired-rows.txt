@@ -34,3 +34,4 @@ reverse reverse r190: the pinned definition was removed or made a builtin by a m
 set-text-properties set-text-properties r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
 string string r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
 add-face-text-property add-face-text-property r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
+emacs-cc-inotify-1--drain - Deleted: the definition was replaced by a merged lane (gnutest1-s).
