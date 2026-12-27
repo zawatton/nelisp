@@ -1,0 +1,10 @@
+;; -*- lexical-binding: t; -*-
+(setenv "EMACSDATA" nil)
+(require 'tutorial)
+(unless (subr-primitive-p (symbol-function 'call-interactively))
+  (let ((inhibit-message t))
+    (load (expand-file-name "../scripts/nemacs-runtime-dump-reinit.el" (file-name-directory load-file-name)) nil t t))
+  (nemacs-runtime-dump-reinit--relocate-tree))
+(load (expand-file-name "../tools/ai/command-sweep.el" (file-name-directory load-file-name)) nil t)
+(setenv "COMMAND_SWEEP_CHILD" "view-emacs-FAQ")
+(command-sweep-main)

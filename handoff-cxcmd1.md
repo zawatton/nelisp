@@ -1292,3 +1292,9 @@ gamma delta
 - Added `par-cxcmd1-help-with-tutorial-spec-language` to cover the tutorial command path with its language-selection variant. It matches GNU 1166/1166 after the same data-directory and tutorial-directory reinitialization. Golden output is stable in an unrelated working directory.
 - Focused suite: 306 compared, 306 equal, 0 left, 0 process failures; cumulative fixed comparison rows: 56. The broad command snapshot remains stale; its current unresolved items include Info node lookup and project match data.
 - anvil: `file-create`, `anvil-golden`, and the row runner/full focused suite passed. No Anvil issue or patch.
+
+## FAQ resource command coverage (2026-12-27)
+
+- Added `par-cxcmd1-view-emacs-faq-resource`. It exercises the FAQ command through the relocated installed `etc/` data directory and matches GNU 70/70. Golden is stable from the unrelated working directory.
+- Focused suite: 307 compared, 307 equal, 0 left, 0 process failures; cumulative fixed comparison rows: 57. Next: continue with non-resource behavioral differences in the current command sweep.
+- anvil: `file-create`, `anvil-golden`, and the row runner/full focused suite passed. No tool issue or patch.
