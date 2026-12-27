@@ -1,0 +1,10 @@
+(let ((x (list 'a 'b 'a))) (list (cl-nsubstitute 'x 'a x) x)) => ((x b x) (x b x))
+(let ((x (vector 'a 'b 'a))) (list (cl-nsubstitute 'x 'a x :count 1) x)) => ([x b a] [x b a])
+(let ((x "aba")) (list (cl-nsubstitute 120 97 x :from-end t :count 1) x)) => ("abx" "aba")
+(let ((x (list 1 2 3 2))) (list (cl-nsubstitute 0 2 x :start 1 :end 3) x)) => ((1 0 3 2) (1 0 3 2))
+(let ((x (list 'a 'b 'a))) (list (cl-nsubstitute 'x 'a x :from-end t :count 1) x)) => ((a b x) (a b x))
+(cl-nsubstitute 'x 'a '(a b a) :count 0) => (a b a)
+(cl-nsubstitute 'a 'a '(a b)) => (a b)
+(cl-nsubstitute 0 2 [1 0 3 0] :test #'=) => [1 0 3 0]
+(cl-nsubstitute 'x 'a '(x b c) :if #'symbolp :count 1) => (x b c)
+(cl-nsubstitute 'x 'a '(x b c) :if-not #'numberp :count 1) => (x b c)
