@@ -1,0 +1,16 @@
+diff --git a/tests/anvil-sexp-test.el b/tests/anvil-sexp-test.el
+index 83ebe12..fb4fc8a 100644
+--- a/tests/anvil-sexp-test.el
++++ b/tests/anvil-sexp-test.el
+@@ -1252,3 +1252,11 @@ window."
+               (should (string-match-p (regexp-quote (car case)) result))
+               (should (string-match-p "line [0-9]+, column [0-9]+" result)))))
+       (delete-directory dir t))))
++
++(ert-deftest anvil-sexp-nested-bounds-finds-inline-guarded-definition ()
++  (with-temp-buffer
++    (emacs-lisp-mode)
++    (insert "(unless (fboundp 'cl-ceiling) (defun cl-ceiling (x) x))\n")
++    (let ((bounds (anvil-sexp--nested-bounds "cl-ceiling")))
++      (should (equal (buffer-substring-no-properties (car bounds) (cdr bounds))
++                     "(defun cl-ceiling (x) x)")))))
