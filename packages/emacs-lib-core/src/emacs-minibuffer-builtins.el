@@ -609,52 +609,57 @@ and t.  Matching honors the standard completion variables."
 (defvar emacs-minibuffer-builtins--original-read-multiple-choice
   (and (fboundp 'read-multiple-choice)
        (symbol-function 'read-multiple-choice)))
-(defun read-multiple-choice (&rest arguments)
-  "Ask user to select an entry from CHOICES, prompting with PROMPT."
-  (unless (<= 2 (length arguments) 5)
-    (signal 'wrong-number-of-arguments
-            (list '(2 . 5) (length arguments))))
-  (apply emacs-minibuffer-builtins--original-read-multiple-choice arguments))
+(when (emacs-minibuffer-builtins--install-function-p 'read-multiple-choice)
+  (defun read-multiple-choice (&rest arguments)
+    "Ask user to select an entry from CHOICES, prompting with PROMPT."
+    (unless (<= 2 (length arguments) 5)
+      (signal 'wrong-number-of-arguments
+              (list '(2 . 5) (length arguments))))
+    (apply emacs-minibuffer-builtins--original-read-multiple-choice arguments)))
 
 (defvar emacs-minibuffer-builtins--original-read-char-from-minibuffer
   (and (fboundp 'read-char-from-minibuffer)
        (symbol-function 'read-char-from-minibuffer)))
-(defun read-char-from-minibuffer (&rest arguments)
-  "Read a character from the minibuffer, prompting for it with PROMPT."
-  (unless (<= 1 (length arguments) 3)
-    (signal 'wrong-number-of-arguments
-            (list '(1 . 3) (length arguments))))
-  (apply emacs-minibuffer-builtins--original-read-char-from-minibuffer
-         arguments))
+(when (emacs-minibuffer-builtins--install-function-p 'read-char-from-minibuffer)
+  (defun read-char-from-minibuffer (&rest arguments)
+    "Read a character from the minibuffer, prompting for it with PROMPT."
+    (unless (<= 1 (length arguments) 3)
+      (signal 'wrong-number-of-arguments
+              (list '(1 . 3) (length arguments))))
+    (apply emacs-minibuffer-builtins--original-read-char-from-minibuffer
+           arguments)))
 
 (defvar emacs-minibuffer-builtins--original-read-char-choice
   (and (fboundp 'read-char-choice)
        (symbol-function 'read-char-choice)))
-(defun read-char-choice (&rest arguments)
-  "Read and return one of the characters in CHARS, prompting with PROMPT."
-  (unless (<= 2 (length arguments) 3)
-    (signal 'wrong-number-of-arguments
-            (list '(2 . 3) (length arguments))))
-  (apply emacs-minibuffer-builtins--original-read-char-choice arguments))
+(when (emacs-minibuffer-builtins--install-function-p 'read-char-choice)
+  (defun read-char-choice (&rest arguments)
+    "Read and return one of the characters in CHARS, prompting with PROMPT."
+    (unless (<= 2 (length arguments) 3)
+      (signal 'wrong-number-of-arguments
+              (list '(2 . 3) (length arguments))))
+    (apply emacs-minibuffer-builtins--original-read-char-choice arguments)))
 
-(defun completion-table-with-metadata (&rest arguments)
-  "Return new completion TABLE with METADATA.\nMETADATA should be an alist of completion metadata.  See\n`completion-metadata'  for a list of supported metadata."
-  (unless (= (length arguments) 2)
-    (signal 'wrong-number-of-arguments
-            (list '(2 . 2) (length arguments))))
-  (let ((table (car arguments))
-        (metadata (cadr arguments)))
-    (lambda (string predicate action)
-      (if (eq action 'metadata)
-          (cons 'metadata metadata)
-        (complete-with-action action table string predicate)))))
+(when (emacs-minibuffer-builtins--install-function-p 'completion-table-with-metadata)
+  (defun completion-table-with-metadata (&rest arguments)
+    "Return new completion TABLE with METADATA.\nMETADATA should be an alist of completion metadata.  See\n`completion-metadata'  for a list of supported metadata."
+    (unless (= (length arguments) 2)
+      (signal 'wrong-number-of-arguments
+              (list '(2 . 2) (length arguments))))
+    (let ((table (car arguments))
+          (metadata (cadr arguments)))
+      (lambda (string predicate action)
+        (if (eq action 'metadata)
+            (cons 'metadata metadata)
+          (complete-with-action action table string predicate))))))
 
-(defun completion-table-subvert (&rest arguments)
-  "Return a completion table with S1 replaced by S2."
-  (if (= (length arguments) 3)
-      (apply #'completion-table-subvert--impl arguments)
-    (signal 'wrong-number-of-arguments
-            (list '(3 . 3) (length arguments)))))
+(when (emacs-minibuffer-builtins--install-function-p 'completion-table-subvert)
+  (defun completion-table-subvert (&rest arguments)
+    "Return a completion table with S1 replaced by S2."
+    (if (= (length arguments) 3)
+        (apply #'completion-table-subvert--impl arguments)
+      (signal 'wrong-number-of-arguments
+              (list '(3 . 3) (length arguments))))))
 
 (defun completion-table-subvert--impl (table s1 s2)
   "Return a completion table from TABLE with S1 replaced by S2.
