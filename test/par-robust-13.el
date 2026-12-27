@@ -5,8 +5,8 @@
       nil t t)
 (rf-row 'set-keyboard-coding-system-internal 1 2 nil '(0 1 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 29 error-data
 (rf-row 'set-keymap-parent 2 2 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'set-marker 2 3 nil '(0 1 2 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 110 111 112)) ; differs: 29 error-data
-(rf-row 'set-marker-insertion-type 2 2 nil '(0 1 2)) ; differs: 3 error-data
+(rf-row 'set-marker 2 3 nil '(86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 110 111 112)) ; differs: 26 error-data
+(rf-row 'set-marker-insertion-type 2 2 nil '())
 (rf-row 'set-match-data 1 2 nil '())
 (rf-row 'set-minibuffer-window 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'set-mouse-pixel-position 3 3 nil '(0 1 2 3 31)) ; differs: 4 error-data, 1 no-error
@@ -25,11 +25,11 @@
 (rf-row 'set-process-window-size 3 3 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'set-quit-char 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'set-safe-terminal-coding-system-internal 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'set-standard-case-table 1 1 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'set-standard-case-table 1 1 nil '())
 (rf-row 'set-syntax-table 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'set-terminal-coding-system-internal 1 2 nil '(0 1 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 29 error-data
 (rf-row 'set-terminal-parameter 3 3 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'set-text-properties 3 4 nil '(0 1 2 23 35 37 60 61 63 65 104)) ; differs: 2 GNU fails, 9 error-data
+(rf-row 'set-text-properties 3 4 nil '(23 35 37 60 61 63 65 104)) ; differs: 2 GNU fails, 6 error-data
 (rf-row 'set-time-zone-rule 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'set-visited-file-modtime 0 1 nil '(1 9 10)) ; differs: 1 error-data, 2 error-symbol
 (rf-row 'set-window-buffer 2 3 nil '(0 1 2 3)) ; differs: 4 error-data
@@ -37,7 +37,7 @@
 (rf-row 'set-window-configuration 1 3 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'set-window-cursor-type 2 2 nil '(0 1 2 31)) ; differs: 3 error-data, 1 no-error
 (rf-row 'set-window-dedicated-p 2 2 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'set-window-display-table 2 2 nil '(0 1 2 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 82 error-data, 1 spurious-error
+(rf-row 'set-window-display-table 2 2 nil '(0 1 2 31)) ; differs: 3 error-data, 1 spurious-error
 (rf-row 'set-window-fringes 2 5 nil '(0 1 2)) ; differs: 2 error-data, 1 no-error
 (rf-row 'set-window-hscroll 2 2 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'set-window-margins 2 3 nil '(0 1 2)) ; differs: 3 error-data
@@ -49,22 +49,22 @@
 (rf-row 'set-window-point 2 2 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'set-window-prev-buffers 2 2 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'set-window-scroll-bars 1 6 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'set-window-start 2 3 nil '(0 1 2 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 111 error-data
-(rf-row 'set-window-vscroll 2 4 nil '(0 1 2 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 111 error-data
+(rf-row 'set-window-start 2 3 nil '(0 1 2)) ; differs: 3 error-data
+(rf-row 'set-window-vscroll 2 4 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'setcar 2 2 nil '())
 (rf-row 'setcdr 2 2 nil '())
 (rf-row 'setplist 2 2 nil '())
 (rf-row 'signal 1 2 nil '())
 (rf-row 'signal-names 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'sin 1 1 nil '())
-(rf-row 'single-key-description 1 2 nil '(0 1 9 10 15 16 17 18 22 37 38 43 44 45 46 50)) ; differs: 2 error-data, 4 no-error, 2 spurious-error, 8 value
-(rf-row 'skip-chars-backward 1 2 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'skip-chars-forward 1 2 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'skip-syntax-backward 1 2 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'skip-syntax-forward 1 2 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'single-key-description 1 2 nil '(9 10 15 16 17 18 22 37 38 43 44 45 46 50)) ; differs: 4 no-error, 2 spurious-error, 8 value
+(rf-row 'skip-chars-backward 1 2 nil '())
+(rf-row 'skip-chars-forward 1 2 nil '())
+(rf-row 'skip-syntax-backward 1 2 nil '())
+(rf-row 'skip-syntax-forward 1 2 nil '())
 (rf-row 'sort 1 nil nil '(21 49 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111)) ; differs: 30 error-data
 (rf-row 'sort-charsets 1 1 nil '(0 1 3 4 5 6 7 8 9 10 11 12 13 14 19 20 25 28)) ; differs: 16 error-data, 2 no-error
-(rf-row 'special-variable-p 1 1 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'special-variable-p 1 1 nil '())
 (rf-row 'split-char 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'split-window-internal 4 5 nil '(0 1 2 3 31)) ; differs: 4 error-data, 1 error-symbol
 (rf-row 'sqlite-available-p 0 0 nil '(1)) ; differs: 1 error-data

@@ -87,6 +87,7 @@ frame-window-state-change 0,2 =nil
 frame-window-state-change 3 !wrong-type-argument frame-live-p t
 frame-window-state-change 4 !wrong-type-argument frame-live-p 0
 frame-window-state-change 5-29 !wrong-type-argument frame-live-p $1
+<<<<<<< HEAD
 frame-windows-min-size 1 !wrong-number-of-arguments (0 . 4) 5
 frame-windows-min-size 3,31 !error "t is not a live frame"
 frame-windows-min-size 4,32 !error "0 is not a live frame"
@@ -116,6 +117,8 @@ frame-windows-min-size 27,55 !error "#<marker in no buffer> is not a live frame"
 frame-windows-min-size 28,56 !error "#s(hash-table) is not a live frame"
 frame-windows-min-size 29,57 !error "#[(&rest _) (nil) (t)] is not a live frame"
 frame-windows-min-size 58-84 =10
+=======
+>>>>>>> origin/cloud/robust1-r190
 framep 2-29 =nil
 frexp 2 !wrong-type-argument numberp nil
 frexp 3 !wrong-type-argument numberp t

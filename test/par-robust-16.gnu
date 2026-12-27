@@ -24,6 +24,9 @@ window-end 3,31 !wrong-type-argument window-live-p t
 window-end 4,32 !wrong-type-argument window-live-p 0
 window-end 5-29,33-57 !wrong-type-argument window-live-p $1
 window-end 60 =$2
+window-frame 3 !wrong-type-argument window-valid-p t
+window-frame 4 !wrong-type-argument window-valid-p 0
+window-frame 5-29 !wrong-type-argument window-valid-p $1
 window-fringes 0,2 =(0 0 nil nil)
 window-fringes 3 !wrong-type-argument window-live-p t
 window-fringes 4 !wrong-type-argument window-live-p 0
@@ -44,7 +47,7 @@ window-left-column 0,2 =0
 window-left-column 3 !wrong-type-argument window-valid-p t
 window-left-column 4 !wrong-type-argument window-valid-p 0
 window-left-column 5-29 !wrong-type-argument window-valid-p $1
-window-line-height 0,2,4-10,30,32-38 =nil
+window-line-height 0,2-57 =nil
 window-line-height 58 !wrong-type-argument window-live-p t
 window-line-height 59 !wrong-type-argument window-live-p 0
 window-line-height 60-84 !wrong-type-argument window-live-p $2
@@ -52,6 +55,7 @@ window-lines-pixel-dimensions 0,2,30,58-112 =nil
 window-lines-pixel-dimensions 3,31 !wrong-type-argument window-live-p t
 window-lines-pixel-dimensions 4,32 !wrong-type-argument window-live-p 0
 window-lines-pixel-dimensions 5-29,33-57 !wrong-type-argument window-live-p $1
+window-list 3-29,31-57 !error "Window is on a different frame"
 window-list 86 !wrong-type-argument windowp t
 window-list 87 !wrong-type-argument windowp 0
 window-list 88-112 !wrong-type-argument windowp $3
@@ -169,7 +173,7 @@ window-right-divider-width 0,2 =0
 window-right-divider-width 3 !wrong-type-argument window-live-p t
 window-right-divider-width 4 !wrong-type-argument window-live-p 0
 window-right-divider-width 5-29 !wrong-type-argument window-live-p $1
-window-scroll-bar-height 0,2 =0
+window-scroll-bar-height 0,2-29 =0
 window-scroll-bar-width 0,2 =0
 window-scroll-bar-width 3 !wrong-type-argument window-live-p t
 window-scroll-bar-width 4 !wrong-type-argument window-live-p 0
@@ -224,8 +228,13 @@ window-use-time 4 !wrong-type-argument window-live-p 0
 window-use-time 5-29 !wrong-type-argument window-live-p $1
 window-valid-p 2-29 =nil
 window-vscroll 0,2,30,58-84 =0
+window-vscroll 3,31 !wrong-type-argument window-live-p t
+window-vscroll 4,32 !wrong-type-argument window-live-p 0
+window-vscroll 5-29,33-57 !wrong-type-argument window-live-p $1
 windowp 2-29 =nil
-write-char 2,30 !wrong-type-argument fixnump nil
+write-char 0 !wrong-number-of-arguments #<subr write-char> 0
+write-char 1 !wrong-number-of-arguments #<subr write-char> 3
+write-char 2,30 !wrong-type-argument fixnump nil
 write-char 3,31 !wrong-type-argument fixnump t
 write-char 4,32 =0
 write-char 5,7,33,35,58,84 =$1
@@ -257,6 +266,7 @@ write-region 88-95,101-111 !wrong-type-argument stringp $3
 zlib-available-p 0 =t
 zlib-decompress-region 3,31,58 !wrong-type-argument integer-or-marker-p nil
 zlib-decompress-region 4,32,59 !wrong-type-argument integer-or-marker-p t
+zlib-decompress-region 6,85-112 !error "This function can be called only in unibyte buffers"
 zlib-decompress-region 12-27,29-30,39-54,56-57 !wrong-type-argument integer-or-marker-p $1
 zlib-decompress-region 28,55,82 !error "Marker does not point anywhere"
 zlib-decompress-region 66-81,83-84 !wrong-type-argument integer-or-marker-p $2

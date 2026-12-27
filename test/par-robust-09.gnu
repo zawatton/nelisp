@@ -167,16 +167,6 @@ make-symbol 14 =##
 make-symbol 15 =abc
 make-symbol 16 =aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100000]
 make-symbol 17 =日本語é
-make-symbolic-link 3,31 !wrong-type-argument stringp nil
-make-symbolic-link 4,32 !wrong-type-argument stringp t
-make-symbolic-link 5,33 !wrong-type-argument stringp 0
-make-symbolic-link 6-14,20-30,34-41,47-112 !wrong-type-argument stringp $1
-make-symbolic-link 15 !file-missing "Making symbolic link" "No such file or directory" $1 "/nonexistent-rf"
-make-symbolic-link 16 !file-missing "Making symbolic link" "No such file or directory" $1 "/nonexistent-rf/abc"
-make-symbolic-link 17 !file-error "Making symbolic link" "File name too long" $1 "/nonexistent-rf/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100018]
-make-symbolic-link 18 !file-missing "Making symbolic link" "No such file or directory" $1 "/nonexistent-rf/\x65e5\x672c\x8a9e\x00e9"
-make-symbolic-link 19 !wrong-type-argument filenamep $2
-make-symbolic-link 42-46 !wrong-type-argument stringp $2
 make-temp-file-internal 3,31 !wrong-type-argument stringp nil
 make-temp-file-internal 4,32 !wrong-type-argument stringp t
 make-temp-file-internal 5,33 !wrong-type-argument stringp 0

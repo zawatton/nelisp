@@ -3554,5 +3554,5 @@ live-vector => "a,b,Z"
 live-string => "a,b,Z"
 circular => circular-list
 match-data => ("a,b" (1 3))
-too-few => (error wrong-number-of-arguments (mapconcat 1))
-too-many => (error wrong-number-of-arguments (mapconcat 4))
+too-few => (error wrong-number-of-arguments (#<subr mapconcat> 1))
+too-many => (error wrong-number-of-arguments (#<subr mapconcat> 4))
