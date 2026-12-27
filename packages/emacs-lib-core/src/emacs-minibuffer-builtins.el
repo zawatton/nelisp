@@ -606,7 +606,17 @@ and t.  Matching honors the standard completion variables."
                   (current-buffer))))
           (complete-with-action action (funcall fun string) string predicate))))))
 
-(defvar emacs-minibuffer-builtins--original-read-char-choice
+(defvar emacs-minibuffer-builtins--original-read-char-from-minibuffer
+  (and (fboundp 'read-char-from-minibuffer)
+       (symbol-function 'read-char-from-minibuffer)))
+(defun read-char-from-minibuffer (&rest arguments)
+  "Read a character from the minibuffer, prompting for it with PROMPT."
+  (unless (<= 1 (length arguments) 3)
+    (signal 'wrong-number-of-arguments
+            (list '(1 . 3) (length arguments))))
+  (apply emacs-minibuffer-builtins--original-read-char-from-minibuffer
+         arguments))
+
   (and (fboundp 'read-char-choice)
        (symbol-function 'read-char-choice)))
 (defun read-char-choice (&rest arguments)

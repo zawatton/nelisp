@@ -1,4 +1,17 @@
 ;;; par-cxman4-read-char-from-minibuffer.el --- character prompt parity -*- lexical-binding: t; -*-
+(let ((test-file (or load-file-name buffer-file-name)))
+  (when (and test-file (fboundp 'nelisp--syscall-path-int))
+    (with-temp-buffer
+      (insert-file-contents
+       (expand-file-name
+        "../packages/emacs-lib-core/src/emacs-minibuffer-builtins.el"
+        (file-name-directory test-file)))
+      (dolist (name '("emacs-minibuffer-builtins--original-read-char-from-minibuffer"
+                      "read-char-from-minibuffer"))
+        (goto-char (point-min))
+        (search-forward (concat "(def" (if (string-prefix-p "emacs-minibuffer" name) "var " "un ") name))
+        (backward-char (length (concat "(def" (if (string-prefix-p "emacs-minibuffer" name) "var " "un ") name)))
+        (eval (read (current-buffer)) t)))))
 (defun cxman4-capture-call (function &rest arguments)
   (condition-case err (apply function arguments)
     (error (list (car err) (cdr err)))))
