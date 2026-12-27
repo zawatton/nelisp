@@ -1229,3 +1229,10 @@ gamma delta
 - After the stub defaults and ERT expectations changed, the full command comparison suite passed again: 300 compared, 300 equal, 0 left, 0 process failures.
 - `emacs-textmodes-test/org-activation-standard-vars-defaults` passed in the runtime after supplying all package source load paths and setting unrelated `calc-embedded-open-mode` to the test's isolated nil default. The runtime dump otherwise has `% ` there, which is outside this fix.
 - anvil: `ert-run-distilled` with incomplete `load_path` exited before tests ran (0 ran); adding the repository `src` paths to a direct batch runtime invocation allowed the selected ERT test to run and pass. No Anvil code patch.
+
+## Info preinitialized directory list follow-up (2026-12-27)
+
+- GNU `info-initialize` may have already populated `Info-directory-list` before runtime reinitialization. The runtime now prepends the relocated installed `share/info` directory when `INFOPATH` is unset, preserving other entries. The focused `info-emacs-manual` row deliberately initializes Info first and passes 1201/1201.
+- Re-ran the full focused comparison suite after this change: 300 rows, 300 equal, 0 left, 0 process failures. These are 50 fixed comparison rows in the cumulative branch history.
+- The broad current-source replay remains 631 compared, 298 equal, 333 differing, 0 timeouts before this follow-up. Fourteen Info commands had the same missing-directory error; their grouped retry with 35-second process limits timed out before output after the Info initialization change, so this follow-up is verified by the explicit manual row only. Next: retry the 14-command Info group with a larger per-process limit, then continue the largest reproducible non-environmental difference group.
+- anvil: `nested-defun-read` inspected the GNU Info initialization path and runtime relocation owner; `nested-parens-check` checked balance, `anvil-golden` verified the row golden, and the row runner plus the parallel focused suite passed. `anvil-call file-append` first failed because the requested temp payload had not been created; created it and retried. No patch was needed.

@@ -96,7 +96,13 @@ and EMACSDOC override, as in GNU."
                    (file-exists-p
                     (expand-file-name "emacs.info.gz" configure-info-directory))))))
     (when (and info-present (not configured-info))
-      (setq configure-info-directory (directory-file-name info-dir)))))
+      (setq configure-info-directory (directory-file-name info-dir))
+      (when (and (boundp 'Info-directory-list)
+                 (not (getenv "INFOPATH")))
+        (setq Info-directory-list
+              (cons (file-name-as-directory info-dir)
+                    (delete (file-name-as-directory info-dir)
+                            Info-directory-list)))))))
 
 (defvar nemacs-runtime-dump-reinit--local-path nil
   "Pair of the bake root and a snapshot of its unique tree-local load path.")
