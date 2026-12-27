@@ -400,6 +400,16 @@ Return OBJECT."
         (setq nelisp--stdout-last-char (aref text (1- (length text))))))
     result))
 
+(unless (fboundp 'nelisp--primitive-princ)
+  (defalias 'nelisp--primitive-princ (symbol-function 'princ)))
+
+(declare-function nelisp--primitive-princ "nelisp-stdlib-prn" (object &optional stream))
+
+(defun princ (object &optional stream)
+  "Output OBJECT in human-readable form to STREAM or standard output.
+Return OBJECT."
+  (nelisp--primitive-princ object stream))
+
 (defun terpri (&optional stream ensure)
   "Output a newline to STREAM or `standard-output' (Doc 22 A9).  If ENSURE is non-nil, only output a newline when not already at beginning of line."
   (let* ((s (or stream standard-output))
