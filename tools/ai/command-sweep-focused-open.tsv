@@ -3,6 +3,5 @@ par-cxcmd1-outlinify-sticky rc=0 ROWS=1 MATCH=0
 par-cxcmd1-table-recognize-cell rc=0 ROWS=1 MATCH=0 
 par-cxcmd1-dynamic-completion-mode-match rc=0 ROWS=1 MATCH=0 
 par-cxcmd1-auto-compression-mode rc=0 ROWS=1 MATCH=0 
-par-cxcmd1-cua-selection-mode rc=0 ROWS=1 MATCH=0 
 par-cxcmd1-recentf-mode rc=0 ROWS=1 MATCH=0 
 par-cxcmd1-sort-columns rc=0 ROWS=1 MATCH=0 

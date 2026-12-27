@@ -1062,3 +1062,8 @@ gamma delta
 - `par-cxcmd1-auto-compression-mode` still differs only in match data: GNU nil vs runtime `(0 19 18 19)`. GNU `jka-cmpr-hook.el` defines the mode with `define-minor-mode`; its body checks install state and installs/uninstalls compression. A temporary trace showed match data is nil before the mode body and `(0 19 18 19)` immediately after it; the command emitted the `Auto-Compression mode disabled` status. Direct `jka-compr-install`/uninstall, customization, and mode calls did not reproduce this under the smaller probes. Reverted trace changes; no fix claimed.
 - Focused counts unchanged: 279 compared, 271 equal, 8 left, 0 process failures. Next open row: `par-cxcmd1-cua-selection-mode`.
 - anvil: `file-read` inspected GNU `auto-compression-mode`; `file-replace-string`, `nested-defun-read`, and `anvil-rowdiff` helped. No Anvil patch.
+## CUA selection mode fix (2026-12-27)
+
+- Fixed `cua-selection-mode` at its runtime owner in `emacs-edit-builtins.el`. GNU's implementation delegates to `call-interactively 'cua-mode` and marks the option set; the runtime had also emitted a second generic mode message. Removing that extra message made messages agree, and saving match data around the nested `cua-mode` call made the remaining match-data row agree.
+- `par-cxcmd1-cua-selection-mode` now passes with 12/12 rows equal against GNU. Focused counts: 279 compared, 272 equal, 7 left, 0 process failures; fixed rows total 20. Removed it from `command-sweep-focused-open.tsv`. Next open row: `par-cxcmd1-recentf-mode`.
+- anvil: `nested-defun-read` inspected GNU `cua-selection-mode` and the runtime owner; `file-replace-string`, `nested-parens-check`, and `anvil-rowdiff` helped. No Anvil patch.
