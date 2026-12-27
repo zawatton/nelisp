@@ -460,3 +460,5 @@ Added cl-search row: ten guarded cases cover list/vector/string, empty sequence,
 Added cl-mismatch row: ten cases cover equal/prefix/middle mismatch, list/vector/string, custom :test, :from-end/ranges, empty and wrong type; reviewed GNU cl-seq source and 10/10 match. Total: 998 compared, 997 equal, 1 left, 2 owner fixes. Next: continue other requested helpers; baseline broad sweep retains closure environment differences requiring representation design.
 
 Added cl-set-difference/cl-subsetp row: 12/12 match for empty, duplicates, custom :test/:test-not/:key and wrong type. Read GNU cl-seq definitions. Total: 1010 compared, 1009 equal, 1 left, 2 owner fixes. Next: continue requested cl-seq and remaining libraries; the broad sweep still has closure free-variable representation differences.
+
+Added cl-sort/cl-stable-sort row: 11 calls cover list mutation/identity, vector/string, key extraction, stable equal keys, empty, descending and errors; reviewed GNU cl-seq implementation, 11/11 match. Total: 1021 compared, 1020 equal, 1 left, 2 owner fixes. Next: continue cl-seq and use the documented closure design blocker as a separate follow-up after coverage.

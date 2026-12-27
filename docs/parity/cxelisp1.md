@@ -243,3 +243,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-mismatch sequence comparison | equal/prefix/middle mismatch, ranges, from-end, custom test, empty and wrong-type cases | 10 | 10 | 0 | GNU cl-seq returns the first mismatch index, or the unmatched prefix boundary; all selected shapes and keyword options match. |
 
 | cl-set-difference / cl-subsetp | set membership, empty sets, custom :test/:test-not/:key, duplicate elements and wrong type | 12 | 12 | 0 | GNU cl-seq set operations preserve list order and use their documented membership tests; all selected cases match. |
+
+| cl-sort / cl-stable-sort | destructive list/vector/string sorting, key extraction, equal keys, empty and error cases | 11 | 11 | 0 | GNU cl-seq uses destructive list sort and copies values back for vectors/strings; returned sequences and original storage match in selected cases. |
