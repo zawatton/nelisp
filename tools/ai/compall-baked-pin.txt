@@ -746,6 +746,7 @@ nelisp-net--delete
 nelisp-net--deliver
 nelisp-net--designated
 nelisp-net--detect-eol
+nelisp-net--dispatch
 nelisp-net--fail
 nelisp-net--find
 nelisp-net--finish-connect

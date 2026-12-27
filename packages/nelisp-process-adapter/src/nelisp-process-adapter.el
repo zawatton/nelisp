@@ -3128,6 +3128,31 @@ Signal what GNU's `get_process' does when there is none."
         (or (get-buffer-process object)
             (error "Buffer %s has no process" (buffer-name object))))))))
 
+(defun nelisp-net--dispatch (name designator next args)
+  "Call the public function NAME with ARGS, for a network process or NEXT.
+DESIGNATOR says whether the first argument of NAME designates a process."
+  (let* ((first (car args))
+         (proc (if designator
+                   (nelisp-net--find first)
+                 (and (nelisp--network-process-p first) first))))
+    ;; process.c checks STRING before it looks for the process.
+    (when (and (eq name 'process-send-string) (= (length args) 2)
+               (not (stringp (car (cdr args)))))
+      (signal 'wrong-type-argument (list 'stringp (car (cdr args)))))
+    ;; The bare reader has no `get-process'.  Only a name, a buffer or nil
+    ;; stands for another object; `processp' is not asked about the rest,
+    ;; since it is wrapped itself and this runs for every send and status.
+    (when (and designator (null proc) next
+               (or (null first) (stringp first) (bufferp first))
+               (fboundp 'get-process) (fboundp 'get-buffer-process))
+      (setq args (cons (nelisp-net--designated name first) (cdr args))))
+    (cond
+     (proc (nelisp-net--op name (cons proc (cdr args))))
+     ;; A name that no process has: the status is nil.
+     ((and (eq name 'process-status) (equal args '(nil))) nil)
+     (next (apply next args))
+     (t (signal 'wrong-type-argument (list 'processp (car args)))))))
+
 (defun nelisp-net--wrap (name)
   "Give the public function NAME an arm for network processes, once."
   (unless (and (get name 'nelisp-net--wrapper)
@@ -3137,27 +3162,7 @@ Signal what GNU's `get_process' does when there is none."
           (name name))
       (fset name
             (lambda (&rest args)
-              (let ((proc (if designator
-                              (nelisp-net--find (car args))
-                            (and (nelisp--network-process-p (car args))
-                                 (car args)))))
-                ;; process.c checks STRING before it looks for the process.
-                (when (and (eq name 'process-send-string) (= (length args) 2)
-                           (not (stringp (car (cdr args)))))
-                  (signal 'wrong-type-argument
-                          (list 'stringp (car (cdr args)))))
-                ;; The bare reader has no `get-process'.
-                (when (and designator (null proc) next
-                           (fboundp 'get-process) (fboundp 'get-buffer-process))
-                  (setq args (cons (nelisp-net--designated name (car args))
-                                   (cdr args))))
-                (cond
-                 (proc (nelisp-net--op name (cons proc (cdr args))))
-                 ;; A name that no process has: the status is nil.
-                 ((and (eq name 'process-status) (equal args '(nil))) nil)
-                 (next (apply next args))
-                 (t (signal 'wrong-type-argument
-                            (list 'processp (car args))))))))
+              (nelisp-net--dispatch name designator next args)))
       (put name 'nelisp-net--wrapper (symbol-function name)))))
 
 (defun nelisp-net-install-accessors ()
