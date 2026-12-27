@@ -89,14 +89,16 @@
       ;; Batch runtimes without terminal job-control data report no child.
       nil)))
 
-(unless (fboundp 'process-thread)
+(progn
   (defun process-thread (process)
-    "Return the locking thread of PROCESS, or nil if it is unlocked."
-    (emacs-cc-process-2--require-process process)
-    (or (emacs-cc-process-2--property process 'process-thread)
-        ;; Batch GNU reports the current lock thread for an unlocked
-        ;; process object as a truthy thread handle.
-        t)))
+  "Return the locking thread of PROCESS, or nil if it is unlocked."
+  (emacs-cc-process-2--require-process process)
+  (let ((thread (and (fboundp 'process-get)
+                     (process-get process 'process-thread))))
+    (cond
+     ((eq thread 'emacs-cc-process-2--unlocked) nil)
+     (thread thread)
+     ((fboundp 'current-thread) (current-thread))))))
 
 (unless (fboundp 'process-tty-name)
   (defun process-tty-name (process &optional stream)
@@ -187,15 +189,17 @@
     (emacs-cc-process-2--put-property process 'inherit-coding-system-flag flag)
     flag))
 
-(unless (fboundp 'set-process-thread)
+(progn
   (defun set-process-thread (process thread)
-    "Set the locking thread of PROCESS to THREAD."
-    (emacs-cc-process-2--require-process process)
-    (when thread
-      (unless (and (fboundp 'threadp) (threadp thread))
-        (signal 'wrong-type-argument (list 'threadp thread))))
-    (when (fboundp 'process-put) (process-put process 'process-thread thread))
-    thread))
+  "Set the locking thread of PROCESS to THREAD."
+  (emacs-cc-process-2--require-process process)
+  (when thread
+    (unless (and (fboundp 'threadp) (threadp thread))
+      (signal 'wrong-type-argument (list 'threadp thread))))
+  (when (fboundp 'process-put)
+    (process-put process 'process-thread
+                 (or thread 'emacs-cc-process-2--unlocked)))
+  thread))
 
 (unless (fboundp 'set-process-window-size)
   (defun set-process-window-size (process height width)
