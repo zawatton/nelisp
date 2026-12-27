@@ -442,3 +442,6 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | seq-random-elt | 12 deterministic stubbed indices across list/vector/Unicode/unibyte/bool-vector, empty and invalid sequences | 12 | 12 | 1 | Added the missing guarded fallback; stubbed `random` verifies index bound and selected result. |
 
 | map-let macro | 12 symbol/key/default, nil/missing/hash/vector/plist, nested and side-effect forms; normalized expansions plus interpreted/byte-compiled behavior | 12 | 12 | 0 | GNU map-let expansion, defaults and binding behavior match. |
+
+| seq-position | 12 empty/no-match/first/multiple list/vector/string/unibyte and custom equality cases | 12 | 12 | 0 | GNU first zero-based match and custom comparator order match. |
+| seq-positions | 12 empty/no-match/first/multiple list/vector/string/unibyte and custom equality cases | 12 | 12 | 1 | Added the missing guarded `seq-positions` fallback using `seq-do-indexed`; all selected indices and errors match GNU. |

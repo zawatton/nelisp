@@ -3566,7 +3566,18 @@ subr.el: (cdr (assq/assoc KEY ALIST [TESTFN])) or DEFAULT; REMOVE is ignored."
     (let ((l (nelisp-seq--to-list seq)) (acc nil))
       (while l (setq acc (cons (funcall fn (car l)) acc)) (setq l (cdr l)))
       (nreverse acc))))
+(unless (fboundp 'seq-positions)
+  (defun seq-positions (sequence elt &optional testfn)
+    "Return zero-based indices of SEQUENCE elements matching ELT."
+    (let ((result nil))
+      (seq-do-indexed
+       (lambda (value index)
+         (when (funcall (or testfn #'equal) value elt)
+           (push index result)))
+       sequence)
+      (nreverse result))))
 (unless (fboundp 'seq-random-elt)
+
   (defun seq-random-elt (sequence)
     "Return a randomly chosen element from SEQUENCE, or signal if empty."
     (if (seq-empty-p sequence)
