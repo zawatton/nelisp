@@ -84,6 +84,7 @@ nelisp-buffer-substring
 nelisp--literal-separator-p
 nelisp--split-string-literal
 nreverse
+seq-group-by
 nelisp--check-seq-list
 nelisp--check-string
 natnump

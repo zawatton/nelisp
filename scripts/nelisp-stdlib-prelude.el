@@ -4200,15 +4200,14 @@ Keywords supported:  :test :test-not :key
           (push (seq-take rest n) acc)
           (setq rest (seq-drop rest n)))
         (nreverse acc)))))
-(unless (fboundp 'seq-group-by)
-  (defun seq-group-by (fn seq)
+(defun seq-group-by (fn seq)
     ;; seq.el reduces the reversed sequence, which orders the keys and calls
     ;; FN from the last element to the first.
     (let ((res nil))
       (dolist (x (reverse (nelisp-seq--to-list seq)))
         (let* ((k (funcall fn x)) (cell (assoc k res)))
           (if cell (setcdr cell (cons x (cdr cell))) (push (list k x) res))))
-      res)))
+      res))
 
 (unless (fboundp 'string-split)
   (defun string-split (s &optional sep omit trim)
