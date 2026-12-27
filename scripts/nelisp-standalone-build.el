@@ -23734,9 +23734,14 @@ eval applyfn.")
                       (setq i (+ i 1))))
                h))))
     (defun nl_ht_rec_hash (v depth)
+      ;; A buffer is `equal' only to itself, while its slots change with its
+      ;; text and name: hash none of them, so a key holding one stays found.
       (let* ((n (nl_record_length v)) (m (if (> n 7) 7 n)) (i 0)
              (h (logand (+ 1640531527 n) 2147483647)))
-        (if (<= depth 0) h
+        (if (or (<= depth 0)
+                (= (nl_sym_sid (nl_record_type_word v))
+                   ,(nelisp-standalone--sid "nelisp-buffer")))
+            h
           (seq (setq h (logand (+ (* h 33) (nl_ht_key_hash (nl_record_type_word v) (- depth 1)))
                                2147483647))
                (while (< i m)
