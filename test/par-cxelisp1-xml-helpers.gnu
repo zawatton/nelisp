@@ -1,0 +1,10 @@
+(xml-substitute-numeric-entities "&#65;&#x41;&#42;") => "A&#x41;*"
+(xml-substitute-numeric-entities "&#0007;") => ""
+(xml-substitute-numeric-entities "&#65") => "&#65"
+(xml-substitute-numeric-entities "&#999999999;") => "&#999999999;"
+(xml-substitute-numeric-entities nil) => nil
+(xml-escape-string "<&>\"'") => "&lt;&amp;&gt;&quot;&apos;"
+(xml-escape-string (string 0)) => (error (xml-invalid-character 0 1))
+(xml-escape-string (string 0) t) => ""
+(with-temp-buffer (insert "a<!-- x -->b<!--y-->c") (xml-remove-comments (point-min) (point-max)) (buffer-string)) => "abc"
+(with-temp-buffer (insert "a<!-- open") (xml-remove-comments (point-min) (point-max)) (buffer-string)) => "a<!-- open"
