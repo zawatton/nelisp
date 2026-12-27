@@ -267,6 +267,22 @@ TEST defaults to `equal'."
 
 ;; `add-to-history' is staged from GNU subr.el by the bootstrap.
 
+(defun tabulated-list-delete-entry (&rest arguments)
+  "Delete the Tabulated List entry at point.
+Return a list (ID COLS), where ID is the ID of the deleted entry
+and COLS is a vector of its column descriptors.  Move point to
+the beginning of the deleted entry.  Return nil if there is no
+entry at point."
+  (unless (= (length arguments) 0)
+    (signal 'wrong-number-of-arguments
+            (list '(0 . 0) (length arguments))))
+  (let* ((id (tabulated-list-get-id))
+         (cols (tabulated-list-get-entry))
+         (inhibit-read-only t))
+    (when cols
+      (delete-region (pos-bol) (1+ (pos-eol)))
+      (list id cols))))
+
 (defun tabulated-list-header-overlay-p (&rest arguments)
   "Return non-nil if there is a fake header.
 Optional arg POS is a buffer position where to look for a fake header;
