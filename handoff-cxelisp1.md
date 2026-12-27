@@ -440,3 +440,5 @@ Added par-cxelisp1-map-extra: 20 calls cover map type/empty/length/key-presence 
 Added subr-x blank and trim comparison rows: 24 calls (10 blank, 14 trim), both match. Read owner definitions in emacs-string.el and GNU subr-x.el; the runtime’s numeric truthy blank result is GNU-compatible here, so no fix was needed. Total: 889 compared, 888 equal, 1 left, 2 owner fixes. Next: subr-x string-join/thread macros and conditional binding macros.
 
 Added subr-x conditional binding macro row: 14 calls cover success/failure, sequential and symbol-only bindings, legacy tests, empty forms and two macroexpansions; GNU subr.el source reviewed, 14/14 match. Combined fresh subr-x comparison rows since continuation: 38 calls. Total: 903 compared, 902 equal, 1 left, 2 owner fixes. Next: string-join, then broaden to next requested libraries.
+
+Added subr-x string join/empty row: 13 cases match, including separator forms, Unicode, unibyte, and wrong types. Read string-join and string-empty-p owner definitions. Total: 916 compared, 915 equal, 1 left, 2 owner fixes. Next: continue cl-seq or cl-extra sweeps and seek another actionable mismatch.

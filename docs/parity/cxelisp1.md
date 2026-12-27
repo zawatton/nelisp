@@ -223,3 +223,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | subr-x string trimming | string-blank-p / string-trim / left / right normal and custom regexp whitespace cases | 24 | 24 | 0 | GNU source documents the trim regexp rules and empty results; normal/custom boundaries, multibyte/unibyte values and errors match. |
 
 | subr-x conditional binding macros | if-let* / when-let* / and-let* sequential, empty, legacy and test-only bindings plus expansion | 14 | 14 | 0 | Read GNU subr.el macro definitions; binding order, nil short circuit, empty forms and observed expansions match in interpreted evaluation. |
+
+| subr-x join and emptiness | string-join and string-empty-p nil, singleton, multibyte, unibyte, separator and wrong-type cases | 13 | 13 | 0 | GNU mapconcat-backed string joining and zero-length checks agree, including the selected wrong-type errors. |
