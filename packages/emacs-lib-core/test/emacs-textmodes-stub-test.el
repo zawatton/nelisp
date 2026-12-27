@@ -69,11 +69,11 @@
                   (align-mode-rules-list . nil)
                   (calc-embedded-open-mode . nil)
                   (buffer-face-mode-face . nil)
-                  (pcomplete-command-completion-function . nil)
-                  (pcomplete-command-name-function . nil)
-                  (pcomplete-default-completion-function . nil)
-                  (pcomplete-parse-arguments-function . nil)
-                  (pcomplete-termination-string . nil)
+                  (pcomplete-command-completion-function . :function-designator)
+                  (pcomplete-command-name-function . :function-designator)
+                  (pcomplete-default-completion-function . :function-designator)
+                  (pcomplete-parse-arguments-function . :function-designator)
+                  (pcomplete-termination-string . " ")
                   (auto-fill-function . nil)
                   (normal-auto-fill-function . do-auto-fill)
                   (filter-buffer-substring-functions . nil)
@@ -117,7 +117,15 @@
                   (comment-empty-lines . nil)
                   (comment-line-break-function . comment-indent-new-line)))
       (should (boundp (car cell)))
-      (should (equal (default-value (car cell)) (cdr cell)))))
+      (let* ((expected (cdr cell))
+             (actual (default-value (car cell)))
+             (ok (if (eq expected :function-designator)
+                     (and actual (or (functionp actual) (symbolp actual)))
+                   (equal actual expected))))
+        (unless ok
+          (ert-fail (format "Default %s expected %S, got %S"
+                            (car cell) expected actual)))
+        (should ok))))
 
 (ert-deftest emacs-textmodes-test/outline-defaults-are-available-in-isolated-load ()
   "The outline defaults from the stub match Emacs core in isolation."

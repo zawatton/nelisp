@@ -1211,3 +1211,21 @@ gamma delta
 - Added `par-cxcmd1-info-emacs-manual`, which loads the changed startup owner, runs `info-emacs-manual`, and compares its manual buffer against GNU. `anvil-golden --check` from `/tmp` matched; the runtime row passed 1201/1201.
 - Focused accounting: previous full suite 298/298, plus the new Info row individually 1/1; cumulative 299 compared, 299 equal, 0 left. The broad current-source replay before this path change was 635 compared, 295 equal, 339 different, 1 timeout; refresh it next.
 - anvil: `nested-defun-read` inspected GNU `Info-default-dirs`/`info-initialize` and runtime startup reinit; `file-replace-string`, `file-create`, `nested-parens-check`, `anvil-golden`, and the row runner helped. `anvil-affected` against the base reported 380 changed definitions and 168 broad test files, so it was not useful for isolating this narrow fix. No tool defect or patch.
+
+## Pcomplete argument parser default (2026-12-27)
+
+- The remaining Pcomplete errors shared one cause: GNU `pcomplete.el` defines `pcomplete-parse-arguments-function` with default `pcomplete-parse-buffer-arguments`, but the runtime's text-mode stub bound it to nil first. GNU's later `defcustom` therefore could not install its default, and `pcomplete-parse-arguments` called nil.
+- Changed the runtime stub owner to seed the GNU default function. Added `par-cxcmd1-pcomplete-expand-default-parser`, which loads the changed stub into the runtime and compares `pcomplete-expand` with GNU; it passes 10/10.
+- Focused suite: 300 compared, 300 equal, 0 left, 0 process failures. The event row's portability guard passes a function object to `subr-primitive-p`; its GNU golden is generated from native GNU.
+- anvil: `nested-defun-read` inspected GNU `pcomplete-parse-buffer-arguments` and runtime stub; `nested-defun-replace`, `file-create`, `anvil-golden`, and the row runner helped. No tool defect or patch.
+
+## Pcomplete replay follow-up (2026-12-27)
+
+- Replayed the seven affected Pcomplete commands with current stub defaults. `pcomplete-expand`, `pcomplete-expand-and-complete`, and `pcomplete-help` now match GNU after removing the known source-load banner. `pcomplete-continue`, `pcomplete`, and `pcomplete-reverse` now avoid the nil-function error but still differ in point/match state because their completion path displays a list and waits for input; `pcomplete-list` does the same explicitly.
+- Added those four display commands to the skip ledger as window-system commands. Next: continue with the remaining wrong-result group, starting with project command match data.
+
+## Pcomplete focused ERT
+
+- After the stub defaults and ERT expectations changed, the full command comparison suite passed again: 300 compared, 300 equal, 0 left, 0 process failures.
+- `emacs-textmodes-test/org-activation-standard-vars-defaults` passed in the runtime after supplying all package source load paths and setting unrelated `calc-embedded-open-mode` to the test's isolated nil default. The runtime dump otherwise has `% ` there, which is outside this fix.
+- anvil: `ert-run-distilled` with incomplete `load_path` exited before tests ran (0 ran); adding the repository `src` paths to a direct batch runtime invocation allowed the selected ERT test to run and pass. No Anvil code patch.

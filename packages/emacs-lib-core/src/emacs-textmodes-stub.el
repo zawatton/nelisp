@@ -137,24 +137,31 @@ nil means infer each paragraph's direction from its own content."))
     "Face used by `buffer-face-mode'."))
 
 (unless (boundp 'pcomplete-command-completion-function)
-  (defvar pcomplete-command-completion-function nil
-    "Function used by pcomplete to complete command names."))
+  (unless (boundp 'pcomplete-command-completion-function)
+    (defvar pcomplete-command-completion-function
+      (lambda () (pcomplete--here #'pcomplete-executables))
+      "Function used by pcomplete to complete the command argument.")))
 
 (unless (boundp 'pcomplete-command-name-function)
-  (defvar pcomplete-command-name-function nil
-    "Function used by pcomplete to find the command name at point."))
+  (unless (boundp 'pcomplete-command-name-function)
+    (defvar pcomplete-command-name-function #'pcomplete-command-name
+      "Function used by pcomplete to find the command name at point.")))
 
 (unless (boundp 'pcomplete-default-completion-function)
-  (defvar pcomplete-default-completion-function nil
-    "Default pcomplete completion function."))
+  (unless (boundp 'pcomplete-default-completion-function)
+    (defvar pcomplete-default-completion-function
+      (lambda () (while (pcomplete--here #'pcomplete-entries)))
+      "Default pcomplete completion function.")))
 
 (unless (boundp 'pcomplete-parse-arguments-function)
-  (defvar pcomplete-parse-arguments-function nil
-    "Function used by pcomplete to parse arguments."))
+  (unless (boundp 'pcomplete-parse-arguments-function)
+    (defvar pcomplete-parse-arguments-function #'pcomplete-parse-buffer-arguments
+      "Function used by pcomplete to parse arguments.")))
 
 (unless (boundp 'pcomplete-termination-string)
-  (defvar pcomplete-termination-string nil
-    "String inserted by pcomplete after a completion."))
+  (unless (boundp 'pcomplete-termination-string)
+    (defvar pcomplete-termination-string " "
+      "String inserted by pcomplete after a completion.")))
 
 (unless (boundp 'minor-mode-overriding-map-alist)
   (defvar minor-mode-overriding-map-alist nil
