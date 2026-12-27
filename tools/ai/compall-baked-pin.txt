@@ -1043,3 +1043,16 @@ emacs-buffer-builtins--public-delete
 emacs-buffer-builtins--signal-after-change
 emacs-edit--forward-word-perbuf
 emacs-process-posix--initial-display
+emacs-buffer-builtins--case-after-change
+emacs-buffer-builtins--casify-word
+emacs-buffer-builtins-run-first-change
+emacs-cc-fns-1--replace-region
+emacs-process--result-value
+files--lock-for-modified
+files--splice-at-offset
+emacs-edit--forward-word-perbuf
+nelisp-module--extract-time
+nelisp-module--thread-id
+nelisp-module--timespec
+nelisp-module--unmap
+nelisp-module--windows-p
