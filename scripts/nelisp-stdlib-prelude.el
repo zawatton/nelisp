@@ -3636,6 +3636,8 @@ subr.el: (cdr (assq/assoc KEY ALIST [TESTFN])) or DEFAULT; REMOVE is ignored."
       ;; Emacs answers the SEQUENCE, not nil -- `seq-do' is the one in the
       ;; family whose return value is its argument, and callers chain on it.
       seq)))
+(unless (fboundp 'seq-each)
+  (defalias 'seq-each #'seq-do))
 ;; Doc segI (vendor-emacs-lisp): this block used to also guard-define
 ;; `cl-remove-if'/`cl-remove-if-not'/`cl-find-if'/`cl-find-if-not'/
 ;; `cl-count-if'/`cl-find'/`cl-reduce' here.  All seven are real Emacs
