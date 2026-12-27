@@ -32,7 +32,6 @@ delete-file|scripts/nelisp-stdlib-prelude.el|_trash|not yet reviewed
 display-graphic-p|scripts/nelisp-stdlib-prelude.el|_display|DISPLAY ignored: there is no display; always returns nil
 encode-coding-string|lisp/nelisp-stdlib-misc.el|_nocopy|not yet reviewed
 encode-coding-string|scripts/nelisp-stdlib-prelude.el|_nocopy|not yet reviewed
-executable-find|scripts/nelisp-stdlib-prelude.el|_remote|not yet reviewed
 file-modes|scripts/nelisp-stdlib-prelude.el|_flag|FLAG ignored: symlinks are always followed (no nofollow lstat)
 file-name-sans-versions|scripts/nelisp-stdlib-prelude.el|_keep-backup-version|KEEP-BACKUP-VERSION ignored: backup version suffixes (.~N~) are always stripped
 file-remote-p|lisp/nelisp-stdlib-misc.el|_connected _filename _identification|IDENTIFICATION and CONNECTED (and FILENAME) ignored: there is no Tramp, so every file is local and the answer is always nil
@@ -44,7 +43,6 @@ help-split-fundoc|scripts/nelisp-stdlib-prelude.el|_def|not yet reviewed
 indirect-function|scripts/nelisp-stdlib-prelude.el|_noerror|NOERROR ignored: obsolete in Emacs and likewise unused there; the chain is followed regardless
 insert-char|lisp/nelisp-stdlib-misc.el|_inherit|INHERIT ignored: inserted characters never inherit text properties from neighbours
 insert-file-contents-literally|lisp/nelisp-stdlib-misc.el|_replace _visit|the same; byte-identical to the prelude copy
-insert-file-contents-literally|scripts/nelisp-stdlib-prelude.el|_replace _visit|VISIT/REPLACE ignored: the same as the `insert-file-contents' site below it -- this runtime never visits a file into a buffer (no buffer-file-name, no modtime) and never replaces a region in place; the bytes are inserted at point either way
 key-binding|scripts/nelisp-stdlib-prelude.el|_accept-default _no-remap _position|ACCEPT-DEFAULT, NO-REMAP and POSITION ignored: no default bindings (t), command remapping, or position-based (overlay/text property) keymaps exist; it looks KEY up in the active maps only
 key-description|scripts/nelisp-stdlib-prelude.el|_prefix|PREFIX ignored: KEYS are described alone, without a preceding prefix key sequence
 kill-emacs|scripts/nelisp-stdlib-prelude.el|_restart|RESTART ignored: the process exits with ARG as status and never re-executes itself
@@ -54,7 +52,6 @@ local-variable-p|scripts/nelisp-stdlib-prelude.el|_buffer|BUFFER ignored: the ru
 locate-file|scripts/nelisp-stdlib-prelude.el|_predicate|PREDICATE ignored: the search is file-exists-p only, so a caller asking for executable-only or readable-only gets any existing file
 lookup-key|scripts/nelisp-stdlib-prelude.el|_accept-default|ACCEPT-DEFAULT ignored: the t default binding is not consulted, only exact event bindings and the parent chain
 make-string|lisp/nelisp-stdlib-plist-str.el|_multibyte|not yet reviewed
-md5|scripts/nelisp-stdlib-prelude.el|_coding-system _noerror|CODING-SYSTEM and NOERROR ignored: the object is hashed through secure-hash with no recoding step
 move-to-column|scripts/nelisp-stdlib-prelude.el|_force|FORCE ignored: the point stops at end of line if COLUMN is not reached; no spaces or tabs are inserted to reach it and a tab is not converted to spaces
 other-buffer|scripts/nelisp-stdlib-prelude.el|_frame|FRAME ignored: no per-frame buffer list is consulted; VISIBLE-OK is handled
 pop-to-buffer|lisp/nelisp-stdlib-misc.el|_action _norecord|ACTION and NORECORD ignored: no window is displayed or split; it only makes the buffer current (set-buffer) and the buffer list order is not recorded

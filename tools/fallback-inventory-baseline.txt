@@ -343,7 +343,7 @@ pinned-site silent-fallback	nelisp-native-unit-development.el	defun nelisp-nativ
 # Merged 2026-09-12: 83 + 1 (--unload-handle) + 3 (the bounded-rebuild work) = 87,
 # taken from the scanner.
 # 2026-09-28: +4 net from the cl-generic class-designator helper (6 new guarded sites, prelude + cl-macros lockstep; 2 removed by the ns-gate cleanup).
-ignore-errors 154
+ignore-errors 156
 pinned-site ignore-errors	nelisp-native-unit-development.el	defun nelisp-native-unit-development--kill	49a1e5c4d66b 1
 pinned-site ignore-errors	nelisp-native-unit-development.el	defun nelisp-native-unit-development--artifact-produced-p	7f74078abc35 1
 pinned-site ignore-errors	nelisp-native-unit-development.el	defun nelisp-native-unit-development--cleanup-temp-files	dd8bb1462f63 1
@@ -1354,3 +1354,11 @@ pinned-site silent-fallback	nemacs-runtime-dump-reinit.el	defun nemacs-runtime-d
 pinned-site silent-fallback	nemacs-runtime-image-preload.el	defun nemacs-runtime-image-preload--reconvert-native-rows	e3f2648caa3a 2
 pinned-site silent-fallback	nemacs-runtime-image-preload.el	defun nemacs-runtime-image-preload--reconvert-row	e3f2648caa3a 1
 pinned-site silent-fallback	nemacs-runtime-image-preload.el	defun nemacs-runtime-image-preload--retry-stale-fx-pass	e3f2648caa3a 1
+# r192: merge of its lanes and r191
+pinned-site bare-handler	nelisp-boot-image.el	defun nelisp-boot-image-gnu-autoloads-source	9b9fc11dd867 1
+pinned-site bare-handler	nemacs-runtime-dump-reinit.el	defun nemacs-runtime-dump-reinit--application-p	8195296968c8 1
+pinned-site ignore-errors	nelisp-eln-registration.el	defun nelisp-eln-registration--limple-native-set-p	de08dbe0b013 1
+pinned-site ignore-errors	nelisp-eln-registration.el	defun nelisp-eln-registration--limple-native-set-p	ff98e1929eaa 1
+pinned-site ignore-errors	nelisp-stdlib-prelude.el	defun nelisp--file-errno-message	b79bce266d77 1
+pinned-site silent-fallback	nemacs-runtime-dump-reinit.el	defun nemacs-runtime-dump-reinit--application-p	e3f2648caa3a 1
+pinned-site silent-fallback	print-large-sexp-smoke.el	unless	d9fc124dd463 1
