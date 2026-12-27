@@ -1,0 +1,10 @@
+;;; par-cxelisp1-seq-length.el --- seq-length parity -*- lexical-binding: t; -*-
+(require 'seq)
+(dolist (form '((seq-length nil) (seq-length '(a b c)) (seq-length '(a . b))
+                (seq-length [a b c]) (seq-length "abc") (seq-length "aé中")
+                (seq-length (unibyte-string 97 98 99)) (seq-length "")
+                (seq-length []) (seq-length 9) (seq-length '(a b) 2)
+                (seq-length)))
+  (prin1 (list form (condition-case err (list 'ok (eval form t))
+                       (error (list 'error (car err) (cdr err))))))
+  (terpri))
