@@ -1298,3 +1298,10 @@ gamma delta
 - Added `par-cxcmd1-view-emacs-faq-resource`. It exercises the FAQ command through the relocated installed `etc/` data directory and matches GNU 70/70. Golden is stable from the unrelated working directory.
 - Focused suite: 307 compared, 307 equal, 0 left, 0 process failures; cumulative fixed comparison rows: 57. Next: continue with non-resource behavioral differences in the current command sweep.
 - anvil: `file-create`, `anvil-golden`, and the row runner/full focused suite passed. No tool issue or patch.
+
+## Data-directory follow-up outside the tutorial rows (2026-12-27)
+
+- The corrected installed data root clears the missing `DEBUG`, `TODO`, and `PROBLEMS` resource errors in replay, but command rows still differ in post-command state: `view-emacs-debugging` and `view-emacs-problems` first differ at `MATCH`, then `VARS` (`outline-mode` paragraph regex); `view-emacs-todo` first differs at `MATCH`. `describe-copying` text matches but first differs at `MATCH`. These experimental row files were removed because they did not yet compare equal.
+- The project replay after project-list path refresh similarly clears the bake-HOME error but leaves match-data differences for four project commands. Keep these as open behavior differences, not skips.
+- Next: isolate whether the remaining match/paragraph state is from command implementations or runtime match-data/mode primitives, then add only a row after the behavior matches. Focused suite remains 307 compared, 307 equal, 0 left; fixed comparison rows 57.
+- anvil: `file-read` inspected the installed `etc/DEBUG`; `nested-defun-list` showed GNU and vendored `outline-mode` macro bodies are sourced equivalently. Targeted resource experiments exposed the first differing fields; no Anvil patch.
