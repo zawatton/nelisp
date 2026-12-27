@@ -913,3 +913,9 @@ gamma delta
 - Updated the mode status name calculation in `call-interactively`. Added `par-cxcmd1-global-highlight-message.el/.gnu`; the focused message row passes. Command-sweep still reports a separate match-data difference for this mode (`(0 1)` vs nil); keep it open for the generated globalized-mode path.
 - Focused totals: 270 compared, 270 equal, 21 fixed, 0 left. Next: investigate the recentf status omission, then strokes/type-break match data.
 - anvil: GNU `easy-mmode-pretty-mode-name` and `define-globalized-minor-mode` were read with `nested-defun-read` and `file-read`; `file-replace-string`, `file-create`, `anvil-golden`, and row runner helped. No Anvil patch.
+## Load-file status and recentf mode (2026-12-27)
+
+- GNU `recentf-mode` calls `recentf-load-list`, whose `load-file` path emits the `Loading FILE...` message for its `.eld` state file. The runtime owner in `emacs-load.el` loaded the file without that message. Updated `load-file` to emit the GNU loading message before evaluating the exact expanded file.
+- Added `par-cxcmd1-load-file-message.el/.gnu` and a stable `.eld` fixture. The row redacts the machine-specific fixture path and passes 2/2. With the updated loader source included, `recentf-mode` now compares equal in the current-source probe. The generic mode-status fallback also now emits status after body messages unless the exact status was already logged; battery and prior message rows pass.
+- Focused totals: 271 compared, 271 equal, 22 fixed, 0 left. Remaining mode probes: doc-view match data, strokes match data, type-break match data, and global-highlight-changes match data. The broad census remains stale.
+- anvil: `nested-defun-read` read GNU `recentf-load-list`, runtime `load-file`, and command-loop wrapper; `file-read`, `nested-defun-replace`, `nested-parens-check`, `anvil-golden`, and row runner helped. No Anvil patch.

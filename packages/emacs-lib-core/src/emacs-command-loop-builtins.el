@@ -348,10 +348,13 @@ KEYS, when non-nil, must be a vector of invoking events."
                  (if (string-prefix-p "Global-" pretty)
                      (concat "Global " (substring pretty 7))
                    pretty))))
-         (messages-before
+         (message-buffer
           (and (boundp 'messages-buffer-name)
-               (get-buffer messages-buffer-name)
-               (with-current-buffer messages-buffer-name (point-max)))))
+               (get-buffer messages-buffer-name)))
+         (messages-before
+          (and message-buffer
+               (with-current-buffer message-buffer (point-max))))
+         (old-message (and (fboundp 'current-message) (current-message))))
     (if (not mode-command)
         (funcall emacs-command-loop-builtins--call-interactively-original
                  function record-flag keys)
@@ -381,19 +384,28 @@ KEYS, when non-nil, must be a vector of invoking events."
             (setq command-history (cons entry command-history))))
         (let ((emacs-command-loop--called-interactively function))
           (prog1
-                (apply #'emacs-command-loop-funcall-interactively function args)
-              (let ((messages-after
-                     (and (boundp 'messages-buffer-name)
-                          (get-buffer messages-buffer-name)
-                          (with-current-buffer messages-buffer-name (point-max)))))
-                (when (and pretty-mode-name (boundp function)
-                           (or (and (null messages-before)
-                                    (or (null messages-after) (= messages-after 0)))
-                               (and messages-before messages-after
-                                    (<= messages-after messages-before))))
-                  (message "%s mode %sabled" pretty-mode-name
-                           (if (symbol-value function) "en" "dis"))))))))))
-)
+              (apply #'emacs-command-loop-funcall-interactively function args)
+            (let* ((messages-after
+                    (and message-buffer
+                         (with-current-buffer message-buffer (point-max))))
+                   (status-message
+                    (and pretty-mode-name (boundp function)
+                         (format "%s mode %sabled" pretty-mode-name
+                                 (if (symbol-value function) "en" "dis"))))
+                   (status-logged
+                    (and status-message message-buffer messages-after
+                         (with-current-buffer message-buffer
+                           (save-excursion
+                             (goto-char (max (point-min)
+                                             (or messages-before (point-min))))
+                             (search-forward status-message messages-after t)))))
+                   (current-message-changed
+                    (and (fboundp 'current-message)
+                         (current-message)
+                         (not (equal old-message (current-message))))))
+              (when (and status-message (not status-logged)
+                         (not current-message-changed))
+                (message "%s" status-message))))))))))
 
 (when (emacs-command-loop-builtins--install-function-p 'funcall-interactively)
   (defalias 'funcall-interactively

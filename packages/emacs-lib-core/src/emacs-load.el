@@ -5308,6 +5308,7 @@ access modes."
   "Execute exactly FILE after absolute-name expansion.
 Unlike `load', this never searches `load-path' or adds a suffix."
   (let ((resolved (expand-file-name file)))
+    (message "Loading %s..." resolved)
     (nelisp--load-resolved-file resolved nil)))
 
   ;; emacs-fns selected source-only defaults before this loader existed.
