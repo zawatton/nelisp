@@ -1,0 +1,11 @@
+;;; par-cxman4-mouse-event-p.el --- mouse event predicate parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(prin1 (list (mouse-event-p '(mouse-1 (0 0)))
+             (mouse-event-p '(mouse-movement (0 0)))
+             (mouse-event-p '(key-press ?a))
+             (mouse-event-p nil)
+             (cxman4-capture-call #'mouse-event-p)
+             (cxman4-capture-call #'mouse-event-p nil nil)))
+(terpri)

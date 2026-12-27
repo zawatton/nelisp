@@ -91,6 +91,10 @@ classification and position construction; frontends supply transport only."
           (set-mark (nth 1 start))))
       (setq mark-active t deactivate-mark nil))))
 
+(defun mouse-event-p (object)
+  "Return non-nil if OBJECT is a mouse click event."
+  (memq (event-basic-type object) '(mouse-1 mouse-2 mouse-3 mouse-movement)))
+
 (defsubst mouse-movement-p (object)
   "Return non-nil if OBJECT is a mouse movement event."
   (eq (car-safe object) 'mouse-movement))

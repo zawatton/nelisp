@@ -107,7 +107,9 @@ EVENT may be an event or an event type."
   (unless (stringp event)
     (if (consp event) (setq event (car event)))
     (if (symbolp event)
-        (car (get event 'event-symbol-elements))
+        (or (car (get event 'event-symbol-elements))
+            (and (memq event '(mouse-1 mouse-2 mouse-3 mouse-movement))
+                 event))
       (let* ((base (logand event (1- ?\A-\0)))
              (uncontrolled (if (< base 32) (logior base 64) base)))
         (condition-case nil
