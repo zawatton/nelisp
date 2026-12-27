@@ -751,3 +751,6 @@ Added a dedicated `cl-getf`/gv row. The first probe required only `cl-lib`, so `
 
 
 Added `cl-random-state-p` coverage from GNU `cl-extra.el`'s `cl-defstruct` predicate. Twelve guarded calls test public constructors, copied/seeded state, the internal constructor and non-state impostors. Golden is stable and runtime matches 12/12. Focused tally: 1564 compared, 1554 equal, 10 left in evaluator arity diagnostics, seven owner fixes. Next: continue the remaining cl-extra names.
+
+
+Added `cl-assert` macro parity: ten cases record `macroexpand-all`, interpreted behavior and byte-compiled behavior for success, failure, custom format, show-args and deferred message expressions. GNU golden is stable; all three views match 10/10. Focused tally: 1584 compared, 1574 equal, 10 left in evaluator error-data cases, seven owner fixes. Next: continue uncovered cl-macs public macros.
