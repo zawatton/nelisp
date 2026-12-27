@@ -384,6 +384,20 @@ This affects only `prin1'.")
 (defun prin1-to-string (object &optional noescape _overrides)
     (nelisp--prn-to-string object (not noescape)))
 
+(unless (fboundp 'nelisp--primitive-princ)
+  (defalias 'nelisp--primitive-princ (symbol-function 'princ)))
+
+(defun princ (object &optional stream)
+  "Output OBJECT in human-readable form to STREAM or standard output.
+Return OBJECT."
+  (let* ((s (or stream standard-output))
+         (text (nelisp--prn-to-string object nil))
+         (result (nelisp--primitive-princ object stream)))
+    (when (or (null s) (eq s t))
+      (when (> (length text) 0)
+        (setq nelisp--stdout-last-char (aref text (1- (length text))))))
+    result))
+
 (defun terpri (&optional stream ensure)
   "Output a newline to STREAM or `standard-output' (Doc 22 A9).  If ENSURE is non-nil, only output a newline when not already at beginning of line."
   (let* ((s (or stream standard-output))
