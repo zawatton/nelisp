@@ -38996,3 +38996,10 @@ SYNTAX should be \" \", \"w\", \".\" or \"_\"."
 (eval-after-load 'cua-base
   '(unless (advice-member-p #'nelisp--cua-mode-preserve-match-data 'cua-mode)
      (advice-add 'cua-mode :around #'nelisp--cua-mode-preserve-match-data)))
+(defun nelisp--dired-command-empty-match-data (original &rest args)
+  (prog1 (save-match-data (apply original args))
+    (set-match-data '(0 0))))
+(eval-after-load 'dired
+  '(dolist (command '(dired dired-from-menubar dired-other-tab))
+     (unless (advice-member-p #'nelisp--dired-command-empty-match-data command)
+       (advice-add command :around #'nelisp--dired-command-empty-match-data))))
