@@ -387,3 +387,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-gentemp | default/custom prefixes, interned identity, collision skipping, counter progression | 11 | 11 | 0 | Runtime matches GNU 31.1 across ordinary, fallback-prefix and existing-name cases. |
 
 | cl-typep | atomic, compound, range, predicate and unknown types | 17 | 17 | 0 | Runtime matches GNU type recognition and error data on the covered cases. |
+
+| iter-next | forwarding :next and yield result through a controlled iterator | 12 | 12 | 0 | GNU `generator.el` delegates directly to the iterator; runtime preserves the call and result. |
