@@ -38885,3 +38885,24 @@ SYNTAX should be \" \", \"w\", \".\" or \"_\"."
             (signal 'wrong-number-of-arguments
                     (list '(1 . 2) (length args))))
            (t (apply (get 'seq-uniq 'nelisp--seq-arity-base) args)))))
+(unless (get '/ 'nelisp--alias-arity-base)
+  (put '/ 'nelisp--alias-arity-base (symbol-function '/)))
+(unless (get 'string= 'nelisp--alias-arity-base)
+  (put 'string= 'nelisp--alias-arity-base (symbol-function 'string=)))
+(unless (get 'string< 'nelisp--alias-arity-base)
+  (put 'string< 'nelisp--alias-arity-base (symbol-function 'string<)))
+(defalias '/
+  '(lambda (&rest args)
+     (if (null args)
+         (signal 'wrong-number-of-arguments (list '/ 0))
+       (apply (get '/ 'nelisp--alias-arity-base) args))))
+(defalias 'string=
+  '(lambda (&rest args)
+     (if (= (length args) 2)
+         (apply (get 'string= 'nelisp--alias-arity-base) args)
+       (signal 'wrong-number-of-arguments (list 'string= (length args))))))
+(defalias 'string<
+  '(lambda (&rest args)
+     (if (= (length args) 2)
+         (apply (get 'string< 'nelisp--alias-arity-base) args)
+       (signal 'wrong-number-of-arguments (list 'string< (length args))))))

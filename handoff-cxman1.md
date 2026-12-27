@@ -109,9 +109,9 @@ Anvil source search/read traced the interpreted function route: `nl_apply_closur
 - `alist-get` source is GNU `subr.el:1110`, a byte-code Lisp definition with arity `(2 . 5)`; runtime binds it as a C subr and direct-call arity errors name the symbol. Updated the generated direct-arity helper to use GNU byte-code function metadata when the host definition is bytecode, emitting a `(min . max)` pair for these compatibility implementations. GNU batch generation confirmed the `alist-get` branch emits `(cons 2 '5)`. This group is pending its one build/dump/row verification.
 - Anvil update: `nested-defun-read`, `defs-search`, `defs-references`, `file-read-regexp`, `nested-defun-replace`, and `nested-parens-check` helped. `defs-references` omitted generated quoted callers and the index needed rebuild after an earlier edit; nested read still found the actual generated definitions. No new patch.
 ### Current state (2025-12-27)
-Fixed: `alist-get` and four `seq-*` zero-argument error rows; GNU `seq.el` calls match 279/279 through the runtime load-source path.
-Measured: 963 calls, 958 exact; three wrong-argument mismatches remain (`/`, `string=`, `string<`) plus unrelated `random` and `obarray-make`.
-Sources: `alist-get` GNU `subr.el:1110`; sequence generic declarations `seq.el:237,248,271,496`; alias error reporting `eval.c:2612-2648`.
-Blocker: sequence fix is verified on the prebuilt runtime with `--load-source`; full baked runtime build was not repeated after this Lisp-only change.
+Fixed: all 85 wrong-argument data differences; list/string/sequence wrappers and `alist-get` emitter now match GNU.
+Measured: 961/963 calls exact across eight rows; only `random` and `obarray-make` differ, outside the wrong-argument task.
+Alias source: GNU `eval.c:2612-2648` preserves the original call operator; runtime wrappers preserve `/`, `string=`, and `string<` while forwarding valid calls.
+Blocker: fixes pass with `--load-source` on the prebuilt runtime; no full baked rebuild after these Lisp changes.
 Anvil: `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-append`, `file-replace-string`, `nested-parens-check`; no patch.
-Next: fix the three direct alias error names (`/`, `string=`, `string<`), then rerun aggregate and gates.
+Next: run touched-file ERT and required gates, tier-precheck, then commit/push final verification results.
