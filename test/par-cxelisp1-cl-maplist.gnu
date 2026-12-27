@@ -1,0 +1,10 @@
+(cl-maplist #'copy-sequence '(a b c)) => ((a b c) (b c) (c))
+(cl-maplist #'list '(a b c) '(1 2)) => (((a b c) (1 2)) ((b c) (2)))
+(cl-maplist #'car nil) => nil
+(cl-maplist #'car '(a . b)) => (error (wrong-type-argument listp b))
+(let ((x '(a b c)) (seen nil)) (list (cl-mapl (lambda (tail) (push tail seen)) x) seen)) => ((a b c) ((c) (b c) (a b c)))
+(let ((x '(x x x))) (cl-mapl (lambda (tail) (setcar tail 'x)) x)) => (x x x)
+(cl-maplist #'copy-sequence []) => (error (wrong-type-argument listp []))
+(cl-maplist #'list '(a b c) '(1 2 3 4)) => (((a b c) (1 2 3 4)) ((b c) (2 3 4)) ((c) (3 4)))
+(cl-mapl (lambda (_) 'ignored) nil) => nil
+(cl-mapl #'car '(a b)) => (a b)
