@@ -825,3 +825,12 @@ gamma delta
 - Counts: 262 compared, 261 equal, 11 fixed, 1 left; 256 of 257 comparison files pass. Remaining focused name: `recentf-mode`.
 - Next: trace `recentf-mode`'s distinct remaining match result through the recentf cleanup/save path and the command sweep's exit hooks.
 - anvil: `nested-defun-read` inspected GNU `recentf-mode`, `recentf-load-list`, `recentf-show-menu`, and `recentf-auto-cleanup`; `file-read-regexp` identified GNU `Frequire` and `string-match` sites; `nested-defun-replace` changed the runtime owner and `file-replace-string` updated row setup. `anvil-golden` produced the new `.gnu`. The four fixed/new rows passed under `xargs -P 4`; `recentf-mode` remains the one known focused mismatch.
+
+## recentf coding-cookie match data fix (2026-12-27)
+
+- Minimal observed case: `recentf-mode` registers `recentf-save-list` in `kill-emacs-hook`; its save calls `write-region` on a file with `;; coding: utf-8-emacs`. GNU leaves `(208 232 220 231)` after the save while the runtime's file writer previously left `(0 4)`.
+- Read GNU `src/fileio.c` `Fwrite_region` and its `choose_write_coding_system` call, plus Lisp coding-cookie selection. Runtime `write-region` had skipped safe-coding selection and did not preserve the cookie search result. Added selection and coding-cookie match tracking at the `write-region` owner. `par-cxcmd1-recentf-mode` is the focused comparison row.
+- Verification: `par-cxcmd1-recentf-mode`, `par-cxcmd1-global-highlight-changes-mode`, `par-cxcmd1-strokes-mode`, `par-cxcmd1-type-break-mode`, and `par-cxcmd1-require-load-match-data` all pass when run with distinct evidence directories. The first parallel invocation reused one evidence directory and collided; rerun with per-row directories passed all five. Removed the noisy standalone probe that caused GNU to print an unterminated-local-variables warning.
+- Focused counts: 262 compared, 262 equal, 12 fixed, 0 left; 257/257 comparison files pass. Fixed is a subset of equal. The broad census remains stale at 2,443 compared, 1,818 equal, 467 fixed, 574 left.
+- Next: refresh the broad sweep against current runtime owners and take the largest remaining actionable command-difference group; report the first differing line and add a comparison row for each cause.
+- anvil: `nested-defun-read`, `file-replace-string`, `nested-parens-check`, and the selfgate row runner helped. Reusing one evidence directory in parallel caused a directory collision, solved with unique per-row paths. No new Anvil patch in this item.
