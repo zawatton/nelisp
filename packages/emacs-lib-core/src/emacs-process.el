@@ -1746,6 +1746,8 @@ matches the `files.el' convention of dispatching `start-file-process' on
 
 (defun emacs-process-process-command (process)
   "Return PROCESS's command (program + args) as a list."
+  (unless (emacs-process-processp process)
+    (signal 'wrong-type-argument (list 'processp process)))
   (cond
    ((emacs-process--fallback-process-p process) (aref process 3))
    ((emacs-process--native-process-p process)
