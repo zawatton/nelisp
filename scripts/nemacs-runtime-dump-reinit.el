@@ -1061,6 +1061,10 @@ REQUIRED means the package policy selected this source over bytecode."
          local-variable-p make-local-variable point point-max point-min
          preceding-char recent-auto-save-p replace-match
          set-buffer-modified-p set-keymap-parent)))
+    ;; The providers loaded above define GNU subrs after the prelude finalized
+    ;; the arity names; register them too, so their arity errors name them.
+    (when (fboundp (quote nelisp-subr-arity-finalize-trusted-providers))
+      (nelisp-subr-arity-finalize-trusted-providers))
     ;; Startup puts *scratch* in `lisp-interaction-mode', and the first
     ;; activation sets the parents of the Lisp syntax tables.  Do it here:
     ;; a char table written after the warm-up below makes its entry stale
