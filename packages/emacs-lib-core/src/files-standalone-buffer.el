@@ -1498,7 +1498,10 @@ whole search reads the text about twice."
                         (< bad 0)
                         (= (logand flags 32) 0))))
           (when odd
-            (setq text (files--utf-8-text text)))
+            ;; The native scan has counted the characters of valid UTF-8.
+            (setq text (if (< bad -1)
+                           (nelisp--string-multibyte-in-place text (- -2 bad))
+                         (files--utf-8-text text))))
           ;; Having found `utf-8-auto' to be valid UTF-8, coding.c takes the
           ;; text as it is: only its ASCII head says which line ends it has.
           (setq eol (if (and odd (eq (coding-system-base asked) 'utf-8-auto))
