@@ -1001,3 +1001,9 @@ gamma delta
 - Two focused attempts on `outlineify-sticky` (including requiring `allout`) still leave a mismatch. Minimal runtime probe in a temp buffer: after `(set-match-data nil)`, `(allout-mode)` leaves `(0 5)`; `(allout-goto-prefix)` by itself leaves nil. This points at activation helpers inside `allout-mode`, not the sticky wrapper. Record as one unresolved cause in the 8-row total.
 - Next item probed: `table-recognize-cell`; its only mismatch is match data, GNU nil vs runtime `(0 4)`. GNU `table--probe-cell` uses `string-match` on a buffer substring; isolate its failing/successful match path and patch the runtime owner.
 - anvil: `nested-defun-read` read `allout-mode`, `allout-goto-prefix`, `table-recognize-cell`, and `table--probe-cell`; row runner confirmed both comparisons. No tool patch.
+
+## Table probe and retained totals (2026-12-27)
+
+- `table-recognize-cell` was probed twice. `table--make-cell-map` preserves nil match data; by entry to `table--probe-cell`, the runtime already has `(0 4)`. A temporary current-source manual `call-interactively` route did not remove the difference and was reverted. The minimal row remains nil in GNU vs `(0 4)` in NeLisp. Next: trace the code between `table--make-cell-map` and `table--probe-cell` under the function's interactive path, then fix the first leaking owner.
+- Focused census remains 279 compared, 271 equal, 8 left, 0 failed. No new row count added this turn.
+- anvil: `nested-defun-read`, `file-read`, `file-replace-string`, and parallel row runner helped. Direct source load of `allout` did not change its row; this was recorded above. No Anvil patch.
