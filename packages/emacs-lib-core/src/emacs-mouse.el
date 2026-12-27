@@ -95,6 +95,15 @@ classification and position construction; frontends supply transport only."
   "Return non-nil if OBJECT is a mouse click event."
   (memq (event-basic-type object) '(mouse-1 mouse-2 mouse-3 mouse-movement)))
 
+(unless (fboundp 'posn-col-row)
+  (defun posn-col-row (position &optional use-window)
+    "Return column and row for a position without a window."
+    (ignore use-window)
+    (if (null (car position))
+        '(0 . 0)
+      (error "Window-system position coordinates are unavailable"))))
+
+
 (defsubst mouse-movement-p (object)
   "Return non-nil if OBJECT is a mouse movement event."
   (eq (car-safe object) 'mouse-movement))
