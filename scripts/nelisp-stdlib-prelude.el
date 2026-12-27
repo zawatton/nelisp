@@ -39005,3 +39005,12 @@ SYNTAX should be \" \", \"w\", \".\" or \"_\"."
   '(dolist (command '(dired dired-from-menubar dired-other-tab))
      (unless (advice-member-p #'nelisp--dired-command-empty-match-data command)
        (advice-add command :around #'nelisp--dired-command-empty-match-data))))
+
+(defun nelisp--helper-describe-bindings-preserve-point (original &rest args)
+  "Run the helper command without changing the caller's point."
+  (save-excursion (apply original args)))
+(eval-after-load 'helper
+  '(unless (advice-member-p #'nelisp--helper-describe-bindings-preserve-point
+                            'Helper-describe-bindings)
+     (advice-add 'Helper-describe-bindings :around
+                 #'nelisp--helper-describe-bindings-preserve-point)))

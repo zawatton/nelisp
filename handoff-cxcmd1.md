@@ -1117,3 +1117,9 @@ gamma delta
 
 - Added the two network-dependent commands `whois` and `whois-reverse-lookup` to `command-sweep-skipped.tsv` with reason `network access`; they were excluded from the 637-command current-source replay and had been missing from the skip ledger. The focused comparisons remain 284/284 equal; the broad historical census remains stale, and its next step is a current replay.
 - anvil: `file-append` updated the skip ledger. A broad `file-read-regexp` request using `^` against the large TSV stalled and was stopped; narrower `file-read` pagination worked. This was an overbroad query rather than a confirmed Anvil defect, so no patch was written.
+
+## Helper describe-bindings point preservation (2026-12-27)
+
+- Fixed the interactive `Helper-describe-bindings` point mismatch. GNU `lisp/emacs-lisp/helper.el` calls `describe-bindings` and then `Helper-help-scroller`; the latter's window excursion returns the caller to point 1. The runtime left point 24. Added a `save-excursion` around the helper command at its stdlib-prelude advice owner, installed after `helper` loads.
+- Added `par-cxcmd1-helper-describe-bindings-point`; its GNU golden was generated with `anvil-golden`, and the runtime row passes 3/3. Focused total is now 285 compared, 285 equal, 0 left; fixed rows: 41. The historical broad census remains stale pending a current-source refresh.
+- anvil: `nested-defun-read` inspected GNU `Helper-describe-bindings` and `Helper-help-scroller`; `file-append`, `file-create`, `nested-parens-check`, and `anvil-golden` helped. One `anvil-golden` call was initially given the `.el` path as output and replaced it with golden output; the row source was restored and the correct `.gnu` golden was generated. No tool defect or patch.
