@@ -307,3 +307,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-gcd | zero/one/many integer arguments, signs, large bignums, zero values and wrong types | 12 | 12 | 0 | GNU returns the nonnegative greatest common divisor, using 0 for no arguments; all selected values and error data match. |
 
 | cl-lcm | zero/one/many integer arguments, signs, large bignums, zero values and wrong types | 13 | 13 | 0 | GNU returns the nonnegative least common multiple, using 1 for no arguments and 0 when an argument is zero; selected values and errors match. |
+
+| cl-revappend | empty/single/multiple lists, nil/list tails, tail sharing, source preservation, dotted and wrong types | 12 | 12 | 0 | GNU implements this as `nconc` of a fresh reverse; the input list remains unchanged and the supplied tail is shared. |

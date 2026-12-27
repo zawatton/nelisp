@@ -661,3 +661,6 @@ Added a dedicated `cl-gcd` row after reading GNU `cl-extra.el`: 12 guarded calls
 
 
 Added dedicated `cl-lcm` parity after reviewing GNU `cl-extra.el`: thirteen guarded calls cover no/one/many arguments, signs, zero, large bignums and wrong types. The stable golden and runtime comparison match 13/13. Focused tally is 1187 compared, 1186 equal, 1 left (`seq-mapn` error object), 7 owner fixes. Next: continue uncovered `cl-extra` public helpers; fbound census currently confirms 67 GNU cl-extra names and no missing runtime names.
+
+
+Added `cl-revappend` parity from GNU `cl-extra.el`'s `(nconc (reverse x) y)` definition. Twelve guarded calls cover empty/single/multiple lists, tails, source preservation, tail identity, dotted lists and wrong types. Golden is stable and runtime matches 12/12. Focused tally: 1199 compared, 1198 equal, one `seq-mapn` error-data mismatch, seven owner fixes. Next: add `cl-nreconc`, the destructive counterpart.
