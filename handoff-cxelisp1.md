@@ -685,3 +685,6 @@ Added `cl-ceiling` coverage from GNU `cl-extra.el`; thirteen guarded cases cover
 
 
 Added `cl-truncate` parity after reading GNU `cl-extra.el`; thirteen guarded cases cover signs, fractional values, quotient/remainder, zero divisor, bignums, wrong type and arity. Eleven outputs match. Wrong arity shares the documented compiled-function error-data cause with `cl-floor`/`cl-ceiling`. Focused tally: 1293 compared, 1286 equal, 7 left output rows across the 3 numeric arity cases and seq-mapn, seven owner fixes. Next: continue other `cl-extra` helpers.
+
+
+Added `cl-mod` parity from GNU `cl-extra.el`'s delegation to `cl-floor`. Twelve of thirteen outputs match; sign, fractional and exact remainders, zero division, bignums and wrong types agree. Only `(cl-mod)` differs in wrong-arity error data (`((2 . 2) 0)` versus a compiled-function object), joining the same evaluator design blocker. Focused tally: 1306 compared, 1298 equal, 8 left rows, seven owner fixes. Next: continue `cl-extra` public helpers.
