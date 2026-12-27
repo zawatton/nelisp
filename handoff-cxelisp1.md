@@ -676,3 +676,6 @@ Added a dedicated `cl-coerce` row from GNU `cl-extra.el`: sixteen guarded calls 
 
 
 Added a `cl-parse-integer` row from the GNU `cl-extra.el` implementation. Fifteen guarded calls cover signs, radix, whitespace, junk-allowed, substring intervals, unibyte input, wrong string, bad interval and bad keyword. Golden check and runtime comparison pass 15/15. Focused tally: 1254 compared, 1253 equal, 1 left (`seq-mapn` function-object error data), 7 owner fixes. Next: continue `cl-extra` public names not yet isolated.
+
+
+Added `cl-floor` coverage after reading GNU `cl-extra.el`: thirteen guarded calls cover signs, fractions, quotient/remainder, zero divisor, bignums, wrong types and arity. Eleven outputs match; the wrong-arity call differs: GNU data `((1 . 2) 0)`, runtime includes a compiled closure object. Golden is stable. This joins the `seq-mapn` function-object diagnostic mismatch; owner is evaluator/apply arity diagnostics, whose bytecode function identity representation needs a design decision. Focused tally: 1267 compared, 1264 equal, 3 left outputs (two row output differences from this multi-line compiled-function datum, one seq-mapn), seven owner fixes. Next: `cl-ceiling` and continue other APIs.
