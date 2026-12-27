@@ -5,6 +5,6 @@ MARK nil
 KILL nil
 MESSAGES nil
 MATCH nil
-MODE messages-buffer-mode
-VARS (t 70 8 t t nil "" "\\|[ 	]*$" "[ 	]*$")
+MODE lisp-interaction-mode
+VARS (t 70 8 t t ";" "" "\\|[ 	]*$" "[ 	]*$")
 ERROR nil

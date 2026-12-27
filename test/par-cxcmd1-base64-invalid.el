@@ -1,4 +1,12 @@
 ;; -*- lexical-binding: t; -*-
+(when (fboundp (quote nelisp-ec-buffer-p))
+  (fmakunbound (quote base64-decode-region))
+  (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-cc-fns-1.el" (file-name-directory load-file-name)))
+  (fmakunbound (quote called-interactively-p))
+  (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-subr-extras.el" (file-name-directory load-file-name)))
+  (fmakunbound (quote funcall-interactively))
+  (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-command-loop.el" (file-name-directory load-file-name)))
+  (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-command-loop-builtins.el" (file-name-directory load-file-name))))
 (with-temp-buffer
   (insert "!")
   (goto-char (point-min))

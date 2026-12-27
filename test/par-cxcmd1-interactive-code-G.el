@@ -4,7 +4,9 @@
                       (file-name-directory load-file-name)) nil t))
 (require 'cl-lib)
 (cl-letf (((symbol-function 'read-file-name)
-           (lambda (&rest _args) "/tmp/cxcmd-file")))
+           (lambda (&rest _args) "/tmp/cxcmd-file"))
+          ((symbol-function 'yes-or-no-p)
+           (lambda (&rest _args) nil)))
   (condition-case err
       (call-interactively 'add-name-to-file)
     (error (princ (format "%S\n" err)))))

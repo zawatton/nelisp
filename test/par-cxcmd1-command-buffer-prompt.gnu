@@ -1,12 +1,10 @@
 Kill buffer (default *command-sweep*): NAME kill-buffer
-TEXT "alpha beta
-gamma delta
-"
+TEXT ""
 POINT 1
-MARK 6
+MARK nil
 KILL nil
 MESSAGES nil
 MATCH nil
-MODE text-mode
-VARS (t 70 8 t t nil "" "\\|[ 	]*$" "[ 	]*$")
+MODE lisp-interaction-mode
+VARS (t 70 8 t t ";" "" "\\|[ 	]*$" "[ 	]*$")
 ERROR nil

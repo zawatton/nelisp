@@ -1,1 +1,1 @@
-(file-missing "Adding new name" "No such file or directory" "/tmp/cxcmd-file" "/tmp/cxcmd-file")
+(file-already-exists "File already exists" "/tmp/cxcmd-file")
