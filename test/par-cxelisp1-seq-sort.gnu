@@ -1,10 +1,20 @@
-(seq-sort #'< '(3 1 2)) => (1 2 3)
-(seq-sort #'> [1 3 2]) => [3 2 1]
-(seq-sort #'< "dbca") => "abcd"
-(seq-sort-by #'length #'< '(ccc a bb)) => (error (wrong-type-argument sequencep a))
-(let ((x (list 3 1 2))) (list (seq-sort #'< x) x)) => ((1 2 3) (3 1 2))
-(seq-sort #'< nil) => nil
-(seq-sort #'< [3 2 2 1]) => [1 2 2 3]
-(seq-sort-by #'identity #'< '(4 1 3 2)) => (1 2 3 4)
-(seq-sort #'< "λaβ") => "aβλ"
-(seq-sort #'< 42) => (error (wrong-type-argument sequencep 42))
+((seq-sort #'< nil) (ok nil))
+((seq-sort #'< '(3 1 2)) (ok (1 2 3)))
+((seq-sort #'< [3 1 2]) (ok [1 2 3]))
+((seq-sort #'string-lessp '("b" "a")) (ok ("a" "b")))
+((seq-sort #'< "cba") (ok "abc"))
+((seq-sort #'< "中aé") (ok "aé中"))
+((seq-sort #'< (unibyte-string 99 97 98)) (ok "abc"))
+((seq-sort #'< '(3 . 1)) (error wrong-type-argument (listp 1)))
+((seq-sort #'< 9) (error wrong-type-argument (sequencep 9)))
+((seq-sort 9 '(1 2)) (error invalid-function (9)))
+((seq-sort-by #'abs #'< '(-3 1 -2)) (ok (1 -2 -3)))
+((seq-sort-by #'car #'< '((3 . a) (1 . b))) (ok ((1 . b) (3 . a))))
+((seq-sort-by #'identity #'< [3 1 2]) (ok [1 2 3]))
+((seq-sort-by #'identity #'< '(3 1 2)) (ok (1 2 3)))
+((seq-sort-by (lambda (x) (downcase x)) #'string-lessp '("B" "a")) (ok ("a" "B")))
+((seq-sort-by #'length #'< '("xxx" "a" "bb")) (ok ("a" "bb" "xxx")))
+((seq-sort-by #'identity #'string-lessp "cba") (error wrong-type-argument (stringp 98)))
+((seq-sort-by #'identity #'< 9) (error wrong-type-argument (sequencep 9)))
+((seq-sort-by 9 #'< '(1 2)) (error invalid-function (9)))
+((seq-sort-by #'identity 9 '(1 2)) (error invalid-function (9)))
