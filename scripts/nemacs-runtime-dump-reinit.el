@@ -922,55 +922,7 @@ REQUIRED means the package policy selected this source over bytecode."
                     nemacs-runtime-dump-reinit--save-doc-path
                     nemacs-runtime-dump-reinit--finish-path-state
                     nemacs-runtime-dump-reinit--package-paths
-                    nemacs-runtime-dump-reinit
-                    ;; One request on a kept connection: the send and wait
-                    ;; layers of network processes and the buffer wrappers
-                    ;; their filter goes through.  Compiled, a request takes
-                    ;; about a third less time.
-                    emacs-process-events--reap-children
-                    emacs-process-events--all-fds
-                    emacs-process-events-dispatch-pending
-                    emacs-process--native-live-processes
-                    emacs-process-dispatch-pending
-                    emacs-process--network-process-p
-                    emacs-process--event-process-p
-                    emacs-process--native-process-p
-                    emacs-process--fallback-process-p
-                    emacs-process-processp
-                    process-send-string
-                    process-status
-                    process-buffer
-                    erase-buffer
-                    emacs-buffer--ext-base-buffer
-                    emacs-buffer-builtins--indirect-family
-                    emacs-buffer--ensure-text-property-ext
-                    emacs-buffer--native-buffer-p
-                    emacs-buffer-builtins--whole-buffer-size
-                    emacs-buffer--native-property-owner
-                    emacs-buffer--native-property-state
-                    emacs-buffer-builtins--share-text
-                    emacs-buffer-builtins--share-current-text
-                    emacs-buffer--increment-ext-modified-tick
-                    emacs-buffer--native-property-text-commit
-                    emacs-buffer-builtins--indirect-edit
-                    emacs-buffer-builtins--run-edit
-                    emacs-buffer-builtins--change-edit
-                    emacs-buffer-builtins--restore-restriction-state
-                    emacs-buffer-builtins--save-restriction-state
-                    emacs-buffer-builtins--native-nelisp-insert-before-markers
-                    emacs-buffer-builtins--insert-before-markers-next
-                    emacs-buffer-builtins--insertion-recording
-                    emacs-buffer-builtins--public-insert-args
-                    emacs-buffer-builtins--public-insert-before-markers
-                    emacs-buffer-builtins--insert-before-markers-wrapper
-                    emacs-buffer-builtins--native-nelisp-erase-buffer
-                    emacs-buffer--native-erase-around-advice
-                    emacs-buffer-builtins--unshared-erase-buffer
-                    emacs-buffer-builtins--peer-points
-                    emacs-buffer-builtins--erase-buffer-next
-                    emacs-buffer-builtins--verify-read-only-text
-                    emacs-buffer-builtins--barf-if-buffer-read-only
-                    )))
+                    nemacs-runtime-dump-reinit)))
       (let* ((fn (symbol-function name))
              (body (and (fboundp 'nelisp--closure-cons)
                         (nthcdr 3 (nelisp--closure-cons fn))))
