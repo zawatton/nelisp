@@ -1,0 +1,18 @@
+(require 'map)
+(defconst cx-map-cases
+  '((alist-get . (map-elt '((a . 1) (b . 2)) 'a))
+    (alist-miss . (map-elt '((a . 1)) 'z 'fallback))
+    (plist-get . (map-elt '(:a 1 :b 2) :b))
+    (hash-get . (let ((h (make-hash-table :test 'equal))) (puthash "a" 3 h) (map-elt h "a")))
+    (array-get . (map-elt [x y z] 1))
+    (alist-keys . (map-keys '((a . 1) (b . 2))))
+    (array-keys . (map-keys [x y z]))
+    (plist-values . (map-values '(:a 1 :b 2)))
+    (array-values . (map-values [x y z]))
+    (alist-delete . (map-delete '((a . 1) (b . 2)) 'a))
+    (plist-delete . (map-delete '(:a 1 :b 2) :a))
+    (nested . (map-nested-elt '((a . (:b . 4))) '(a :b)))))
+(dolist (case cx-map-cases)
+  (condition-case err
+      (princ (format "%S %S\n" (car case) (eval (cdr case))))
+    (error (princ (format "%S (error %S %S)\n" (car case) (car err) (cdr err))))))
