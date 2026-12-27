@@ -809,3 +809,10 @@ gamma delta
 - Focused command counts remain 261 compared, 257 equal, 8 fixed, 4 left; the four remaining mismatches are match-data-only: `global-highlight-changes-mode`, `recentf-mode`, `strokes-mode`, `type-break-mode`.
 - Next: use the patched lookup to read the GNU mode macro definitions and continue isolating the command match-data owners. No command behavior fix was completed in this item.
 - anvil: `nested-defun-read/list`, `file-read-regexp`, and direct ERT helped. Missing/misleading tools: mode macro invocations were invisible to nested-defun lookup; `anvil-rowdiff` is unavailable; `anvil-ert-compare` failed setup twice. Patch written: `anvil-patch/0001-nested-mode-definition-forms.patch`.
+
+## Shared match-data follow-up (2026-12-27)
+
+- Tried changing `emacs-keymap-builtins--substitute-command-keys` to record a buffer-backed search result only when its scan also formed a replacement. This was based on GNU `help.el`'s temporary-buffer search behavior, but all four focused rows remained byte-different; the experiment was reverted. No runtime change from this attempt remains.
+- Current rows: 261 compared, 257 equal, 8 fixed, 4 left; `global-highlight-changes-mode`, `recentf-mode`, `strokes-mode`, and `type-break-mode` still differ only in final match data. Runtime leaves `(0 19 18 19)` in each; GNU leaves `(0 1)`, `(208 232 220 231)`, `(1921 2000 #<buffer *strokes*>)`, and `(0 2)` respectively.
+- Next: instrument `command-sweep--child` around `call-interactively` and the mode command's relevant body calls to identify which operation fails to replace the seeded/nested match data; then fix that owner and add a passing row. No conclusion yet that these four share one cause.
+- anvil: GNU `highlight-changes-mode-turn-on` read confirmed it runs `string-match "^[ *]" (buffer-name)`; the runtime-source lookup did not find a definition in the indexed roots, so ownership remains unresolved. `file-replace-string` and `anvil-gates`/row runner were used; the speculative edit was reverted.
