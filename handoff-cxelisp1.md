@@ -670,3 +670,6 @@ Added `cl-nreconc` parity after reading its GNU `cl-extra.el` definition. Twelve
 
 
 Added `cl-mapcon` parity after reading GNU `cl-extra.el`'s `nconc`/`cl-maplist` implementation. Twelve guarded calls check tail mapping, multiple/unequal lists, nil and multi-element callback returns, order and malformed inputs. Golden is stable; runtime matches 12/12. Focused tally: 1223 compared, 1222 equal, 1 left (`seq-mapn` error data), 7 owner fixes. Next: continue the unmentioned `cl-extra` public names.
+
+
+Added a dedicated `cl-coerce` row from GNU `cl-extra.el`: sixteen guarded calls cover list/vector/string/array/bool-vector, character, symbol and float conversions, multibyte/unibyte input, and invalid type/value cases. Golden is stable and runtime matches 16/16. Focused tally is 1239 compared, 1238 equal, 1 left (`seq-mapn` error data), 7 owner fixes. Next: continue the uncovered public cl-extra helpers.
