@@ -42,6 +42,14 @@
 
 (require 'backquote)
 
+;; Defined by the CL lambda-list support, which may compile after this file.
+(defvar cl--lambda-list-keywords)
+
+;; GNU CL shared counter for the `cl-gensym' owner.
+(defvar cl--gensym-counter 0
+  "Monotone counter used by `cl-gensym' for unique symbol names.")
+
+;; GNU CL's shared counter is defined here for the `cl-gensym' owner.
 ;;;; --- block / return ----------------------------------------------------
 
 (defun nelisp-cl-macros--block-tag (name)
@@ -2443,9 +2451,6 @@ Expands to a `let' + `cond'."
 ;; the end of `nelisp-standalone--reader-repl-prelude-source' (after
 ;; `load-path' gains `vendor/emacs-lisp'), which needs no local fallback
 ;; here.  See vendor/README.md.
-
-(defvar nelisp-cl-macros--gensym-counter 0
-  "Monotone counter used by `cl-gensym' for unique symbol names.")
 
 (defun cl-gensym (&optional prefix)
   "Generate a new uninterned symbol.
