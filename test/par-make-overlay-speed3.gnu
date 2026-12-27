@@ -1,0 +1,8 @@
+short ascii (2 5 t)
+long ascii (100 4000)
+multibyte (2 4)
+reverse and clip (1 4)
+marker endpoints (2 5)
+foreign marker (ERR error ("Marker points into wrong buffer" #<marker in no buffer>))
+dead buffer (ERR error ("Attempt to create overlay in a dead buffer"))
+type error (ERR wrong-type-argument (integer-or-marker-p "1"))

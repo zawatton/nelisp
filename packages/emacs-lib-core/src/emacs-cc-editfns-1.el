@@ -35,33 +35,25 @@ Narrowing does not matter; a byte inside a character belongs to it."
 
 (unless (fboundp 'compare-buffer-substrings)
   (defun compare-buffer-substrings (buffer1 start1 end1 buffer2 start2 end2)
-    "Compare the designated buffer substrings and return a signed difference position."
-    ;; gnu562: no buffer switch for a nil BUFFER (the current buffer) or
-    ;; for reading the current buffer's `case-fold-search', and no
-    ;; `downcase' for equal characters (about 21 -> 12 us).
-    (let* ((a (if buffer1
-                  (with-current-buffer buffer1
-                    (buffer-substring-no-properties (or start1 (point-min)) (or end1 (point-max))))
-                (buffer-substring-no-properties (or start1 (point-min)) (or end1 (point-max)))))
-           (b (if buffer2
-                  (with-current-buffer buffer2
-                    (buffer-substring-no-properties (or start2 (point-min)) (or end2 (point-max))))
-                (buffer-substring-no-properties (or start2 (point-min)) (or end2 (point-max)))))
-           (i 0) (n (min (length a) (length b))))
-      (while (and (< i n)
-                  (let ((ca (aref a i)) (cb (aref b i)))
-                    (or (eq ca cb)
-                        (and case-fold-search (eq (downcase ca) (downcase cb))))))
-        (setq i (1+ i)))
-      (cond ((= i n) (cond ((= (length a) (length b)) 0)
-                           ((< (length a) (length b)) (- (1+ i)))
-                           (t (1+ i))))
-            ;; The order is that of the folded characters, as for equality.
-            ((if case-fold-search
-                 (< (downcase (aref a i)) (downcase (aref b i)))
-               (< (aref a i) (aref b i)))
-             (- (1+ i)))
-            (t (1+ i))))))
+  "Compare the designated buffer substrings and return a signed difference position."
+  (let* ((a (condition-case nil
+                (if buffer1
+                    (with-current-buffer buffer1
+                      (buffer-substring-no-properties (or start1 (point-min))
+                                                      (or end1 (point-max))))
+                  (buffer-substring-no-properties (or start1 (point-min))
+                                                  (or end1 (point-max))))
+              (args-out-of-range (signal 'args-out-of-range (list start1 end1)))))
+         (b (condition-case nil
+                (if buffer2
+                    (with-current-buffer buffer2
+                      (buffer-substring-no-properties (or start2 (point-min))
+                                                      (or end2 (point-max))))
+                  (buffer-substring-no-properties (or start2 (point-min))
+                                                  (or end2 (point-max))))
+              (args-out-of-range (signal 'args-out-of-range (list start2 end2))))))
+    (let ((result (compare-strings a nil nil b nil nil case-fold-search)))
+      (if (eq result t) 0 result)))))
 
 (defun emacs-cc-editfns-1--field-bounds (pos)
   "Return (BEG . END) of the field at POS, as GNU `find_field' does.
