@@ -320,7 +320,7 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ## Forward-motion experiment and dump recovery
 
 - Rebuilt the dynamic runtime after finding two bare temporary source-location lines in `scripts/nelisp-stdlib-prelude.el`. They came from old WIP commits (`git log -S` attributes them to the prior BOL and make-overlay edits), and were evaluated as forms during image bake. Removed both lines with Anvil. Forced dynamic build and `make -f mk/emacs-lib.mk bake-runtime-dump NELISP_BIN=target/nelisp-dynamic NEMACS_RUNTIME_DUMP=build/nemacs-runtime.dump` now pass.
-- The direct PEND update for `nelisp--motion-forward-char` was rejected: matching baked Callgrind was 708.0 instructions/op versus the pre-change 704.0 (+0.6%). Reverted that body. Kept `par-forward-char-direct2` as extra corner coverage; with the original body it and five related rows pass 114/114 cases.
+- The direct PEND update for `nelisp--motion-forward-char` was rejected: matching baked Callgrind was 708.0 instructions/op versus the pre-change 704.0 (+0.6%). Reverted that body. Kept `par-forward-char-direct2` as extra corner coverage; with the original body it and five related rows pass 105/105 cases.
 - Totals stay 47 rows / 539 cases compared; 46 complete rows / 529 equal cases plus `subst-char-in-region` at 9/10; 7 fixed operations and 29 open. The forward-char experiment is not counted fixed. Next: profile the largest remaining ratio with the repaired baked runtime, then make the next owner-level change.
 
 ### anvil
