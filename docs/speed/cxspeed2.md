@@ -423,3 +423,8 @@ A 4,096-character single-line buffer measured 50,065.1 instructions/op. The scal
 
 - Replaced the scalar byte loop from `386eac31a` with an 8-byte no-newline skip based on the existing `nl_gb_fscan` mask, retaining scalar lane checks when a word may contain newline. This addresses the measured 50,065.1-instruction sparse-line regression while preserving the dense newline batch path.
 - Native pins regenerated. Forced dynamic build is running; no comparison or performance claim for this candidate yet. Next: finish build, dump, run `par-line-motion` plus dependent line rows, and profile dense and sparse shapes before accepting or reverting.
+
+### `forward-line` adaptive fallback WIP
+
+- The 8-byte mask version from `1b02d0c44` failed `par-line-motion` (30? output rows mismatched); it skipped newline-bearing words in the runtime's gap representation. The safe `nl_gb_fscan` skip passed all four comparison rows but measured 3,572.9 dense and 42,902.6 sparse instructions/op.
+- Reworked the one-byte native path to use the existing ffind scanner on long gaps and switch to a direct batch scan when the next newline is within one word. Pins regenerated. Forced build and comparison/profile validation are next; no performance claim yet.
