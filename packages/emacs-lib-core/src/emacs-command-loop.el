@@ -4735,4 +4735,13 @@ in app/session glue)."
 
 (provide 'emacs-command-loop)
 
+(defvar emacs-command-loop--original-undefined
+  (and (fboundp 'undefined) (symbol-function 'undefined)))
+(defun undefined (&rest arguments)
+  "Beep to tell the user this binding is undefined."
+  (unless (= (length arguments) 0)
+    (signal 'wrong-number-of-arguments
+            (list '(0 . 0) (length arguments))))
+  (apply emacs-command-loop--original-undefined arguments))
+
 ;;; emacs-command-loop.el ends here
