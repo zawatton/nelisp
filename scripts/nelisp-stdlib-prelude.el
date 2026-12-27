@@ -12018,7 +12018,10 @@ those two functions' own lists instead.")
     "Real CODING-SYSTEM to hand to `decode-coding-string'/`encode-coding-
 string', which do not accept `raw-text' themselves; see the block
 comment above `nelisp--coding-region-systems'."
-    (if (eq coding-system 'raw-text) 'utf-8 coding-system)))
+    (if (and (eq coding-system 'raw-text)
+             (not (fboundp 'coding-system-p)))
+        'utf-8
+      coding-system)))
 
 (unless (fboundp 'nelisp--coding-region-emit)
   (defun nelisp--coding-region-emit (converted start end destination)
@@ -12060,9 +12063,29 @@ reproduce of Emacs's coding-region/buffer-multibyte interaction.
                 (and (fboundp 'coding-system-p) (coding-system-p coding-system)))
       (signal 'coding-system-error (list coding-system)))
     (let* ((raw (buffer-substring start end))
-           (bytes (if (fboundp 'string-as-unibyte) (string-as-unibyte raw) raw))
+           (bytes (cond
+                              ;; coding.c reads the other characters of a
+                              ;; multibyte source as they are.
+                              ((and (fboundp 'coding-system-type) (multibyte-string-p raw)
+                                    (eq (coding-system-type coding-system) 'iso-2022))
+                               raw)
+                              ((fboundp 'string-as-unibyte) (string-as-unibyte raw))
+                              (t raw)))
            (decoded (decode-coding-string
                      bytes (nelisp--coding-region-alias coding-system))))
+      ;; A region is always decoded, so ASCII line ends are reported too,
+      ;; unlike the identity path of `decode-coding-string'.
+      (let ((type (and (fboundp 'coding-system-eol-type) last-coding-system-used
+                       (coding-system-eol-type last-coding-system-used))))
+        (when (and (vectorp type)
+                   (coding-system-get last-coding-system-used
+                                      :ascii-compatible-p))
+          (cond ((string-search "\r\n" raw)
+                 (setq last-coding-system-used (aref type 1)))
+                ((string-search "\n" raw)
+                 (setq last-coding-system-used (aref type 0)))
+                ((string-search "\r" raw)
+                 (setq last-coding-system-used (aref type 2))))))
       (if (and (null destination)
                (not (nelisp--buffer-multibyte-p nelisp--current-buffer)))
           (length decoded)
@@ -30695,6 +30718,10 @@ final multibyte promotion."
                         (t (setq ok nil))))
                  ((and (= c 100) (not prec) (integerp arg))   ; %d
                   (setq piece (number-to-string arg)))
+                 ;; A large fixnum needs `nelisp--format-full'.
+                 ((and (= c 102) (fixnump arg)
+                       (or (> arg 9007199254740992) (< arg -9007199254740992)))
+                  (setq ok nil))
                  ((and (memq c '(102 101 103)) (numberp arg))   ; %f %e %g
                   (setq piece (nelisp--fmt-float (if (integerp arg) (+ arg 0.0) arg)
                                                  c (or prec 6))))
@@ -31293,6 +31320,32 @@ reflects the table's current contents."
      ((and (<= 32 char) (< char 127)) 1)
      (t (nelisp--character-width char)))))
 
+(defun nelisp--composed-string-width (string table)
+  "`string-width' of STRING with `composition' properties (character.c):
+a valid relative composition is as wide as its widest component."
+  (let ((i 0) (width 0) (n (length string)))
+    (while (< i n)
+      (let* ((value (get-text-property i 'composition string))
+             (header (and (consp value) (car value)))
+             (end (and (consp header)
+                       (next-single-property-change i 'composition string n))))
+        (if (and end (eql (- end i) (car header)))
+            (let ((components (cdr header))
+                  (widest 0))
+              (cond ((null components) (setq components (substring string i end)))
+                    ((integerp components) (setq components (list components))))
+              (setq components (vconcat components))
+              ;; A rule-based composition alternates characters and rules.
+              (dotimes (k (length components))
+                (when (or (stringp (cdr header)) (null (cdr header))
+                          (= (% k 2) 0))
+                  (setq widest (max widest (nelisp--display-char-width
+                                            (aref components k) table)))))
+              (setq width (+ width widest) i end))
+          (setq width (+ width (nelisp--display-char-width (aref string i) table))
+                i (1+ i)))))
+    width))
+
 (defun string-width (string &optional from to)
   "Return the display width of STRING (or its FROM..TO part) in columns."
   (unless (stringp string)
@@ -31301,7 +31354,11 @@ reflects the table's current contents."
   (let ((table (nelisp--active-display-table)))
     (when (and table (nelisp--display-table-empty-p table))
       (setq table nil))
-    (or (and (or (null table) (nelisp--display-table-ascii-plain-p table))
+    (or (and (> (length string) 0)
+             (fboundp 'text-property-not-all)
+             (text-property-not-all 0 (length string) 'composition nil string)
+             (nelisp--composed-string-width string table))
+        (and (or (null table) (nelisp--display-table-ascii-plain-p table))
              (nelisp--string-width-fast
               string nelisp--format-width-ranges
               (cond (table t)
@@ -31492,10 +31549,21 @@ argument end extends over right padding (textprop.c:2123)."
                                               ;; through a non-`format' entry
                                               ;; point (Doc 159 sec 11).
                                               (= conv 97) (= conv 65)))  ; a A
-                                     (nelisp--fmt-float
-                                      (if (integerp arg) (+ arg 0.0) arg)
-                                      conv (if (or (= conv 97) (= conv 65))
-                                               (or prec -1) (or prec 6)))
+                                     (if (and (or (= conv 102) (= conv 70))
+                                              (fixnump arg)
+                                              (or (> arg 9007199254740992)
+                                                  (< arg -9007199254740992)))
+                                         ;; editfns.c prints a large fixnum
+                                         ;; through `long double', exactly.
+                                         (let ((p (or prec 6)))
+                                           (if (> p 0)
+                                               (concat (number-to-string arg)
+                                                       "." (make-string p ?0))
+                                             (number-to-string arg)))
+                                       (nelisp--fmt-float
+                                        (if (integerp arg) (+ arg 0.0) arg)
+                                        conv (if (or (= conv 97) (= conv 65))
+                                                 (or prec -1) (or prec 6))))
                                    ;; %d/%i/%o/%x/%X of a float: truncate toward
                                    ;; zero like Emacs (native reads the raw bits
                                    ;; otherwise).  Doc 159 §13.

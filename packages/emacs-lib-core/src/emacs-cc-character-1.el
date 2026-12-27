@@ -61,4 +61,11 @@ character is not ASCII nor 8-bit character, an error is signaled."
         (error "Not an ASCII nor an 8-bit character: %d" char)
       byte)))
 
+;; loaddefs.el's autoloads for the input methods `leim-list.el' names a
+;; function for; only part of loaddefs.el is in the image.
+(unless (fboundp 'hangul-input-method-activate)
+  (autoload 'hangul-input-method-activate "quail/hangul" nil nil))
+(unless (fboundp 'ucs-input-activate)
+  (autoload 'ucs-input-activate "quail/uni-input" nil nil))
+
 (provide 'emacs-cc-character-1)
