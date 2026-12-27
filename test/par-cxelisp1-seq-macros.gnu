@@ -1,5 +1,5 @@
-(seq-let-expansion (progn (ignore (seqp (quote (1 2 . <gensym>) . <gensym>) . <gensym>) . <gensym>) (let* ((<gensym> (seq--elt-safe (quote (1 2 . <gensym>) . <gensym>) 1 . <gensym>) . <gensym>) (<gensym> (seq--elt-safe (quote (1 2 . <gensym>) . <gensym>) 0 . <gensym>) . <gensym>) . <gensym>) (let ((b <gensym> . <gensym>) (a <gensym> . <gensym>) . <gensym>) (+ a b . <gensym>) . <gensym>) . <gensym>) . <gensym>))
-(seq-setq-expansion (progn (ignore (seqp (quote (1 2 . <gensym>) . <gensym>) . <gensym>) . <gensym>) (let* ((<gensym> (seq--elt-safe (quote (1 2 . <gensym>) . <gensym>) 1 . <gensym>) . <gensym>) (<gensym> (seq--elt-safe (quote (1 2 . <gensym>) . <gensym>) 0 . <gensym>) . <gensym>) . <gensym>) (progn (setq b <gensym> . <gensym>) (setq a <gensym> . <gensym>) . <gensym>) . <gensym>) . <gensym>))
+(seq-let-expansion (progn (ignore (seqp '(1 2))) (let* ((<gensym> (seq--elt-safe '(1 2) 1)) (<gensym> (seq--elt-safe '(1 2) 0))) (let ((b <gensym>) (a <gensym>)) (+ a b)))))
+(seq-setq-expansion (progn (ignore (seqp '(1 2))) (let* ((<gensym> (seq--elt-safe '(1 2) 1)) (<gensym> (seq--elt-safe '(1 2) 0))) (progn (setq b <gensym>) (setq a <gensym>)))))
 let-list 3
 let-vector 3
 let-rest (1 2 3)

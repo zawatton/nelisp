@@ -950,3 +950,6 @@ Added macro parity row `par-cxelisp1-cl-rotatef` with 12 cases. Each row compare
 
 
 Added macro parity row `par-cxelisp1-cl-shiftf` with 11 forms comparing normalized expansion, interpreted behavior, and byte-compiled behavior. Cases cover two/three places, symbols and generalized places (`car`, `nth`, `aref`), single evaluation of place/value expressions, repeated places, and an invalid place. Read GNU `cl-shiftf` in `cl-macs.el`; stable golden, direct rowdiff and selfgate pass 11/11. Focused tally: 2550 compared, 2518 equal, 32 left, 20 owner fixes. Next: continue the public macro and `gv` census.
+
+
+Added `par-cxelisp1-cl-callf` with 20 forms comparing normalized macroexpansion plus interpreted and byte-compiled behavior for `cl-callf` and `cl-callf2`, including generalized places and single-evaluation cases. Initial output appeared to differ because the gensym normalizer checked only whether a name existed in the obarray; it failed for an uninterned `a1` that shares a name with an interned symbol. Changed the normalizer in this row, `cl-rotatef`, `cl-shiftf`, and `seq-macros` to test symbol identity against `intern-soft`. Regenerated GNU goldens; all four rows now pass direct rowdiff and selfgate (20/20, 12/12, 11/11, 23/23). Focused tally: 2570 compared, 2538 equal, 32 left, 20 owner fixes. Next: continue other requested macro and `gv` functions.

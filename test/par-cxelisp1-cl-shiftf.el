@@ -2,7 +2,7 @@
 (require 'cl-lib)
 (require 'macroexp)
 (defun cxelisp-cl-shiftf-normalize (form)
-  (cond ((and (symbolp form) (not (intern-soft (symbol-name form)))) '<gensym>)
+  (cond ((and (symbolp form) (not (eq form (intern-soft (symbol-name form))))) '<gensym>)
         ((consp form) (cons (cxelisp-cl-shiftf-normalize (car form))
                             (cxelisp-cl-shiftf-normalize (cdr form))))
         ((vectorp form) (apply #'vector (mapcar #'cxelisp-cl-shiftf-normalize form)))
