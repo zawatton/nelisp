@@ -438,3 +438,16 @@ Callgrind for a 4,096-newline buffer and 100 lines/call fell from 18,946.1 to 2,
 ### `make-overlay` integer fast-path rejection
 
 The integer-endpoint wrapper branch passed `par-make-overlay-speed3` 8/8, but the matching rebuilt runtime profile rose from 85,834.6 to 108,541.9 instructions/op (+26.5%). The transient byte-compiled override was also slower and is not valid evidence for the baked word tier. Reverted the branch. This is not a make-overlay fix.
+
+### `bolp` and `eolp` native predicate path
+
+| Function | Shape | Runtime before (instr/op) | Runtime after (instr/op) | Change | Top three after-profile owners |
+|---|---|---:|---:|---:|---|
+| `bolp` | short ASCII | 362.1 | 345.8 | -4.5% | `nl_gb_fast` 171, `wf_vl_bq` 119, `nl_gb_at` 42 |
+| `bolp` | long ASCII | 363.5 | 341.2 | -6.1% | `nl_gb_fast` 171, `wf_vl_bq` 119, `nl_gb_at` 42 |
+| `bolp` | multibyte | 485.9 | 468.8 | -3.5% | `nl_gb_fast` 171, `nl_gb_at` 122, `wf_vl_bq` 119 |
+| `eolp` | short ASCII | 367.8 | 329.4 | -10.4% | `nl_gb_fast` 172, `wf_vl_bq` 118, `nl_gb_at` 42 |
+| `eolp` | long ASCII | 346.9 | 347.4 | +0.1% | `nl_gb_fast` 172, `wf_vl_bq` 118, `nl_gb_at` 42 |
+| `eolp` | multibyte | 494.2 | 443.0 | -10.4% | `nl_gb_fast` 172, `nl_gb_at` 122, `wf_vl_bq` 118 |
+
+GNU `editfns.c` returns `t` for `bolp` at `PT == BEGV` or when the preceding byte is newline; `eolp` checks `PT == ZV` or the following byte. The native path now dispatches ids 56/57 into a focused predicate helper before the general character and line-motion cases. `par-bolp-eolp-direct3` plus the existing predicate row passed 14/14 outputs; forward-motion and line-motion regression rows passed 89/89 outputs. Profiles used Callgrind, 500 measured iterations after 50 warmups, with setup outside the measured loop.

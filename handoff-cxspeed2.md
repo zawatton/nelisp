@@ -326,3 +326,13 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - `nested-defun-read`, `nested-callers`, `file-read`, `nested-defun-replace`, `file-create`, and `file-replace-string` worked after setup restored GNU Emacs 31.1. The initial zero-file defs index remains a limitation; targeted nested reads/callers sufficed. No Anvil patch was written: the earlier malformed location lines were already present in old commits, while Anvil's replacement handler simply inserts the supplied form; this was caller-side metadata leakage, not a tool defect.
+
+## `bolp` / `eolp` focused native dispatch
+
+- Read GNU `src/editfns.c` predicates and mapped native ids 56/57 via Anvil. Added `nl_gb_predicate` as the early dispatch for only those two zero-argument native ids, keeping all buffer/point/narrowing checks and the existing multibyte `nl_gb_at` reader. Forced dynamic build, regenerated pins, baked a valid runtime dump, and passed the new and existing predicate rows plus three forward/line rows: 103/103 outputs.
+- Callgrind before/after and top three after-profile owners are in `docs/speed/cxspeed2.md`. Runtime improvements: `bolp` short/long/multibyte 362.1/363.5/485.9 → 345.8/341.2/468.8 instr/op; `eolp` 367.8/346.9/494.2 → 329.4/347.4/443.0. Largest increase is `eolp` long +0.14%; all measured shapes are at or below the 0.3% regression bound, with five improvements.
+- New totals: 48 rows / 546 cases compared; 47 complete equal rows / 536 equal cases plus `subst-char-in-region` at 9/10; 9 fixed operations, 27 open. `forward-char` remains open; its direct-update experiment was reverted after a 0.6% instruction increase.
+
+### anvil
+
+- Used `nested-defun-read`, `nested-callers`, `file-read`, `nested-defun-replace`, `file-create`, and `file-append`. `anvil-affected 22110d005 'par-*'` reported 3 changed definitions and 0 affected test files even though native ids 56/57 changed and the predicate rows cover them; the numeric id dispatch has no symbol call edge. This is a concrete graph limitation. Patch pending: add an explicit test-glob include option, with an ERT integration test, to make manually known native-row dependencies visible.
