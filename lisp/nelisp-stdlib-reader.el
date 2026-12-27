@@ -442,7 +442,8 @@ since the substrate has no `isnan' primitive yet."
       (cond
        ((string= text "")
         (nelisp--read-tok-error "unexpected character" pos))
-        ((and (not escaped) (string= text "."))
+        ((and (not escaped) (string= text ".")
+             (not (eq (nelisp--read-tok-peek lx) ?\))))
          (nelisp--read-tok-make 'dot nil pos))
         (t
          (let ((iv (and (not escaped) (nelisp--read-tok-try-int text))))
