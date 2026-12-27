@@ -454,3 +454,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | hash-table-values | 12 empty, eq/equal/eql, nil-key/value, compound and invalid table cases; canonicalized hash order | 12 | 12 | 0 | GNU value extraction matches after sorting the unspecified hash iteration order for comparison. |
 
 | string-chop-newline | 12 empty/no newline/one or repeated newline/CRLF/Unicode/unibyte and wrong-type cases | 12 | 12 | 0 | GNU removes exactly one terminal LF and preserves other trailing characters. |
+
+| string-clean-whitespace | 12 empty/space/tab/newline/CRLF/mixed/Unicode/nonbreaking/unibyte and wrong-type strings | 12 | 12 | 0 | GNU collapses blank/line breaks and trims edges as documented. |
