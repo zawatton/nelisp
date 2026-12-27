@@ -1,0 +1,16 @@
+(require 'ring)
+(let ((cases '(
+ (next-wrap . (let ((r (make-ring 3))) (mapc (lambda (x) (ring-insert r x)) '(a b c)) (ring-next r 'c)))
+ (previous-wrap . (let ((r (make-ring 3))) (mapc (lambda (x) (ring-insert r x)) '(a b c)) (ring-previous r 'a)))
+ (missing . (let ((r (make-ring 2))) (condition-case e (ring-next r 'x) (error (list 'error (car e) (car (last e)))))))
+ (extend . (let ((r (make-ring 4))) (ring-insert r 'a) (ring-extend r 2) (list (ring-size r) (ring-elements r))))
+ (extend-noop . (let ((r (make-ring 4))) (ring-insert r 'a) (ring-extend r -2) (list (ring-size r) (ring-elements r))))
+ (resize-small . (let ((r (make-ring 5))) (mapc (lambda (x) (ring-insert r x)) '(a b c d)) (ring-resize r 2) (list (ring-size r) (ring-elements r))))
+ (resize-large . (let ((r (make-ring 2))) (ring-insert r 'a) (ring-resize r 6) (list (ring-size r) (ring-elements r))))
+ (resize-zero . (let ((r (make-ring 2))) (ring-insert r 'a) (ring-resize r 0) (list (ring-size r) (ring-length r))))
+ (copy . (let ((r (make-ring 3))) (mapc (lambda (x) (ring-insert r x)) '(a b)) (let ((c (ring-copy r))) (ring-insert c 'z) (list (ring-elements r) (ring-elements c)))))
+ (nil-member . (let ((r (make-ring 3))) (ring-insert r nil) (ring-insert r 'x) (list (ring-member r nil) (ring-next r nil)))))))
+ (dolist (case cases)
+  (condition-case err
+      (princ (format "%S %S\n" (car case) (eval (cdr case))))
+    (error (princ (format "%S (error %S %S)\n" (car case) (car err) (cdr err)))))))
