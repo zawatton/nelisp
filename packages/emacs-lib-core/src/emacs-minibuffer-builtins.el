@@ -606,6 +606,18 @@ and t.  Matching honors the standard completion variables."
                   (current-buffer))))
           (complete-with-action action (funcall fun string) string predicate))))))
 
+(defun completion-table-with-metadata (&rest arguments)
+  "Return new completion TABLE with METADATA.\nMETADATA should be an alist of completion metadata.  See\n`completion-metadata'  for a list of supported metadata."
+  (unless (= (length arguments) 2)
+    (signal 'wrong-number-of-arguments
+            (list '(2 . 2) (length arguments))))
+  (let ((table (car arguments))
+        (metadata (cadr arguments)))
+    (lambda (string predicate action)
+      (if (eq action 'metadata)
+          (cons 'metadata metadata)
+        (complete-with-action action table string predicate)))))
+
 (defun completion-table-with-cache (&rest arguments)
   "Create a dynamic completion table from function FUN, with cache."
   (unless (<= 1 (length arguments) 2)
