@@ -1027,3 +1027,9 @@ gamma delta
 - Further allout probe: on a temp `* Topic` buffer, `allout-mode` leaves `(0 5)`. Calling its six likely helpers individually after resetting match data (`allout-overlay-preparations`, `allout-infer-header-lead-and-primary-bullet`, `allout-infer-body-reindent`, `allout-set-regexp`, `allout-compose-and-institute-keymap`, `allout-produce-mode-menubar-entries`) leaves nil each. The leak depends on their mode activation sequence; record it as an unresolved grouped item and proceed.
 - Recentf helper advice probe produced no traces, so it did not narrow the eight-row sample. The earlier source read and row output remain the minimal evidence. Next candidate after the allout and recentf probes is `auto-compression-mode`.
 - anvil: `nested-defun-read` inspected the GNU allout activation functions and recentf cleanup; `file-replace-string`, `file-read`, and row runner helped. Advice probes did not show function entries. No Anvil patch.
+
+## CUA selection nested-message attempt (2026-12-27)
+
+- `cua-selection-mode` still emits two `Cua mode enabled` lines vs one in GNU, and match data differs nil vs `(0 0 0 0)`. Tried precreating `*Messages*` and suppressing generic status for nested mode calls; neither changed the row, so both experiments were reverted. The minimal row is `par-cxcmd1-cua-selection-mode`. Next: trace message ownership between nested `cua-mode` and `cua-selection-mode` before changing the status bridge.
+- Focused total remains 279 compared, 271 equal, 8 left, 0 failed.
+- anvil: `nested-defun-read`, `file-read`, `file-replace-string`, `nested-parens-check`, and row runner helped. No Anvil patch.
