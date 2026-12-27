@@ -1041,3 +1041,9 @@ gamma delta
 - anvil: `nested-defun-read` inspected `auto-compression-mode` and `jka-compr-install`; `file-replace-string` and row runner helped. No Anvil patch.
 
 - Additional auto-compression check: loading a full `save-match-data` around mode-name precomputation in `call-interactively` still left the row unchanged; the experiment was reverted. Temporary traces showed `jka-compr-uninstall` and `customize-mark-as-set` themselves preserved match data, but the probe could not isolate the remaining change. Next item is `sort-columns`; do not count auto-compression as fixed.
+## sort-columns boundary probe (2026-12-27)
+
+- Reproduced `par-cxcmd1-sort-columns`: all rows agree except GNU match data nil vs runtime `(0 4)`. GNU `sort-columns` source uses `search-backward` for tabs and either `call-process-region` or `sort-subr`; GNU `call-interactively` C source reads the interactive form and applies `funcall-interactively`.
+- Tried routing the supported `P\nr` spec through the current Lisp `call-interactively` wrapper and preloading an autoload under `save-match-data`. The row still differed. Traces narrowed it to after the command body starts: args were `(nil 1 6)` and match data was nil before call, then `(0 4)` afterward. A preloaded direct probe passed, so the command-sweep context still needs isolation. Reverted all source experiments; no behavior fix claimed.
+- Focused counts unchanged: 279 compared, 271 equal, 8 left, 0 process failures. Next open row: `par-cxcmd1-table-recognize-cell`.
+- anvil: `nested-defun-read` read GNU `sort-columns`, runtime `call-interactively`, and `emacs-command-loop--build-args`; `file-replace-string`, `file-read`, `nested-parens-check`, and `anvil-rowdiff` helped. An initial `nested-defun-read` against the directory `/workspace/nelisp/lisp` could not find package definitions; `defs-index-rebuild` then located the actual runtime owners. No Anvil patch.
