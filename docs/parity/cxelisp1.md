@@ -249,3 +249,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl place macros | cl-rotatef / cl-shiftf / cl-psetf expansion, parallel evaluation order, place updates and byte-compiled behavior | 11 | 11 | 0 | GNU cl-macs place expansions and interpreted/compiled results agree for symbol and vector places, including empty and singleton forms. |
 
 | subr-x threading macros | thread-first / thread-last forms, bare symbols, empty/single forms, expansions and compiled behavior | 12 | 12 | 0 | GNU subr-x inserts the threaded value as first/last argument and wraps bare symbols as calls; expansion and evaluation results match. |
+
+| cl-flet / cl-labels | local function calls, mutual/self recursion, `cl-return-from`, macroexpansions, failure and byte compilation | 12 | 12 | 0 | Fixed the owner `cl-labels` expansion to match GNU `letrec` lowering: nonrecursive prefix uses `let*`, recursive group uses `let` plus assignments, and function bodies use GNU-style block/progn forms. Tests load the changed owner source. |

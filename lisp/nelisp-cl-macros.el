@@ -2127,39 +2127,45 @@ including improper tails."
       (let ((res (nreverse out)))
         (if rest (nconc res rest) res))))))
 
+(defun nelisp--cl-labels-fgrep (symbols form)
+  "Return non-nil if any symbol in SYMBOLS occurs within FORM."
+  (let ((todo (list form)) found)
+    (while (and todo (not found))
+      (let ((item (pop todo)))
+        (if (memq item symbols)
+            (setq found t)
+          (when (consp item)
+            (push (cdr item) todo)
+            (push (car item) todo)))))
+    found))
+
+(defun nelisp--cl-labels-fgrep (symbols form)
+  "Return non-nil if any symbol in SYMBOLS occurs within FORM."
+  (let ((todo (list form)) found)
+    (while (and todo (not found))
+      (let ((item (pop todo)))
+        (if (memq item symbols)
+            (setq found t)
+          (when (consp item)
+            (push (cdr item) todo)
+            (push (car item) todo)))))
+    found))
+
 (defmacro cl-labels (bindings &rest body)
   "Bind locally-recursive functions BINDINGS and run BODY.
 BINDINGS = ((NAME (ARGS...) BODY...) ...).  Like GNU `cl-labels', each
-NAME is a *lexical* function binding: it is held in a local variable,
-calls `(NAME ...)' inside BINDINGS and BODY become `funcall's of that
-variable, and `#'NAME' evaluates to the function object itself.  The
-function therefore stays callable after BODY returns (GNU `named-let'
-expands to `(funcall (cl-labels ((NAME ...)) #'NAME) ...)'), siblings
-may call each other, and no global function cell is ever touched.
-Calls are rewritten by a full macro-expansion walk with a local macro
-per NAME (merged over `macroexpand-all-environment' so enclosing local
-macros still apply); `#'NAME' references are then substituted in the
-fully expanded code by `nelisp--cl-labels-subst'.  The walk is the
-prelude's own `nelisp--macroexpand-all-walk' when present: a library
-that replaces the global `macroexpand-all' with a walker that does not
-descend into `(function (lambda ...))' would otherwise leave every call
-inside a local function body unrewritten (`void-function NAME')."
+NAME is a lexical function binding held in a local variable; calls in
+BINDINGS and BODY become `funcall's of that variable."
   (let ((env (and (boundp 'macroexpand-all-environment)
                   macroexpand-all-environment))
         (expand (if (fboundp 'nelisp--macroexpand-all-walk)
                     'nelisp--macroexpand-all-walk
                   'macroexpand-all))
         (alist nil)
-        (setqs nil)
-        (vars nil))
+        (binders nil))
     (dolist (b bindings)
-      ;; Interned (not `make-symbol') so an expansion that is printed and
-      ;; read back (AOT / artifact caches) still names one variable.
-      (let ((var (intern (format "--cl-labels-%s--" (car b)))))
+      (let ((var (intern (format "--cl-%s--" (car b)))))
         (setq alist (cons (cons (car b) var) alist))
-        (setq vars (cons var vars))
-        ;; A raw lambda list, not a closure: the prelude is dynamically
-        ;; scoped, so VAR is spliced in as a constant.
         (setq env (cons (cons (car b)
                               (list 'lambda '(&rest args)
                                     (list 'cons ''funcall
@@ -2167,22 +2173,48 @@ inside a local function body unrewritten (`void-function NAME')."
                                                 'args))))
                         env))))
     (dolist (b bindings)
-      (setq setqs
-            (cons (list 'setq (cdr (assq (car b) alist))
-                        (nelisp--cl-labels-subst
-                         (funcall expand
-                          (list 'function
-                                (cons 'lambda (cons (car (cdr b))
-                                                    (cdr (cdr b)))))
-                          env)
-                         alist))
-                  setqs)))
-    (cons 'let
-          (cons (nreverse vars)
-                (append (nreverse setqs)
-                        (list (nelisp--cl-labels-subst
-                               (funcall expand (cons 'progn body) env)
-                               alist)))))))
+      (let* ((args-and-body (cdr b))
+             (args (car args-and-body))
+             (forms (cdr args-and-body))
+             (function-form
+              (if (null forms)
+                  args
+                (let* ((parsed-body (macroexp-parse-body forms))
+                       (body-forms (cdr parsed-body)))
+                  `(cl-function
+                    (lambda ,args
+                      ,@(car parsed-body)
+                      ,(if (nelisp--cl-labels-fgrep '(cl-return-from) body-forms)
+                           `(cl-block ,(car b) ,@body-forms)
+                         `(progn ,@body-forms))))))))
+        (setq binders
+              (cons (list (cdr (assq (car b) alist))
+                          (nelisp--cl-labels-subst
+                           (funcall expand function-form env)
+                           alist))
+                    binders))))
+    (let* ((binders (nreverse binders))
+           (seqbinds nil)
+           (remaining binders)
+           (expanded-body
+            (macroexp-unprogn
+             (nelisp--cl-labels-subst
+              (funcall expand (macroexp-progn body) env)
+              alist))))
+      (while (and remaining
+                  (not (nelisp--cl-labels-fgrep
+                        (mapcar #'car remaining)
+                        (cadar remaining))))
+        (setq seqbinds (cons (pop remaining) seqbinds)))
+      (let ((result
+             (if remaining
+                 `(let ,(mapcar #'car remaining)
+                    ,@(mapcar (lambda (binding) `(setq ,@binding)) remaining)
+                    ,@expanded-body)
+               (macroexp-progn expanded-body))))
+        (if seqbinds
+            `(let* ,(nreverse seqbinds) ,result)
+          result)))))
 
 (defmacro cl-incf (place &optional delta)
   "Increment PLACE by DELTA (default 1).
