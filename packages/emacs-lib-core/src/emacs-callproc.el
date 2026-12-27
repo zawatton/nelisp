@@ -145,6 +145,7 @@ Non-alist members and non-string keys/values are ignored."
   (when (or (not (fboundp 'getenv)) (fboundp 'rdf))
 (defun getenv (&rest arguments)
   "Polyfill: look VARIABLE up in the NeLisp-compatible environment."
+  (interactive (list (read-envvar-name "Get environment variable: " t)))
   (unless (<= 1 (length arguments) 2)
     (signal 'wrong-number-of-arguments (list (cons 1 2) (length arguments))))
   (emacs-callproc-getenv (car arguments) (cadr arguments)))))
