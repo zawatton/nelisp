@@ -318,3 +318,4 @@ nelisp-module-w32--kernel	Windows-only module path: never runs on this build.
 nelisp-module-w32--thread-id	Windows-only module path: never runs on this build.
 nelisp-module-w32--unmap	Windows-only module path: never runs on this build.
 nemacs-main--selected-window-buffer	Called once by a top-level startup form, not on a repeated path.
+gnus	r190a: deleted on purpose (ce142b7e6): the facade shadowed GNU gnus.el
