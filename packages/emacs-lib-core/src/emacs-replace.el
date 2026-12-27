@@ -537,3 +537,21 @@ the returned query-replace session stateful for GUI dispatch loops."
     (message "Deleted %d matching %s" count
              (if (= count 1) "line" "lines"))
     count))
+(defun delete-non-matching-lines (regexp)
+  "Delete lines that do not match REGEXP."
+  (interactive
+   (list (read-from-minibuffer
+          "Keep lines containing match for regexp: ")))
+  (let ((end (point-max)))
+    (save-excursion
+      (while (< (point) end)
+        (let* ((line-start (point))
+               (line-end (save-excursion (forward-line 1) (point))))
+          (if (re-search-forward regexp line-end t)
+              (progn
+                (while (re-search-forward regexp line-end t))
+                (goto-char line-end))
+            (delete-region line-start line-end)
+            (setq end (- end (- line-end line-start)))
+            (goto-char line-start))))))
+  nil)
