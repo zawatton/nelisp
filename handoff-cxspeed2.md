@@ -344,3 +344,15 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 - Added a native character leaf for ids 50/51. First measured shape results show `char-before` improved 579.7/593.0/849.9 → 508.9/523.3/650.4 instr/op, but `char-after` regressed 353.4/353.7/516.5 → 382.5/368.1/510.1. This is not acceptable as a combined change. Reworked the design so the helper runs only on the existing one-integer fast path; the no-argument `char-after` route stays in the original path. The forced build completed and the matching dump bake is running; comparison/profile results are pending.
 - Totals include the comparison row: 49 rows / 555 cases; 48 complete equal rows / 545 equal cases plus `subst-char-in-region` at 9/10; 9 fixed operations, 27 open. This character leaf remains WIP and is not counted fixed.
 - Explicit-only leaf experiment reached the reader owner, and `par-char-around-direct3` plus five other affected rows passed 112/112 cases. Instruction profiles: `char-before` 579.7/593.0/849.9 → 602.2/579.5/832.4; short ASCII regressed 3.9%, long and multibyte improved 2.3%/2.1%. This remains unaccepted. Next: use the early helper only when a one-argument integer is present; leave current-point reads in the old path and measure their branch-only cost before deciding.
+
+## Character reader native leaf accepted
+
+- The guarded early path now runs only for one-integer reader calls. This covers explicit-position `char-after` and the compiler-lowered `char-before`; no-argument reads stay on the original dispatch. GNU `editfns.c` confirms the optional position handling and buffer-character lookup this path implements.
+- `par-char-around-direct3` passed 9/9. Predicate, forward-char, and line-motion regression rows passed 103/103. Matching Callgrind profiles and top three owners are in `docs/speed/cxspeed2.md`. All six short/long/multibyte reader shapes improved; no measured reader shape regressed.
+- Totals: 49 rows / 555 cases compared; 48 full-equal rows / 545 equal cases plus `subst-char-in-region` at 9/10; 11 named operations fixed, 25 open. This single focused comparison row covers both reader names.
+- The earlier unconditional reader leaf and explicit-only variants were rejected and recorded above; their regressions are not included as fixes. The accepted guard keeps the measured zero-argument route within the original path.
+- Next: profile and implement the largest remaining open operation from the census; `subst-char-in-region` multibyte mismatch remains a correctness item.
+
+### anvil
+
+- `nested-defun-read` and `nested-defun-replace` were used for the reader owner, and `nested-parens-check` passed. `anvil-affected` numeric-ID limitations and the `--include` patch are documented above. No new Anvil issue or patch arose in this item.

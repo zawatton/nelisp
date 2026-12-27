@@ -451,3 +451,18 @@ The integer-endpoint wrapper branch passed `par-make-overlay-speed3` 8/8, but th
 | `eolp` | multibyte | 494.2 | 443.0 | -10.4% | `nl_gb_fast` 172, `nl_gb_at` 122, `wf_vl_bq` 118 |
 
 GNU `editfns.c` returns `t` for `bolp` at `PT == BEGV` or when the preceding byte is newline; `eolp` checks `PT == ZV` or the following byte. The native path now dispatches ids 56/57 into a focused predicate helper before the general character and line-motion cases. `par-bolp-eolp-direct3` plus the existing predicate row passed 14/14 outputs; forward-motion and line-motion regression rows passed 89/89 outputs. Profiles used Callgrind, 500 measured iterations after 50 warmups, with setup outside the measured loop.
+
+### `char-after` and `char-before` native reader leaf
+
+GNU `src/editfns.c` resolves the optional position and delegates to the buffer character reader. The runtime compiler lowers `char-before` into `char-after` with an explicit position, so the runtime owner can share the existing fast integer reader while leaving the zero-argument `char-after` path unchanged. The guard is restricted to one integer argument; other arities and types continue through the established checked path.
+
+| Function | Shape | Runtime before (instr/op) | Runtime after (instr/op) | Change | Top three after-profile owners |
+|---|---|---:|---:|---:|---|
+| `char-after` | short ASCII, current point | 353.4 | 331.3 | -6.3% | `nl_gb_char_leaf` 182, `wf_vl_bq` 108, `nl_gb_fast` 31 |
+| `char-after` | long ASCII, explicit position | 353.7 | 337.0 | -4.7% | `nl_gb_char_leaf` 186, `wf_vl_bq` 108, `nl_gb_fast` 31 |
+| `char-after` | multibyte, current point | 516.5 | 327.9 | -36.5% | `nl_gb_char_leaf` 182, `wf_vl_bq` 108, `nl_gb_fast` 31 |
+| `char-before` | short ASCII, current point | 579.7 | 470.0 | -18.9% | `wf_vl_bq` 211, `nl_gb_char_leaf` 182, `wf_vmproto_run` 50 |
+| `char-before` | long ASCII, current point | 593.0 | 470.8 | -20.6% | `wf_vl_bq` 211, `nl_gb_char_leaf` 182, `wf_vmproto_run` 50 |
+| `char-before` | multibyte, current point | 849.9 | 481.7 | -43.3% | `wf_vl_bq` 211, `nl_gb_char_leaf` 182, `wf_vmproto_run` 50 |
+
+The focused `par-char-around-direct3` row passed 9/9, including narrowing, marker positions, and error cases. Regression rows for both predicate paths, forward-char, and line motion passed 103/103 outputs. Callgrind uses 500 measured calls after 50 warmups; setup is outside the measured loop.
