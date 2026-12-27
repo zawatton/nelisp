@@ -1,0 +1,13 @@
+;;; par-cxelisp1-string-fill.el --- string-fill parity -*- lexical-binding: t; -*-
+(require 'subr-x)
+(defun cxelisp-string-fill-call (string width)
+  (condition-case err (list 'ok (string-fill string width))
+    (error (list 'error (car err) (cdr err)))))
+(dolist (case '(("" 5) ("one two three" 5) ("one two three" 8)
+                ("supercalifragilistic" 4) ("one\ntwo three" 6)
+                ("  one two  three " 7) ("a\tb c" 3)
+                ("λambda λeta" 6) ((unibyte-string 97 32 98 32 99) 2)
+                ("word,punct; and more" 8) ("one two" 0) (17 5)))
+  (let ((string (eval (car case) t)))
+    (prin1 (list (car case) (cadr case) (cxelisp-string-fill-call string (cadr case))))
+    (terpri)))

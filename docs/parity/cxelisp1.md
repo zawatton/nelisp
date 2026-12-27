@@ -458,3 +458,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | string-clean-whitespace | 12 empty/space/tab/newline/CRLF/mixed/Unicode/nonbreaking/unibyte and wrong-type strings | 12 | 12 | 0 | GNU collapses blank/line breaks and trims edges as documented. |
 
 | string-truncate-left | 13 negative/zero/small/exact/large lengths, Unicode/unibyte and wrong-type arguments | 13 | 13 | 0 | GNU always prefixes ellipsis when truncating and preserves short inputs. |
+
+| string-fill | 12 width, long-word, empty, whitespace, existing lines, tabs, punctuation, Unicode/unibyte and wrong-type cases | 12 | 12 | 0 | GNU `fill-region` wrapping and edge handling match on the paired runtime with its runtime dump. |
