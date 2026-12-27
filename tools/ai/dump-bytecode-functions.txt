@@ -107,7 +107,6 @@ nelisp--socket-recv-exact
 string-to-unibyte
 unlock-buffer
 call-shell-region
-emacs-buffer-builtins--delete-region-wrapper
 emacs-buffer-builtins--ec-current-p
 emacs-buffer-builtins--host-subst-char-in-region
 emacs-buffer-builtins--inherit-insert-around
