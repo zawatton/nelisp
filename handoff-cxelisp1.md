@@ -326,3 +326,6 @@ Totals after the fix rows: 869 `par-*.el` files, 855 runnable, 157,454 expected 
 
 
 `cl-assoc` follow-up: ten guarded cases cover key extraction, test/test-not, from-end and ranges, no-match, nil, and dotted entries. Runtime and Anvil golden check pass. Counts: 871 files, 857 runnable, 157,474 expected, 157,469 equal, 5 left.
+
+
+After the `terpri` fix and `cl-seq` additions, `par-cxelisp1-*` has 95 focused rows. Parallel sweep with the new `terpri` definition loaded: 95 rows completed, no runner errors; one `par-cxelisp1-kill-process` parallel timing mismatch, then the same row passed solo 12/12. All other 94 focused rows matched. `tier-precheck.py origin/lane/cloud-base-r188d` passes (4 callees checked). Latest totals: 871 files, 857 runnable, 157,474 expected, 157,469 equal, 5 closure outputs left.
