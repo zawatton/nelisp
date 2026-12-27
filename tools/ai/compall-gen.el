@@ -225,7 +225,9 @@ Used in the closure source check and to reconstruct the providers in
 PACKAGE-BYTECODE includes every API package source for reconstructing adopted
 bytecode. Closure validation retains its existing source-owner boundary."
   (let ((tbl (make-hash-table :test 'eq)))
-    (dolist (file (delete-dups (append (directory-files "lisp" t "\\.el\\'")
+    ;; Expand first: the explicit names below repeat files of the package
+    ;; directory, and a file read twice counts as two sources.
+    (dolist (file (delete-dups (mapcar #'expand-file-name (append (directory-files "lisp" t "\\.el\\'")
                          (directory-files "scripts" t "\\.el\\'")
                          (when package-bytecode
                            (directory-files "packages/emacs-lib-core/src" t "\\.el\\'"))
@@ -236,8 +238,7 @@ bytecode. Closure validation retains its existing source-owner boundary."
                            "packages/emacs-lib-core/src/emacs-minibuffer-builtins.el"
                            "packages/emacs-lib-core/src/emacs-completion-quote.el"
                            "packages/emacs-lib-core/src/emacs-stub.el"
-                           "packages/emacs-lib-core/src/files-standalone-buffer.el"))))
-      (setq file (expand-file-name file))
+                           "packages/emacs-lib-core/src/files-standalone-buffer.el")))))
       (when (and (not (string-match-p "native-data\\|native-corpus" file))
                  (with-temp-buffer (insert-file-contents file) (search-forward "(defun " nil t)))
         (dolist (form (condition-case nil (compall-gen--read-forms file) (error nil)))
@@ -366,6 +367,38 @@ live one, also inside constant lambdas of the code vector."
                         (compall-gen--same-p x y))))
            (setq i (1+ i)))
          ok)))
+(defun compall-gen--stale-base-names (file)
+  "Names whose row in base harvest FILE was made from other code than is live now.
+The base pass harvests the bare binary, so its row belongs to the prelude
+definition.  Where the image holds another definition of the name, or one
+that compiles differently there, the install pass rejects that row and the
+function runs on the word VM for the life of the image.  Such names are
+harvested again from the live definition, like pinned ones."
+  (load (expand-file-name file) nil t t)
+  (let ((stale nil))
+    (dolist (row nelisp-fxir-native-data)
+      (let* ((name (car row))
+             (def (and (fboundp name) (symbol-function name)))
+             (fn (and def (not (byte-code-function-p def)) (compall-gen--fn def)))
+             (rec (and fn (compall-gen--fx-record name fn)))
+             (c (and (vectorp rec) (not (memq (aref rec 1) '(-1 -2)))
+                     (ignore-errors (nelisp-fxir-recompile fn)))))
+        ;; A record compiled before one of its callees or macros existed has
+        ;; other code than a compile now.  The image bake replaces it
+        ;; (--reconvert-row); do the same, or the harvest skips the name as
+        ;; "recompile-differs" and keeps the base row.
+        (when (and c (not (nelisp-nc--code-same-p (car c) (aref rec 0))))
+          (remhash (plist-get (nelisp-function--source-parts fn) :body)
+                   nelisp--fx-table)
+          (setq rec (compall-gen--fx-record name fn)))
+        (when (and c (nth 2 c)
+                   (not (and (equal (nth 2 c) (nth 4 row))
+                             (equal (nelisp-fxir-callees (nth 2 c) (car c)) (nth 3 row))
+                             (equal (list (aref rec 2) (aref rec 5) (aref rec 6))
+                                    (nth 5 row)))))
+          (push name stale))))
+    (nreverse stale)))
+
 (defun compall-gen--source-same-p (forms ir code args &optional expand-macros live)
   "Non-nil when a source form with ARGS agrees with the image's IR and CODE.
 With LIVE, allow identical source bodies and IR even when code constants
@@ -422,6 +455,7 @@ macros. A source defun found elsewhere therefore cannot make them eligible."
     (sort names (lambda (a b) (string< (symbol-name a) (symbol-name b))))))
 
 (defvar compall-gen--pinned nil "Names of COMPALL_PIN.")
+(defvar compall-gen--stale nil "Names whose base row does not match the live definition.")
 (defvar compall-gen--bytecode t
   "Non-nil gives byte-code functions rows (compiled from their source definition).")
 
@@ -507,14 +541,18 @@ This bypasses bytecode or already-prepared FX lambdas in the seed image.")
     (princ (format "compall-gen: embedded bytecode providers %d names %S\n"
                    (length providers) providers)))
   ;; Candidates: the pinned names, then the profile's selection in rank order.
-  (let ((pin (or refresh
-                 (compall-gen--name-list
-                  (or (getenv "COMPALL_PIN") "tools/ai/compall2-pin.txt"))))
+  (let* ((pin (or refresh
+                  (compall-gen--name-list
+                   (or (getenv "COMPALL_PIN") "tools/ai/compall2-pin.txt"))))
+         (stale (and baked (not refresh) (compall-gen--stale-base-names baked)))
         (sel (unless refresh
                (compall-gen--name-list
                 (or (getenv "COMPALL_SELECT") "tools/ai/compall2-select.txt"))))
         (seen (make-hash-table :test 'eq)))
-    (dolist (n (append pin sel))
+    (when stale
+      (princ (format "compall-gen: stale base rows %d %S\n" (length stale) stale)))
+    (setq compall-gen--stale stale)
+    (dolist (n (append pin stale sel))
       (unless (gethash n seen)
         (puthash n t seen)
         (if (memq n compall-gen--boot-names) (push n names)
@@ -568,7 +606,8 @@ This bypasses bytecode or already-prepared FX lambdas in the seed image.")
                   ((or (null c) (null (nth 2 c)) (not (nelisp-nc--code-same-p (car c) (aref rec 0))))
                    "recompile-differs")
                   ((and (> irlen max-ir)
-                        (not (and (memq name compall-gen--pinned)
+                        (not (and (or (memq name compall-gen--pinned)
+                                      (memq name compall-gen--stale))
                                   (boundp 'nelisp-nc--table)
                                   (assq name nelisp-nc--table))))
                    (format "ir-size %d" irlen))

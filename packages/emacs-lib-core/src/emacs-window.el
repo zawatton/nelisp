@@ -1767,8 +1767,9 @@ The list format is compatible with Emacs: each entry is
 
 Slots:
 - ROOT      : a fully detached deep copy of the window tree at snapshot.
-- SELECTED  : the leaf-id within that copy that was selected."
-  root selected)
+- SELECTED  : the leaf-id within that copy that was selected.
+- CURRENT   : the buffer that was current."
+  root selected current)
 
 (defun emacs-window--copy-tree (node parent)
   "Deep copy NODE; its parent in the copy will be PARENT."
@@ -1799,7 +1800,8 @@ Slots:
   (emacs-window--ensure-root)
   (emacs-window-configuration--make
    :root     (emacs-window--copy-tree emacs-window--root nil)
-   :selected (emacs-window-id emacs-window--selected)))
+   :selected (emacs-window-id emacs-window--selected)
+   :current  (current-buffer)))
 
 (defun emacs-window-set-window-configuration (config)
   "Restore the window tree from CONFIG.
@@ -2257,6 +2259,8 @@ help/completion/popup workflow."
   (let ((frame (emacs-window--sizing-frame window)))
     (cond
      ((or (fboundp 'nl-write-file) (fboundp 'nelisp--write-stdout-bytes))
+      ;; The public accessors take a public frame, not the shared owner record.
+      (setq frame (window-frame window))
       (if horizontal (frame-char-width frame) (frame-char-height frame)))
      ((fboundp 'emacs-frame-frame-char-width)
       (if horizontal (emacs-frame-frame-char-width frame)

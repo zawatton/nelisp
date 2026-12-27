@@ -262,6 +262,18 @@ A nil BAKE resolves saved paths against the existing executable-relative ROOT."
       (dolist (history (list load-history
                              (and (boundp 'nelisp--lh-parked) nelisp--lh-parked)))
         (dolist (entry history)
+          ;; The bundle loads vendor files from its bytecode mirror under
+          ;; build/; the file they provide is the vendor one.  Recording the
+          ;; mirror makes `require-with-check' (eglot) see two providers.
+          ;; The final bake settles the name, so startup matches nothing.
+          (when (and bake
+                     (stringp (car entry))
+                     (string-match "\\`\\(\\(?:.*/\\)?\\)build/[^/]+\\.bytecode/\\(vendor/.+\\)\\'"
+                                   (car entry)))
+            (let ((logical (concat (match-string 1 (car entry))
+                                   (match-string 2 (car entry)))))
+              (when (file-exists-p (expand-file-name logical root))
+                (setcar entry logical))))
           (when (and (stringp (car entry))
                      (if bake (string-prefix-p root (car entry))
                        (not (file-name-absolute-p (car entry)))))
@@ -365,6 +377,17 @@ A nil BAKE resolves saved paths against the existing executable-relative ROOT."
 (defvar nemacs-runtime-dump-reinit--path-warning nil
   "Last missing installation root reported by this process.")
 
+(defun nemacs-runtime-dump-reinit--application-p ()
+  "Return non-nil if the running file is marked as an application."
+  (condition-case nil
+      (with-temp-buffer
+        (set-buffer-multibyte nil)
+        (insert-file-contents-literally
+         (expand-file-name invocation-name invocation-directory) nil 0 48)
+        (goto-char (point-min))
+        (search-forward "NLAPP1\0" nil t))
+    (error nil)))
+
 (defun nemacs-runtime-dump-reinit--relocate-load-path ()
   "Point `load-path' entries of another NeLisp tree at the running tree.
 The reader binary records the load path of the tree it was built in; a
@@ -387,18 +410,23 @@ paths, so a bare executable cannot silently search the current directory."
                                   '("lisp" "packages"))))
            (bake-root (car nemacs-runtime-dump-reinit--local-path))
            (pattern nemacs-runtime-dump-reinit--path-pattern))
-      (if missing
-          (progn
-            ;; GNU warns about a missing Lisp directory and keeps running.
-            ;; Do not retain a bake root: that defeats tree-free relocation.
-            (unless (equal nemacs-runtime-dump-reinit--path-warning root)
-              (princ (format "Warning: NeLisp Lisp tree %s: missing %s; set NELISP_HOME or EMACSLOADPATH\n"
-                             root (mapconcat #'identity missing ", "))
-                     'external-debugging-output)
-              (setq nemacs-runtime-dump-reinit--path-warning root))
-            (setq load-path
-                  (mapcar (lambda (path) (expand-file-name path root))
-                          (delq nil (copy-sequence load-path)))))
+      (cond
+       ;; A program with its own files (docs/executables.org) needs no tree.
+       ;; Its start form sets the path.
+       ((and missing (nemacs-runtime-dump-reinit--application-p))
+        (setq load-path nil))
+       (missing
+        ;; GNU warns about a missing Lisp directory and keeps running.
+        ;; Do not retain a bake root: that defeats tree-free relocation.
+        (unless (equal nemacs-runtime-dump-reinit--path-warning root)
+          (princ (format "Warning: NeLisp Lisp tree %s: missing %s; set NELISP_HOME or EMACSLOADPATH\n"
+                         root (mapconcat #'identity missing ", "))
+                 'external-debugging-output)
+          (setq nemacs-runtime-dump-reinit--path-warning root))
+        (setq load-path
+              (mapcar (lambda (path) (expand-file-name path root))
+                      (delq nil (copy-sequence load-path)))))
+       (t
         (setq nemacs-runtime-dump-reinit--path-warning nil)
         (nemacs-runtime-dump-reinit--package-paths root)
         (let ((baked (and bake-root
@@ -437,7 +465,7 @@ paths, so a bare executable cannot silently search the current directory."
               ;; Keep the match data from the last matching baked entry,
               ;; as when every entry goes through the regexp.
               (when last (string-match pattern last))
-              (setq load-path (nreverse result))))))
+              (setq load-path (nreverse result)))))))
       (let ((env (getenv "EMACSLOADPATH")))
         (when env
           (let ((defaults load-path) result)
@@ -462,6 +490,12 @@ the Lisp watcher registry."
                   (number-to-string (float-time))))
   (when (fboundp 'emacs-parity-misc--watcher-flag)
     (emacs-parity-misc--watcher-flag))
+  ;; Output of the process that saved the image is no reason for a newline
+  ;; before the first message of this one.
+  (when (boundp 'emacs-batch-stdio-pending-newline)
+    (setq emacs-batch-stdio-pending-newline nil))
+  ;; Source files loaded from now on expand as in GNU's `load'.
+  (setq emacs-load-eager-expansion t)
   (nemacs-runtime-dump-reinit--relocate-load-path)
   (nemacs-runtime-dump-reinit--relocate-tree)
   ;; The image holds the bake's terminal coding.  GNU takes it from the
@@ -470,7 +504,12 @@ the Lisp watcher registry."
   (when (and (boundp 'terminal-coding-system)
              (fboundp 'emacs-display--utf-8-locale-p)
              (emacs-display--utf-8-locale-p))
-    (setq-default terminal-coding-system 'utf-8-unix))
+    (setq-default terminal-coding-system 'utf-8-unix)
+    ;; So does `set-default-coding-systems' for the text of new buffers and
+    ;; of processes, which `set-locale-environment' calls at startup.
+    (setq-default buffer-file-coding-system 'utf-8-unix)
+    (setq default-process-coding-system (cons 'utf-8-unix 'utf-8-unix)
+          keyboard-coding-system 'utf-8-unix))
   (when (fboundp 'nelisp--initialize-native-cache-path)
     (nelisp--initialize-native-cache-path))
   ;; files.el caches the HOME regexp in `abbreviated-home-dir' on first
@@ -507,6 +546,12 @@ the Lisp watcher registry."
   ;; The Windows image holds the bake environment's shell; use this process's.
   (when (fboundp 'emacs-process-windows-init-shell)
     (emacs-process-windows-init-shell))
+  ;; startup.el puts *scratch* in `initial-major-mode', in batch too.
+  (let ((scratch (and (boundp 'initial-major-mode) (get-buffer "*scratch*"))))
+    (when (and scratch (fboundp initial-major-mode))
+      (with-current-buffer scratch
+        (when (eq major-mode 'fundamental-mode)
+          (funcall initial-major-mode)))))
   t)
 
 (defconst nemacs-runtime-dump--required-fx-names
@@ -560,7 +605,7 @@ The r147 external-memory cohort must not depend on incidental loader calls.")
     rx--interval-set-complement rx--normalize-char-pattern rx--pcase-transform
     rx--to-expr rx-to-string ucs-names unibyte-char-to-multibyte
     ;; Original dumped bodies still compiling in public init and fxi on r95.
-    emacs-cc-coding-3--japanese-spec emacs-cc-coding-4--attrs
+    emacs-cc-coding-4--attrs
     emacs-cc-coding-4--attr window-parameter
     ;; The first Japanese language switch calls these dumped definitions.
     emacs-cc-charset--encode-fn use-cjk-char-width-table set-charset-priority
@@ -826,7 +871,8 @@ REQUIRED means the package policy selected this source over bytecode."
     (load (expand-file-name "tools/ai/bootstrap-fx-admission.el" root) nil t t))
   (let ((pin-file (expand-file-name "tools/ai/compall-baked-pin.txt" root))
         (had-log (get-buffer byte-compile-log-buffer))
-        (pinned nil))
+        (pinned nil)
+        (kept nil))
     (when (file-readable-p pin-file)
       ;; Read the pin list without creating another buffer in the image.
       (let ((contents (rdf pin-file)))
@@ -839,7 +885,23 @@ REQUIRED means the package policy selected this source over bytecode."
     ;; dump, before compall has generated its row.
     ;; Custom declarations repeatedly call these helpers during init. Compile
     ;; their existing providers before dumping the runtime.
-    (dolist (name '(set-default-toplevel-value
+    ;; Compiling a caller also compiles a `defsubst' that it inlines.  A pinned
+    ;; one must stay a source closure for its native row: put it back below.
+    (dolist (name pinned)
+      (let ((symbol (intern-soft name)))
+        (when (and symbol (fboundp symbol)
+                   (eq (type-of (symbol-function symbol)) (quote interpreted-function)))
+          (push (cons symbol (symbol-function symbol)) kept))))
+    ;; tools/ai/dump-bytecode-functions.txt names the functions which have no
+    ;; native row and would run interpreted.
+    (dolist (name (append
+                   (let (names)
+                     (dolist (line (split-string
+                                    (rdf (expand-file-name "tools/ai/dump-bytecode-functions.txt" root))
+                                    "\n" t))
+                       (unless (eq (aref line 0) ?#) (push (intern line) names)))
+                     names)
+                   '(set-default-toplevel-value
                     custom-add-to-group
                     custom-handle-keyword
                     custom-initialize-reset
@@ -852,13 +914,13 @@ REQUIRED means the package policy selected this source over bytecode."
                     nemacs-runtime-dump-reinit--save-doc-path
                     nemacs-runtime-dump-reinit--finish-path-state
                     nemacs-runtime-dump-reinit--package-paths
-                    nemacs-runtime-dump-reinit))
+                    nemacs-runtime-dump-reinit)))
       (let* ((fn (symbol-function name))
              (body (and (fboundp 'nelisp--closure-cons)
                         (nthcdr 3 (nelisp--closure-cons fn))))
              (record (and body (boundp 'nelisp--fx-table)
                           (gethash body nelisp--fx-table))))
-        (unless (or (member (symbol-name name) pinned)
+        (unless (or (null fn) (member (symbol-name name) pinned)
                     (and (vectorp record) (<= (aref record 1) -16))
                     (subrp fn) (byte-code-function-p fn))
           (unless (byte-code-function-p (byte-compile name))
@@ -872,6 +934,25 @@ REQUIRED means the package policy selected this source over bytecode."
               (let ((entry (assq name (symbol-value table))))
                 (when (and entry (eq (cdr entry) fn))
                   (setcdr entry (symbol-function name)))))))))
+    ;; The native text entries (`nl_fl_w') keep the definitions they replaced
+    ;; in `nelisp--fl-state' and apply them to what they decline.  No compile
+    ;; by name can reach those closures, and the name's FXIR row now belongs to
+    ;; the native entry, so compile them here.
+    (when (and (boundp 'nelisp--fl-state) nelisp--fl-state)
+      (let ((slot 25))
+        (dolist (name emacs-cc-z-textentry-1--names)
+          (let ((old (aref nelisp--fl-state slot)))
+            (when (and (eq (type-of old) 'interpreted-function)
+                       (not (member (symbol-name name) pinned)))
+              (let ((code (byte-compile old)))
+                (unless (byte-code-function-p code)
+                  (error "Failed to byte-compile the replaced definition of %S"
+                         name))
+                (aset nelisp--fl-state slot code))))
+          (setq slot (1+ slot)))))
+    (dolist (cell kept)
+      (when (byte-code-function-p (symbol-function (car cell)))
+        (fset (car cell) (cdr cell))))
     ;; The byte compiler creates a log buffer even for a successful bake.
     ;; Drop its directory binding before killing it so that cold file tests
     ;; do not have to walk an extra buffer-local cell.
@@ -907,6 +988,23 @@ REQUIRED means the package policy selected this source over bytecode."
   (when (fboundp 'auto-coding-alist-lookup)
     (auto-coding-alist-lookup "/nelisp"))
   (nemacs-runtime-dump-reinit--record-load-path root)
+  ;; A vendored library that the bundle compiled into its own directory is
+  ;; still that library.  GNU records the installed file name, and
+  ;; `require-with-check' compares it with what `load-path' finds now.
+  (dolist (history (list load-history
+                         (and (boundp 'nelisp--lh-parked) nelisp--lh-parked)))
+    (dolist (entry history)
+      (when (and (stringp (car entry))
+                 ;; An earlier stage may already have made it tree-relative.
+                 (string-match "\\(\\`\\|/\\)build/[^/]+\\.el\\.bytecode/vendor/"
+                               (car entry))
+                 ;; Only GNU's core ELPA libraries, which packages load with
+                 ;; `require-with-check'.  Other entries must keep naming the
+                 ;; compiled file, which `load' can open again.
+                 (string-match-p
+                  "/\\(xref\\|project\\|eldoc\\|seq\\|flymake\\|jsonrpc\\|external-completion\\)\\.elc?\\'"
+                  (car entry)))
+        (setcar entry (replace-match "\\1vendor/" t nil (car entry))))))
   (nemacs-runtime-dump-reinit--package-paths (file-name-as-directory root) t)
   (setq load-path
         (mapcar (lambda (path)
@@ -923,6 +1021,12 @@ REQUIRED means the package policy selected this source over bytecode."
   (setq nemacs-runtime-dump-reinit--local-path nil
         nemacs-runtime-dump-reinit--path-matches nil)
   (prog1 nil
+    ;; Startup puts *scratch* in `lisp-interaction-mode', and the first
+    ;; activation sets the parents of the Lisp syntax tables.  Do it here:
+    ;; a char table written after the warm-up below makes its entry stale
+    ;; and the first fontification maps the syntax table again.
+    (when (fboundp 'lisp-interaction-mode)
+      (with-temp-buffer (delay-mode-hooks (lisp-interaction-mode))))
     (when (and (boundp 'text-mode-syntax-table)
                (fboundp 'nelisp--char-table-epoch)
                (fboundp 'emacs-font-lock-builtins--no-syntax-delimiters-p))

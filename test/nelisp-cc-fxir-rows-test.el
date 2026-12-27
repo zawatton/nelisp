@@ -16,14 +16,17 @@
       ;; reader builtins (64a75c8e8, e43cfc4a4); ids are reassigned.
       ;; The native editing merge retired three hook runners and added the four
       ;; Lisp references of the hook builtins and three editing helpers.
-      ;; The forward-word gate reader added one row: 1387.
-      (should (= (length rows) 1387))
-      (should (= (length (delete-dups (mapcar #'cadr rows))) 1387))
+      ;; The forward-word gate reader added one row: 1387.  The regeneration
+      ;; at ac5d5d6a9 added the command loop's macro and requeue tests and the
+      ;; redisplay escape test, among others, and retired `delete-region': 1390.
+      ;; Written by repin-fxir-test.sh after each regeneration.
+      (should (= (length rows) 1806))
+      (should (= (length (delete-dups (mapcar #'cadr rows))) 1806))
       (should (eq (nth 6 (car (last rows))) :mutant))
       (should (= (cadr (car (last rows)))
                  (1+ (apply #'max (mapcar #'cadr (butlast rows))))))
       (should (equal (secure-hash 'sha256 (prin1-to-string rows))
-                     "596602606b9a93cef4e6e4064764a87f9d0ba55e6bfd0bafba23dc3b412ca43e")))
+                     "6405547ede9ab5317ad2ae9c7162860e37638c337a064ed34e577589304f2074")))
     (should-not (fboundp 'nelisp-cc-fxir-native-source))))
 
 (ert-deftest nelisp-cc-fxir-rows-win64-retains-word-vm-path ()

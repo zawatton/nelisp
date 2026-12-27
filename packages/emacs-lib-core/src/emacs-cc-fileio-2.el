@@ -2,6 +2,8 @@
 
 ;;; Code:
 
+(defvar emacs-cc-fileio-1--auto-save-failure-time)
+
 (defvar-local emacs-cc-fileio-2--auto-saved-tick nil
   "Modification tick at this buffer's last auto-save.")
 (put 'emacs-cc-fileio-2--auto-saved-tick 'permanent-local t)
@@ -34,7 +36,11 @@
 (unless (fboundp 'set-buffer-auto-saved)
   (defun set-buffer-auto-saved ()
     "Mark current buffer as auto-saved with its current text."
-    (setq emacs-cc-fileio-2--auto-saved-tick (emacs-cc-fileio-2--tick))
+    (setq emacs-cc-fileio-2--auto-saved-tick (emacs-cc-fileio-2--tick)
+          files--auto-save-recorded t)
+    (when (boundp 'buffer-saved-size)
+      (setq buffer-saved-size (save-restriction (widen) (buffer-size))))
+    (setq emacs-cc-fileio-1--auto-save-failure-time nil)
     nil))
 
 (unless (fboundp 'set-file-acl)
@@ -55,7 +61,8 @@
     "Tell Unix to finish all pending disk updates."
     (when (and (fboundp 'executable-find) (executable-find "sync")
                (fboundp 'call-process))
-      (call-process "sync" nil nil nil))
+      (let ((default-directory "/"))
+        (call-process "sync" nil nil nil)))
     nil))
 
 (unless (fboundp 'directory-files-recursively)

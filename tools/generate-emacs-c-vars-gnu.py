@@ -132,6 +132,16 @@ for f, t in text.items():
             v = conv(am.group(1), k)
             if v is None: skipped.append((name, 'initial value computed in C: ' + ' '.join(am.group(1).split())[:60])); continue
         ok.append((name, v, False))
+# syms_of_* make some forwarded variables automatically buffer-local
+# (syntax-propertize--done, deactivate-mark, wrap-prefix, ...).
+symbol_names = {}
+for t in text.values():
+    symbol_names.update(re.findall(r'DEFSYM\s*\(\s*(Q\w+)\s*,\s*"([^"]+)"\s*\)', t))
+auto_local = set()
+for t in text.values():
+    for m in re.finditer(r'Fmake_variable_buffer_local\s*\(\s*(?:intern(?:_c_string)?\s*\(\s*"([^"]+)"\s*\)|(Q\w+))\s*\)', t):
+        name = m.group(1) or symbol_names.get(m.group(2))
+        if name: auto_local.add(name)
 seen = set(); res = []
 for n, v, bl in sorted(ok):
     if n in seen: continue
@@ -157,7 +167,7 @@ with open(OUT, 'w') as o:
                     ";; Leave its provenance to the C variable entry in DOC.\n")
         else:
             o.write(f"(if (boundp '{en}) (internal--define-uninitialized-variable '{en}) (condition-case nil (defvar {en} {v}) (error nil)))\n")
-        if bl: o.write(f"(make-variable-buffer-local '{en})\n")
+        if bl or n in auto_local: o.write(f"(make-variable-buffer-local '{en})\n")
     o.write("\n;; DEFVAR_PER_BUFFER: `kill-local-variable' notifies no watcher for these\n"
             ";; (data.c Fkill_local_variable, SYMBOL_FORWARDED).\n"
             "(dolist (symbol '(" + ' '.join(n for n, _, bl in res if bl) + "))\n"

@@ -191,6 +191,26 @@ Use a small bootstrap fallback for core Latin and formatting characters."
     (when (fboundp 'emacs-redisplay-bidi-resolved-levels)
       (emacs-redisplay-bidi-resolved-levels vpos))))
 
+(unless (fboundp 'emacs-cc-xdisp-1--visible-string)
+  (defun emacs-cc-xdisp-1--visible-string ()
+    "Return the accessible text of the current buffer that is displayed.
+Text made invisible per `buffer-invisibility-spec' is left out, and an
+invisible run with an ellipsis contributes \"...\", as GNU measures it."
+    (let ((pos (point-min)) (end (point-max)) (parts nil) (hidden nil))
+      (if (not (next-char-property-change pos end))
+          (buffer-string)
+        (while (< pos end)
+          (let ((next (next-char-property-change pos end))
+                (inv (invisible-p pos)))
+            (cond ((not inv)
+                   (setq hidden nil)
+                   (push (buffer-substring pos next) parts))
+                  ((and (not (eq inv t)) (not hidden))
+                   (setq hidden t)
+                   (push "..." parts)))
+            (setq pos next)))
+        (apply #'concat (nreverse parts))))))
+
 (unless (fboundp 'buffer-text-pixel-size)
   (defun buffer-text-pixel-size (&optional buffer-or-name window x-limit y-limit)
     "Return the dimensions of whole text of BUFFER-OR-NAME in WINDOW."
@@ -201,7 +221,7 @@ Use a small bootstrap fallback for core Latin and formatting characters."
                     (t nil))))
       (unless (and b (buffer-live-p b))
         (signal 'wrong-type-argument (list 'buffer-live-p buffer-or-name)))
-      (let* ((s (with-current-buffer b (buffer-string)))
+      (let* ((s (with-current-buffer b (emacs-cc-xdisp-1--visible-string)))
              (lines (split-string s "\n" nil)) (wid 0))
         ;; A text terminal measures in columns and lines, as GNU does in
         ;; batch.  A zero width made width-filling loops such as

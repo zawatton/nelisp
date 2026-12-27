@@ -57,12 +57,122 @@
         ((or (< char 32) (= char 127)) (if ctl-arrow 2 4))
         (t (char-width char))))
 
+;; indent.c compute_motion skips invisible text and adds the width of the
+;; overlay strings, without breaking lines inside them.
+(defun emacs-window-builtins--batch-shown-bol (position buffer)
+  "Return the start of the screen line group of POSITION in BUFFER.
+A line whose preceding newline is invisible continues the line before it."
+  (let ((start (nelisp--motion-bol position buffer)))
+    (while (and (> start (point-min))
+                (invisible-p (get-char-property (1- start) 'invisible)))
+      (setq start (nelisp--motion-bol (1- start) buffer)))
+    start))
+
+(defun emacs-window-builtins--batch-shown-eol (position buffer)
+  "Return the first shown newline or the end from POSITION in BUFFER."
+  (let ((end (nelisp--motion-eol position buffer)))
+    (while (and (< end (point-max))
+                (invisible-p (get-char-property end 'invisible)))
+      (setq end (nelisp--motion-eol (1+ end) buffer)))
+    end))
+
+(defun emacs-window-builtins--batch-overlay-widths (start end)
+  "Return (POSITION . COLUMNS) for the overlay strings of START..END."
+  (let (found)
+    (dolist (overlay (overlays-in start (min (point-max) (1+ end))))
+      (let ((window (overlay-get overlay 'window)))
+        (unless (and window (not (eq window (selected-window))))
+          (dolist (entry (list (cons (overlay-start overlay)
+                                     (overlay-get overlay 'before-string))
+                               (cons (overlay-end overlay)
+                                     (overlay-get overlay 'after-string))))
+            (when (and (stringp (cdr entry)) (<= start (car entry))
+                       (<= (car entry) end))
+              (let ((cell (assq (car entry) found))
+                    (width (string-width
+                            (string-replace "\n" "" (cdr entry)))))
+                (if cell
+                    (setcdr cell (+ (cdr cell) width))
+                  (push (cons (car entry) width) found))))))))
+    found))
+
+(defun emacs-window-builtins--batch-shown-p (start end)
+  "Non-nil if START..END holds invisible text or overlay strings."
+  (let ((pos start) found)
+    (while (and (not found) (< pos end))
+      (let ((plist (text-properties-at pos)))
+        (setq found (and plist (or (plist-get plist 'invisible)
+                                   (plist-get plist 'category)))))
+      (unless found
+        (setq pos (or (next-property-change pos nil end) end))))
+    (or found
+        (let ((overlays (overlays-in start (min (point-max) (1+ end)))))
+          (while (and overlays (not found))
+            (let ((overlay (car overlays)))
+              (setq found (or (overlay-get overlay 'invisible)
+                              (overlay-get overlay 'before-string)
+                              (overlay-get overlay 'after-string))
+                    overlays (cdr overlays))))
+          found))))
+
+(defun emacs-window-builtins--batch-shown-layout (start end width column)
+  "Return (FINAL-COLUMN . CONTINUATIONS) for a line with hidden or extra text."
+  (let ((pos start)
+        (next start)
+        (strings (emacs-window-builtins--batch-overlay-widths start end))
+        (tab-offset 0)
+        (tabs (if (<= 1 tab-width 1000) tab-width 8))
+        rows done)
+    (while (not done)
+      (while (and (>= pos next) (not done))
+        (let ((cell (assq pos strings)))
+          (when cell (setq column (+ column (cdr cell)))))
+        (if (>= pos end)
+            (setq done t)
+          (setq next (next-single-char-property-change pos 'invisible nil end))
+          (dolist (cell strings)
+            (when (< pos (car cell) next) (setq next (car cell))))
+          (if (invisible-p (get-char-property pos 'invisible))
+              (setq pos next)
+            (when (= next pos) (setq next (1+ pos)))
+            ;; Leave the loop with NEXT ahead of POS.
+            (setq next (max next (1+ pos)))))
+        (when (>= pos next) nil))
+      (when (and width (> column width))
+        (push pos rows)
+        (setq tab-offset (+ tab-offset width)
+              column (- column width)))
+      (unless done
+        (if (>= pos end)
+            (setq done t)
+          (let* ((char (char-after pos))
+                 (cells (emacs-window-builtins--batch-glyph-width
+                         char (+ tab-offset column) tabs)))
+            (when (and width (> column 0) (> (+ column cells) width))
+              (if (and (< column width) (or (< char 32) (= char 127)))
+                  (progn
+                    (push (1+ pos) rows)
+                    (setq tab-offset (+ tab-offset width)
+                          column (- column width)))
+                (push pos rows)
+                (setq tab-offset (+ tab-offset column)
+                      column 0)))
+            (setq column (+ column cells)
+                  pos (1+ pos))))))
+    (cons column (nreverse rows))))
+
 (defun emacs-window-builtins--batch-line-layout (start end width &optional column)
   "Return (FINAL-COLUMN . CONTINUATIONS) for START..END at screen WIDTH.
 COLUMN starts a fresh motion partway through a logical line."
   (setq column (or column 0))
   (let (rows)
-    (when (and width (< start end))
+    (cond
+     ((and width (emacs-window-builtins--batch-shown-p start end))
+      (let ((shown (emacs-window-builtins--batch-shown-layout
+                    start end width column)))
+        (setq column (car shown)
+              rows (nreverse (cdr shown)))))
+     ((and width (< start end))
       (let* ((text (buffer-substring-no-properties start end))
              (plain (nelisp--string-width-fast text nelisp--format-width-ranges t)))
         (cond
@@ -120,7 +230,7 @@ COLUMN starts a fresh motion partway through a logical line."
                     (setq tab-offset (+ tab-offset column)
                           column 0)))
                 (setq column (+ column cells)
-                      index (1+ index)))))))))
+                      index (1+ index))))))))))
     (cons column (nreverse rows))))
 
 (defun emacs-window-builtins--batch-continued-motion-p (position end buffer width)
@@ -147,8 +257,8 @@ COLUMN starts a fresh motion partway through a logical line."
   (let* ((buffer (current-buffer))
          (minimum (point-min))
          (maximum (point-max))
-         (start (nelisp--motion-bol position buffer))
-         (end (nelisp--motion-eol position buffer))
+         (start (emacs-window-builtins--batch-shown-bol position buffer))
+         (end (emacs-window-builtins--batch-shown-eol position buffer))
          (suffix (and (> lines 0) (> position start)
                       (emacs-window-builtins--batch-continued-motion-p position end buffer width)))
          (after (if suffix
@@ -164,7 +274,7 @@ COLUMN starts a fresh motion partway through a logical line."
         (while (and (> moved lines) (or before (> start minimum)))
           (unless before
             (setq end (1- start)
-                  start (nelisp--motion-bol end buffer)
+                  start (emacs-window-builtins--batch-shown-bol end buffer)
                   before (nreverse (cons start (cdr (emacs-window-builtins--batch-line-layout
                                                     start end width))))))
           (setq here (pop before)
@@ -173,7 +283,7 @@ COLUMN starts a fresh motion partway through a logical line."
         (if after
             (setq here (pop after))
           (setq here (1+ end)
-                end (nelisp--motion-eol here buffer)
+                end (emacs-window-builtins--batch-shown-eol here buffer)
                 after (cdr (emacs-window-builtins--batch-line-layout here end width))))
         (setq moved (1+ moved)))
       (when (< moved lines) (setq here maximum)))
@@ -195,7 +305,8 @@ COLUMN starts a fresh motion partway through a logical line."
            (special (and width (string-match-p "[^\n -~]" text))))
       ;; ASCII layout depends only on the cached width, tab and control
       ;; settings.  Character-width tables may change in place.
-      (unless (and special (string-match-p "[^\0-\177]" text special))
+      (unless (or (and special (string-match-p "[^\0-\177]" text special))
+                  (emacs-window-builtins--batch-shown-p start end))
         (let ((line start) rows)
           (while (< line end)
             (let ((eol (nelisp--motion-eol line buffer)))
@@ -221,7 +332,7 @@ COLUMN starts a fresh motion partway through a logical line."
 
 (defun emacs-window-builtins--batch-cache (width)
   "Return the row cache for the current buffer and layout WIDTH."
-  (let ((signature (list (buffer-chars-modified-tick) (point-min) (point-max)
+  (let ((signature (list (buffer-modified-tick) (point-min) (point-max)
                          width tab-width ctl-arrow emacs-window-builtins--terminal-word-wrap)))
     (unless (equal (car emacs-window-builtins--batch-row-cache) signature)
       (setq emacs-window-builtins--batch-row-cache
@@ -264,7 +375,9 @@ COLUMN starts a fresh motion partway through a logical line."
 
 (defun emacs-window-builtins--batch-motion (position lines width cache)
   "Return (POSITION . ROWS-MOVED) for line motion with CACHE when possible."
-  (or (emacs-window-builtins--batch-cached-motion position lines width cache)
+  ;; Overlays change no tick, so the cached rows are for bare text only.
+  (or (and (null (overlays-in (point-min) (point-max)))
+           (emacs-window-builtins--batch-cached-motion position lines width cache))
       (emacs-window-builtins--batch-motion-scan position lines width)))
 
 (defvar emacs-window-builtins--batch-scroll-row 0)
@@ -273,7 +386,7 @@ COLUMN starts a fresh motion partway through a logical line."
   "Return POSITION's screen row from START, capped at HEIGHT."
   (let ((row 0) (buffer (current-buffer)))
     (while (and (< start position) (< row height))
-      (let* ((end (nelisp--motion-eol start buffer))
+      (let* ((end (emacs-window-builtins--batch-shown-eol start buffer))
              (rows (cdr (emacs-window-builtins--batch-line-layout start end width))))
         (while (and rows (<= (car rows) position) (< row height))
           (setq row (1+ row) rows (cdr rows)))

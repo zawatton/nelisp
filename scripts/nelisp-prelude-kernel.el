@@ -39,6 +39,6 @@ raw syscall result."
     (ptr-write-u64 action 24 0)
     (syscall-direct
      syscall-number
-     signum action 0 (if (eq system-type 'darwin) 0 8) 0 0)))
+     signum action 0 8 0 0)))
 
 ;;; nelisp-prelude-kernel.el ends here

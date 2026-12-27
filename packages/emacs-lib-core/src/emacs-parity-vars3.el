@@ -98,8 +98,11 @@ being applied, but still respect file-local ones."))
 ;; syntax.el reads and sets it but never defines it.
 (unless (boundp 'syntax-propertize--done)
   (defvar syntax-propertize--done -1
-    "Position up to which `syntax-propertize' has run (parity fallback).")
-  (make-variable-buffer-local 'syntax-propertize--done))
+    "Position up to which `syntax-propertize' has run (parity fallback)."))
+;; Also when something else declared it first: a global value would claim
+;; every new buffer is already propertized.
+(make-variable-buffer-local 'syntax-propertize--done)
+(make-variable-buffer-local 'syntax-propertize-function)
 
 (provide 'emacs-parity-vars3)
 

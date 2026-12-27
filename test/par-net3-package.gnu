@@ -1,0 +1,7 @@
+(unsigned-install (((n3-base (1 0) single "Base package 日本" "par" "available") (n3-forged (1 0) single "With another file's signature" "par" "available") (n3-main (2 1) tar "Main package" "par" "available") (n3-unsigned (1 0) single "Without a signature" "par" "available")) (n3-main installed t) ("n3-base-1.0/n3-base-autoloads.el" "n3-base-1.0/n3-base-pkg.el" "n3-base-1.0/n3-base.el" "n3-base-1.0/n3-base.elc" "n3-main-2.1/n3-main-autoloads.el" "n3-main-2.1/n3-main-pkg.el" "n3-main-2.1/n3-main-pkg.elc" "n3-main-2.1/n3-main.el" "n3-main-2.1/n3-main.elc") "main and hello from n3-base 日本" (n3-main n3-base) (n3-main n3-base) t))
+(signed (4 (n3-main installed t) (n3-forged (bad-signature "n3-forged-1.0.el.sig")) (n3-unsigned (error "Unsigned file ‘n3-unsigned-1.0.el’ at https://localhost:PORT/elpa/")) "main and hello from n3-base 日本" ("archives/par/archive-contents.signed" "n3-base-1.0.signed" "n3-base-1.0/n3-base-autoloads.el" "n3-base-1.0/n3-base-pkg.el" "n3-base-1.0/n3-base.el" "n3-base-1.0/n3-base.elc" "n3-main-2.1.signed" "n3-main-2.1/n3-main-autoloads.el" "n3-main-2.1/n3-main-pkg.el" "n3-main-2.1/n3-main-pkg.elc" "n3-main-2.1/n3-main.el" "n3-main-2.1/n3-main.elc") ((n3-main t "installed") (n3-base t "dependency"))))
+(signed-allow-unsigned ((n3-unsigned installed t) (n3-forged (bad-signature "n3-forged-1.0.el.sig")) "hello from n3-unsigned 日本"))
+(signed-no-key (nil 0))
+(async-refresh (t 4))
+(wrong-certificate (nil nil))
+(delete ((n3-base installed t) (nil nil)))

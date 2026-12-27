@@ -9,8 +9,9 @@
 
 (defun emacs-cc-byteorder-1--linux-x86-64-p ()
   "Whether the raw syscall numbers below are valid on this host."
-  (and (eq system-type 'gnu/linux)
-       (equal system-configuration "x86_64-pc-linux-gnu")))
+  (or (eq system-type 'darwin)          ; translated by the runtime
+      (and (eq system-type 'gnu/linux)
+           (equal system-configuration "x86_64-pc-linux-gnu"))))
 
 (defun emacs-cc-byteorder-1--observe ()
   "Return GNU's byteorder code by observing a native integer in memory."

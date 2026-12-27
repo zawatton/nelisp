@@ -3,6 +3,11 @@
 ;; default, which would turn every loop variable into a dynamic one.
 (setq-default lexical-binding t)
 
+;; Since r189 *scratch* starts in `lisp-interaction-mode', as in GNU.  Its
+;; syntax table makes the same word and symbol searches cost up to 34 % less or
+;; 27 % more (r188 in both modes), so the rows keep the mode of their baseline.
+(when (eq major-mode 'lisp-interaction-mode) (fundamental-mode))
+
 ;; Each row is a function `selfgate-ROW' taking an iteration count N.
 ;; lane-selfgate.sh runs every row twice under callgrind, with N = 0 and
 ;; N = the row's count, and reports (Ir(N) - Ir(0)) / N as Ir per call.
@@ -1321,6 +1326,23 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
     (let ((loop (byte-compile (symbol-function 'selfgate-fmt2-plain-loop))))
       (unless (byte-code-function-p loop) (error "Expected a byte-code caller"))
       (selfgate-fmt2-run n loop (concat "abc-" (number-to-string (1- n)))))))
+
+(defvar selfgate-pipe-reply-text "")
+
+(defun selfgate-pipe-reply (n)
+  "Send eight bytes through `cat' and wait for them, N times."
+  (let ((p (make-process :name "selfgate-cat" :command (list "cat")
+                         :coding 'binary :connection-type 'pipe :noquery t
+                         :filter (lambda (_ s)
+                                   (setq selfgate-pipe-reply-text
+                                         (concat selfgate-pipe-reply-text s))))))
+    (dotimes (_ n)
+      (setq selfgate-pipe-reply-text "")
+      (process-send-string p "abcdefgh")
+      (while (< (length selfgate-pipe-reply-text) 8)
+        (accept-process-output p 10)))
+    (delete-process p)
+    (princ "IR-ROW-COMPLETE\n")))
 
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."

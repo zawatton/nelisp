@@ -135,6 +135,15 @@ emacs-cc-census-buffer-w204--skip-syntax	deleted; it was the inert guarded copy 
 emacs-syntax-table--skip-fastmap	deleted; skip-syntax-forward and -backward are builtins (nl_skip_syntax_w)
 emacs-syntax-table--skip-prop-entry	deleted; skip-syntax-forward and -backward are builtins (nl_skip_syntax_w)
 emacs-syntax-table--skip-syntaxes	deleted; skip-syntax-forward and -backward are builtins, and nelisp--skip-syntaxes answers what they decline
+emacs-cc-gnutls-1--processp	gnutls.c primitives are implemented over emacs-tls-ffi (lane net3); no callers remain.
+nelisp--network-listen-any-port	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-connect-nowait	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-delete	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-listen	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-populate	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-signal-refused	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp-process-adapter--drain-and-fire-network	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp-process-adapter--network-process-close	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
 emacs-cc-comp-2--snapshot-subr-arities	runs once, when the compiler file loads, not on a hot path
 emacs-cc-census-buffer-w101--capitalize	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
 emacs-cc-census-buffer-w101--word-character-p	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
@@ -154,6 +163,39 @@ emacs-process--unique-name	runs once per process start, file lock or overridden 
 emacs-subr-extras--process-id-syscall	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 nelisp--lock-file-name	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 nelisp--lock-host	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+emacs-shell-command--replace-region	Deleted by the files2 merge: shell-command inserts as simple.el does and no caller of this helper is left.
+nelisp--memory-full	robust1: runs only to signal GNU's memory_full error, never on a normal path; no native row or byte code.
+emacs-cc-dired-1--attributes-lessp	Deleted by the robust1 merge: file-attributes-lessp compares the names itself, as dired.c does; no caller is left.
+emacs-cc-coding-2--detect-bytes	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-2--iso-detection	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-2--mule-detection	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-2--pair-detection	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--bytes	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--decode-coding-string	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--encode-coding-string	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--eol-decode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--euc-char	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--euc-decode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--euc-encode-char	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--euc-planes	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--japanese-decode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--japanese-encode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--japanese-spec	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--jis7-decode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--jis7-encode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--name-spec	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--registry-spec	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--sjis-char	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--unencodable-p	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--unibyte	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-4--utf-16-decode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-4--utf-16-encode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-4--utf-16-unit	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-coding-systems--find-for-text	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+files--decode-file-bytes	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-z-textentry-1--install	runs once, when emacs-cc-z-textentry-1.el loads and after the category.c install at bake; never on an edit path
+emacs-cc-z-textentry-1--make-state	runs once, inside emacs-cc-z-textentry-1--install
+emacs-edit--forward-word-perbuf	one call of the native scan for the cases the native forward-word declines
 eshell-user-name	alias of user-login-name
 user-login-name	answers once per call from the environment or the user table; no loop
 user-original-login-name	alias of user-login-name
@@ -180,3 +222,82 @@ nelisp--vercmp-order	new; port of filevercmp, only for string-version-lessp; the
 nelisp--vercmp-prefix-length	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
 nelisp--vercmp-run	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
 nelisp-process-result-value	new; runs once per finished process
+emacs-cc-inotify-1--aspects	replaced by emacs-cc-inotify-1--mask, which follows inotify.c
+emacs-cc-census-process-w301--check-mutex	deleted with the inert thread stubs; emacs-cc-thread-1.el implements threads and checks mutexes itself
+nelisp--syntax-current-table	changed only to hand the lookup to emacs-syntax-table-current once the library is loaded; it had no tier before either and runs once per scan, and a pin would add native metadata
+delete-process	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
+emacs-cc-coding-5--source	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
+emacs-cc-coding-6--iso-2022	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
+emacs-cc-gnutls-1--hex	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
+emacs-cc-gnutls-2--aead	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
+emacs-process--decode-call-output	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
+emacs-tls-ffi--ask-nsm	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
+emacs-tls-ffi-int-wide	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
+emacs-tls-ffi-library	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
+files--read-range-windows	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
+nelisp-net--find-function	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
+nelisp-net-install-accessors	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
+nelisp-net-live-processes	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
+nelisp-process-adapter--targets	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
+process-send-eof	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
+emacs-syntax-table--forward-comment-lisp	r189: reference path of the native comment motion; no native row because the native unit's metadata is at its approved ceiling. It runs as byte code.
+files--scan-bytes-by-search	r189: fallback of files--scan-bytes for a runtime without nelisp--scan-file-bytes; the built runtime never calls it
+emacs-cc-coding-3--decode-next	Removed with the old coding-3 codec: its per-unit decode step is done by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+emacs-cc-coding-3--encode-next	Removed with the old coding-3 codec: its per-unit encode step is done by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+emacs-cc-coding-3--japanese-decode-1	Removed: Japanese decoding is done by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+emacs-cc-coding-3--japanese-encode-1	Removed: Japanese encoding is done by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+emacs-cc-coding-3--sjis-decode	Removed: Shift-JIS decoding is done by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--buffer-cookie-coding	Removed: the files code no longer picks the cookie coding itself; coding selection and detection are done by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--char-in-range-p	Removed helper of the old files encodability test, replaced by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--decode-sparse-utf-8	Removed: the files-private UTF-8 decoder is replaced by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--decode-utf-8	Removed: the files-private UTF-8 decoder is replaced by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--decode-utf-8-strictly	Removed: the files-private strict UTF-8 decoder is replaced by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--encodable-p	Removed: the files-private encodability test is replaced by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--round-trip-p	Removed: the files-private round-trip test is replaced by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--utf-8-text-p	Removed: the files-private UTF-8 detection is replaced by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+open-network-stream	Autoload of network-stream, as in GNU 31.1 -Q.
+prettify-special-glyphs-mode	Autoload of disp-table, as in GNU 31.1 -Q.
+standard-display-by-replacement-char	Autoload of disp-table, as in GNU 31.1 -Q.
+display-warning	Byte code: compall-gen gives no row (recompile-differs: the source in special buffers does not recompile to the live byte code).
+process-mark	Byte code through dump-bytecode-functions.txt: compall-gen gives no row (recompile-differs).
+nemacs-runtime-image--record-library-paths	New dump-time helper of nemacs-runtime-image-preload.el, run while the image is made; compall-gen gives no row (source-differs).
+call-shell-region	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-buffer-builtins--delete-region-wrapper	r189: as byte code its name shows up as a command (par-obarray-command-set), and it has no row; delete-region itself stays within its limits.
+emacs-buffer-builtins--ec-current-p	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-buffer-builtins--host-subst-char-in-region	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-buffer-builtins--inherit-insert-around	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-buffer-builtins--insert-char-wrapper	r189: byte code on purpose; native rows for this group made build 16 slower than byte code (prw 16.49M against 15.85M Ir, princ-buffer 80.0k against 71.6k, natcall-varref +48 %).
+emacs-buffer-builtins--public-delete-region	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-buffer-builtins--subst-char-around	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-buffer-builtins--subst-char-region-position	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-cc-charset--CHAR-CHARSET	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-cc-charset--name	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-char-table--primitive-ref	r189: callee of the native syntax rows (skn -20 %, prim1-syntax -14 %, fill-paragraph-ja -10 %); more pins only move the fall to further callees.
+emacs-process--resolve-required-program	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-process-posix--environment-separator	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-special-buffers-display-warning	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-stub--latin-1-eol-type	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+emacs-syntax-table-set-current	r189: callee of the native syntax rows (skn -20 %, prim1-syntax -14 %, fill-paragraph-ja -10 %); more pins only move the fall to further callees.
+files--current-column	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+files--detect-eol	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+internal-temp-output-buffer-show	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+memory-limit	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+momentary-string-display	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+nelisp--cc03-case-text	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+nelisp--cc03-regexp-error	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+nelisp--cc03-regexp-set-end	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+nelisp--cc03-scan	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+nelisp--load-eval-one-form	r189: byte code on purpose; native rows for this group made build 16 slower than byte code (prw 16.49M against 15.85M Ir, princ-buffer 80.0k against 71.6k, natcall-varref +48 %).
+nelisp--load-eval-source-incremental	r189: byte code on purpose; native rows for this group made build 16 slower than byte code (prw 16.49M against 15.85M Ir, princ-buffer 80.0k against 71.6k, natcall-varref +48 %).
+nelisp--load-resolved-file-1	r189: byte code on purpose; native rows for this group made build 16 slower than byte code (prw 16.49M against 15.85M Ir, princ-buffer 80.0k against 71.6k, natcall-varref +48 %).
+nelisp--motion-forward-line	r189: byte code on purpose; native rows for this group made build 16 slower than byte code (prw 16.49M against 15.85M Ir, princ-buffer 80.0k against 71.6k, natcall-varref +48 %).
+nelisp--prn-object	r189: byte code on purpose; native rows for this group made build 16 slower than byte code (prw 16.49M against 15.85M Ir, princ-buffer 80.0k against 71.6k, natcall-varref +48 %).
+parse-partial-sexp	r189: callee of the native syntax rows (skn -20 %, prim1-syntax -14 %, fill-paragraph-ja -10 %); more pins only move the fall to further callees.
+replace-string-in-region	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+string-to-syntax	r189: callee of the native syntax rows (skn -20 %, prim1-syntax -14 %, fill-paragraph-ja -10 %); more pins only move the fall to further callees.
+syntax-table-p	r189: callee of the native syntax rows (skn -20 %, prim1-syntax -14 %, fill-paragraph-ja -10 %); more pins only move the fall to further callees.
+warning-numeric-level	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+warning-suppress-p	r189: byte code in the image (dump-bytecode-functions.txt); without a native row it ran interpreted.
+nelisp--copy-local-file	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
+nelisp-process-buffer-deliver	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
+nelisp-process-buffer-finish	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).

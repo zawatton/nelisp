@@ -212,7 +212,9 @@ meaningful if it refers to a lexically bound variable."
 	buffer-file-format buffer-auto-save-file-format
 	buffer-display-count buffer-display-time
 	enable-multibyte-characters
-	buffer-file-coding-system truncate-lines))
+	buffer-file-coding-system truncate-lines
+	;; buffer.c marks this one itself; the other is simple.el's.
+	kill-buffer-hook major-mode--suspended))
 
 (provide 'base64)
 

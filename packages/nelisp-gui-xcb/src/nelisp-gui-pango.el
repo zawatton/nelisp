@@ -3475,9 +3475,25 @@ contains further splits."
               (puthash key height per-window))
             height))))))
 
+(defvar nelisp-gui-pango--foundry-cache nil
+  "Alist of font family and the foundry Fontconfig gives for it.")
+
+(defun nelisp-gui-pango--foundry (family)
+  "Return FAMILY's foundry as GNU's font names spell it, or \"*\"."
+  (or (cdr (assoc family nelisp-gui-pango--foundry-cache))
+      (let ((foundry (or (and (fboundp 'emacs-font-ffi-fontconfig-match)
+                              (plist-get (emacs-font-ffi-fontconfig-match
+                                          family nil ?a)
+                                         :foundry))
+                         "*")))
+        (push (cons family (format "%s" foundry))
+              nelisp-gui-pango--foundry-cache)
+        (format "%s" foundry))))
+
 (defun nelisp-gui-pango--xlfd-name (family pixel-size weight style)
   "Return a normalized XLFD-style name for realized font attributes."
-  (format "-*-%s-%s-%s-normal-*-%d-*-*-*-m-0-iso10646-1"
+  (format "-%s-%s-%s-%s-normal-*-%d-*-*-*-m-0-iso10646-1"
+          (nelisp-gui-pango--foundry family)
           family
           (cond ((>= weight 700) "bold") ((<= weight 300) "light") (t "regular"))
           (pcase style (1 "oblique") (2 "italic") (_ "normal"))

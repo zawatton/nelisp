@@ -178,6 +178,9 @@ fail the test, not block the ERT run."
               (accept-process-output
                process
                (max 0.01 (min 0.1 (- deadline (float-time))))))
+            ;; An exited process may have output left in its pipe.
+            (unless (process-live-p process)
+              (while (accept-process-output process 0.1)))
             (if (process-live-p process)
                 (progn
                   (delete-process process)

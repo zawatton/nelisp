@@ -110,16 +110,15 @@
                    (nelisp_cons_construct_w value 3 0) 0)
                  3 0) 0))))))
 
-    ;; Recognize commands whose interactive form follows computed documentation.
-    ;; Evaluate the documentation in the defining environment and store its
-    ;; value in the metadata already used for interactive closures.
+    ;; GNU eval.c `Ffunction': evaluate computed documentation in the
+    ;; defining environment and store its value where a docstring (or the
+    ;; OClosure type) is kept.
     (defun nl_sf_lambda_documented_args_w (args env roots)
       (let* ((body (nl_cons_cdr_word args))
              (form (nl_cons_car_word body)))
         (if (and (/= form 0) (= (nl_val_tag form) 7)
                  (let* ((name (nl_cons_car_word form)))
-                   (and (= (nl_val_tag name) 4) (= (sexp-name-eq name ":documentation") 1)))
-                 (= (nl_closure_iform_p (nl_cons_cdr_word body)) 1))
+                   (and (= (nl_val_tag name) 4) (= (sexp-name-eq name ":documentation") 1))))
             (let* ((operands (nl_cons_cdr_word form))
                    (expr (if (= operands 3) 3 (nl_cons_car_word operands))))
               (cond
@@ -134,8 +133,13 @@
                            (rest (nl_cons_cdr_word (nl_cons_cdr_word args)))
                            (doc (nl_sf_lambda_doc_slot_w marker value))
                            (tail (if (= rest 3) (nelisp_cons_construct_w 3 3 0) rest))
+                           ;; A nil value with no interactive form leaves no
+                           ;; docstring slot, as `make-interpreted-closure' does.
                            (normalized (nelisp_cons_construct_w (nl_cons_car_word args)
-                                         (nelisp_cons_construct_w doc tail 0) 0)))
+                                         (if (and (= value 3) (= (nl_closure_iform_p rest) 0))
+                                             tail
+                                           (nelisp_cons_construct_w doc tail 0))
+                                         0)))
                       (seq (ptr-write-u64 roots 0 normalized) normalized)))))))
           args)))
 

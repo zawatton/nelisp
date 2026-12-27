@@ -121,7 +121,7 @@ def run(argv, seconds, label, marker):
     # load-path.  Otherwise they can select the runtime checkout's older
     # library providers instead of this private checkout's source tree.
     library_dirs = sorted((root / 'packages').glob('emacs-lib-*/src'))
-    library_dirs += [root / 'packages/nl-ffi/src']
+    library_dirs += [root / 'packages/nl-ffi/src', root / 'src']
     # The runtime recognizes --cold-load-from only as its first argument.
     startup = ([a for d in library_dirs if d.is_dir() for a in ('-L', str(d))]
                if '--cold-load-from' not in argv else [])

@@ -4,6 +4,7 @@
 (require 'cl-lib)
 (require 'nelisp-aot-compiler)
 (require 'nelisp-asm-x86_64)
+(require 'nelisp-asm-arm64)
 (require 'nelisp-x86-64-decode)
 
 (defun nelisp-signal-compiler--local-p (name)
@@ -89,6 +90,54 @@ closed. Direct branches must target an instruction within the byte slice."
       (unless (memq target starts) (error "Signal branch outside instruction slice: %S" target)))
     count))
 
+(defun nelisp-signal-scan-bytes-arm64 (bytes)
+  "Reject calls, indirect jumps and PC-relative data in the AArch64 BYTES.
+Return the instruction count.  Direct branches must stay inside the slice, and
+the only register branch is the RET that ends the entry."
+  (let ((n (/ (length bytes) 4)))
+    (when (or (= n 0) (/= (% (length bytes) 4) 0)) (error "Truncated signal entry"))
+    (dotimes (i n)
+      (let* ((word (logior (aref bytes (* 4 i)) (ash (aref bytes (+ (* 4 i) 1)) 8)
+                           (ash (aref bytes (+ (* 4 i) 2)) 16)
+                           (ash (aref bytes (+ (* 4 i) 3)) 24)))
+             (top6 (ash word -26))
+             (distance
+              (lambda (shift bits)
+                (let ((v (logand (ash word (- shift)) (1- (ash 1 bits)))))
+                  (if (>= v (ash 1 (1- bits))) (- v (ash 1 bits)) v))))
+             (jump (cond
+                    ((= top6 #x05) (funcall distance 0 26))                  ; B
+                    ((= (logand word #xff000010) #x54000000)                 ; B.cond
+                     (funcall distance 5 19))
+                    ((= (logand word #x7e000000) #x34000000)                 ; CBZ/CBNZ
+                     (funcall distance 5 19))
+                    ((= (logand word #x7e000000) #x36000000)                 ; TBZ/TBNZ
+                     (funcall distance 5 14)))))
+        (cond
+         ((= top6 #x25) (error "Signal forbidden call at %d" (* 4 i)))       ; BL
+         ((= (logand word #xfe000000) #xd6000000)                            ; BR/BLR/RET
+          (unless (and (= word #xd65f03c0) (= i (1- n)))
+            (error "Signal forbidden control flow at %d" (* 4 i))))
+         ((or (= (logand word #x1f000000) #x10000000)                        ; ADR/ADRP
+              (= (logand word #x3b000000) #x18000000))                       ; LDR literal
+          (error "Signal PC-relative operand at %d" (* 4 i)))
+         ((and jump (not (<= 0 (+ i jump) (1- n))))
+          (error "Signal branch outside instruction slice: %S" (+ i jump))))))
+    n))
+
+(defconst nelisp-signal-compiler--arm64-syscalls
+  '((10 . 226) (13 . 134) (14 . 135) (39 . 172) (186 . 178) (231 . 94) (234 . 131))
+  "The allowed system calls of a handler: x86-64 number, arm64 number.
+All seven take the same arguments on both.")
+
+(defun nelisp-signal-compiler--arm64-numbers (form)
+  "Return FORM, a checked and lowered body, with arm64 system call numbers."
+  (cond ((not (consp form)) form)
+        ((eq (car form) 'syscall-direct)
+         `(syscall-direct ,(cdr (assq (cadr form) nelisp-signal-compiler--arm64-syscalls))
+                          ,@(mapcar #'nelisp-signal-compiler--arm64-numbers (cddr form))))
+        (t (mapcar #'nelisp-signal-compiler--arm64-numbers form))))
+
 (defun nelisp-signal-compiler--lower (form)
   "Lower signal-only atomic OR and bounded ownership release to inline code.
 No reader primitive or caller-supplied loop is admitted."
@@ -126,18 +175,24 @@ No reader primitive or caller-supplied loop is admitted."
              (setq ,index (+ ,index 1)))) ,rc))))
    (t (mapcar #'nelisp-signal-compiler--lower form))))
 
-(defun nelisp-signal-compile (params body)
+(defun nelisp-signal-compile (params body &optional arch)
   "Compile a closed BODY to a SysV x86-64 integer leaf entry.
-PARAMS names up to six raw i64 arguments.  Compilation is a host operation;
-none of its allocations occur in the emitted handler.  No reader native added."
+ARCH `aarch64' asks for an AArch64 Linux one instead; BODY still names system
+calls by their x86-64 numbers.  PARAMS names up to six raw i64 arguments.
+Compilation is a host operation; none of its allocations occur in the emitted
+handler.  No reader native added."
   (unless (and (proper-list-p params) (<= (length params) 6)
                (cl-every #'nelisp-signal-compiler--local-p params)
                (= (length params) (length (delete-dups (copy-sequence params)))))
     (error "Invalid signal parameters"))
   (nelisp-signal-compiler--check body params)
   (let* ((nelisp-aot-compiler--runtime-entry-params nil)
+         (arm (eq arch 'aarch64))
+         (lowered (nelisp-signal-compiler--lower body))
          (unit (nelisp-aot-compile-to-link-unit
-                `(defun nl_signal_entry ,params ,(nelisp-signal-compiler--lower body)) :arch 'x86_64 :format 'elf))
+                `(defun nl_signal_entry ,params
+                   ,(if arm (nelisp-signal-compiler--arm64-numbers lowered) lowered))
+                :arch (if arm 'aarch64 'x86_64) :format 'elf))
          (definition (car (plist-get unit :defuns))))
     ;; Metadata rodata is not referenced by text. No relocation/import or writable
     ;; data is permitted, even if a future general compiler starts adding one.
@@ -148,16 +203,23 @@ none of its allocations occur in the emitted handler.  No reader native added."
       (error "Signal entry is not a closed leaf unit"))
     (let ((bytes (substring (plist-get unit :text) (plist-get definition :offset)
                             (+ (plist-get definition :offset) (plist-get definition :size)))))
-      (nelisp-signal-scan-bytes bytes)
+      (if arm (nelisp-signal-scan-bytes-arm64 bytes) (nelisp-signal-scan-bytes bytes))
       bytes)))
 
-(defun nelisp-signal-restorer-bytes ()
-  "Emit a naked Linux x86-64 rt_sigreturn; no function emitter/prologue."
-  (let ((buf (nelisp-asm-x86_64-make-buffer 'sysv)))
-    ;; MOV EAX, imm32 (zero extends RAX), without a function prologue.
-    (nelisp-asm-x86_64--append-bytes buf (unibyte-string #xb8 15 0 0 0))
-    (nelisp-asm-x86_64-syscall buf)
-    (nelisp-asm-x86_64-buffer-bytes buf)))
+(defun nelisp-signal-restorer-bytes (&optional arch)
+  "Emit a naked Linux x86-64 rt_sigreturn; no function emitter/prologue.
+ARCH `aarch64' asks for the AArch64 one.  That kernel uses the restorer of an
+action with SA_RESTORER too, and its own trampoline without."
+  (if (eq arch 'aarch64)
+      (let ((buf (nelisp-asm-arm64-make-buffer)))
+        (nelisp-asm-arm64-mov-imm-z buf 'x8 139)
+        (nelisp-asm-arm64-svc buf 0)
+        (nelisp-asm-arm64-buffer-bytes buf))
+    (let ((buf (nelisp-asm-x86_64-make-buffer 'sysv)))
+      ;; MOV EAX, imm32 (zero extends RAX), without a function prologue.
+      (nelisp-asm-x86_64--append-bytes buf (unibyte-string #xb8 15 0 0 0))
+      (nelisp-asm-x86_64-syscall buf)
+      (nelisp-asm-x86_64-buffer-bytes buf))))
 
 (provide 'nelisp-signal-compiler)
 ;;; nelisp-signal-compiler.el ends here

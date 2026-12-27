@@ -98,21 +98,21 @@ The native `insert` accepts an integer past the last character: `(insert 4194304
 ### labeled-restriction-widen
 
 In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, NeLisp's `widen` removes the labeled restriction and answers `(1 7)` for a buffer of six characters; GNU Emacs answers `(2 4)`.
-### coding-cjk-charsets-missing
+### emacs-mule-malformed-composition
 
-`(encode-coding-string "中" 'big5)` gives bytes in GNU Emacs. NeLisp signals `coding-system-error` for big5, gb2312, gbk, gb18030, euc-kr and utf-7. The Japanese codecs also lack some JIS characters: `(encode-coding-string "€" 'shift_jis)` differs.
+Malformed `emacs-mule` composition sequences (byte 0x80 before random bytes) decode differently for about 1 input in 300: `(decode-coding-string (unibyte-string 128 160 129 242 245 255) 'emacs-mule)` keeps the header bytes in GNU Emacs and composes a `\C-a` in NeLisp. Well formed sequences agree.
 
-### coding-raw-bytes-iso2022-utf16
+### debugger-not-called-on-errors
 
-Raw bytes such as `"\x80\xff"` do not round-trip as in GNU Emacs through iso-2022-jp, euc-jp and utf-16. `(decode-coding-string "\e$B$\"\e(B" 'iso-2022-jp)` does not report the line-end type in `last-coding-system-used`, and utf-16 decoding of an odd number of bytes differs.
+`(let ((debug-on-error t) (debugger (lambda (&rest a) (push a log)))) (condition-case-unless-debug nil (car 1) (error nil)))` calls `debugger` with `(error DATA)` in GNU Emacs; NeLisp never calls it from the evaluator (only the native-code handler port does, `lisp/nelisp-eln-handler-port.el`). GNU calls it where the error is signalled, with the bindings of that place, so the native `signal` path has to look for the handler clause before it unwinds; matching the clause after unwinding would run the debugger with the wrong bindings.
 
-### coding-detection-order
+### debug-on-next-call
 
-`(detect-coding-string "\244\242")` lists `emacs-mule-unix` after `iso-latin-1-unix`; GNU Emacs does not list it. `undecided` detection of a string with a UTF-16 BOM differs.
+`(progn (setq debug-on-next-call t) (f 1))` calls `debugger` with `(t)` before entering `f`, and with `(exit VALUE)` after it, in GNU Emacs; NeLisp ignores the variable. The evaluator would have to read it on every call (the native call path has a debug-policy word at env+112, but nothing sets it from this variable).
 
-### autosave-modified-flag
+### evaluator-depth-count
 
-After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t in NeLisp: there is no auto-save modification tick.
+`max-lisp-eval-depth` counts differently: with the default 1600, `(defun rec (n) (if (= n 0) 0 (1+ (rec (1- n)))))` signals `excessive-lisp-nesting` at `(rec 700)` in GNU Emacs and returns in NeLisp, and `(eval f t)` of 1700 nested `progn` forms signals only in GNU Emacs. `(copy-tree x)` of a list nested 5000 deep signals in GNU Emacs and copies in NeLisp.
 
 ### call-process-directory-program
 
@@ -125,3 +125,82 @@ After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t 
 ### forward-word-unibyte-high-byte
 
 In a unibyte buffer `forward-word` treats a byte above 127 as the Latin-1 character with that code, so `"ab\351cd"` is one word; GNU Emacs treats it as a raw byte, which is no word constituent, and stops at position 3. r187 gives the same answer.
+
+### libxml-parsing-missing
+
+`(libxml-parse-html-region (point-min) (point-max))` and `libxml-parse-xml-region` are not defined: the runtime links no libxml2. Tests of eww that render HTML are skipped.
+
+### network-process-nowait-and-names
+
+`(process-status (make-network-process :name "c" :host 'local :service PORT :nowait t))` is `connect` in GNU Emacs until the connection completes; NeLisp connects before returning and answers `open`. Host names other than `localhost` are not resolved, and an accepted connection has no `:remote` address of its own in `process-contact`.
+
+### public-suffix-list-missing
+
+`(url-domsuf-cookie-allowed-p "fsf.org")` reads `publicsuffix.txt.gz` from `data-directory`, which `vendor/emacs-etc` does not carry; NeLisp signals `(wrong-type-argument stringp nil)` unless the system has its own list.
+
+### regexp-word-end-under-child-syntax-table
+
+In an `emacs-lisp-mode` buffer holding `R A.`, under `(make-syntax-table emacs-lisp-mode-syntax-table)`, searching for `\>`, then `A\>`, then `\>` from the start gives `(2 4 2)` in GNU Emacs and `(2 nil nil)` in NeLisp: the native matcher stops seeing word ends until `nlre-clear-syntax-cache` runs. The maps in `nlre--nat-caps` are unchanged by the failing search, so the stale state is inside the native matcher or its pattern cache (`lisp/nelisp-stdlib-regexp.el`, `lisp/nelisp-cc-jit-regex.el`). `checkdoc` hits this, asking to add an argument that the docstring already names (6 GNU tests of `checkdoc-tests.el`).
+
+### eieio-compat-not-vendored
+
+`(require 'eieio)` in a test signals `file-missing` for `eieio-compat`, and `(require 'package-x)` likewise: neither GNU file is under `vendor/emacs-lisp`. This loses all 40 tests of `eieio-tests.el` and the tests of `package-tests.el` that need `package-x`. It needs the two files vendored, not a native redesign.
+
+### interpreted-closure-env-order-oclosure-slots
+
+`(let ((i 44)) (oct--fst (oclosure-lambda (oct (fst 1) (snd 2)) () (list fst i snd))))`
+answers 1 on GNU and 44 here. `oclosure--get` indexes the closure's
+environment, and GNU (through `cconv-make-interpreted-closure`) puts the slot
+variables named by the body's leading `(if t nil SLOT...)` first; the native
+capture does not order them. Seen in oclosure-tests.el (3 tests). The fix
+belongs in the native closure capture (lisp/nelisp-cc-sf-lambda.el).
+### load-no-eager-macroexpansion
+
+`load` of a source file expands macros only when a function is called, except in files with `loop` forms. A macro that reads the loading context therefore sees the caller's. After loading `a.el` that holds `(defmacro my-m () (list 'quote load-file-name))` and `(defun my-f () (my-m))`, `(my-f)` called from `b.el` answers `b.el`; GNU Emacs answers `a.el`. `ert-resource-directory` is such a macro, so ten tests of `calendar/icalendar-tests.el` look for their resources in the wrong directory.
+
+### char-table-is-a-vector
+
+`(vectorp (make-char-table 'x))` is t; GNU Emacs answers nil. A char-table needs an object type of its own.
+
+### pty-process-tty-name
+
+`process-tty-name` of a process made with `:connection-type 'pty` is nil; GNU Emacs answers the terminal's name. The spawn primitive does not return it.
+
+### keyboard-macro-playback
+
+`execute-kbd-macro` puts the whole macro into `unread-command-events`, so `executing-kbd-macro-index` and `num-input-keys` stay 0: a `pre-command-hook` sees 0 and 0 where GNU Emacs shows 1 and 1, then 2 and 2. A command that edits `executing-kbd-macro` during playback has no effect, and `kmacro-step-edit-macro` asks no questions (ten tests of `kmacro-tests.el`). The event reader has to take events from the macro at the index.
+
+### missing-public-suffix-list
+
+The vendored `etc/` has no `publicsuffix.txt.gz`, so `(url-domsuf-parse-file)` signals `(wrong-type-argument stringp nil)`; tests in `url/` and `international/textsec-tests.el` fail through it. The file has to be added under `vendor/`.
+
+### subr-is-a-cons
+
+A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t and its `car` is the symbol `builtin`, where GNU Emacs has an opaque subr object. GNU code that asks `(consp def)` before `subrp` takes the wrong branch; `describe-function` calls `car` "a builtin" instead of "a primitive-function".
+### ascii-strings-are-unibyte
+
+`(multibyte-string-p (with-temp-buffer (insert "a") (buffer-string)))` is t in GNU and nil here, as is `(multibyte-string-p (string-to-multibyte "a"))`: a string has no flag of its own. So `(concat (buffer-string) (unibyte-string 195))` gives the character 195 where GNU gives the raw byte 4194243.
+
+### iso-2022-missing
+
+`(decode-coding-string "a" 'iso-2022-7bit)` signals `coding-system-error` here; ecomplete reads its database with that coding system.
+
+### invocation-name-not-emacs
+
+`(call-process (concat invocation-directory invocation-name) nil t nil "-Q" "-batch" "-l" "erc" "-eval" "(princ 1)")` prints the usage line of the bare binary: it neither restores the runtime dump nor takes these options. `bin/nemacs` does, but is not what `invocation-name` names.
+
+### srecode-templates-missing
+
+`(srecode-load-tables-for-mode 'srecode-template-mode)` finds nothing: `vendor/emacs-etc` has no `srecode/` directory.
+
+### bytecomp-preloaded-compiler-macros
+
+`(byte-compile '(lambda () (backward-char)))` differs from a GNU Emacs that has only loaded what `-Q -batch` loads: `bytecomp` is preloaded here, so `backward-char` already carries its compiler macro (`byte-opt.el`) and interpreted code expands it, where GNU has none until `bytecomp` is loaded. `test/par-json-motion.el` fails through it.
+
+### handler-bind-runs-after-unwinding
+
+`(catch 'x (handler-bind ((error (lambda (_) (throw 'x (boundp 'v))))) (let ((v 1)) (defvar v) (signal 'error nil))))` is t in GNU and nil here: `handler-bind-1` runs the handler after the stack between the signal and the handler frame is unwound, GNU runs it inside the signal. `test/par-langs2-tools.el` fails through it.
+
+### raw-closure-environment-special-names
+
+The environment a closure captures, read raw, holds names of special variables which GNU does not show: `((a . 1) nv-s1 nv-ns1)` for `((a . 1))` (`test/par-nested-env2`, rows KD; `test/par-startup`, the "env raw" rows). `test/par-nested-env`, row "big call twice", gives `(t t nil)` for `(t t t)`; its cause is not known. All three rows differ since r187 at the latest.

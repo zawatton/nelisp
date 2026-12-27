@@ -103,24 +103,16 @@ criterion 15: the release cadence differs from NeLisp core).")
      (dup2 . 33) (fork . 57) (execve . 59) (exit . 60)
      (wait4 . 61) (kill . 62) (fcntl . 72) (pipe . 22)
      (stat . 4) (fstat . 5) (getpid . 39)
-     (getcwd . 79) (chdir . 80) (rmdir . 84) (symlink . 88))
-    (darwin
-     (read . 3) (write . 4) (open . 5) (close . 6)
-     (fork . 2) (execve . 59) (exit . 1) (wait4 . 7)
-     (kill . 37) (dup2 . 90) (fcntl . 92) (poll . 230)
-     (mmap . 197) (munmap . 73) (mprotect . 74)
-     (stat . 188) (fstat . 189) (getpid . 20)
-     ;; chdir(2) = 12, symlink(2) = 57, rmdir(2) = 137 on macOS.
-     ;; getcwd is NOT a simple syscall on macOS (it is implemented in
-     ;; libc via __getcwd / getdirentries64); omit from this table and
-     ;; use the host fallback path on Darwin.
-     (chdir . 12) (symlink . 57) (rmdir . 137)))
+     (getcwd . 79) (chdir . 80) (rmdir . 84) (symlink . 88)))
   "Portable syscall-name to target-number table.
 
 This is deliberately small: it covers the file/process/event-loop surface used
 by `nelisp-sys' and `nelisp-process'.  Callers should resolve by symbolic name
 through `nelisp-sys-syscall-number' / `nelisp-sys-syscall' rather than embedding
-Linux or Darwin numbers in package code.")
+Linux or Darwin numbers in package code.
+
+macOS has no row: the runtime speaks the Linux numbers there too and turns
+them into calls of libSystem.")
 
 (defvar nelisp-sys--cstring-array-owners (make-hash-table :test 'eql)
   "Pointer array ownership table for `nelisp-sys-cstring-array'.")
@@ -157,7 +149,8 @@ NAME may be a symbol or string.  PLATFORM defaults to
 available for the requested platform."
   (let* ((key (if (symbolp name) name (intern name)))
          (plat (or platform (nelisp-sys-current-platform)))
-         (table (cdr (assq plat nelisp-sys--portable-syscall-table)))
+         (table (cdr (assq (if (eq plat 'darwin) 'gnu/linux plat)
+                           nelisp-sys--portable-syscall-table)))
          (entry (assq key table)))
     (unless entry
       (signal 'nelisp-sys-error

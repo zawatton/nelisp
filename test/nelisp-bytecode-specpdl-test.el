@@ -80,10 +80,14 @@
      (spd--install ,names (lambda () ,@body))))
 
 (defun spd--install (names thunk)
-  (let ((saved (mapcar (lambda (n) (cons n (and (fboundp n) (symbol-function n)))) names)))
+  ;; The model's symbols carry no watcher, so the unbinders' notification
+  ;; step (`wf_bytecode_w_lean_notify') has nothing to do.
+  (let* ((names (cons 'wf_bytecode_w_lean_notify names))
+         (saved (mapcar (lambda (n) (cons n (and (fboundp n) (symbol-function n)))) names)))
     (unwind-protect
         (progn
-          (dolist (n names)
+          (fset 'wf_bytecode_w_lean_notify (lambda (&rest _) 0))
+          (dolist (n (cdr names))
             (fset n (eval (cons 'lambda (cddr (sst--host-form (sst--function n)))) t)))
           (funcall thunk))
       (dolist (s saved) (if (cdr s) (fset (car s) (cdr s)) (fmakunbound (car s)))))))

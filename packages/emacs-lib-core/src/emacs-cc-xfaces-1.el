@@ -68,7 +68,9 @@
   (defun color-values-from-color-spec (spec)
     "Parse color SPEC as a numeric color and return (RED GREEN BLUE)."
     (unless (stringp spec) (signal 'wrong-type-argument (list 'stringp spec)))
-    (let ((case-fold-search nil))
+    ;; A primitive in GNU: the caller's match data stays as it was.
+    (save-match-data
+     (let ((case-fold-search nil))
       (cond
        ;; #RGB, #RRGGBB, #RRRGGGBBB or #RRRRGGGGBBBB: the digits split in three equal parts.
        ((and (string-match "\\`#[[:xdigit:]]+\\'" spec)
@@ -87,7 +89,7 @@
        ((string-match "\\`rgbi:\\([0-9.]+\\)/\\([0-9.]+\\)/\\([0-9.]+\\)\\'" spec)
         (let ((parts (mapcar #'string-to-number (list (match-string 1 spec) (match-string 2 spec) (match-string 3 spec)))))
           (when (and (<= 0 (car parts) 1) (<= 0 (cadr parts) 1) (<= 0 (caddr parts) 1))
-            (mapcar (lambda (n) (round (* n 65535))) parts))))))))
+            (mapcar (lambda (n) (round (* n 65535))) parts)))))))))
 (unless (fboundp 'face-attributes-as-vector)
   (defun face-attributes-as-vector (plist)
     "Return a vector of face attributes corresponding to PLIST."

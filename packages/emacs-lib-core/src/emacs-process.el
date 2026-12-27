@@ -381,19 +381,29 @@ buffer and name live on the core plist, never in this layer's metadata."
 
 (defun emacs-process--unique-name (name)
   "Return NAME, or NAME<N> when a live process already has it (GNU)."
-  (if (not (and (stringp name) (fboundp 'get-process)))
+  (if (not (and (stringp name) (fboundp 'process-list)))
       name
-    (let ((candidate name) (n 0))
-      (while (get-process candidate)
+    ;; List the names once: `get-process' for every candidate rebuilds the
+    ;; process list each time, which is cubic over many connections.
+    (let ((taken (mapcar #'process-name (process-list)))
+          (candidate name) (n 0))
+      (while (member candidate taken)
         (setq n (1+ n) candidate (format "%s<%d>" name n)))
       candidate)))
 
-(defun emacs-process--native-start (name buffer command filter sentinel &optional pty stderr)
-  "Start native NeLisp COMMAND and attach Emacs metadata."
+(defun emacs-process--native-start (name buffer command filter sentinel
+                                         &optional pty stderr encode)
+  "Start native NeLisp COMMAND and attach Emacs metadata.
+ENCODE, if non-nil, turns each program argument into the bytes the child gets."
   (let* ((name (emacs-process--unique-name name))
          (command (and command
-                       (cons (emacs-process--resolve-program (car command))
-                             (cdr command))))
+                       (let ((program (emacs-process--resolve-program
+                                       (car command))))
+                         (cons program (emacs-process--image-args
+                                        program (cdr command))))))
+         (argv (if (and command encode)
+                   (cons (car command) (mapcar encode (cdr command)))
+                 command))
          (launcher (cond
                     ((fboundp 'nelisp-process-start-process)
                      'nelisp-process-start-process)
@@ -408,22 +418,24 @@ buffer and name live on the core plist, never in this layer's metadata."
                               (if (emacs-process--fallback-buffer stderr)
                                   (let ((started
                                          (emacs-process-windows-spawn-separate
-                                          command (emacs-process--sync-cwd))))
+                                          argv (emacs-process--sync-cwd))))
                                     (setq win-stderr (cdr started))
                                     (car started))
                                 (emacs-process-windows-spawn
-                                 command (emacs-process--sync-cwd))))
+                                 argv (emacs-process--sync-cwd))))
                              (pty (emacs-process-posix-spawn-pty
-                                   command stderr (emacs-process--call-process-cwd)))
-                             ((and (eq system-type 'gnu/linux)
+                                   argv stderr (emacs-process--call-process-cwd)
+                                   (car (memq pty '(input output)))))
+                             ((and (memq system-type '(gnu/linux darwin))
                                    (fboundp 'syscall-direct)
                                    (fboundp 'emacs-process-posix-spawn-pipe))
                               (emacs-process-posix-spawn-pipe
-                               command stderr (emacs-process--call-process-cwd)))
-                             (t (apply launcher (emacs-process--cwd-command command))))))
+                               argv stderr (emacs-process--call-process-cwd)))
+                             (t (apply launcher (emacs-process--cwd-command argv))))))
          (stderr-fd (and process (emacs-process--native-metadata process :stderr-fd)))
          (pty-master (and process (emacs-process--native-metadata process :pty-master)))
          (tty-name (and process (emacs-process--native-metadata process :tty-name)))
+         (stdin-pipe (and process (emacs-process--native-metadata process :stdin-pipe)))
          (nonblocking-output (and process (emacs-process--native-metadata
                                            process :nonblocking-output)))
          (adaptive-mode (and (boundp 'process-adaptive-read-buffering)
@@ -446,14 +458,24 @@ buffer and name live on the core plist, never in this layer's metadata."
              :sentinel sentinel
              :pty-master pty-master
              :tty-name tty-name
+             :stdin-pipe stdin-pipe
              :nonblocking-output nonblocking-output
              :stderr-fd stderr-fd
              :win-stderr win-stderr
              :stderr-buffer (emacs-process--fallback-buffer stderr)
+             :stderr-pipe (and (fboundp 'nelisp-process-buffer-p)
+                               (nelisp-process-buffer-p stderr)
+                               stderr)
              :adaptive-read-mode adaptive-mode
              :pidfd (and (integerp pidfd) (>= pidfd 0) pidfd)
              :sentinel-fired nil
-             :deleted nil)))
+             :deleted nil))
+      ;; A pipe process given as :stderr receives this child's error output
+      ;; and is closed, sentinel and all, when the child ends.
+      (when (and (fboundp 'nelisp-process-buffer-p)
+                 (nelisp-process-buffer-p stderr))
+        (process-put process :stderr-channel stderr)
+        (process-put stderr :owner process)))
     process))
 
 (defun emacs-process--native-adaptive-note-read (process byte-count)
@@ -528,7 +550,8 @@ buffer and name live on the core plist, never in this layer's metadata."
                              (fboundp 'emacs-process-windows-read))
                         ;; Never issue a blocking read on an empty pipe.
                         (emacs-process-windows-read process 4096)
-                      (nelisp-process-read-output process 4096)))
+                      ;; Raw bytes: decoding happens below.
+                      (nelisp-process-read-output process 4096 t)))
         ;; Windows children write ANSI/OEM bytes with CRLF line ends; decode
         ;; incrementally, holding an incomplete trailing character.
         (when (and (eq system-type 'windows-nt)
@@ -543,25 +566,84 @@ buffer and name live on the core plist, never in this layer's metadata."
             (emacs-process--native-adaptive-note-read
              process (if (fboundp 'string-bytes) (string-bytes chunk)
                        (length chunk))))
-          (when (fboundp 'emacs-process-coding-get)
-            (setq chunk (emacs-process-coding-convert
-                         chunk (car (emacs-process-coding-get process)) nil)))
           (setq observed t)
-          (save-current-buffer
-            (save-match-data
-              (if (functionp filter)
-                  (let ((inhibit-quit t) (last-nonmenu-event t))
-                    (funcall filter process chunk))
-                ;; GNU's default filter inserts at the process mark and
-                ;; advances it.
-                (if (and buffer (buffer-live-p buffer)
-                         (fboundp 'nelisp-process-buffer-insert))
-                    (nelisp-process-buffer-insert process chunk)
-                  (when (and buffer (buffer-live-p buffer))
-                    (with-current-buffer buffer
-                      (goto-char (point-max))
-                      (insert chunk))))))))))
+          (emacs-process--native-deliver
+           process (emacs-process--native-decode process chunk) buffer filter))))
     observed))
+
+(defun emacs-process--native-plain-p (chunk coding carry)
+  "Non-nil if decoding CHUNK from CODING with state CARRY would not change it."
+  (and (> (length chunk) 0)
+       (= (length (aref carry 0)) 0)
+       (if (memq coding '(binary no-conversion))
+           ;; The bytes of the process are the text.
+           (not (multibyte-string-p chunk))
+         (and (memq coding '(utf-8-unix undecided-unix undecided))
+              (not inhibit-eol-conversion)
+              ;; ASCII without NUL, CR, SO, SI and ESC.
+              (not (string-match-p "[^\001-\014\020-\032\034-\177]" chunk))))))
+
+(defun emacs-process--native-decode (process chunk &optional last)
+  "Decode CHUNK of PROCESS's standard output; LAST says it ends the output.
+The coding system found is kept in the process and in
+`last-coding-system-used', as process.c does."
+  (if (not (fboundp 'emacs-process-coding-decode))
+      chunk
+    (if (and (eq system-type 'windows-nt)
+             (fboundp 'emacs-process-windows-decode-chunk))
+        (emacs-process-coding-convert
+         chunk (car (emacs-process-coding-get process)) nil)
+      (let* ((pair (emacs-process-coding-get process))
+             (carry (or (emacs-process--native-metadata process :carry)
+                        (let ((new (vector "" nil nil)))
+                          (emacs-process--native-set-metadata process :carry new)
+                          new)))
+             (result (if (emacs-process--native-plain-p chunk (car pair) carry)
+                         ;; Nothing to decode; only the end of line of
+                         ;; `undecided' is found from the first newline.
+                         (progn
+                           (aset carry 2 t)
+                           (cons chunk
+                                 (if (and (eq (car pair) 'undecided)
+                                          (string-search "\n" chunk))
+                                     'undecided-unix
+                                   (car pair))))
+                       (emacs-process-coding-decode chunk (car pair) carry last))))
+        (setq last-coding-system-used (cdr result))
+        (unless (and (eq (car pair) (cdr result)) (cdr pair))
+          (emacs-process--native-set-metadata
+           process :coding
+           (cons (cdr result)
+                 (or (cdr pair)
+                     (emacs-process-coding-with-eol (cdr result) 0)))))
+        (car result)))))
+
+(defun emacs-process--native-deliver (process chunk buffer filter)
+  "Give the decoded CHUNK of PROCESS's output to FILTER or BUFFER."
+  (when (> (length chunk) 0)
+    (save-current-buffer
+      (save-match-data
+        (if (functionp filter)
+            (let ((inhibit-quit t) (last-nonmenu-event t))
+              (funcall filter process chunk))
+          ;; GNU's default filter inserts at the process mark and
+          ;; advances it.
+          (if (and buffer (buffer-live-p buffer)
+                   (fboundp 'nelisp-process-buffer-insert))
+              (nelisp-process-buffer-insert process chunk)
+            (when (and buffer (buffer-live-p buffer))
+              (with-current-buffer buffer
+                (goto-char (point-max))
+                (insert chunk)))))))))
+
+(defun emacs-process--native-flush-output (process)
+  "Decode what is left of PROCESS's output now that it has ended."
+  (let ((carry (emacs-process--native-metadata process :carry))
+        (filter (emacs-process--native-metadata process :filter)))
+    (when (and carry (> (length (aref carry 0)) 0) (not (eq filter t)))
+      (emacs-process--native-deliver
+       process (emacs-process--native-decode process "" t)
+       (emacs-process--native-metadata process :buffer) filter))))
 
 (defun emacs-process--native-drain-stderr (process)
   "Drain a separate nonblocking stderr pipe before the terminal sentinel.
@@ -569,6 +651,8 @@ The descriptor is independent of stdout readiness.  Close it at EOF or
 explicit deletion, retaining NUL bytes and the requested buffer boundary."
   (let ((fd (emacs-process--native-metadata process :stderr-fd))
         (buffer (emacs-process--native-metadata process :stderr-buffer))
+        ;; A pipe process given as :stderr receives the output itself.
+        (pipe (emacs-process--native-metadata process :stderr-pipe))
         (observed (and (emacs-process--native-metadata process :win-stderr)
                        (emacs-process-windows-drain-stderr process))))
     (when (integerp fd)
@@ -581,13 +665,23 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
                ((> count 0)
                 (setq observed t)
                 (let ((chunk (ptr-read-bytes pointer count)))
-                  (when (fboundp 'emacs-process-coding-get)
-                    (setq chunk (emacs-process-coding-convert
-                                 chunk (car (emacs-process-coding-get process)) nil)))
-                  (when (and buffer (buffer-live-p buffer))
+                  (when (fboundp 'emacs-process-coding-decode)
+                    (let ((carry (or (emacs-process--native-metadata
+                                      process :stderr-carry)
+                                     (let ((new (vector "" nil nil)))
+                                       (emacs-process--native-set-metadata
+                                        process :stderr-carry new)
+                                       new))))
+                      (setq chunk (car (emacs-process-coding-decode
+                                        chunk
+                                        (car (emacs-process-coding-get process))
+                                        carry)))))
+                  (cond
+                   (pipe (nelisp-process-buffer-deliver pipe chunk))
+                   ((and buffer (buffer-live-p buffer))
                     (with-current-buffer buffer
                       (let ((inhibit-read-only t))
-                        (goto-char (point-max)) (insert chunk))))))
+                        (goto-char (point-max)) (insert chunk)))))))
                ((= count -4) (setq count 1)) ; EINTR
                ((= count -11))              ; EAGAIN: try at the next pump
                (t
@@ -615,7 +709,7 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
     (when (integerp fd)
       (if (and (fboundp 'emacs-process-posix--available-p)
                (emacs-process-posix--available-p))
-          (emacs-process-posix--syscall 3 #x2000006 fd 0 0)
+          (emacs-process-posix--syscall 3 fd 0 0)
         (syscall-direct 3 fd 0 0 0 0 0))
       (emacs-process--native-set-metadata process :stderr-fd nil))))
 
@@ -700,6 +794,7 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
               (progn
                 (when (emacs-process--native-drain-output process)
                   (setq output-observed t))
+                (emacs-process--native-flush-output process)
                 (when (emacs-process--native-drain-stderr process)
                   (setq output-observed t)))
             ;; An output filter can signal or quit while doing the final read.
@@ -720,6 +815,13 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
                       delete-exited-processes)
               (emacs-process--native-set-metadata process :registry-retired t))))
         (emacs-process--native-invoke-sentinel process event state)
+        ;; A pipe process given as :stderr ends with its child, after the
+        ;; child's own sentinel.
+        (let ((pipe (and (memq state '(exit signal))
+                         (emacs-process--native-metadata process :stderr-pipe))))
+          (when pipe
+            (emacs-process--native-set-metadata process :stderr-pipe nil)
+            (nelisp-process-buffer-finish pipe)))
         ;; A core buffer pipe given as :stderr is closed (and notified) with
         ;; the terminal event, whichever layer observes it first.
         (when (and (memq state '(exit signal))
@@ -808,7 +910,7 @@ ADAPTIVE-GENERAL-WAIT allows one pending read defer for unselected output."
              (= (aref process 3) 0))
     ;; SIGTERM can remain pending forever in a stopped child, or be caught.
     (let* ((pid (emacs-process--native-pid process))
-           (group (emacs-process-posix--syscall 121 #x2000097 pid 0 0)))
+           (group (emacs-process-posix--syscall 121 pid 0 0)))
       (emacs-process-posix--signal (if (= group pid) (- group) pid) 'KILL)))
   (when (fboundp 'nelisp-process-close-stdin)
     (ignore-errors (nelisp-process-close-stdin process)))
@@ -992,7 +1094,9 @@ would misread it as a destination list."
   "Return the stderr destination part of call-process DESTINATION, if any."
   (and (emacs-process--destination-list-p destination)
        (not (eq (car destination) :file))
-       (cadr destination)))
+       ;; GNU also takes the dotted pair (BUFFER . t), mixing stderr in.
+       (let ((rest (cdr destination)))
+         (if (consp rest) (car rest) rest))))
 
 (defun emacs-process--buffer-by-name (name)
   "Return the buffer named NAME, creating it, in the current buffer layer.
@@ -1038,6 +1142,7 @@ nil because file output is handled separately."
     (nl-write-file file text))
    ((fboundp 'write-region)
     (with-temp-buffer
+      (set-buffer-multibyte (multibyte-string-p text))
       (insert text)
       (write-region (point-min) (point-max) file nil 'silent)))
    (t
@@ -1168,6 +1273,27 @@ does, the directory is expanded first, so ~/... works."
                         default-directory))))
       directory)))
 
+(defun emacs-process--environment-command (command)
+  "Return COMMAND wrapped so the child gets `process-environment'.
+The native process start passes on the startup environment, so a
+different one is spelled out to env(1).  As in GNU callproc.c the first
+entry for a variable wins and an entry without `=' unsets it."
+  (if (or (eq system-type 'windows-nt)
+          (not (boundp 'nelisp--initial-environment))
+          (equal process-environment nelisp--initial-environment))
+      command
+    (let ((entries process-environment)
+          (seen nil)
+          (result nil))
+      (while (and (consp entries) (stringp (car entries)))
+        (let* ((entry (pop entries))
+               (equals (string-search "=" entry))
+               (name (if equals (substring entry 0 equals) entry)))
+          (unless (or (equal name "") (member name seen))
+            (push name seen)
+            (when equals (push entry result)))))
+      (append (list "/usr/bin/env" "-i") (nreverse result) command))))
+
 (defun emacs-process--call-process-command (program infile destination args cwd)
   "Build the synchronous child argv, using one shell for fd setup and CWD.
 The process-start pipe already merges stderr into stdout.  Directory and
@@ -1181,7 +1307,7 @@ redirection paths are positional parameters, so the shell does not parse them."
                    (not (eq (car destination) :file))
                    (null stderr))))
          (discard (eq destination 0))
-         (command (cons program args)))
+         (command (emacs-process--environment-command (cons program args))))
     (if (or cwd infile redirect-error discard)
         (append
          (list emacs-process-shell-file-name
@@ -1268,10 +1394,8 @@ existing wait and drain order.  Windows has its own backend."
          ;; directory without a shell. The spawn path still requires direct
          ;; execution, default stdin and merged output; all other cases keep
          ;; the established pipe backend and its redirection behavior.
-         (raw (or (emacs-process--call-process-target-file destination)
-                  ;; An explicit coding is applied by the caller to the
-                  ;; bytes the child wrote.
-                  coding-system-for-read))
+         ;; The callers decode the bytes the child wrote.
+         (raw t)
          (discard-stderr
           (and (emacs-process--destination-list-p destination)
                (not (eq (car destination) :file))
@@ -1285,16 +1409,26 @@ existing wait and drain order.  Windows has its own backend."
                         program args spawn-directory discard-stderr
                         (not same-directory))))
          (proc (or fast-proc
-                   (apply #'nelisp-process-start
-                          (emacs-process--call-process-command
-                           program infile destination args fallback-cwd)))))
+                   (let ((command (emacs-process--call-process-command
+                                   program infile destination args
+                                   fallback-cwd)))
+                     ;; The spawn path builds the child's environment from
+                     ;; `process-environment'; `nelisp-process-start' hands
+                     ;; on the one this process started with.
+                     (or (and (fboundp 'emacs-process-posix-spawn-capture)
+                              (funcall 'emacs-process-posix-spawn-capture
+                                       (car command) (cdr command)
+                                       spawn-directory nil
+                                       (not same-directory)))
+                         (apply #'nelisp-process-start command))))))
       (unwind-protect
           (progn
             (when (fboundp 'nelisp-process-close-stdin)
               (nelisp-process-close-stdin proc))
             (let* ((blocking
-                    (and (eq system-type 'gnu/linux)
-                         (string-prefix-p "x86_64" system-configuration)
+                    (and (or (eq system-type 'darwin)
+                             (and (eq system-type 'gnu/linux)
+                                  (string-prefix-p "x86_64" system-configuration)))
                          (emacs-process--native-process-p proc)
                          (let* ((fd (aref proc 2))
                                 (flags (syscall-direct 72 fd 3 0 0 0 0)))
@@ -1330,6 +1464,9 @@ nil for DESTINATION 0, as GNU does.  See `emacs-process--standalone-run'
 for the capture mechanism."
   (when (fboundp 'emacs-process-builtins-check-call-arguments)
     (emacs-process-builtins-check-call-arguments program infile destination args))
+  (when (and args (fboundp 'emacs-process-coding-encode-arguments))
+    (setq args (emacs-process-coding-encode-arguments
+                (list 'call-process program infile destination nil) args)))
   (when infile
     ;; GNU callproc.c expands INFILE and opens it before forking.
     (setq infile (expand-file-name infile))
@@ -1348,12 +1485,14 @@ for the capture mechanism."
                         (cons program args)
                       (emacs-process--call-process-command
                        program (or infile "/dev/null") 0 args cwd))))
-      (make-process :name "call-process" :command command
-                    :connection-type 'pipe
-                    :sentinel (lambda (process _event)
-                                (unless (process-live-p process)
-                                  (delete-process process)))
-                    :noquery t)
+      (emacs-process--native-set-metadata
+       (make-process :name "call-process" :command command
+                     :connection-type 'pipe
+                     :sentinel (lambda (process _event)
+                                 (unless (process-live-p process)
+                                   (delete-process process)))
+                     :noquery t)
+       :unlisted t)
       nil))
    ((and (null infile) (null destination) (eq system-type 'gnu/linux)
          (fboundp 'nelisp--process-redirection)
@@ -1385,11 +1524,35 @@ for the capture mechanism."
     (let* ((result (emacs-process--standalone-run
                     program infile destination args))
            (out (cdr result)))
-      (when (and coding-system-for-read (> (length out) 0))
-        (setq out (decode-coding-string out coding-system-for-read)))
+      (setq out (emacs-process--decode-call-output
+                 out program infile destination args))
       (when (> (length out) 0)
         (emacs-process--insert-call-process-output destination out))
       (emacs-process--result-value (car result))))))
+
+(defun emacs-process--decode-call-output (output program infile destination args)
+  "Decode the OUTPUT bytes of PROGRAM for DESTINATION, as callproc.c does.
+INFILE and ARGS are the rest of the `call-process' arguments.  Output that
+goes to a file or nowhere is left alone."
+  (let ((target (and (not (emacs-process--call-process-target-file destination))
+                     (emacs-process--call-process-target-buffer destination))))
+    (if (or (not target)
+            (not (fboundp 'emacs-process-coding-decode))
+            (and (eq system-type 'windows-nt)
+                 (not coding-system-for-read)))
+        output
+      (let* ((coding (emacs-process-coding-choose
+                      'decode coding-system-for-read 'call-process
+                      (append (list program infile destination nil) args)))
+             (unibyte (not (emacs-process--call-in-buffer
+                            target (lambda () enable-multibyte-characters))))
+             (result nil))
+        (check-coding-system coding)
+        (when (and unibyte coding)
+          (setq coding (emacs-process-coding-raw-text coding)))
+        (setq result (emacs-process-coding-decode output coding nil t))
+        (setq last-coding-system-used (cdr result))
+        (car result)))))
 
 (defun emacs-process-capture-output (program args)
   "Run PROGRAM with ARGS; return (EXIT-CODE . OUTPUT-STRING).
@@ -1399,7 +1562,17 @@ Requires the standalone capture primitives; otherwise it falls back to a
 temporary buffer and `call-process'."
   (if (and (emacs-standalone-mode-p)
            (emacs-process--standalone-capture-available-p))
-      (emacs-process--standalone-run program nil t args)
+      (let ((result (emacs-process--standalone-run program nil t args)))
+        (when (and (fboundp 'emacs-process-coding-decode)
+                   (not (eq system-type 'windows-nt)))
+          (setcdr result
+                  (car (emacs-process-coding-decode
+                        (cdr result)
+                        (emacs-process-coding-choose
+                         'decode coding-system-for-read 'call-process
+                         (append (list program nil t nil) args))
+                        nil t))))
+        result)
     (let ((buffer (generate-new-buffer \" *process-capture*\"))
           (rc nil)
           (out \"\"))
@@ -1425,40 +1598,43 @@ temporary buffer and `call-process'."
           (signal 'file-missing
                   (list "Searching for program"
                         "No such file or directory" program)))
-  (if (emacs-process--program-name-absolute-p program)
+    (let ((absolute (emacs-process--program-name-absolute-p program))
+          (found nil))
       (cond
-       ((and (file-exists-p program) (file-executable-p program)) program)
-       ((file-exists-p program)
-        (signal 'permission-denied
-                (list "Searching for program" "Permission denied" program)))
-       (t (signal 'file-missing
-                  (list "Searching for program"
-                        "No such file or directory" program))))
-    (let ((resolved (and (fboundp 'executable-find)
-                         (executable-find program))))
-      (or resolved
-          (let ((non-executable
-                 (and (eq system-type 'gnu/linux)
-                      (catch 'candidate
-                        (dolist (directory exec-path)
-                          (let ((candidate (expand-file-name program directory)))
-                            (when (and (file-exists-p candidate)
-                                       (not (file-executable-p candidate)))
-                              (throw 'candidate candidate))))))))
-            (if non-executable
-                (signal 'permission-denied
-                        (list "Searching for program" "Permission denied"
-                              program))
-              (if (not (fboundp 'executable-find))
-                  (let ((fallback (emacs-process--resolve-program program)))
-                    (if (and fallback (file-executable-p fallback))
-                        fallback
-                      (signal 'file-missing
-                              (list "Searching for program"
-                                    "No such file or directory" program))))
-                (signal 'file-missing
-                        (list "Searching for program"
-                              "No such file or directory" program))))))))))
+       (absolute
+        (when (and (file-exists-p program) (file-executable-p program)
+                   (not (file-directory-p program)))
+          (setq found program)))
+       (t
+        (setq found (and (fboundp 'executable-find) (executable-find program)))
+        (when (and found (file-directory-p found))
+          (setq found nil))
+        (when (and (not found) (not (fboundp 'executable-find)))
+          (let ((fallback (emacs-process--resolve-program program)))
+            (when (and fallback (file-executable-p fallback)
+                       (not (file-directory-p fallback)))
+              (setq found fallback))))))
+      (or found
+          (emacs-process--program-search-error program absolute)))))
+
+(defun emacs-process--program-search-error (program absolute)
+  "Signal why no file for PROGRAM can be run, as lread.c `openp' finds it.
+ABSOLUTE says that PROGRAM is not searched for along `exec-path'.  The
+last file that exists but cannot be run decides the error."
+  (let ((failure nil))
+    (dolist (directory (if absolute '(nil) exec-path))
+      (let ((file (if directory (expand-file-name program directory) program)))
+        (when (file-exists-p file)
+          (cond ((not (file-executable-p file)) (setq failure 'denied))
+                ((file-directory-p file) (setq failure 'directory))))))
+    (signal (cond ((eq failure 'denied) 'permission-denied)
+                  ((eq failure 'directory) 'file-error)
+                  (t 'file-missing))
+            (list "Searching for program"
+                  (cond ((eq failure 'denied) "Permission denied")
+                        ((eq failure 'directory) "Is a directory")
+                        (t "No such file or directory"))
+                  program))))
 
 (defvar emacs-process--region-input-counter 0
   "Counter used to name `call-process-region' temporary input files.")
@@ -1488,6 +1664,12 @@ per DESTINATION at point."
                         (setq emacs-process--region-input-counter
                               (1+ emacs-process--region-input-counter)))))
          (rc nil))
+    ;; callproc.c looks up no coding system for empty input.
+    (when (and (> (length text) 0)
+               (fboundp 'emacs-process-coding-encode-region-text))
+      (setq text (emacs-process-coding-encode-region-text
+                  text (append (list start end program delete destination nil)
+                               args))))
     (when (and delete (not (stringp start)))
       (if (null start)
           (delete-region (point-min) (point-max))
@@ -1500,6 +1682,41 @@ per DESTINATION at point."
         (delete-file file)))
     rc))
 
+(defun emacs-process--image-args (program args)
+  "Return ARGS for starting PROGRAM, with this session's runtime image.
+When PROGRAM is the running executable, the session was started from an
+image with `--cold-load-from' and ARGS ask for `--batch', the child starts
+from the same image, as GNU's dumped Emacs does."
+  (let ((self nil) (dump nil) (flags nil))
+    (when (and (stringp program) (string-search "/" program)
+               (member "--batch" args)
+               (not (member "--cold-load-from" args))
+               (fboundp 'nelisp--syscall-readlink))
+      (setq self (nelisp--syscall-readlink "/proc/self/exe"))
+      (when (and self (equal (file-truename program) (file-truename self)))
+        (setq dump (cadr (member "--cold-load-from"
+                                 (split-string
+                                  (or (nelisp--syscall-read-file
+                                       "/proc/self/cmdline" t)
+                                      "")
+                                  "\0" t))))))
+    (if (not dump)
+        args
+      ;; The reinitialization is an action: it follows the options and
+      ;; `-L', and comes before the first action of ARGS.
+      (while (and args (string-prefix-p "-" (car args))
+                  (not (member (car args) '("--eval" "--load" "-l" "-f" "--"))))
+        (when (and (member (car args) '("-L" "--directory")) (cdr args))
+          (push (car args) flags)
+          (setq args (cdr args)))
+        (push (car args) flags)
+        (setq args (cdr args)))
+      (append (list "--cold-load-from"
+                    (expand-file-name
+                     dump (nelisp--syscall-readlink "/proc/self/cwd")))
+              (nreverse flags)
+              (list "--eval" "(nemacs-runtime-dump-reinit)")
+              args))))
 (defun emacs-process-call-process (program &optional infile destination
                                            display &rest args)
   "Synchronous program execution.  See `call-process' for semantics.
@@ -1519,7 +1736,8 @@ external tools via `(eq 0 (call-process ...))') then treats the tool as
 unavailable and proceeds, rather than aborting the whole load."
   (if (and (emacs-standalone-mode-p)
            (emacs-process--standalone-capture-available-p))
-      (emacs-process--standalone-call-process program infile destination args)
+      (emacs-process--standalone-call-process
+       program infile destination (emacs-process--image-args program args))
     (condition-case nil
         (emacs-process--delegate 'call-process
                                  (cons program (cons infile (cons destination
@@ -1619,9 +1837,19 @@ matches the `files.el' convention of dispatching `start-file-process' on
   (or (and (emacs-standalone-mode-p)
            (emacs-process--native-start-available-p)
            (ignore-errors
-             (emacs-process--native-start
-              name buffer (cons program program-args) nil nil
-              (and (boundp 'process-connection-type) process-connection-type))))
+             (let ((process
+                    (emacs-process--native-start
+                     name buffer (cons program program-args) nil nil
+                     (and (boundp 'process-connection-type)
+                          process-connection-type)
+                     nil
+                     (and (fboundp 'emacs-process-coding-argument-encoder)
+                          (emacs-process-coding-argument-encoder
+                           nil name buffer (cons program program-args))))))
+               (when (and process (fboundp 'emacs-process-coding-setup))
+                 (emacs-process-coding-setup
+                  process nil name buffer (cons program program-args)))
+               process)))
       (condition-case nil
           (emacs-process--delegate
            'start-process
@@ -1631,6 +1859,22 @@ matches the `files.el' convention of dispatching `start-file-process' on
                 (list :name name
                       :buffer buffer
                       :command (cons program program-args)))))))
+
+(defun emacs-process--connection-pty (type)
+  "Which side of a child of `:connection-type' TYPE gets a PTY.
+Return nil for none, t for both, or the side that gets a pipe instead
+\(`input' or `output') when TYPE is a cons (INPUT . OUTPUT) that differs."
+  (let* ((default (and (boundp 'process-connection-type)
+                       process-connection-type))
+         (side (lambda (part)
+                 (cond ((eq part 'pty) t)
+                       ((eq part 'pipe) nil)
+                       (t (and default t)))))
+         (in (funcall side (if (consp type) (car type) type)))
+         (out (funcall side (if (consp type) (cdr type) type))))
+    (cond ((and in out) t)
+          (in 'output)
+          (out 'input))))
 
 (defun emacs-process-make-process (&rest plist)
   "Start a process described by PLIST (= keyword/value pairs)."
@@ -1647,16 +1891,21 @@ matches the `files.el' convention of dispatching `start-file-process' on
               (plist-get plist :command)
               (plist-get plist :filter)
               (plist-get plist :sentinel)
-              (let ((type (plist-get plist :connection-type)))
-                (if (eq type 'pipe) nil
-                  (or (eq type 'pty)
-                      (and (boundp 'process-connection-type) process-connection-type))))
-              (plist-get plist :stderr))))
-               (when (and process (plist-member plist :coding))
-                 (let ((coding (plist-get plist :coding)))
-                   (emacs-process-coding-set
-                    process (if (consp coding) (car coding) coding)
-                    (if (consp coding) (cdr coding) coding))))
+              (emacs-process--connection-pty
+               (plist-get plist :connection-type))
+              (plist-get plist :stderr)
+              (and (fboundp 'emacs-process-coding-argument-encoder)
+                   (emacs-process-coding-argument-encoder
+                    (plist-get plist :coding)
+                    (or (plist-get plist :name) "process")
+                    (plist-get plist :buffer)
+                    (plist-get plist :command))))))
+               (when (and process (fboundp 'emacs-process-coding-setup))
+                 (emacs-process-coding-setup
+                  process (plist-get plist :coding)
+                  (or (plist-get plist :name) "process")
+                  (plist-get plist :buffer)
+                  (plist-get plist :command)))
                process)))
       (condition-case nil
           (emacs-process--delegate 'make-process plist)
@@ -1692,7 +1941,9 @@ matches the `files.el' convention of dispatching `start-file-process' on
    (t
     (let ((processes nil))
       (dolist (process (emacs-process--native-live-processes))
-        (push process processes))
+        ;; GNU has no process object for `call-process' without waiting.
+        (unless (emacs-process--native-metadata process :unlisted)
+          (push process processes)))
       (dolist (process emacs-process--fallback-processes)
         (unless (emacs-process--fallback-process-deleted-p process)
           (push process processes)))
@@ -1809,6 +2060,12 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
                         (eq (aref process 0) :emacs-process-events))))
       (when (emacs-process-events-dispatch-pending process just-this-one)
         (setq any t)))
+    (when (fboundp 'nelisp-net-dispatch)
+      (when (nelisp-net-dispatch process just-this-one)
+        (setq any t)))
+    (when (and (bound-and-true-p emacs-cc-pipe-process-1--channels)
+               (emacs-cc-pipe-process-1--dispatch process just-this-one))
+      (setq any t))
     any))
 
 (defun emacs-process-wait-source-p (&optional process)
@@ -1816,14 +2073,21 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
   (let ((sources (if process (list process)
                    (append (emacs-process--native-live-processes)
                            (and (boundp 'emacs-process-events--all)
-                                emacs-process-events--all))))
-        (live nil))
+                                emacs-process-events--all)
+                           (and (fboundp 'nelisp-net-live-processes)
+                                (nelisp-net-live-processes)))))
+        (live (and (bound-and-true-p emacs-cc-pipe-process-1--channels)
+                   (seq-some (lambda (channel)
+                               (or (null process) (eq process (nth 2 channel))))
+                             emacs-cc-pipe-process-1--channels))))
     (dolist (target sources)
       (when (cond
              ((emacs-process--native-process-p target)
               (if (emacs-process--native-metadata-cell target)
                   (not (emacs-process--native-metadata target :sentinel-fired))
                 (memq (emacs-process--native-status-symbol target) '(run stop))))
+             ((emacs-process--network-process-p target)
+              (nelisp-net-source-p target))
              ((and (vectorp target) (> (length target) 4)
                    (eq (aref target 0) :emacs-process-events))
               (memq (aref target 4) '(run open listen connect stop))))
@@ -1835,14 +2099,18 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
 Return t when an OS wait was performed, including a timeout.  A nil result
 asks the shared wait to use its raw delay on hosts without this syscall ABI.
 Linux x86-64 poll(2) storage is released even when interrupted or unwound."
-  (when (and (eq system-type 'gnu/linux)
-             (boundp 'system-configuration)
-             (string-prefix-p "x86_64" system-configuration)
+  (when (and (or (eq system-type 'darwin)
+                 (and (eq system-type 'gnu/linux)
+                      (boundp 'system-configuration)
+                      (string-prefix-p "x86_64" system-configuration)))
              (fboundp 'syscall-direct)
              (fboundp 'nl-ffi-memory-allocate)
              (fboundp 'nl-ffi-memory-address)
              (fboundp 'nl-ffi-memory-release))
-    (let ((fds (and (integerp input-fd) (list input-fd)))
+    (let ((fds (append (and (integerp input-fd) (list input-fd))
+                       (and (boundp 'emacs-cc-inotify-1--fd)
+                            (>= emacs-cc-inotify-1--fd 0)
+                            (list emacs-cc-inotify-1--fd))))
           (stdout nil)
           (status-poll nil))
       (dolist (target (if (and process just-this-one) (list process)
@@ -1881,6 +2149,25 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
         (push (aref process 2) fds))
       (when (and (fboundp 'emacs-process-events--all-fds) (not just-this-one))
         (setq fds (append (emacs-process-events--all-fds) fds)))
+      (when (fboundp 'nelisp-net-live-processes)
+        (dolist (target (if (and process just-this-one)
+                            (and (emacs-process--network-process-p process)
+                                 (nelisp-net-source-p process)
+                                 (list process))
+                          (nelisp-net-live-processes)))
+          ;; A connect in progress completes on writability.  An entry with
+          ;; its own events is the finished pollfd word.
+          (let ((events (nelisp-net-wait-events target)))
+            (when (nelisp-net-pending-p target) (setq seconds 0))
+            (when (nelisp-net-lookup-p target) (setq seconds (min seconds 0.01)))
+            (when (/= events 0)
+              (push (logior (aref target 3) (ash events 32)) fds)))))
+      (when (bound-and-true-p emacs-cc-pipe-process-1--channels)
+        (dolist (channel emacs-cc-pipe-process-1--channels)
+          (when (and (or (not just-this-one) (null process)
+                         (eq process (nth 2 channel)))
+                     (not (eq (process-filter (nth 2 channel)) t)))
+            (push (car channel) fds))))
       (when fds
         (let* ((count (length fds))
                (owner (nl-ffi-memory-allocate (* count 8)))
@@ -1892,7 +2179,9 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
                 (dolist (fd fds)
                   ;; Linux x86-64 is little-endian: fd occupies the low word,
                   ;; events=POLLIN the next short, and revents starts at bit 48.
-                  (ptr-write-u64 buf offset (logior fd #x100000000))
+                  (ptr-write-u64 buf offset (if (< fd #x100000000)
+                                                (logior fd #x100000000)
+                                              fd))
                   (setq offset (+ offset 8)))
                 (let* ((interval (if status-poll (min seconds 0.05) seconds))
                        (millis (ceiling (* (max 0 (min interval 2147483)) 1000)))
@@ -1933,6 +2222,7 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
           (let ((budget (and (or seconds millisec)
                              (+ (or seconds 0) (/ (or millisec 0) 1000.0)))))
             (when (or budget process (emacs-process--native-live-processes)
+                      (bound-and-true-p emacs-cc-thread-1--runnable)
                       (and (fboundp 'emacs-process-events--all-fds)
                            (emacs-process-events--all-fds)))
               (cdr (emacs-command-loop-wait budget 'process process just-this-one
@@ -2020,15 +2310,52 @@ top-level alias for parity with the Emacs API."
 
 ;;;; --- I/O + lifecycle ----------------------------------------------
 
+(defun emacs-process--native-write (process data)
+  "Write DATA to the standard input of the native PROCESS, as GNU's `send_process'.
+The descriptor does not block: while it takes no more, read what processes have
+written, so that a child waiting for its output to be read can go on."
+  (let ((fd (and (vectorp process) (> (length process) 5) (aref process 5))))
+    (if (not (and (integerp fd) (>= fd 0) (memq system-type '(gnu/linux darwin))))
+        (nelisp-process-write process data)
+      (let* ((darwin (eq system-type 'darwin))
+             ;; fcntl F_GETFL and F_SETFL with O_NONBLOCK.
+             (number (if darwin #x200005c 72))
+             (nonblock (if darwin 4 2048))
+             (flags (syscall-direct number fd 3 0 0 0 0)))
+        (when (and (>= flags 0) (= (logand flags nonblock) 0))
+          (syscall-direct number fd 4 (logior flags nonblock) 0 0 0)))
+      ;; `write' counts bytes.
+      (when (and (multibyte-string-p data) (/= (string-bytes data) (length data)))
+        (setq data (encode-coding-string data 'utf-8-emacs-unix t)))
+      (let ((pos 0) (length (length data)))
+        (while (< pos length)
+          ;; The child may exit, or a filter close the input, while waiting.
+          (unless (>= (aref process 5) 0)
+            (error "Output file descriptor of %s is closed" (process-name process)))
+          ;; `nelisp-process-write' signals a broken pipe itself and returns
+          ;; nil for the other errors, of which a full pipe is the one to expect.
+          (let ((n (nelisp-process-write
+                    process (if (and (= pos 0) (<= length 65536)) data
+                              (substring data pos (min length (+ pos 65536)))))))
+            (if (and (integerp n) (> n 0))
+                (setq pos (+ pos n))
+              (unless (emacs-process--native-accept (emacs-process--native-live-processes))
+                (sleep-for 0.001)))))))))
+
 (defun emacs-process-process-send-string (process string)
   "Send STRING to PROCESS's stdin."
   (cond
    ((emacs-process--fallback-process-p process) nil)
    ((emacs-process--native-process-p process)
+    ;; `send_process': a process that ended takes no input.
+    ;; process.c reads the state of the process itself: the public
+       ;; process-status and its arms are not asked for every send.
+       (let ((status (emacs-process-process-status process)))
+      (when (memq status '(exit signal closed failed))
+        (error "Process %s not running: %s" (process-name process) status)))
     (when (fboundp 'nelisp-process-write)
-      (let ((data (if (fboundp 'emacs-process-coding-get)
-                      (emacs-process-coding-convert
-                       string (cdr (emacs-process-coding-get process)) t)
+      (let ((data (if (fboundp 'emacs-process-coding-encode-for)
+                      (emacs-process-coding-encode-for process string)
                     string)))
         (if (and (eq system-type 'windows-nt)
                  (fboundp 'emacs-process-windows-send-string))
@@ -2036,7 +2363,7 @@ top-level alias for parity with the Emacs API."
             (emacs-process-windows-send-string
              process data
              (lambda () (emacs-process--native-accept (list process))))
-          (nelisp-process-write process data))))
+          (emacs-process--native-write process data))))
      (when (and (> (length string) 0)
                 (eq (emacs-process--native-metadata
                      process :adaptive-read-mode) t))
@@ -2051,7 +2378,8 @@ top-level alias for parity with the Emacs API."
   (cond
    ((emacs-process--fallback-process-p process) nil)
    ((emacs-process--native-process-p process)
-    (if (emacs-process--native-metadata process :pty-master)
+    (if (and (emacs-process--native-metadata process :pty-master)
+             (not (emacs-process--native-metadata process :stdin-pipe)))
         (emacs-process-process-send-string process "\004")
       (when (fboundp 'nelisp-process-close-stdin)
         (nelisp-process-close-stdin process)))

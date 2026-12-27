@@ -2393,7 +2393,8 @@ reflects every text-content mutation)."
 (defun emacs-buffer--insert-around-advice (orig &rest strings)
   "Around-advice for `nelisp-ec-insert'.
 Checks read-only text and shifts/expands text-property intervals."
-  (let* ((b (emacs-buffer--current))
+  ;; The buffer `nelisp-ec-insert' writes, which `current-buffer' need not be.
+  (let* ((b (or (nelisp-ec-current-buffer) (emacs-buffer--current)))
          (pos (nelisp-ec-point))
          (length (emacs-buffer--insert-text-length strings))
          (check-end (emacs-buffer--insert-read-only-end pos length))
@@ -2825,10 +2826,15 @@ advice below can skip it.  Nil otherwise, or when BUFFER has no sidecar."
 
 ;;;###autoload
 (defun emacs-buffer-set-modified-tick (tick &optional buf)
-  "Set BUF's chars-modification TICK and return TICK."
+  "Set BUF's modification TICK and return TICK."
   (let* ((b (or buf (emacs-buffer--current)))
          (ext (emacs-buffer--ensure-ext b)))
-    (setf (emacs-buffer--ext-modified-tick ext) tick)))
+    (if (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p b))
+        ;; A native buffer counts its changes itself; keep the difference.
+        (setf (emacs-buffer--ext-property-delta ext)
+              (- tick (1+ (nelisp-buffer-tick b))))
+      (setf (emacs-buffer--ext-modified-tick ext) tick))
+    tick))
 
 ;;;###autoload
 (defmacro emacs-buffer-modify-without-undo (&rest body)

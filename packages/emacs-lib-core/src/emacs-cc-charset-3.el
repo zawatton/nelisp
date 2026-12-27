@@ -284,8 +284,8 @@ FUNCTION is called with two arguments: RANGE (FROM . TO) and ARG."
 
 (defun find-charset-region (beg end &optional table)
   "Return a list of charsets in the region between BEG and END."
-  (let ((b (if (markerp beg) (marker-position beg) beg))
-        (e (if (markerp end) (marker-position end) end)))
+  (let ((b (if (markerp beg) (+ beg 0) beg))
+        (e (if (markerp end) (+ end 0) end)))
     (unless (integerp b) (signal 'wrong-type-argument (list 'integer-or-marker-p beg)))
     (unless (integerp e) (signal 'wrong-type-argument (list 'integer-or-marker-p end)))
     (when (> b e) (let ((tmp b)) (setq b e e tmp)))

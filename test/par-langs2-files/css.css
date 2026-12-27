@@ -1,0 +1,33 @@
+/* Written for the par-langs2 comparison: the GNU tree ships no plain
+   CSS sample.  */
+@charset "utf-8";
+@import url("base.css");
+
+:root {
+  --accent: #336699;
+}
+
+body, html {
+  margin: 0;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+  color: var(--accent);
+}
+
+a:hover::after {
+  content: " \2192";
+  color: rgb(255, 0, 0) !important;
+}
+
+@media screen and (max-width: 600px) {
+  .nav > li + li,
+  #main [data-kind="x"] {
+    display: none;
+    width: calc(100% - 2em);
+  }
+}
+
+@keyframes blink {
+  from { opacity: 0; }
+  50% { opacity: .5; }
+  to { opacity: 1; }
+}

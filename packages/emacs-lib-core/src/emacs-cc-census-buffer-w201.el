@@ -56,8 +56,7 @@ Non-nil NO-EXEC suppresses replay of the previous macro.
         (unless (or (stringp last-kbd-macro) (vectorp last-kbd-macro))
           (signal 'wrong-type-argument (list 'arrayp last-kbd-macro)))
         (unless no-exec (execute-kbd-macro last-kbd-macro)))
-      (setq emacs-cc-macros-1--recording t
-            defining-kbd-macro t
+      (setq defining-kbd-macro t
             emacs-cc-macros-1--events
             (if append (append last-kbd-macro nil) nil))
       (unless (and (boundp 'inhibit-message) inhibit-message)
@@ -141,7 +140,6 @@ Deleting an already detached overlay is harmless.
           emacs-keymap--input-queue nil
           emacs-command-loop--unread-events nil
           defining-kbd-macro nil
-          emacs-cc-macros-1--recording nil
           emacs-cc-macros-1--events nil)
     nil))
 

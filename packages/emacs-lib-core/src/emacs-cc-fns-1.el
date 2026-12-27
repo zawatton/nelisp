@@ -4,8 +4,8 @@
   "Replace the text between BEG and END by CODEC of it; return its length.
 BEG and END may be markers or be given in either order.  Point stays where
 GNU's base64 region functions leave it."
-  (when (markerp beg) (setq beg (marker-position beg)))
-  (when (markerp end) (setq end (marker-position end)))
+  (when (markerp beg) (setq beg (+ beg 0)))
+  (when (markerp end) (setq end (+ end 0)))
   (let* ((text (buffer-substring-no-properties beg end))
          (new (funcall codec text))
          (old (point)))
