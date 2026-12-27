@@ -136,10 +136,57 @@
 
     ;; Call nl_eval_inner_cons with (car, cdr, env, out).
     ;; extern-call is first arg ✓.
-    (defun nl_ei_cons_tail (cdr-ptr car-ptr env out)
-      (extern-call nl_eval_inner_cons car-ptr cdr-ptr env out))
+    ;; A dotted function designator is invalid even when it has no call args.
+    (defun nl_ei_function_form_proper_p (ptr)
+  (let ((slow ptr)
+        (fast ptr)
+        (tag (sexp-tag ptr))
+        (bad 0)
+        (done 0))
+    (while (and (= tag 7) (= bad 0) (= done 0))
+      (setq fast (nl_cons_cdr_word fast)
+            tag (sexp-tag fast))
+      (cond
+       ((= tag 0) (setq done 1))
+       ((/= tag 7) (setq bad 1))
+       (t
+        (setq fast (nl_cons_cdr_word fast)
+              tag (sexp-tag fast))
+        (cond
+         ((= tag 0) (setq done 1))
+         ((/= tag 7) (setq bad 1))
+         (t
+          (setq slow (nl_cons_cdr_word slow))
+          (if (= fast slow) (setq bad 1)))))))
+    (if (= bad 0) 1 0)))
 
+    (defun nl_stash_invalid_function (env function-ptr)
+  (let* ((sig-tag (alloc-bytes 32 8))
+         (sig-val (alloc-bytes 32 8))
+         (tag-buf (alloc-bytes 16 1))
+         (tag-slot (alloc-bytes 32 8))
+         (clone-slot (alloc-bytes 32 8))
+         (nil-slot (alloc-bytes 32 8))
+         (pair-slot (alloc-bytes 32 8)))
+    (seq
+     (seq (ptr-write-u64 tag-buf 0 3270855143590358633)
+          (ptr-write-u64 (+ tag-buf 8) 0 7957695015192261990)
+          (nl_alloc_symbol tag-buf 16 tag-slot)
+          (nl_sexp_clone_into function-ptr clone-slot))
+     (nl_cons_write_nil nil-slot)
+     (nelisp_cons_construct clone-slot nil-slot pair-slot)
+     (seq (bf_sig_copy32 sig-tag tag-slot)
+          (bf_sig_copy32 sig-val pair-slot)
+          (nl_exit_signal_w sig-tag sig-val)
+          1))))
+    (defun nl_ei_cons_tail (cdr-ptr car-ptr env out)
+      (if (and (= (sexp-tag car-ptr) 7)
+               (= (sexp-tag cdr-ptr) 0)
+               (= (nl_ei_function_form_proper_p car-ptr) 0))
+          (nl_stash_invalid_function env car-ptr)
+        (extern-call nl_eval_inner_cons car-ptr cdr-ptr env out)))
     )
+
 
   "AOT source for `nl_eval_inner'.
 Seven defuns (added `nl_stash_void_variable' + `nl_ei_var_done' for the
