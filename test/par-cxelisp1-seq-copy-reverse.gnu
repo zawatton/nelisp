@@ -1,0 +1,10 @@
+(seq-copy '(a b c)) => (a b c)
+(seq-copy [a b c]) => [a b c]
+(seq-copy "λab") => "λab"
+(seq-copy (unibyte-string 97 98)) => "ab"
+(let* ((inner (list 'x)) (x (list inner)) (y (seq-copy x))) (setcar (car y) 'changed) (list x y)) => (((changed)) ((changed)))
+(seq-reverse '(a b c)) => (c b a)
+(seq-reverse [a b c]) => [c b a]
+(seq-reverse "λab") => "baλ"
+(seq-reverse (unibyte-string 97 98)) => "ba"
+(seq-reverse 42) => (error (wrong-type-argument sequencep 42))
