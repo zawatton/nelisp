@@ -1,10 +1,12 @@
-(seq-partition '(1 2 3 4 5) 2) => ((1 2) (3 4) (5))
-(seq-partition [a b c] 2) => ([a b] [c])
-(seq-partition "abcd" 3) => ("abc" "d")
-(seq-partition "λaλ" 2) => ("λa" "λ")
-(seq-partition nil 2) => nil
-(seq-partition '(a b) 0) => nil
-(seq-partition '(a b) -1) => nil
-(seq-partition '(a b c) 9) => ((a b c))
-(seq-partition '(a . b) 1) => (error (wrong-type-argument sequencep b))
-(seq-partition '(a b) 1.5) => (error (wrong-type-argument integerp 1.5))
+((seq-partition nil 2) (ok nil))
+((seq-partition '(a b c d e) 2) (ok ((a b) (c d) (e))))
+((seq-partition '(a b c) 1) (ok ((a) (b) (c))))
+((seq-partition '(a b c) 8) (ok ((a b c))))
+((seq-partition [1 2 3 4 5] 2) (ok ([1 2] [3 4] [5])))
+((seq-partition "abcdef" 2) (ok ("ab" "cd" "ef")))
+((seq-partition "aé中" 2) (ok ("aé" "中")))
+((seq-partition (unibyte-string 1 2 3 4) 3) (ok ("" "")))
+((seq-partition '(a b) 0) (ok nil))
+((seq-partition '(a b) -1) (ok nil))
+((seq-partition '(a b) 1.5) (error wrong-type-argument (integerp 1.5)))
+((seq-partition 9 2) (error wrong-type-argument (sequencep 9)))

@@ -1050,3 +1050,6 @@ Added `par-cxelisp1-seq-sort`: 10 calls each for `seq-sort` and `seq-sort-by`, c
 
 
 Added `par-cxelisp1-seq-uniq`: 12 calls cover empty/list/vector/string inputs, multibyte/unibyte strings, default/custom equality, improper sequences and invalid inputs/predicates. Read GNU's generic via Anvil `elisp-get-function-definition` (`seq.el:495-504`). Stable golden; rowdiff and selfgate pass 12/12. Focused tally: 3013 compared, 2978 equal, 35 left, 20 owner fixes. Next: continue remaining requested names.
+
+
+Added `par-cxelisp1-seq-partition`: 12 cases cover empty/list/vector/string inputs, multibyte/unibyte strings, chunk sizes 0/negative/one/oversized/noninteger, and invalid sequences. Read GNU's generic via Anvil `elisp-get-function-definition` (`seq.el:540-550`). Stable golden; rowdiff and selfgate pass 12/12. Focused tally: 3025 compared, 2990 equal, 35 left, 20 owner fixes. Next: continue public API coverage and work any non-design-bound mismatch.

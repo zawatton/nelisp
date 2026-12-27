@@ -1,1 +1,12 @@
-(require 'seq) (dolist (form '((seq-partition '(1 2 3 4 5) 2) (seq-partition [a b c] 2) (seq-partition "abcd" 3) (seq-partition "λaλ" 2) (seq-partition nil 2) (seq-partition '(a b) 0) (seq-partition '(a b) -1) (seq-partition '(a b c) 9) (seq-partition '(a . b) 1) (seq-partition '(a b) 1.5))) (princ (format "%S => %S\n" form (condition-case e (eval form) (error (list 'error e))))))
+;;; par-cxelisp1-seq-partition.el --- seq-partition parity -*- lexical-binding: t; -*-
+(require 'seq)
+(dolist (form '((seq-partition nil 2) (seq-partition '(a b c d e) 2)
+                (seq-partition '(a b c) 1) (seq-partition '(a b c) 8)
+                (seq-partition [1 2 3 4 5] 2) (seq-partition "abcdef" 2)
+                (seq-partition "aé中" 2)
+                (seq-partition (unibyte-string 1 2 3 4) 3)
+                (seq-partition '(a b) 0) (seq-partition '(a b) -1)
+                (seq-partition '(a b) 1.5) (seq-partition 9 2)))
+  (prin1 (list form (condition-case err (list 'ok (eval form t))
+                       (error (list 'error (car err) (cdr err))))))
+  (terpri))
