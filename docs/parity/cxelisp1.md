@@ -155,3 +155,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-defun arguments | `cl-defun` | 19 | 19 | 0 | Required/optional arguments, supplied-p variables, `&aux`, keyword cases, interpreted/byte-compiled calls, and normalized macroexpansion match. |
 
 | Obarray iteration | `mapatoms` | 10 | 10 | 0 | Wrong obarrays, empty/private tables, callback mutation, symbol membership, callback errors, and nil return match. |
+
+| cl-defmacro arguments | `cl-defmacro` | 11 | 11 | 0 | Optional defaults, rest/key arguments, destructuring, nested destructuring, unknown-key errors, macroexpansion, and byte-compiled invocation match. |
