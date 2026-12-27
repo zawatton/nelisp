@@ -594,3 +594,4 @@ the returned query-replace session stateful for GUI dispatch loops."
     (message "Killed %d matching %s" count
              (if (= count 1) "line" "lines"))
     count))
+(defalias 'keep-lines 'delete-non-matching-lines)
