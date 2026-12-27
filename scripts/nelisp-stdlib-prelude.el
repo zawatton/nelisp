@@ -24529,7 +24529,8 @@ without the `charset' property, `plain' to print the string without intervals."
    ;; closure as the (closure ENV ARGS . BODY) list it is made of -- each of
    ;; them readable Lisp that means something else.
    ((nelisp--prn-hash-table-p obj) (nelisp--prn-hash-table obj escape cache))
-   ((and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj)))
+   ((and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj))
+         (null (cdr (cdr obj))))
     ;; A `nelisp--fl-' entry stands in the function cell of the primitive it names.
     (let ((name (symbol-name (car (cdr obj)))))
       (concat "#<subr " (if (string-prefix-p "nelisp--fl-" name) (substring name 11) name) ">")))
