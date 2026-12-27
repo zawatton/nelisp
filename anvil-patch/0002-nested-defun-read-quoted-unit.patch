@@ -1,0 +1,63 @@
+diff --git a/anvil-sexp.el b/anvil-sexp.el
+index 80d6937..2ad52b1 100644
+--- a/anvil-sexp.el
++++ b/anvil-sexp.el
+@@ -1317,26 +1317,31 @@ NEW-FORM may reference positional arguments via %1 %2 etc.  See
+ ;; a single form there; these two find a definition at any depth, by text.
+ 
+ (defun anvil-sexp--nested-bounds (name)
+-  "Bounds of the only (defun NAME ...) in this buffer, at any depth.
+-NAME@LINE chooses the definition that starts on LINE among several."
++  "Bounds of the only definition of NAME in this buffer, at any depth.
++NAME@LINE chooses the definition that starts on LINE."
+   (let* ((line (and (string-match "\\`\\(.+\\)@\\([0-9]+\\)\\'" name)
+                     (string-to-number (match-string 2 name))))
+          (name (if line (match-string 1 name) name))
+-         (re (format "[`',]*\\((\\(?:\\(?:cl-\\)?def\\(?:un\\|macro\\|subst\\)\\|ert-deftest\\|defconst\\|defvar\\(?:-local\\)?\\|defcustom\\|\\(?:defalias\\|fset\\) '\\) *%s\\)\\_>" (regexp-quote name))) found)
++         (re (format "\\((\\(?:\\(?:cl-\\)?def\\(?:un\\|macro\\|subst\\)\\|ert-deftest\\|defconst\\|defvar\\(?:-local\\)?\\|defcustom\\|\\(?:defalias\\|fset\\) '\\) *%s\\_>\\)"
++                     (regexp-quote name)))
++         found)
+     (goto-char (point-min))
+     (while (re-search-forward re nil t)
+-      (let ((s (match-beginning 1)))
+-        (unless (nth 8 (save-excursion (syntax-ppss s)))
+-          (when (or (null line) (= line (line-number-at-pos s)))
+-            (push (cons s (scan-sexps s 1)) found)))))
++      (let ((start (match-beginning 1)))
++        (unless (nth 8 (save-excursion (syntax-ppss start)))
++          (condition-case nil
++              (let ((end (scan-sexps start 1)))
++                (when (and end
++                           (or (null line) (= line (line-number-at-pos start))))
++                  (push (cons start end) found)))
++            (error nil)))))
+     (cond ((null found) (error "No definition of %s in this file%s" name
+                                (if line (format " on line %d" line) "")))
+           ((cdr found)
+            (error "%d definitions of %s in this file, on lines %s; choose one as %s@LINE"
+                   (length found) name
+                   (mapconcat (lambda (b) (number-to-string (line-number-at-pos (car b))))
+-                             (reverse found) ", ")
+-                  name))
++                             (reverse found) ", ") name))
+           (t (car found)))))
+ 
+ (defmacro anvil-sexp--with-nested-file (file &rest body)
+diff --git a/tests/anvil-sexp-nested-quoted-read-test.el b/tests/anvil-sexp-nested-quoted-read-test.el
+new file mode 100644
+index 0000000..a86e795
+--- /dev/null
++++ b/tests/anvil-sexp-nested-quoted-read-test.el
+@@ -0,0 +1,12 @@
++;;; anvil-sexp-nested-quoted-read-test.el --- nested quoted reads -*- lexical-binding: t; -*-
++
++(require 'ert)
++(require 'anvil-sexp)
++
++(ert-deftest anvil-sexp-nested-read-finds-definition-inside-quoted-unit ()
++  (let ((file (make-temp-file "anvil-quoted-unit" nil ".el"
++                              "(defconst unit '(seq (defun quoted-owner (x) (+ x 1))))\n")))
++    (unwind-protect
++        (should (string-match-p (regexp-quote "(defun quoted-owner (x) (+ x 1))")
++                                (anvil-sexp--tool-nested-read file "quoted-owner")))
++      (delete-file file))))
