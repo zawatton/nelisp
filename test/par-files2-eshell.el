@@ -5,7 +5,15 @@
 (setq f2-root (file-name-as-directory (expand-file-name "w" (make-temp-file "f2" t))))
 (make-directory f2-root t)
 (setq inhibit-message t default-directory f2-root)
+;; Button data names the installed lisp/ directory; print it as LISP/.
+(require 'em-basic)
+(defvar f2-lisp (file-name-directory
+                 (directory-file-name
+                  (file-name-directory (locate-library "em-basic")))))
 (defun f2-norm (s)
+  (setq s (string-replace f2-lisp "LISP/" s))
+  ;; The user name differs per machine.
+  (when (equal s (prin1-to-string (user-login-name))) (setq s "\"USER\""))
   (replace-regexp-in-string (regexp-quote (directory-file-name f2-root)) "ROOT" s t t))
 (defmacro f2 (label &rest body)
   `(let ((v (condition-case e (progn ,@body) (error (list 'ERR (car e) (cdr e))))))
@@ -23,6 +31,8 @@
   (with-current-buffer name (buffer-substring-no-properties (point-min) (point-max))))
 (require 'eshell)
 (require 'em-unix)
+;; It defaults to t for root only.
+(setq eshell-rm-interactive-query nil)
 (require 'esh-mode)
 (f2-write "x.txt" "hello\nworld\n")
 (f2-write "y.txt" "b\na\n")

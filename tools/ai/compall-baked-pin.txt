@@ -185,7 +185,6 @@ rx--translate-not
 nlre--nat-words-string
 emacs-buffer-builtins--get-text-property
 indirect-function
-mod
 nelisp--cc03-scan-lists-backward
 nelisp--cc03-scan-lists-forward
 nelisp--syntax-comment-before
@@ -382,7 +381,6 @@ emacs-cc-dired-1--read-batch
 nelisp--rris-expand
 cl-typep
 nelisp--rris
-add-face-text-property
 emacs-cc-face-text-1--combine
 nelisp--tp-get-intervals
 nelisp--tp-set-intervals
@@ -842,7 +840,7 @@ emacs-redisplay--line-end-cut-p
 emacs-cc-inotify-1--add-watch
 emacs-cc-inotify-1--close
 emacs-cc-inotify-1--descriptor-p
-emacs-cc-inotify-1--drain
+emacs-cc-inotify-1-drain
 emacs-cc-inotify-1--errstr
 emacs-cc-inotify-1--event
 emacs-cc-inotify-1--mask
@@ -1033,3 +1031,6 @@ set-syntax-table
 standard-syntax-table
 emacs-keymap--may-remap-p
 emacs-keymap--remapped
+# r190a: functions native in r189 which a lane pins
+executable-find
+insert-buffer-substring-no-properties

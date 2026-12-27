@@ -50,7 +50,13 @@ or environment string separately.  The dynamic owner list bounds lifetime."
       pointer)))
 
 (defun emacs-process-posix--cstring (text &optional coding)
-  (let* ((bytes (encode-coding-string text (or coding 'utf-8-unix) t))
+  (let* ((bytes
+          ;; `utf-8-unix' leaves unibyte strings and ASCII alone: a multibyte
+          ;; string with as many bytes as characters is ASCII.
+          (cond (coding (encode-coding-string text coding t))
+                ((not (multibyte-string-p text)) text)
+                ((= (string-bytes text) (length text)) (string-as-unibyte text))
+                (t (encode-coding-string text 'utf-8-unix t))))
          (pointer (emacs-process-posix--allocate (1+ (length bytes)))))
     ;; Use the existing raw bulk-copy primitive on standalone readers.  The
     ;; fallback supports readers with only the original byte primitives.
@@ -76,9 +82,17 @@ or environment string separately.  The dynamic owner list bounds lifetime."
        (emacs-process-posix--cstring
         directory (or file-name-coding-system default-file-name-coding-system))))
 
+(defvar emacs-process-posix-blocked-signals nil
+  "(SIGPROCMASK-SYSCALL . SIGSET) the parent blocks, or nil.")
+
 (defun emacs-process-posix--child-chdir (directory)
   ;; GNU callproc.c's child_setup exits with EXIT_CANCELED if chdir fails
   ;; after the directory has been checked in the parent.
+  ;; The terminal session blocks SIGHUP to read it from a descriptor;
+  ;; children must receive it (rt_sigprocmask SIG_UNBLOCK).
+  (when (bound-and-true-p emacs-process-posix-blocked-signals)
+    (syscall-direct (car emacs-process-posix-blocked-signals)
+                    1 (cdr emacs-process-posix-blocked-signals) 0 8 0 0))
   (when (and directory (< (syscall-direct 80 directory 0 0 0 0 0) 0))
     (syscall-direct 60 125 0 0 0 0 0)))
 
@@ -205,6 +219,27 @@ When STOP-AT-NONSTRING is nil, inspect every cons cell, matching GNU's
           (setq index (1+ index)))
         raw))))
 
+(defvar emacs-process-posix--initial-display nil
+  "(ENTRIES . VALUE): a copy of `initial-environment' and its DISPLAY.")
+
+(defun emacs-process-posix--initial-display (entries)
+  "Return the DISPLAY of ENTRIES, looked up once while they stay the same.
+The comparison with the copy costs far less than the search."
+  (if (and emacs-process-posix--initial-display
+           (equal entries (car emacs-process-posix--initial-display)))
+      (cdr emacs-process-posix--initial-display)
+    (let ((value (emacs-process-posix--environment-first-value
+                  entries "DISPLAY" nil))
+          (cur entries)
+          (copy nil))
+      (while (consp cur)
+        (push (if (stringp (car cur)) (copy-sequence (car cur)) (car cur)) copy)
+        (setq cur (cdr cur)))
+      (unless cur
+        (setq emacs-process-posix--initial-display
+              (cons (nreverse copy) value)))
+      value)))
+
 (defun emacs-process-posix--environment-display-fallback ()
   "Return frame DISPLAY, then `initial-environment' DISPLAY, if present."
   (let ((frame-display
@@ -214,8 +249,7 @@ When STOP-AT-NONSTRING is nil, inspect every cons cell, matching GNU's
     (if (stringp frame-display)
         frame-display
       (and (boundp 'initial-environment)
-           (emacs-process-posix--environment-first-value
-            initial-environment "DISPLAY" nil)))))
+           (emacs-process-posix--initial-display initial-environment)))))
 
 (defun emacs-process-posix--environment-snapshot (entries)
   "Copy string contents and stop state from ENTRIES."

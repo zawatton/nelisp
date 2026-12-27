@@ -12,15 +12,13 @@
   (file-name-directory (nemacs-test-paths-source "calc-ext.el")))
 
 (defconst calc-ext-test--tier3-features
-  '(emacs-tier3-facades calc gnus info treesit nxml nxml-mode vc)
+  '(emacs-tier3-facades calc info treesit nxml nxml-mode vc)
   "Tier 3 features that a host `calc' load may install.")
 
 (defconst calc-ext-test--tier3-entrypoints
   '(widget-create widget-insert widget-apply widget-value widget-get
     widget-put widget-convert widgetp widget-setup
     calc full-calc quick-calc calc-do-quick-calc calc-eval calc-dispatch
-    gnus gnus-no-server gnus-group-read-group gnus-summary-read-group
-    gnus-summary-show-thread
     info Info-goto-node Info-find-node Info-directory Info-mode
     info-lookup-symbol
     treesit-available-p treesit-ready-p treesit-language-available-p

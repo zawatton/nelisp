@@ -2049,19 +2049,6 @@ friends nil so that `org-element-parse-buffer' returned nil."
     "Stub: no debugger in standalone; no-op."
     (ignore args) nil))
 
-(unless (fboundp 'copy-marker)
-  (defun copy-marker (&optional position type)
-    "Return a new marker at POSITION (integer or marker; default point)."
-    (let ((m (make-marker)))
-      (cond
-       ((markerp position)
-        (set-marker m (marker-position position) (marker-buffer position)))
-       ((null position)
-        (set-marker m (if (fboundp 'point) (point) 1)))
-       (t (set-marker m position)))
-      (when type (set-marker-insertion-type m type))
-      m)))
-
 (unless (fboundp 'point-marker)
   (defun point-marker ()
     "Return a new marker at point in the current buffer."

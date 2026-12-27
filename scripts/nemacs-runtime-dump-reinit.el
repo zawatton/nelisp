@@ -480,6 +480,10 @@ paths, so a bare executable cannot silently search the current directory."
 This includes the random seed (a string argument reseeds this runtime) and
 the evaluator's variable-watcher fast-path flag, which is not restored with
 the Lisp watcher registry."
+  ;; GNU starts with a read-only *Messages*; later message logging leaves the
+  ;; state of an existing buffer alone.
+  (when (fboundp 'emacs-special-buffers-ensure-buffer)
+    (emacs-special-buffers-ensure-buffer messages-buffer-name))
   ;; The compiler and linker search paths belong to the current process.
   (when (boundp 'nelisp-comp--available)
     (setq nelisp-comp--available 'unprobed))
@@ -496,6 +500,19 @@ the Lisp watcher registry."
     (setq emacs-batch-stdio-pending-newline nil))
   ;; Source files loaded from now on expand as in GNU's `load'.
   (setq emacs-load-eager-expansion t)
+  ;; GNU batch has not loaded bytecomp. Keep its motion calls for arguments
+  ;; that may negate to a bignum, but retain the compiler macros for safe
+  ;; literal arguments, as before eager expansion.
+  (put 'backward-char 'compiler-macro
+       (lambda (form &optional arg)
+         (if (or (null arg) (and (fixnump arg) (> arg most-negative-fixnum)))
+             (bytecomp--backward-char form arg)
+           form)))
+  (put 'backward-word 'compiler-macro
+       (lambda (form &optional arg)
+         (if (or (null arg) (and (fixnump arg) (> arg most-negative-fixnum)))
+             (bytecomp--backward-word form arg)
+           form)))
   (nemacs-runtime-dump-reinit--relocate-load-path)
   (nemacs-runtime-dump-reinit--relocate-tree)
   ;; The image holds the bake's terminal coding.  GNU takes it from the
@@ -922,8 +939,12 @@ REQUIRED means the package policy selected this source over bytecode."
                           (gethash body nelisp--fx-table))))
         (unless (or (null fn) (member (symbol-name name) pinned)
                     (and (vectorp record) (<= (aref record 1) -16))
-                    (subrp fn) (byte-code-function-p fn))
-          (unless (byte-code-function-p (byte-compile name))
+                    (subrp fn) (byte-code-function-p fn)
+                    (and (eq (car-safe fn) 'macro) (byte-code-function-p (cdr fn))))
+          ;; `byte-compile' answers (macro . CODE) for the name of a macro.
+          (unless (let ((code (byte-compile name)))
+                    (byte-code-function-p
+                     (if (eq (car-safe code) 'macro) (cdr code) code)))
             (error "Failed to byte-compile runtime startup function %S" name))
           ;; Dired batches properties only while its captured providers are
           ;; unchanged. Preserve that test across our own compilation, but

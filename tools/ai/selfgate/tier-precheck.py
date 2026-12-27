@@ -205,6 +205,12 @@ def main():
         f = l.split('\t')
         if len(f) == 3 and not l.startswith('#'):
             tiers[f[0]] = f[1]
+    # The image byte-compiles these names, whatever engine the fixture shows.
+    dump = ROOT / 'tools/ai/dump-bytecode-functions.txt'
+    if dump.exists():
+        for l in dump.read_text(encoding='utf-8').splitlines():
+            if l.strip() and not l.startswith('#'):
+                cells.setdefault(l.split()[0], 'bytecode')
     allow = set()
     ap = ROOT / 'tools/ai/selfgate/tier-allow.txt'
     for l in ap.read_text().splitlines():

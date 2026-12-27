@@ -1449,7 +1449,14 @@ existing wait and drain order.  Windows has its own backend."
                     (if (cdr chunks) (apply #'concat (nreverse chunks))
                       (or (car chunks) "")))))
         (when (fboundp 'nelisp-process-delete)
-          (nelisp-process-delete proc))))))
+          (nelisp-process-delete proc))
+        ;; A child spawned here leaves a metadata record; kept, it stays a
+        ;; wait source that can never report, and a later untimed
+        ;; `accept-process-output' does not return.
+        (let ((cell (emacs-process--native-metadata-cell proc)))
+          (when cell
+            (setq emacs-process--native-process-metadata
+                  (delq cell emacs-process--native-process-metadata))))))))
 
 (defun emacs-process--result-value (status)
   "STATUS as `call-process' reports it (the NeLisp core names signals)."
@@ -2108,9 +2115,9 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
              (fboundp 'nl-ffi-memory-address)
              (fboundp 'nl-ffi-memory-release))
     (let ((fds (append (and (integerp input-fd) (list input-fd))
-                       (and (boundp 'emacs-cc-inotify-1--fd)
-                            (>= emacs-cc-inotify-1--fd 0)
-                            (list emacs-cc-inotify-1--fd))))
+                       (and (boundp 'emacs-cc-inotify-1-fd)
+                            (>= emacs-cc-inotify-1-fd 0)
+                            (list emacs-cc-inotify-1-fd))))
           (stdout nil)
           (status-poll nil))
       (dolist (target (if (and process just-this-one) (list process)

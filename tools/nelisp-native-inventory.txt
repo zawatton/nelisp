@@ -84,6 +84,12 @@ nelisp--tp-find	native-review	No classification row; review against Doc 211 §6.
 nelisp--tp-attach	native-review	No classification row; review against Doc 211 §6.
 nelisp--tp-span	native-review	No classification row; review against Doc 211 §6.
 nelisp--tp-seek	native-review	No classification row; review against Doc 211 §6.
+put-text-property	native-review	Clause 1: slot access to interval vector nodes, the buffer record and the property hash table (textprop.c's write); declines before any change to Lisp reference nelisp--tpw-put; differential test/par-textprop-write.el; instruction counts in docs/speed/textprop1.md.
+add-text-properties	native-review	Clause 1: slot access to interval vector nodes, the buffer record and the property hash table (textprop.c's write); declines before any change to Lisp reference nelisp--tpw-add; differential test/par-textprop-write.el; instruction counts in docs/speed/textprop1.md.
+set-text-properties	native-review	Clause 1: slot access to interval vector nodes, the buffer record and the property hash table (textprop.c's write); declines before any change to Lisp reference nelisp--tpw-set; differential test/par-textprop-write.el; instruction counts in docs/speed/textprop1.md.
+remove-text-properties	native-review	Clause 1: slot access to interval vector nodes, the buffer record and the property hash table (textprop.c's write); declines before any change to Lisp reference nelisp--tpw-rem; differential test/par-textprop-write.el; instruction counts in docs/speed/textprop1.md.
+remove-list-of-text-properties	native-review	Clause 1: slot access to interval vector nodes, the buffer record and the property hash table (textprop.c's write); declines before any change to Lisp reference nelisp--tpw-rml; differential test/par-textprop-write.el; instruction counts in docs/speed/textprop1.md.
+add-face-text-property	native-review	Clause 1: slot access to interval vector nodes, the buffer record and the property hash table (textprop.c's write); declines before any change to Lisp reference nelisp--tpw-fac; differential test/par-textprop-write.el; instruction counts in docs/speed/textprop1.md.
 nelisp--gb-insert-node	native-review	No classification row; review against Doc 211 §6.
 nelisp--gb-delete-interval	native-review	No classification row; review against Doc 211 §6.
 char-after	native-review	Minimal native surface clause 1 (tagged-object access: the gap buffer store and slots of the current buffer's nelisp-buffer record, GNU buffer.h/insdel.c/editfns.c/search.c); Lisp reference nelisp--char-after-reference in scripts/nelisp-stdlib-prelude.el; host test test/nelisp-gap-buffer-leaf-test.el; measurements in tools/ai/bufedit-progress.org S4.
@@ -170,6 +176,9 @@ plist-get	native-demotable	GNU C prim; Lisp loop over cons cells (e.g. `(while (
 mapcar	native-demotable	GNU C prim; Lisp loop over cons cells (e.g. `(while (and l (not (eq (car l) x))) (setq l (cdr l))) l`)
 mapc	native-demotable	Explicit hashfast brief: clause 2 evaluator callback entry plus clause 1 sequence access; retained nelisp--mapc-reference permits later compiler-based demotion.
 sort	native-review	Explicit BRIEF Run 2 native-sort exception (2026-10-20); WORD stable merge kernel with evaluator callbacks (clauses 1/2). Lisp reference nelisp--sort-reference in scripts/nelisp-stdlib-prelude.el; measured acceptance in tools/ai/prim-sort-progress.org.
+reverse	native-review	Owner order 2026-12-26 (common operations native, not slower than GNU); clause 1 (conses); proper lists only, Lisp reference nelisp--reverse-reference for every other input.
+delq	native-review	Owner order 2026-12-26; proper lists only, unlinks in place; Lisp reference nelisp--delq-reference.
+string	native-review	Owner order 2026-12-26; clause 1 (string allocation): ASCII characters only; Lisp reference nelisp--string-reference for every other input.
 length	native-demotable	list branch: loop counting conses; string/vector branch needs representation access (keep a `nelisp--seq-length` native for those)
 string-byte	native-review	No classification row; review against Doc 211 §6.
 string-bytes	native-must-stay	string representation

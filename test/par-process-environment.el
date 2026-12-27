@@ -109,3 +109,18 @@
     (prin1 (list 'pwd-correction
                  (car result) (car (split-string (cdr result) "\n" t))))
     (terpri)))
+
+;; The DISPLAY a child gets follows `initial-environment' as it changes, and
+;; arguments reach it as the same bytes.
+(let ((process-environment (list "PATH=/usr/bin:/bin"))
+      (initial-environment (list "DISPLAY=:7")))
+  (dotimes (_ 2)
+    (prin1 (shell-command-to-string "printf %s \"$DISPLAY\""))
+    (terpri))
+  (aset (car initial-environment) 9 ?8)
+  (prin1 (shell-command-to-string "printf %s \"$DISPLAY\""))
+  (terpri)
+  (prin1 (with-temp-buffer
+           (call-process "printf" nil t nil "%s|" "abc" (unibyte-string 200 65) "é")
+           (append (buffer-string) nil)))
+  (terpri))

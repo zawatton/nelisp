@@ -9,8 +9,10 @@
    (append (list old face))
    (t (list face old))))
 
-(unless (fboundp 'add-face-text-property)
-  (defun add-face-text-property (&rest arguments)
+;; `add-face-text-property' is native (`nl_tpw_run'); this is its Lisp
+;; reference, which the native writer calls for every case it declines.
+(unless (fboundp 'nelisp--tpw-fac)
+  (defun nelisp--tpw-fac (&rest arguments)
     "Add FACE to the face property from START to END in OBJECT."
     (let ((count (length arguments)))
       (unless (<= 3 count 5)
@@ -35,7 +37,9 @@
                           (list 'buffer-or-string-p object)))))
              (lower (car bounds))
              (upper (cdr bounds)))
-        (unless (and (<= lower start upper) (<= lower end upper))
+        ;; GNU answers nil for an empty range wherever it lies.
+        (unless (or (= start end)
+                    (and (<= lower start upper) (<= lower end upper)))
           (signal 'args-out-of-range (list start end))))
       (when (> start end)
         (let ((old-start start))

@@ -1,0 +1,101 @@
+#+TITLE: handler-bind: run handlers before unwinding
+
+Status: design only.  No evaluator change yet.
+
+* What differs today
+~handler-bind-1~ (scripts/nelisp-stdlib-prelude.el) is a ~condition-case~ in
+Lisp, so a handler runs after the stack is unwound:
+
+#+begin_src elisp
+(handler-bind ((error (lambda (_) (push (list 'h v) l))))
+  (let ((v 5)) (signal 'error nil)))       ; v is 0 outside
+#+end_src
+
+GNU records =(h 5)=, the runtime records =(h 0)=.  ~current-buffer~, the
+restriction, ~unwind-protect~ cleanups and ~inhibit-*~ bindings are wrong in the
+same way (ert-info context is the visible case).
+
+* Signal point
+Signals end in ~nl_exit_signal_w~ (lisp/nelisp-cc-rootstack.el; 64 references,
+54 of them in scripts/nelisp-standalone-build.el).  It stores symbol and data in
+~nl_exit_values~, sets the pending-exit kind and returns; the evaluator then
+unwinds by return code.  It is called from code that may not run Lisp, so the
+handlers cannot run inside it.  Before implementing, check that no site sets the
+pending kind (268435472) for a signal without going through it.
+
+* Where the handlers run
+Run them at the first place that would *change dynamic state* because of the
+pending exit.  Nothing between the signal and that place is observable, so the
+handler sees what it would see at the signal point.  These places already run
+Lisp:
+
+- the error path of ~let~ / ~let*~ (specbind restore),
+- ~unwind-protect~, before the cleanup forms,
+- ~save-excursion~, ~save-restriction~, ~save-current-buffer~ restore,
+- ~catch~, ~condition-case~, and the ~handler-bind~ frame itself.
+
+Each gets one test on its error path only: "handler stack non-empty and this
+signal not yet offered?".  The normal path is unchanged.
+
+* The condition stack
+A ~handler-bind~ frame must not see an error that an inner ~condition-case~
+takes.  So the offer walks one stack, innermost first:
+
+- ~handler-bind~ (now a native special form) pushes =(conditions . function)=,
+- ~condition-case~ pushes its clause list, but *only when the handler-bind count
+  is non-zero*.  A ~condition-case~ entered before the first ~handler-bind~ is
+  outside every handler and need not be there.
+
+Walk: for a handler-bind entry that matches, call the function with the error
+object, with that entry and all entries inside it disabled (GNU does the same
+for errors signalled by a handler).  If it returns, continue outward.  Stop at
+the first matching ~condition-case~ entry.  Then mark the signal offered, so no
+later unwinder repeats the walk.  A handler that throws or signals replaces the
+pending exit, which is the existing return-code behaviour.  ~quit~ goes the same
+way.
+
+The stack lives on the root stack, so the functions are marked by the collector.
+~nl_exit_signal_w~ clears the "offered" mark: it already is the one place where
+a new signal supersedes an old one.
+
+* condition-case and the debugger stay the same
+- ~condition-case~ keeps its matching (~nl_cc_match_and_bind~) and unwinding;
+  the added entry is only read by the walk.  With no ~handler-bind~ live, it
+  costs one load and branch.
+- The evaluator does not call the debugger for a signal today: with
+  ~debug-on-signal~ non-nil GNU calls it, the runtime does not (measured).  This
+  change neither adds nor removes that.  When it is added, it belongs after the
+  walk and before the matching ~condition-case~, which is GNU's order in
+  ~signal_or_quit~.
+- ~signal-hook-function~ is likewise unaffected.
+- ~nl_bt_snapshot~ keeps recording the frames at signal time; a handler that
+  calls ~backtrace~ reads that snapshot.
+
+* Cost
+Measured in a cloud session, microseconds per operation, byte-compiled by
+neither side.  "After" values are estimates, not measurements.
+
+| case                                     |  GNU | runtime | after (estimate) |
+|------------------------------------------+------+---------+------------------|
+| condition-case, no signal                | 0.39 |    0.39 | 0.40             |
+| signal caught at depth 0                 | 0.59 |    1.09 | 1.1              |
+| signal through 20 frames with let        |  9.7 |     6.2 | 6.3              |
+| handler-bind, no signal                  |  9.9 |    38.9 | below 5          |
+| handler-bind, signal                     | 12.9 |    47.0 | below 15         |
+| handler-bind, signal through 20 frames   | 19.9 |    48.4 | below 25         |
+| 10 nested handler-bind, signal           | 66.2 |   606.6 | below 100        |
+
+The estimate for "no signal" rests on replacing a closure, a ~condition-case~
+and the argument list walk by one push and pop.
+
+* Steps
+1. Native ~handler-bind~ frame and stack; offer the walk in the frame only.
+   Behaviour equals today's, cost drops.
+2. Push ~condition-case~ entries while the count is non-zero.
+3. Offer at ~let~, then ~unwind-protect~, then the save forms.  One commit each,
+   with a comparison row that observes the state from the handler.
+4. Remove ~handler-bind-1~'s Lisp body.
+
+Risks: an unwinder that is missed shows as today's late view, not as a wrong
+catch.  Byte-code and native-compiled frames restore specbindings by their own
+paths and need the same test.

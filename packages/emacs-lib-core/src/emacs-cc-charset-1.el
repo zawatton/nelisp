@@ -296,7 +296,10 @@
       ;; bootstrap rebuilds the coding systems, the default value
       ;; `utf-8-unix' names a system that does not exist yet.
       (setq-local buffer-file-coding-system nil)
-      (insert-file-contents file)
+      ;; Nor the caller's `coding-system-for-read': reading a file with a
+      ;; charset system loads that charset's map.
+      (let ((coding-system-for-read nil))
+        (insert-file-contents file))
       (setq toks (emacs-cc-charset--read-numbers)))
     (while toks
       (let* ((first (pop toks)) (from (car first))

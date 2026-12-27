@@ -43,4 +43,9 @@
                 (princ "\n"))
             (error (princ "@@C ") (princ entry) (princ " error=")
                    (prin1 (car err)) (princ "\n")))))))
+  (let ((extra (getenv "LS_EXTRA")))
+    (unless (member extra '(nil ""))
+      (condition-case err
+          (load extra nil t t)
+        (error (princ (format "@@X extra-error\t%S\n" err))))))
   (princ "@@END\n"))

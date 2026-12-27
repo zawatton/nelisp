@@ -149,6 +149,14 @@ after a successful file write).  See the same per-buffer type check
   (or (emacs-special-buffers--backend-call :ensure name)
       (emacs-special-buffers--ensure-core-buffer name)))
 
+(defun emacs-special-buffers--buffer-for-log (name)
+  "Return the buffer to append messages to, creating it if NAME has none.
+As xdisp.c message_dolog, an existing buffer keeps its read-only state."
+  (let ((existing (emacs-special-buffers--find-buffer name)))
+    (if (and existing (buffer-live-p existing))
+        existing
+      (emacs-special-buffers-ensure-buffer name))))
+
 (defun emacs-special-buffers-ensure-standard-buffers ()
   "Ensure the standard scratch/messages/warnings buffers exist."
   (dolist (name (list emacs-special-buffers-scratch-name
@@ -171,7 +179,7 @@ The result contains `:status', `:buffer', `:buffer-name',
 (defun emacs-special-buffers-append-to-buffer (name text)
   "Append TEXT to special buffer NAME."
   (or (emacs-special-buffers--backend-call :append name text)
-      (let ((buf (emacs-special-buffers-ensure-buffer name))
+      (let ((buf (emacs-special-buffers--buffer-for-log name))
             (message-log (equal name messages-buffer-name)))
         (if (and (fboundp 'nelisp-ec-buffer-p)
                  (nelisp-ec-buffer-p buf))
@@ -263,7 +271,7 @@ The result contains `:status', `:buffer', `:buffer-name',
 (defun emacs-special-buffers--trim-message-log ()
   "Trim `messages-buffer-name' according to `message-log-max'."
   (when (natnump message-log-max)
-    (let ((buffer (emacs-special-buffers-ensure-buffer messages-buffer-name))
+    (let ((buffer (emacs-special-buffers--buffer-for-log messages-buffer-name))
           (limit message-log-max))
       (if (and (fboundp 'nelisp-ec-buffer-p) (nelisp-ec-buffer-p buffer))
           (let* ((text (emacs-special-buffers--buffer-string buffer))

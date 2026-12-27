@@ -1,0 +1,47 @@
+;;; quail.el --- describe the quail packages a library defined  -*- lexical-binding: t; -*-
+;; Extra step for sweep.py --extra.  For each package: its title, the number
+;; of keys walked, and the translations of 20 keys spread over the map.
+(defun libsweep-quail-keys (map limit)
+  "Keys of MAP that have a translation, breadth first, at most LIMIT."
+  (let ((queue (list (cons "" map))) (tail nil) (keys nil) (count 0))
+    (setq tail queue)
+    (while (and queue (< count limit))
+      (let* ((item (pop queue))
+             (key (car item))
+             (node (cdr item)))
+        (when (and (consp node) (car node) (> (length key) 0))
+          (push key keys)
+          (setq count (1+ count)))
+        (when (and (consp node) (listp (cdr node)))
+          (let ((children (sort (delq nil (mapcar (lambda (c) (and (consp c) (characterp (car c)) c))
+                                                  (cdr node)))
+                                (lambda (a b) (< (car a) (car b))))))
+            (dolist (c children)
+              (setq queue (nconc queue (list (cons (concat key (char-to-string (car c)))
+                                                   (cdr c)))))))))) 
+    (nreverse keys)))
+
+(defun libsweep-quail-show (def)
+  (cond ((functionp def) (if (symbolp def) (format "fn %s" def) "fn"))
+        ((and (consp def) (vectorp (cdr def))) (prin1-to-string def))
+        (t (let ((print-escape-newlines t) (print-length 30))
+             (prin1-to-string def)))))
+
+(when (bound-and-true-p quail-package-alist)
+  (dolist (name (sort (mapcar #'car quail-package-alist) #'string<))
+    (condition-case err
+        (progn
+          (quail-select-package name)
+          (let* ((keys (libsweep-quail-keys (quail-map) 400))
+                 (step (max 1 (/ (length keys) 20)))
+                 (index 0) (taken 0))
+            (princ (format "@@X %s title\t%S\n" name (quail-title)))
+            (princ (format "@@X %s keys\t%d\n" name (length keys)))
+            (while (and keys (< taken 20))
+              (when (= 0 (% index step))
+                (setq taken (1+ taken))
+                (let ((found (quail-lookup-key (car keys))))
+                  (princ (format "@@X %s %S\t%s\n" name (car keys)
+                                 (libsweep-quail-show (and (consp found) (car found)))))))
+              (setq index (1+ index) keys (cdr keys)))))
+      (error (princ (format "@@X %s error\t%S\n" name err))))))

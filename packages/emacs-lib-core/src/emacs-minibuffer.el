@@ -355,6 +355,12 @@ A printable EVENT also honours KEYMAP's remapping of
            (base (and base-map (lookup-key base-map key))))
       (when (integerp cmd) (setq cmd nil))
       (when (integerp base) (setq base nil))
+      ;; Command remapping applies to any symbol binding: `query-replace-map'
+      ;; binds "n" to `skip', which `y-or-n-p-map' remaps to a command.
+      (when (and cmd (symbolp cmd))
+        (let ((remap (lookup-key keymap (vector 'remap cmd))))
+          (when (and remap (not (integerp remap)))
+            (setq cmd remap))))
       (when (and (integerp event) (>= event 32) (< event #x110000)
                  (or (null cmd) (eq cmd 'self-insert-command)))
         (let ((remap (lookup-key keymap [remap self-insert-command]))
@@ -582,11 +588,12 @@ standard input, as GNU's read_minibuf_noninteractive does."
                 #'emacs-minibuffer--read-line-default)))
     (funcall fn prompt initial default hist keymap read)))
 
-(defun emacs-minibuffer--with-frame (prompt initial body)
+(defun emacs-minibuffer--with-frame (prompt initial body &optional keymap)
   "Run BODY (a thunk) inside a fresh minibuffer frame.
 Pushes a new buffer + prompt + prompt-end stack entry, ensures the
 window exists, calls the thunk, and pops the frame on normal *or*
-abnormal exit.  Returns the BODY's value."
+abnormal exit.  KEYMAP, when non-nil, is the read's local map, installed as
+in minibuf.c before `minibuffer-setup-hook' runs.  Returns the BODY's value."
   ;; Reading leaves the caller's buffer current, whatever the window
   ;; selections on the way in and out make current.
   (save-current-buffer
@@ -613,7 +620,12 @@ abnormal exit.  Returns the BODY's value."
          (update-saved-window-p
           (and select-window-p selected-window
                (or (= emacs-minibuffer--depth 0)
-                   (not (eq selected-window emacs-minibuffer--window))))))
+                   (not (eq selected-window emacs-minibuffer--window)))))
+         ;; read_minibuf saves the window configuration, so that windows the
+         ;; read popped up (*Completions*) go away with it.
+         (configuration (and (bound-and-true-p read-minibuffer-restore-windows)
+                             (fboundp 'current-window-configuration)
+                             (current-window-configuration))))
     (emacs-minibuffer--insert-initial buf initial)
     (emacs-minibuffer--push buf prompt prompt-end)
     (when select-window-p
@@ -631,9 +643,10 @@ abnormal exit.  Returns the BODY's value."
           ;; runs `minibuffer-setup-hook' / `minibuffer-exit-hook' in it.
           (save-current-buffer
             (set-buffer buf)
-            (when (boundp 'minibuffer-local-map)
-              (when (keymapp minibuffer-local-map)
-                (use-local-map minibuffer-local-map)))
+            (cond ((keymapp keymap) (use-local-map keymap))
+                  ((and (boundp 'minibuffer-local-map)
+                        (keymapp minibuffer-local-map))
+                   (use-local-map minibuffer-local-map)))
             (when (boundp 'minibuffer-setup-hook)
               (run-hooks 'minibuffer-setup-hook))
             (unwind-protect
@@ -642,6 +655,8 @@ abnormal exit.  Returns the BODY's value."
                          (boundp 'minibuffer-exit-hook))
                 (with-current-buffer buf
                   (run-hooks 'minibuffer-exit-hook))))))
+      (when configuration
+        (ignore-errors (set-window-configuration configuration t)))
       (when saved-mini-buffer
         (emacs-window-set-window-buffer emacs-minibuffer--window saved-mini-buffer))
       (emacs-minibuffer--pop)
@@ -1789,8 +1804,6 @@ object before returning (matches Emacs precedent)."
           (emacs-minibuffer--with-frame
            prompt initial
            (lambda ()
-             (when (keymapp keymap)
-               (use-local-map keymap))
              (let* ((line (emacs-minibuffer--read-line
                            prompt initial default hist keymap read))
                     (value (cond
@@ -1798,7 +1811,8 @@ object before returning (matches Emacs precedent)."
                              default-str)
                             (t line))))
                (emacs-minibuffer--push-history hist value)
-               (if read (read value) value))))
+               (if read (read value) value)))
+           keymap)
         (setq minibuffer-completion-table saved-table
               minibuffer-completion-confirm saved-confirm)))))
 

@@ -98,10 +98,6 @@ The native `insert` accepts an integer past the last character: `(insert 4194304
 ### labeled-restriction-widen
 
 In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, NeLisp's `widen` removes the labeled restriction and answers `(1 7)` for a buffer of six characters; GNU Emacs answers `(2 4)`.
-### emacs-mule-malformed-composition
-
-Malformed `emacs-mule` composition sequences (byte 0x80 before random bytes) decode differently for about 1 input in 300: `(decode-coding-string (unibyte-string 128 160 129 242 245 255) 'emacs-mule)` keeps the header bytes in GNU Emacs and composes a `\C-a` in NeLisp. Well formed sequences agree.
-
 ### debugger-not-called-on-errors
 
 `(let ((debug-on-error t) (debugger (lambda (&rest a) (push a log)))) (condition-case-unless-debug nil (car 1) (error nil)))` calls `debugger` with `(error DATA)` in GNU Emacs; NeLisp never calls it from the evaluator (only the native-code handler port does, `lisp/nelisp-eln-handler-port.el`). GNU calls it where the error is signalled, with the bindings of that place, so the native `signal` path has to look for the handler clause before it unwinds; matching the clause after unwinding would run the debugger with the wrong bindings.
@@ -166,14 +162,6 @@ belongs in the native closure capture (lisp/nelisp-cc-sf-lambda.el).
 
 `process-tty-name` of a process made with `:connection-type 'pty` is nil; GNU Emacs answers the terminal's name. The spawn primitive does not return it.
 
-### keyboard-macro-playback
-
-`execute-kbd-macro` puts the whole macro into `unread-command-events`, so `executing-kbd-macro-index` and `num-input-keys` stay 0: a `pre-command-hook` sees 0 and 0 where GNU Emacs shows 1 and 1, then 2 and 2. A command that edits `executing-kbd-macro` during playback has no effect, and `kmacro-step-edit-macro` asks no questions (ten tests of `kmacro-tests.el`). The event reader has to take events from the macro at the index.
-
-### missing-public-suffix-list
-
-The vendored `etc/` has no `publicsuffix.txt.gz`, so `(url-domsuf-parse-file)` signals `(wrong-type-argument stringp nil)`; tests in `url/` and `international/textsec-tests.el` fail through it. The file has to be added under `vendor/`.
-
 ### subr-is-a-cons
 
 A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t and its `car` is the symbol `builtin`, where GNU Emacs has an opaque subr object. GNU code that asks `(consp def)` before `subrp` takes the wrong branch; `describe-function` calls `car` "a builtin" instead of "a primitive-function".
@@ -181,9 +169,9 @@ A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t 
 
 `(multibyte-string-p (with-temp-buffer (insert "a") (buffer-string)))` is t in GNU and nil here, as is `(multibyte-string-p (string-to-multibyte "a"))`: a string has no flag of its own. So `(concat (buffer-string) (unibyte-string 195))` gives the character 195 where GNU gives the raw byte 4194243.
 
-### iso-2022-missing
+### iso-2022-partial
 
-`(decode-coding-string "a" 'iso-2022-7bit)` signals `coding-system-error` here; ecomplete reads its database with that coding system.
+`(decode-coding-string "\e-Ai" 'iso-2022-7bit)` signals `coding-system-error` here: only the ASCII, JIS X 0201 Roman and JIS X 0208 designations are decoded, and only ASCII is encoded. The other ISO 2022 charsets and variants are not coded.
 
 ### invocation-name-not-emacs
 
@@ -204,3 +192,73 @@ A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t 
 ### raw-closure-environment-special-names
 
 The environment a closure captures, read raw, holds names of special variables which GNU does not show: `((a . 1) nv-s1 nv-ns1)` for `((a . 1))` (`test/par-nested-env2`, rows KD; `test/par-startup`, the "env raw" rows). `test/par-nested-env`, row "big call twice", gives `(t t nil)` for `(t t t)`; its cause is not known. All three rows differ since r187 at the latest.
+### regexp-caret-after-repetition
+
+`^` in the middle of a regexp, not at its start or at the start of a group or branch, is a literal in GNU Emacs; NeLisp still reads it as a line anchor. `(string-match ".*?^b" "a^b")` is 0 in GNU Emacs and nil in NeLisp.
+
+### native-reader-drops-string-properties
+
+`load` keeps the properties of `#("..." ...)` literals by reading such files
+with the Lisp reader; the native reader (used for `.elc` constants and
+`nelisp--read-all-from-string-native`) drops them:
+
+    (text-properties-at 0 (car (nelisp--read-all-from-string-native
+                                "#(\"a\" 0 1 (face bold))")))   ; => nil
+
+Keeping them natively needs GC-rooted reader state passed to the Lisp
+property table.  Load time does not depend on it (erc-tests.el: 0.32-0.41 s
+through the Lisp reader, 0.37-0.42 s through the native one, GNU 0.10-0.17 s).
+
+### special-form-frames-missing-in-compiled-loop-bodies
+
+With `(defun f () (setq r (backtrace-get-frames)) (while nil))`, interpreted on
+both, GNU Emacs keeps the `setq` frame between `backtrace-get-frames` and `f`;
+NeLisp has none. A body with a `while` form of its own is compiled to the word
+VM (`nelisp--fx-table`, `nl_apply_lambda_inner`), and the compiled tier pushes no
+special-form frames. Seen in backtrace-tests.el (the frame after
+`backtrace-tests--setup-buffer` in 8 tests). It needs frames from the compiled
+tier, or that tier off while the frames are observable.
+Measurements and designs: docs/design/backtrace-frames-compiled-tier.md.
+
+### eager-expansion-load-time
+
+Loading a source file expands each top-level form first, as GNU does. Measured
+(local, `load` of the source): gnus.el 0.11 s without the full expansion, 0.22 s
+with it; org.el 6.44 s without, 6.55-6.60 s with. The difference is the time in
+`internal-macroexpand-for-load` itself (about 0.13 s for gnus.el, about 6 us per
+form node); `macroexp` is byte-compiled. Recovering it needs `macroexp` in
+native code, which the general compiler would have to do. Not fixed.
+
+cloud/gnutest4 profiled the same walk (124ff3d1): `bytecomp.el` from source
+costs 1209 M instructions with eager expansion and 1111 M without (+8.8 %), and
+running `macroexp.el` through the word VM instead costs 1750 M, so the byte
+code in use is the faster of the two.
+
+### get-ignores-overriding-plist-environment
+
+`(let ((overriding-plist-environment '((a b 1)))) (get 'a 'b))` is 1 on GNU and
+nil here (also through `function-get`), so a top-level `function-put` does not
+reach macro expansion during `byte-compile-file`. `get` is native; the fix
+adds a variable lookup to a hot path and needs numbers first.
+
+### eval-does-not-bind-macroexp-dynvars
+
+`(eval '(progn (defvar v) (eval-and-compile (defun f () (bound-and-true-p v))
+(defun g (x) (let ((v x)) (f)))) (g 7)) t)` is 7 on GNU and nil here. GNU
+eval_sub binds `macroexp--dynvars` to the local declarations while it expands a
+macro; `nl_cons_macro_apply_eval_w` binds only `lexical-binding`.
+
+### stray-declare-is-silent
+
+GNU's `declare` (subr.el) warns "Stray `declare' form" when it is evaluated or
+compiled. Here two no-op stand-ins define it (emacs-eval.el and
+emacs-network-syscall-shim.el, the latter without an `fboundp` guard). GNU's
+macro needs `macroexp` when boot code runs a `declare` in a plain body.
+
+### builtin-headed-list-prints-as-subr
+
+`(prin1-to-string '(builtin a . b))` is `"(builtin a . b)"` in GNU Emacs and `"#<subr a>"` in NeLisp (`par-builtin-list`).
+
+### coding-system-detection
+
+Decoding with `tibetan-iso-8bit`, or detecting with `undecided`, `nil` and `prefer-utf-8`, gives other text than GNU Emacs for some byte strings (`par-intl2-file`).

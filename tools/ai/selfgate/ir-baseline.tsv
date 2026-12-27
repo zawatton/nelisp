@@ -284,8 +284,8 @@ rxrange-first	1	2714520
 rxwf	20	2279599	verify
 orgfl	1	628679337	window
 ekbl	2	674539915	verify
-sfx	10	70006	verify
-sfi	10	197680	verify
+sfx	20000	32515	verify
+sfi	20000	52962	verify
 tkr	32	2776160	window
 ckr	16	1916700	window
 ppj	1	7077384	window

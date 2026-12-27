@@ -29,3 +29,44 @@
 (pl2-skip 'perl-mode "$#a; # c\n s#x#y#; # d\n")
 (pl2-skip 'css-mode "a { } /* b */ // c\n d /* e */")
 (pl2-skip 'pascal-mode "x { a } (* b *) y {open")
+;; Ends of lines and of block comments after quotes, `*' and `/'.
+(pl2-skip 'c++-mode "a = *p / 2; // it's\n\"x'\" + 'y\"' /* b */\nc(\"//\", '*'); d\n\" // e\n f * g; // \"h\n")
+
+;; A `syntax-table' property, or a category that carries one, counts only
+;; while it is there.
+(with-temp-buffer
+  (set-syntax-table (make-syntax-table))
+  (insert "a <b> c")
+  (setq parse-sexp-lookup-properties t)
+  (let ((depth (lambda (label)
+                 (pl2-say "%s %d" label (nth 0 (parse-partial-sexp 1 4))))))
+    (funcall depth "plain")
+    (put-text-property 3 4 'syntax-table '(4 . ?>))
+    (funcall depth "property")
+    (remove-text-properties 3 4 '(syntax-table nil))
+    (funcall depth "removed")
+    (put 'pl2-cat 'syntax-table '(4 . ?>))
+    (put-text-property 3 4 'category 'pl2-cat)
+    (funcall depth "category")
+    (put 'pl2-cat 'syntax-table nil)
+    (funcall depth "category cleared")
+    (put 'pl2-cat 'syntax-table '(4 . ?>))
+    (funcall depth "category set")
+    (set-text-properties 3 4 nil)
+    (funcall depth "replaced")))
+
+;; A parse that starts, ends and resumes inside and between several runs.
+(with-temp-buffer
+  (set-syntax-table (make-syntax-table))
+  (insert "a <b <c> d> (e <f>) g")
+  (setq parse-sexp-lookup-properties t)
+  (dolist (pos '(3 6 16))
+    (put-text-property pos (1+ pos) 'syntax-table '(4 . ?>)))
+  (dolist (pos '(8 11 18))
+    (put-text-property pos (1+ pos) 'syntax-table '(5 . ?<)))
+  (dolist (from '(1 3 4 7 12))
+    (let ((out nil))
+      (dotimes (k (- (1+ (point-max)) from))
+        (let ((s (parse-partial-sexp from (+ from k))))
+          (push (format "%d/%S" (nth 0 s) (nth 1 s)) out)))
+      (pl2-say "%d %s" from (mapconcat #'identity (nreverse out) " ")))))

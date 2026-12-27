@@ -7,6 +7,11 @@
 (defconst nemacs-package-fx-test--root
   (expand-file-name "../.." (file-name-directory (or load-file-name buffer-file-name))))
 
+;; The binary must be the one the dump was baked with: a cloud checkout's
+;; prebuilt target/nelisp can be older than build/nemacs-runtime.dump.
+(defun nemacs-package-fx-test--binary ()
+  (or (getenv "NELISP_BATCHDUMP_BINARY") "target/nelisp"))
+
 (ert-deftest nemacs-package-fx/native-callee-needs-own-admission ()
   "A native caller alone cannot select a callee's source over bytecode."
   (let* ((form '(defun package-fx-test--callee (a b c d e f)
@@ -70,7 +75,7 @@
              (princ "PACKAGE-EVALUATOR-CACHE-PASS\n")
              (kill-emacs 0))))
     (unwind-protect
-        (let ((status (call-process (expand-file-name "target/nelisp") nil output nil
+        (let ((status (call-process (expand-file-name (nemacs-package-fx-test--binary)) nil output nil
                                     "--cold-load-from"
                                     (expand-file-name "build/nemacs-runtime.dump")
                                     "--eval" (prin1-to-string form))))
@@ -116,7 +121,7 @@
              (princ "PACKAGE-LONG-DECLARATIONS-PASS\n")
              (kill-emacs 0))))
     (unwind-protect
-        (let ((status (call-process (expand-file-name "target/nelisp") nil output nil
+        (let ((status (call-process (expand-file-name (nemacs-package-fx-test--binary)) nil output nil
                                     "--cold-load-from"
                                     (expand-file-name "build/nemacs-runtime.dump")
                                     "--eval" (prin1-to-string form))))
@@ -169,7 +174,7 @@
              (princ "PACKAGE-CAPTURED-CALLBACKS-PASS\n")
              (kill-emacs 0))))
     (unwind-protect
-        (let ((status (call-process (expand-file-name "target/nelisp") nil output nil
+        (let ((status (call-process (expand-file-name (nemacs-package-fx-test--binary)) nil output nil
                                     "--cold-load-from"
                                     (expand-file-name (or (getenv "PACKAGE_FX_TEST_DUMP")
                                                           "build/nemacs-runtime.dump"))
@@ -356,7 +361,7 @@
                     (princ "PACKAGE-FX-PASS\n")
                     (kill-emacs 0))))
             (let ((status (call-process
-                           (expand-file-name "target/nelisp") nil output nil
+                           (expand-file-name (nemacs-package-fx-test--binary)) nil output nil
                            "--cold-load-from" (expand-file-name "build/nemacs-runtime.dump")
                            "--eval" (prin1-to-string form))))
               (ert-info ((with-current-buffer output (buffer-string)))
@@ -389,7 +394,7 @@
                                (expand-file-name "tools/ai/bootstrap-fx-providers.el"))
                            nil t t)))
                  (status (call-process
-                          (expand-file-name "target/nelisp") nil output nil
+                          (expand-file-name (nemacs-package-fx-test--binary)) nil output nil
                           "--cold-load-from" (expand-file-name "build/nemacs-runtime.dump")
                           "--eval" (prin1-to-string form))))
             (ert-info ((with-current-buffer output (buffer-string)))
@@ -442,7 +447,7 @@
                    (princ "CALLBACK-ADMISSION-PASS\n")
                    (kill-emacs 0)))
                (status (call-process
-                        (expand-file-name "target/nelisp" nemacs-package-fx-test--root)
+                        (expand-file-name (nemacs-package-fx-test--binary) nemacs-package-fx-test--root)
                         nil output nil "--cold-load-from"
                         (expand-file-name "build/nemacs-runtime.dump" nemacs-package-fx-test--root)
                         "--eval" (prin1-to-string form))))

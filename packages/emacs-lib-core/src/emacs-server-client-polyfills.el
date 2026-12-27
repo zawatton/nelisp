@@ -235,8 +235,6 @@ An explicit nonempty environment list returns t for a negative entry."
   (defun next-buffer (&rest _ignored) nil)
   (unless (fboundp 'pop-to-buffer)
     (defun pop-to-buffer (buffer &rest _ignored) buffer))
-  (unless (fboundp 'get-file-buffer)
-    (defun get-file-buffer (_filename) nil))
   (defun find-file-noselect (filename &rest _ignored)
     (error "emacs-server-client-polyfills: file visiting not wired (%s)"
            filename))

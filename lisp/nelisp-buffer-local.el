@@ -201,9 +201,18 @@ change the native multibyte table."
     target))
 (defun nelisp-buffer-local-p (variable &optional buffer)
   "Return non-nil for an explicit local cell in BUFFER, including void cells."
-  (or (eq (let ((name (if (fboundp 'nelisp--var-probe)
+  (or (and (memq (let ((name (if (fboundp 'nelisp--var-probe)
                     (nelisp--var-probe 1 variable 0) 0)))
-          (if (eq name 0) (indirect-variable variable) name)) 'enable-multibyte-characters)
+          (if (eq name 0) (indirect-variable variable) name))
+          ;; The built-ins which buffer.c keeps local in every buffer.
+          (quote (enable-multibyte-characters buffer-auto-save-file-format
+                  buffer-auto-save-file-name buffer-backed-up buffer-display-count
+                  buffer-display-time buffer-file-format buffer-file-name
+                  buffer-file-truename buffer-invisibility-spec buffer-read-only
+                  buffer-saved-size buffer-undo-list default-directory
+                  local-minor-modes major-mode mark-active mode-name
+                  point-before-scroll)))
+           t)
       (let ((redirect (nelisp-buffer-local--redirect variable)))
         (and redirect (and (assq (or buffer (current-buffer)) (aref redirect 1)) t)))))
 (defun nelisp-buffer-local-default (operation variable &optional value)
