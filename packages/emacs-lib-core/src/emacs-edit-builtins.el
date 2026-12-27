@@ -4014,3 +4014,23 @@ Host Emacs keeps its own commands.  Editor semantics remain in this module."
       (interactive "p\nd\nd")
       (save-match-data
         (funcall emacs-edit--backward-button-original n wrap display-message no-error)))))
+(defvar emacs-edit--clear-rectangle-original nil)
+(when (and (fboundp 'clear-rectangle)
+           (null emacs-edit--clear-rectangle-original))
+  (setq emacs-edit--clear-rectangle-original (symbol-function 'clear-rectangle))
+  (defalias 'clear-rectangle
+    (lambda (start end &optional fill)
+      "Blank out the region-rectangle."
+      (interactive "*r\nP")
+      (save-match-data
+        (funcall emacs-edit--clear-rectangle-original start end fill)))))
+(defvar emacs-edit--close-rectangle-original nil)
+(when (and (fboundp 'close-rectangle)
+           (null emacs-edit--close-rectangle-original))
+  (setq emacs-edit--close-rectangle-original (symbol-function 'close-rectangle))
+  (defalias 'close-rectangle
+    (lambda (start end &optional fill)
+      "Delete whitespace in the region-rectangle."
+      (interactive "*r\nP")
+      (save-match-data
+        (funcall emacs-edit--close-rectangle-original start end fill)))))
