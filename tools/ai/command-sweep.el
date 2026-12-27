@@ -2,6 +2,10 @@
 ;; Run with --eval '(command-sweep-main)' after loading this file.
 (require 'cl-lib)
 (require 'subr-x)
+(when (and (fboundp 'nelisp-ec-buffer-p) load-file-name)
+  (load-file (expand-file-name "../../packages/emacs-lib-core/src/emacs-fns.el"
+                               (file-name-directory load-file-name))))
+
 
 (defvar command-sweep-time-limit 3)
 (defvar command-sweep-text "alpha beta\ngamma delta\n")
