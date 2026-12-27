@@ -1867,7 +1867,10 @@ are those of `write-region'."
                               coding (files--coding-eol other))))
             (setq coding (save-restriction
                            (unless start (widen))
-                           (funcall safe from to coding nil filename))))
+                           (if (fboundp 'emacs-cc-coding-6-select-safe)
+                               (emacs-cc-coding-6-select-safe
+                                safe from to coding filename)
+                             (funcall safe from to coding nil filename)))))
           (when coding (check-coding-system coding)))
         (unless default
           (setq coding (files--coding-with-eol
