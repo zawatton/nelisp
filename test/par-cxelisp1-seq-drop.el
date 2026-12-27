@@ -1,0 +1,13 @@
+;;; par-cxelisp1-seq-drop.el --- seq-drop parity -*- lexical-binding: t; -*-
+(require 'seq)
+(dolist (form '((seq-drop nil 0) (seq-drop nil 2) (seq-drop '(a b c) 0)
+                (seq-drop '(a b c) 2) (seq-drop '(a b c) 8)
+                (seq-drop [a b c] 2) (seq-drop "abc" 2)
+                (seq-drop (unibyte-string 97 98 99) 2)
+                (seq-drop "aé中" 1) (seq-drop '(a . b) 1)
+                (seq-drop '(a . b) 3) (seq-drop '(a b) -1)
+                (seq-drop '(a b) 1.5) (seq-drop '(a b) nil)
+                (seq-drop 7 1) (seq-drop '(a b) 1 2)))
+  (prin1 (list form (condition-case err (list 'ok (eval form t))
+                       (error (list 'error (car err) (cdr err))))))
+  (terpri))

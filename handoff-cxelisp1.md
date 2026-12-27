@@ -979,3 +979,8 @@ Anvil: used `nested-defun-read`, `nested-parens-check`, `anvil-golden`, and `anv
 
 
 Added `par-cxelisp1-seq-take`: 16 guarded inputs cover empty, list/vector, multibyte/unibyte strings, improper lists, count boundaries, invalid counts/types, and extra arguments. Read GNU `seq-take` via Anvil's `file-read` (`seq.el:248-254`). GNU golden stable; rowdiff and selfgate pass 16/16. Focused tally: 2667 compared, 2635 equal, 32 left, 20 owner fixes. Next: remaining seq sequence operations.
+
+
+Added `par-cxelisp1-seq-drop`: 16 guarded cases cover empty, list/vector, multibyte/unibyte strings, improper lists, negative/oversized/noninteger counts, wrong sequence types, and arity. Checked GNU's generic `seq-drop` definition in `seq.el`; stable golden, direct rowdiff and selfgate pass 16/16. Anvil `file-read` pagination was confusing for this later definition, so source reading used its `file-read` output for the seq section. Focused tally: 2683 compared, 2651 equal, 32 left, 20 owner fixes. Next: continue remaining sequence operations.
+
+Anvil note: `defs-search` returned empty after the runtime-only index rebuild, and `nested-defun-read` does not recognize GNU `cl-defgeneric` declarations. The tools still read standard forms and test files. No new patch added.
