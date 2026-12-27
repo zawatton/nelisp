@@ -308,3 +308,13 @@ set-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as 
 remove-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-rem, which the native entry calls when it declines.
 remove-list-of-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-rml, which the native entry calls when it declines.
 add-face-text-property	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-fac, which the native entry calls when it declines.
+nelisp-module-w32--export	Windows-only module path: never runs on this build.
+nelisp-module-w32--load-library	Windows-only module path: never runs on this build.
+nelisp-module-w32--map	Windows-only module path: never runs on this build.
+nelisp-module-w32--page	Windows-only module path: never runs on this build.
+nelisp-module-w32--protect-code	Windows-only module path: never runs on this build.
+nelisp-module-w32--common-code	Windows-only module path: never runs on this build.
+nelisp-module-w32--kernel	Windows-only module path: never runs on this build.
+nelisp-module-w32--thread-id	Windows-only module path: never runs on this build.
+nelisp-module-w32--unmap	Windows-only module path: never runs on this build.
+nemacs-main--selected-window-buffer	Called once by a top-level startup form, not on a repeated path.

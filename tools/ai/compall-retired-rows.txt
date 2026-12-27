@@ -33,3 +33,4 @@ remove-text-properties remove-text-properties r190: the pinned definition was re
 reverse reverse r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
 set-text-properties set-text-properties r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
 string string r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
+add-face-text-property add-face-text-property r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build

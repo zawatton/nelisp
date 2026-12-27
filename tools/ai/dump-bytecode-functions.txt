@@ -237,3 +237,14 @@ nelisp-module--unmap
 nelisp-module--windows-p
 nelisp--reverse-reference
 nelisp--string-reference
+emacs-syntax-table--properties-in-p
+nelisp--cc03-collect-runs
+nelisp--composed-string-width
+nelisp-net--received
+emacs-cc-ccl-1--well-formed-p
+emacs-cc-composite-1--at
+emacs-cc-composite-1--details
+emacs-pcase--overriding-macroexpander
+emacs-special-buffers--buffer-for-log
+emacs-string--towlower
+emacs-syntax-table--run-after
