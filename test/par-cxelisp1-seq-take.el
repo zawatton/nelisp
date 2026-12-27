@@ -1,0 +1,13 @@
+;;; par-cxelisp1-seq-take.el --- seq-take parity -*- lexical-binding: t; -*-
+(require 'seq)
+(dolist (form '((seq-take nil 0) (seq-take nil 2) (seq-take '(a b c) 0)
+                (seq-take '(a b c) 2) (seq-take '(a b c) 8)
+                (seq-take [a b c] 2) (seq-take "abc" 2)
+                (seq-take (unibyte-string 97 98 99) 2)
+                (seq-take "aé中" 2) (seq-take '(a . b) 1)
+                (seq-take '(a . b) 3) (seq-take '(a b) -1)
+                (seq-take '(a b) 1.5) (seq-take '(a b) nil)
+                (seq-take 7 1) (seq-take '(a b) 1 2)))
+  (prin1 (list form (condition-case err (list 'ok (eval form t))
+                       (error (list 'error (car err) (cdr err))))))
+  (terpri))
