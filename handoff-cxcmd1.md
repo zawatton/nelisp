@@ -719,3 +719,6 @@ gamma delta
 - 2026-12-27: Added the missing public `count-matches` alias in `emacs-replace.el`, pointing to the existing GNU-compatible `how-many` owner. GNU's `replace.el` defines the same alias. New `par-cxcmd1-count-matches` passes 13/13 with the expected six-match message, point, and match data.
 - Focused accounting: 221 compared, 220 equal, 1 left (`multi-occur`). Current broad source-owner census remains 1,029 compared, 625 equal, 403 differences, 1 timeout; these last command additions have only focused rows so far.
 - anvil: `defs-search`, `nested-defun-read`, `file-append`, `file-create`, `anvil-golden`, `nested-parens-check` used. No anvil patches.
+- 2026-12-27: Implemented `kill-matching-lines` in `emacs-replace.el` from GNU's `kill-matching-lines` loop, chaining adjacent line kills through `last-command` so the kill ring forms one entry. Added `par-cxcmd1-kill-matching-lines`; it passes 13/13 including kill-ring head and buffer contents.
+- Focused accounting: 222 compared, 221 equal, 1 left (`multi-occur`). The remaining replace command family can continue from `keep-lines` and `list-matching-lines`; next take a bounded owner after this push.
+- anvil: `nested-defun-read`, `file-append`, `file-create`, `nested-parens-check`, and `anvil-golden` used. No tool failures or anvil patches.

@@ -575,3 +575,22 @@ the returned query-replace session stateful for GUI dispatch loops."
              (if (= count 1) "line" "lines"))
     count))
 (defalias 'count-matches 'how-many)
+(defun kill-matching-lines (regexp)
+  "Kill lines containing matches for REGEXP and report the count."
+  (interactive
+   (list (read-from-minibuffer
+          "Kill lines containing match for regexp: ")))
+  (let ((count 0))
+    (save-excursion
+      (while (re-search-forward regexp nil t)
+        (unless (zerop count)
+          (setq last-command 'kill-region))
+        (kill-region
+         (save-excursion
+           (goto-char (match-beginning 0))
+           (line-beginning-position))
+         (progn (forward-line 1) (point)))
+        (setq count (1+ count))))
+    (message "Killed %d matching %s" count
+             (if (= count 1) "line" "lines"))
+    count))
