@@ -237,3 +237,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-nsubstitute-if mutation | cl-nsubstitute-if list/vector/string identity and :key/:count/:start/:end/:from-end | 10 | 10 | 0 | GNU cl-seq delegates to destructive cl-nsubstitute; returned values and observed argument storage agree for selected shapes and keywords. |
 
 | cl-find-if-not / cl-count-if-not | predicate negation, key/range/from-end search, counts, empty and wrong-type cases | 10 | 10 | 0 | GNU cl-seq delegates to cl-find/cl-count with :test-not; selected search direction, keyword and error behavior match. |
+
+| cl-search subsequence API | list/vector/string, empty, absent, from-end, bounds, test-not and wrong-type cases | 10 | 10 | 0 | GNU cl-seq scans candidate subsequences and returns the leftmost match unless :from-end; selected boundaries and errors match. |
