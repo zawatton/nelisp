@@ -1129,3 +1129,9 @@ gamma delta
 - GNU `ebnf-reset-style`, `ebnf-delete-style`, `ebnf-find-style`, and `ebnf-push-style` all use interactive `S` readers (GNU `lisp/progmodes/ebnf2ps.el`); the raw sweep had supplied no stdin, so GNU ended with an EOF error while runtime silently received nil. Added `default\n` stdin fixtures and four command comparison rows; GNU goldens were generated with stdin redirected from each sidecar. All four rows pass 11/11. This closes that prompt-input difference group without changing runtime behavior.
 - Focused suite now has 289 comparisons, 289 equal, 0 left, 0 process failures; fixed rows: 45. Next: refresh the broad command census with current source loaded and take its largest reproducible mismatch group.
 - anvil: `nested-defun-read` confirmed GNU's interactive specs; `file-create`, `anvil-golden`, and the row runner helped. One first parallel row-run used a shared evidence directory and raced during directory creation; reran with a unique evidence directory per row, 4/4 pass. No tool defect or Anvil patch.
+
+## Search backward prompt answer (2026-12-27)
+
+- GNU `src/search.c` declares `search-backward` with interactive prompt spec `MSearch backward: `. The broad sweep had EOF because no answer was fed to stdin. Added a row with `alpha\n` in its stdin sidecar and captured the GNU golden with the same stdin fixture; `par-cxcmd1-search-backward-answer` passes 12/12. This resolves the input setup difference without changing runtime search behavior.
+- Focused suite: 290 comparisons, 290 equal, 0 left, 0 failures; fixed rows 46. Next: update the broad census against current source owners and take its largest remaining reproducible group.
+- anvil: `file-read-regexp` read GNU `search.c`; `defs-search` located the runtime search owner; `file-create` and `anvil-golden` helped. No Anvil issue or patch.
