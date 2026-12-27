@@ -1,0 +1,11 @@
+(cl-substitute 'x 'a '(a b a c)) => (x b x c)
+(cl-substitute 'x 'z '(a b)) => (a b)
+(cl-substitute 'x 'a [a b a] :count 1) => [x b a]
+(cl-substitute 'x 'a "aba" :from-end t :count 1) => "aba"
+(cl-substitute 0 2 '(1 2 3 2) :start 1 :end 3) => (1 0 3 2)
+(cl-substitute 0 2 '(1 2 3 2) :test #'>) => (0 2 3 2)
+(cl-substitute 'x 'a '(a b c) :if #'symbolp :count 1) => (x b c)
+(cl-substitute 'x 'a '(a b c) :if-not #'numberp :count 1) => (x b c)
+(cl-substitute 'a 'a '(a b)) => (a b)
+(cl-substitute 'x 'a '(a b a) :count 0) => (a b a)
+copy-state => ((x b x) (a b a))
