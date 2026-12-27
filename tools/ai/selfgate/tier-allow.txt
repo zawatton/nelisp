@@ -242,3 +242,22 @@ nelisp-process-adapter--targets	r189: the baked harvest cannot make a row (its r
 process-send-eof	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
 emacs-syntax-table--forward-comment-lisp	r189: reference path of the native comment motion; no native row because the native unit's metadata is at its approved ceiling. It runs as byte code.
 files--scan-bytes-by-search	r189: fallback of files--scan-bytes for a runtime without nelisp--scan-file-bytes; the built runtime never calls it
+emacs-cc-coding-3--decode-next	Removed with the old coding-3 codec: its per-unit decode step is done by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+emacs-cc-coding-3--encode-next	Removed with the old coding-3 codec: its per-unit encode step is done by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+emacs-cc-coding-3--japanese-decode-1	Removed: Japanese decoding is done by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+emacs-cc-coding-3--japanese-encode-1	Removed: Japanese encoding is done by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+emacs-cc-coding-3--sjis-decode	Removed: Shift-JIS decoding is done by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--buffer-cookie-coding	Removed: the files code no longer picks the cookie coding itself; coding selection and detection are done by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--char-in-range-p	Removed helper of the old files encodability test, replaced by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--decode-sparse-utf-8	Removed: the files-private UTF-8 decoder is replaced by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--decode-utf-8	Removed: the files-private UTF-8 decoder is replaced by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--decode-utf-8-strictly	Removed: the files-private strict UTF-8 decoder is replaced by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--encodable-p	Removed: the files-private encodability test is replaced by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--round-trip-p	Removed: the files-private round-trip test is replaced by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+files--utf-8-text-p	Removed: the files-private UTF-8 detection is replaced by the coding.c port of commit 065f5e323 (emacs-cc-coding-4/5, reached through decode-coding-string/encode-coding-string); no caller is left.
+open-network-stream	Autoload of network-stream, as in GNU 31.1 -Q.
+prettify-special-glyphs-mode	Autoload of disp-table, as in GNU 31.1 -Q.
+standard-display-by-replacement-char	Autoload of disp-table, as in GNU 31.1 -Q.
+display-warning	Byte code: compall-gen gives no row (recompile-differs: the source in special buffers does not recompile to the live byte code).
+process-mark	Byte code through dump-bytecode-functions.txt: compall-gen gives no row (recompile-differs).
+nemacs-runtime-image--record-library-paths	New dump-time helper of nemacs-runtime-image-preload.el, run while the image is made; compall-gen gives no row (source-differs).
