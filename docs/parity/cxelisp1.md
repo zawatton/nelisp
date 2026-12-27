@@ -280,3 +280,6 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 
 | pcase / gv / ring / avl-tree / generator / thunk / EIEIO / cl-generic / cl-print / inline / nadvice sweep | 21 existing rows covering sequence storage, dispatch, expansion, lifecycle and advice behavior | 259 | 259 | 0 | All selected rows match GNU, including macro expansion and interpreted/byte-compiled cases represented in these tests. |
+
+
+| Requested-library existing-row sweep | 29 additional `par-*` files across cl/seq/subr-x/map/pcase/gv/ring/avl-tree/generator/thunk/EIEIO/print/time/JSON/XML/URL/color/ANSI/comint/editor helpers | 25,199 | 25,199 | 0 | Ran with four workers, 180-second per-row limits and isolated evidence directories. All rows matched the current paired runtime. |
