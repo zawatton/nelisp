@@ -1,0 +1,13 @@
+;;; par-cxelisp1-seq-map.el --- seq-map parity -*- lexical-binding: t; -*-
+(require 'seq)
+(dolist (form '((seq-map #'1+ nil) (seq-map #'1+ '(1 2 3))
+                (seq-map #'identity [a b]) (seq-map #'identity "abc")
+                (seq-map #'identity "aé中")
+                (seq-map #'identity (unibyte-string 1 2 3))
+                (seq-map (lambda (x) (* x x)) '(1 2 3))
+                (seq-map (lambda (x) nil) [a b])
+                (seq-map #'identity '(a . b)) (seq-map #'identity 9)
+                (seq-map 9 '(a b)) (seq-map (lambda (x) (cons x x)) '(a b))))
+  (prin1 (list form (condition-case err (list 'ok (eval form t))
+                       (error (list 'error (car err) (cdr err))))))
+  (terpri))
