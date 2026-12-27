@@ -328,3 +328,4 @@ nelisp--prelude-after-load	r190: callee from the robust1/gnutest3 merges (argume
 zlib-decompress-region	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
 nelisp--tp-cut-end	r191a: new helper of the text-property END-cut repair (2a8a493f6); byte code by default.
 nelisp--insert-file-contents-check	r191a: runs once per file read, before the read; same check as the prelude caller of 424d7bd48.
+nelisp--cc03-collect-runs	deleted; r189 never had it (43bde707a undone by e254f9ed9, rows ind3k and indreg2x)
