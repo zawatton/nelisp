@@ -131,7 +131,7 @@ message line to stderr, whatever the text is."
                        (t (+ opoint (- (length text) (- finish start))))))
       t)))
 
-(unless (fboundp 'translate-region-internal)
+(when (fboundp 'nelisp--write-stdout-bytes)
   (defun translate-region-internal (start end table)
     "Translate characters between START and END according to TABLE; return count changed."
     (let ((region (emacs-cc-editfns-2--validate-region start end)))

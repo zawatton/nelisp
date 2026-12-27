@@ -8746,7 +8746,9 @@ The quick paths answer some regexps without compiling them."
           (signal 'args-out-of-range (list s start)))
         (when (< start 0) (setq start (+ (length s) start))))
       (let ((result (if nlre--nat-have
-                        (nlre--nat-sm re s start nil inhibit-modify fold t)
+                        (if (and (> (length re) 0) (eq (aref re 0) ?$))
+                            t
+                          (nlre--nat-sm re s start nil inhibit-modify fold t))
                       t)))
         (when (eq result t)
           (setq result
