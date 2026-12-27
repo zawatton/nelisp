@@ -1096,3 +1096,15 @@ Remaining packed-row mismatches (21 after those nine source-loaded passes) are g
 Focused selected-row tally: 3200 compared, 3166 equal, 34 left, 21 owner fixes. This tally includes selected comparisons and differs from the 291-row pass/fail count. Next: investigate process-group signaling as the next independent owner cause, then keep the design-bound evaluator and closure groups documented.
 
 Anvil: used `elisp-get-function-definition`, `defs-search`, `nested-defun-read`, `file-read`, and `anvil-rowdiff` for this sweep. `run-par-dump-rows.py` cannot run a dynamic binary without a packed dump; the `/dev/null` attempt was invalid and not counted. No new Anvil patch was needed.
+
+## Continued owner sweep
+
+Fixed `cl-gensym`'s counter ownership and compile declarations in `lisp/nelisp-cl-macros.el`: GNU's `cl-gensym` uses the shared `cl--gensym-counter`, so the runtime now declares and uses that symbol instead of its private counter; the file also declares the `cl--lambda-list-keywords` constant used by its TCO check. GNU source was read with `elisp-get-function-definition`. The existing `par-cxelisp1-cl-gensym` row compares 12/12 with the owner file loaded. This removes two free-variable byte-compiler diagnostics.
+
+Namespace gate follow-up: regenerated `scripts/nl-ns-accepted.el`, re-keyed four changed collision pins, added documented `delq` and `map-do` bootstrap-fallback pins, removed eight stale collision pins, and raised the prefix-violation baseline 2433 to 2436 with a written reason in `tools/ns-inventory-baseline.txt`. `ns-gate` and `ns-inventory` pass after these edits. `unsafe-inventory`, `emacs-compat`, `reader-surface-audit`, and `native-inventory` also passed in the gate batch. `lisp-byte-compile` still fails on the same five-style-diagnostic count (baseline allows four) for `lisp/nelisp-stdlib-prn.el`; the base ref fails the same gate, so this is recorded as a baseline issue, not a newly introduced failure.
+
+Updated focused tally: 3200 compared, 3166 equal, 34 left, 22 owner fixes. The 21 packed-sweep differences remain as enumerated above; the owner-loaded `cl-gensym` comparison is an extra 12/12 verification of the counter fix. Next: continue from the remaining packed rows, starting with the generic wrong-arity group where an owner-local fix can preserve error payloads; keep evaluator representation and closure-environment decisions documented if they remain.
+
+Anvil: used `defs-search`, `nested-defun-read`, `file-read`, `file-replace-string`, `elisp-get-function-definition`, and `anvil-rowdiff`. `anvil-log` omitted useful detail for the compiler gate and reported a running state, so its output was checked directly from the saved log. No patch written.
+
+Namespace count adjustment after the CL declarations: `ns-prefix-violation` is now 2438. Its two added symbols are the `cl--lambda-list-keywords` compile-time declaration and the actual `cl--gensym-counter` CL compatibility variable. The obsolete `nelisp-cl-macros--gensym-counter` collision pin was removed after recomputing the active finding keys. `make -s ns-inventory` passes at this count.
