@@ -387,23 +387,8 @@ This affects only `prin1'.")
 (unless (fboundp 'nelisp--primitive-princ)
   (defalias 'nelisp--primitive-princ (symbol-function 'princ)))
 
-(declare-function nelisp--primitive-princ "nelisp-stdlib-prn" (object &optional stream))
-
-(defun princ (object &optional stream)
-  "Output OBJECT in human-readable form to STREAM or standard output.
-Return OBJECT."
-  (let* ((s (or stream standard-output))
-         (text (nelisp--prn-to-string object nil))
-         (result (nelisp--primitive-princ object stream)))
-    (when (or (null s) (eq s t))
-      (when (> (length text) 0)
-        (setq nelisp--stdout-last-char (aref text (1- (length text))))))
-    result))
-
-(unless (fboundp 'nelisp--primitive-princ)
-  (defalias 'nelisp--primitive-princ (symbol-function 'princ)))
-
-(declare-function nelisp--primitive-princ "nelisp-stdlib-prn" (object &optional stream))
+(declare-function nelisp--primitive-princ "nelisp-stdlib-prn"
+  (object &optional stream))
 
 (defun princ (object &optional stream)
   "Output OBJECT in human-readable form to STREAM or standard output.
