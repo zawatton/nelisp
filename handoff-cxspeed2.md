@@ -465,3 +465,14 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 - Rebuilt the index for `lisp`, `packages`, and `scripts`; `defs-search`, `defs-winner`, `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, and `file-read` helped identify the guarded overlay owner and native ID 43. `defs-index-rebuild` took several minutes before status showed 1,550 files / 37,276 defs / 1,686,389 refs. `nc1-harvest` was misleading for the source-only overlay edit (`skip recompile-differs`); no Anvil patch written.
 
 - Status update: the forced dynamic build is still running (45 minutes elapsed); its current log is in `/tmp/goto-build.log` and the last phase is VM-register analysis of `applyfn-reader.o`. It has not produced an after dump or speed result yet. Next step remains finish this build, bake, compare the three shapes and neighboring rows, then retain or revert based on measured Ir.
+
+## `goto-char` measured native fix
+
+- Small example: after narrowing `abcdef` to positions 2..5, `(goto-char 1)` clamps to 2 and `(goto-char 9)` clamps to 5. GNU source is `$GNU_SRC/src/editfns.c`, `Fgoto_char`; native owner is `nl_buf_leaf_more`, ID 43. The fast branch skips old-point reads while retaining fixnum, buffer-length and restriction checks.
+- `par-goto-char-speed2`: 8/8 matched, including restricted clamps and errors. Neighbor `par-bolp-eolp-speed3`: 7/7 matched. GNU short driver: 114.3 Ir/op. Runtime `native-profile.py` 1,000-call counts short/long/multibyte: 314.6/305.4/314.6 before and 300.7/298.8/295.1 after (-4.4%/-2.2%/-6.2%). After top three: `nl_buf_leaf_run` 101, `nl_buf_leaf_more` 89, `wf_vl_bq` 62 Ir/op. Before dump is incompatible with rebuilt binary, so these are matching per-build profiles, not same-binary. Existing before numbers came from the saved baseline build. Count this as a speed fix; current totals 50 comparison rows / 568 equal outputs, 12 fixed, 24 left.
+- `anvil-affected 4bf41f68b 'test/par-*.el'` reported no changed definitions because the edited owner is native code; added a restriction-clamp case to the existing par row and regenerated `.gnu` with GNU Emacs from `/tmp`, `LC_ALL=C.UTF-8`, `TZ=UTC`.
+- Next: continue from the census with `count-lines` (or the largest remaining measured aggregate); this item is complete and pushed.
+
+### anvil
+
+- This item used `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, `file-replace-string`, `file-read`, and `anvil-affected`. `anvil-affected` did not see the native-unit change (no changed Lisp definitions), so the new comparison row and neighboring native-row test were run explicitly. No Anvil patches written.
