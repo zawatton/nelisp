@@ -36,5 +36,4 @@ add-face-text-property add-face-text-property r190: the pinned definition was re
 emacs-cc-inotify-1--drain - Deleted: the definition was replaced by a merged lane (gnutest1-s).
 mod mod r190: a builtin since eaaf9f142; mod -7 3, 7.5 2 and 2^70 7 checked on the image
 delq delq A builtin in the image
-emacs-command-loop-builtins--sit-for byte The dump byte-compiles it: its recompile has no FXIR record
 emacs-cc-marker-1--remember-buffer-markers - Deleted: a detached marker keeps its position in its record
