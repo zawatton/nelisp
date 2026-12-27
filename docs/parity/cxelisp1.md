@@ -381,3 +381,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-with-gensyms macro | empty/single/multiple/duplicate names, nested scopes, expansion, symbol identity and compiled behavior | 10 | 10 | 0 | Gensym symbols and numeric name suffixes are normalized; GNU expansion, interpreted and compiled behavior match. |
 
 | cl-describe-type | ten unknown type symbols and stable batch error data | 10 | 0 | 0 | Left: GNU signals `user-error` for unknown types; runtime fails earlier with `void-function called-interactively-p`. Interactive command context is not available in this runtime path. |
+
+| cl-gensym | no prefix, string and integer prefixes, fallback prefixes, uninterned identity and counter progression | 12 | 12 | 1 | Fixed `cl-gensym` to match GNU `make-symbol` output and `cl--gensym-counter` semantics. |

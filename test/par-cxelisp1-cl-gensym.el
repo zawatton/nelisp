@@ -1,0 +1,16 @@
+;;; par-cxelisp1-cl-gensym.el --- cl-gensym parity -*- lexical-binding: t; -*-
+(require 'cl-lib)
+(defvar cl--gensym-counter 0)
+(defun cxelisp-gensym-observe (prefix counter)
+  (let ((cl--gensym-counter counter))
+    (condition-case err
+        (let* ((sym (if (eq prefix :no-arg) (cl-gensym) (cl-gensym prefix)))
+               (next (cl-gensym)))
+          (list 'ok (symbol-name sym) (null (intern-soft (symbol-name sym)))
+                (symbol-name next) cl--gensym-counter))
+      (error (list 'error (car err) (cdr err))))))
+(dolist (case '((:no-arg 0) (:no-arg 7) ("tmp" 0) ("tmp" 12)
+                (17 4) (0 9) (nil 2) (t 3) (42 0) ("" 5)
+                ("x-y" 99) (3.5 8)))
+  (prin1 (list case (cxelisp-gensym-observe (car case) (cadr case))))
+  (terpri))

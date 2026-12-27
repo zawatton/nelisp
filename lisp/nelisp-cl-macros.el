@@ -2439,14 +2439,13 @@ Expands to a `let' + `cond'."
   "Monotone counter used by `cl-gensym' for unique symbol names.")
 
 (defun cl-gensym (&optional prefix)
-  "Return a fresh uninterned symbol named PREFIX (default \"G\") + counter.
-NeLisp uses `intern' (= the standalone runtime has no
-`make-symbol' equivalent that yields a usable callable name)."
-  (setq nelisp-cl-macros--gensym-counter
-        (1+ nelisp-cl-macros--gensym-counter))
-  (intern (format "%s%d"
-                  (or prefix "G")
-                  nelisp-cl-macros--gensym-counter)))
+  "Generate a new uninterned symbol.
+The name is made by appending a number to PREFIX, default \"G\"."
+  (let ((pfix (if (stringp prefix) prefix "G"))
+        (num (if (integerp prefix) prefix
+               (prog1 cl--gensym-counter
+                 (setq cl--gensym-counter (1+ cl--gensym-counter))))))
+    (make-symbol (format "%s%d" pfix num))))
 
 ;; ---------------------------------------------------------------------------
 ;; cl-macrolet — lexical macro bindings.
