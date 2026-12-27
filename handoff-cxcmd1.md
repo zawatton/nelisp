@@ -1286,3 +1286,9 @@ gamma delta
 - With the installed data directory relocation, the command now produces GNU's about screen. The row fixes the build timestamp to 2000-01-01 so `.gnu` is byte-identical across machines. Added `par-cxcmd1-about-emacs-resource`, which passes 26/26.
 - Focused suite: 305 compared, 305 equal, 0 left, 0 process failures; cumulative fixed comparison rows: 55. Next: refresh remaining reproducible commands and inspect the next error/behavior group.
 - anvil: `nested-defun-read` read GNU `display-about-screen`; `defs-references` found the `emacs-copyright` owner, and `file-read` inspected its fallback. `file-create`, `file-replace-string`, `anvil-golden`, row runner, and full focused suite passed. No Anvil defect or patch.
+
+## Tutorial language command coverage (2026-12-27)
+
+- Added `par-cxcmd1-help-with-tutorial-spec-language` to cover the tutorial command path with its language-selection variant. It matches GNU 1166/1166 after the same data-directory and tutorial-directory reinitialization. Golden output is stable in an unrelated working directory.
+- Focused suite: 306 compared, 306 equal, 0 left, 0 process failures; cumulative fixed comparison rows: 56. The broad command snapshot remains stale; its current unresolved items include Info node lookup and project match data.
+- anvil: `file-create`, `anvil-golden`, and the row runner/full focused suite passed. No Anvil issue or patch.
