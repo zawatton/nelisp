@@ -119,13 +119,13 @@ real Emacs never reaches FN either."
   ;; Emacs 31 validates REPEAT before TIME.
   (unless (or (null repeat) (and (numberp repeat) (>= repeat 0)))
     (error "Invalid repetition interval: %s" repeat))
-  (unless (or (null delay-seconds) (numberp delay-seconds)
-              (and (stringp delay-seconds) (string-match-p "[0-9]" delay-seconds))
+  (unless (or (null time) (numberp time)
+              (and (stringp time) (string-match-p "[0-9]" time))
               ;; A time VALUE is (HIGH LOW ...) -- at least two integers.
               ;; A one-element cons is not one, and Emacs says so before
               ;; it looks at FN.
-              (and (consp delay-seconds) (integerp (car delay-seconds))
-                   (consp (cdr delay-seconds)) (integerp (car (cdr delay-seconds)))))
+              (and (consp time) (integerp (car time))
+                   (consp (cdr time)) (integerp (car (cdr time)))))
     (signal 'error (list "Invalid time specification")))
   (let ((tm (make-vector nelisp-async-core--t-length nil)))
     (nelisp-async-core--set-deadline
