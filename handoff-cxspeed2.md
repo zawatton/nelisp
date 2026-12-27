@@ -424,3 +424,15 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, `file-read`, and `file-replace-string` used for the owner and test. `defs-winner` required an ordered-files argument; the optional index remained empty. No Anvil patch added.
+
+
+## `line-number-at-pos` nil fast path reverted
+
+- The proposed owner edit skipped buffer-size and range checks for nil POS, following GNU `src/fns.c` `Fline_number_at_pos`. After a forced `target/nelisp-dynamic` build and same-binary, same-driver Callgrind profiles, it did not give a usable gain: baked baseline 8,921.8 Ir/op; edited dump 8,909.5 Ir/op (-0.14%, within run noise). Reverted the runtime source change.
+- GNU 31.1 Callgrind for a byte-compiled 1,000-call loop: 136,070,698 Ir; matching no-op byte-compiled funcall loop: 135,723,672 Ir; net 347,026 Ir / 1,000 = 347.0 Ir/op. The runtime's top three after-profile rows are `m5_fx_run_body` 3,969; `m5_fx_call_subr_resolved` 524; `m5_fx_callout_prepared` 522. The wrapper/driver cost dominates and the source-level check removal did not materially change the profile.
+- Existing short-shape timing census remains GNU 0.0107s vs runtime 0.2668s / 200K calls (24.9x). `par-line-number-at-pos-speed3` now includes explicit nil and nil at narrowed point-min; with the original baseline dump after revert it matches GNU 10/10. GNU golden was regenerated from `/tmp`, C.UTF-8/UTC.
+- Totals: 50 rows / 567 outputs, all equal; 11 speed fixes, 25 speed-open. This attempt is not a speed fix. Next: choose another open operation using the existing table and profile before editing; `forward-char` remains a large census outlier. Blocker for this item: remaining cost is in runtime call/wrapper dispatch, so a useful change needs a direct leaf/compiled entry rather than removing Lisp-side checks.
+
+### anvil
+
+- Used `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, `file-read`, `file-replace-string`, and `file-append`. `defs-winner` still needs ordered files; no Anvil patch added. One initial restore form accidentally included the generated lexical-binding header; caught by `git diff`, then repaired through Anvil and verified the source diff contains only the deliberate revert.

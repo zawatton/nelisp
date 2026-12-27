@@ -21286,15 +21286,12 @@ Count from BUF's accessible beginning without moving point."
     (let* ((buf nelisp--current-buffer)
            (position (if pos (nelisp--w201-position pos 'fixnump)
                        (nelisp-point buf)))
+           (end (1+ (nelisp-buffer-size buf)))
            (start (if absolute 1 (nelisp-point-min buf))))
-      ;; NIL means the already-valid current point, so GNU's primitive does
-      ;; not need the explicit position bounds check or buffer-size query.
-      (when pos
-        (let ((end (1+ (nelisp-buffer-size buf))))
-          (unless (and (>= position 1) (<= position end))
-            (signal 'args-out-of-range (list position 1 end)))
-          (unless absolute
-            (setq position (min position (nelisp-point-max buf))))))
+      (unless (and (>= position 1) (<= position end))
+        (signal 'args-out-of-range (list position 1 end)))
+      (when (and pos (not absolute))
+        (setq position (min position (nelisp-point-max buf))))
       (if (<= position start)
           1
         (1+ (nelisp--count-buffer-newlines buf start position))))))
