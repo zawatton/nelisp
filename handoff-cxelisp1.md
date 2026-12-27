@@ -458,3 +458,5 @@ Added cl-find-if-not/cl-count-if-not row: ten cases cover negated predicates, ke
 Added cl-search row: ten guarded cases cover list/vector/string, empty sequence, absent match, :from-end, range bounds, :test-not and bad type; GNU cl-seq source reviewed, 10/10 match. Total: 988 compared, 987 equal, 1 left, 2 owner fixes. Next: keep sweeping requested public functions and seek a fixable discrepancy.
 
 Added cl-mismatch row: ten cases cover equal/prefix/middle mismatch, list/vector/string, custom :test, :from-end/ranges, empty and wrong type; reviewed GNU cl-seq source and 10/10 match. Total: 998 compared, 997 equal, 1 left, 2 owner fixes. Next: continue other requested helpers; baseline broad sweep retains closure environment differences requiring representation design.
+
+Added cl-set-difference/cl-subsetp row: 12/12 match for empty, duplicates, custom :test/:test-not/:key and wrong type. Read GNU cl-seq definitions. Total: 1010 compared, 1009 equal, 1 left, 2 owner fixes. Next: continue requested cl-seq and remaining libraries; the broad sweep still has closure free-variable representation differences.
