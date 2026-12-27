@@ -468,6 +468,17 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
             (list '(3 . 3) (length arguments))))
   (apply emacs-process-builtins--original-start-process-shell-command arguments))
 
+(defvar emacs-process-builtins--original-start-file-process-shell-command
+  (and (fboundp 'start-file-process-shell-command)
+       (symbol-function 'start-file-process-shell-command)))
+(defun start-file-process-shell-command (&rest arguments)
+  "Start a program in a subprocess.
+Similar to `start-process-shell-command', but calls `start-file-process'."
+  (unless (= (length arguments) 3)
+    (signal 'wrong-number-of-arguments
+            (list '(3 . 3) (length arguments))))
+  (apply emacs-process-builtins--original-start-file-process-shell-command arguments))
+
 (provide 'emacs-process-builtins)
 
 

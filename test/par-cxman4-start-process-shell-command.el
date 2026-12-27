@@ -6,30 +6,38 @@
        (expand-file-name "../packages/emacs-lib-core/src/emacs-process-builtins.el"
                          (file-name-directory test-file)))
       (goto-char (point-min))
-      (search-forward
-       "(defvar emacs-process-builtins--original-start-process-shell-command")
-      (backward-char
-       (length "(defvar emacs-process-builtins--original-start-process-shell-command"))
-      (eval (read (current-buffer)) t)
-      (search-forward "(defun start-process-shell-command (&rest arguments)")
-      (backward-char (length "(defun start-process-shell-command (&rest arguments)"))
-      (eval (read (current-buffer)) t))))
+      (dolist (name '("emacs-process-builtins--original-start-file-process-shell-command"
+                      "start-file-process-shell-command"
+                      "emacs-process-builtins--original-start-process-shell-command"
+                      "start-process-shell-command"))
+        (goto-char (point-min))
+        (let ((start (concat "(def" (if (string-prefix-p "emacs-process-builtins--original" name) "var " "un ") name)))
+          (search-forward start)
+          (backward-char (length start))
+          (eval (read (current-buffer)) t))))))
 (defun cxman4-start-shell-capture (&rest args)
   (condition-case err (apply #'start-process-shell-command args)
     (error (list (car err) (cdr err)))))
 (let ((original (symbol-function 'start-process))
+      (original-file (symbol-function 'start-file-process))
       (shell-file-name "sh")
       (shell-command-switch "-c")
       observed)
   (unwind-protect
       (progn
         (fset 'start-process (lambda (&rest args) (setq observed args) 'stub-process))
+        (fset 'start-file-process
+              (lambda (&rest args) (setq observed (cons 'file args)) 'stub-file-process))
         (let ((normal (start-process-shell-command "cmd" nil "echo hi")))
           (setq observed nil)
           (let ((edge (start-process-shell-command "empty" nil ""))
                 (edge-args observed))
             (prin1 (list normal (list "cmd" nil "sh" "-c" "echo hi")
                          edge edge-args
-                         (cxman4-start-shell-capture "name" nil)))
+                         (cxman4-start-shell-capture "name" nil)
+                         (start-file-process-shell-command "file" nil "echo file")
+                         observed
+                         (cxman4-start-shell-capture #'start-file-process-shell-command)))
             (terpri))))
-    (fset 'start-process original)))
+    (fset 'start-process original)
+    (fset 'start-file-process original-file)))
