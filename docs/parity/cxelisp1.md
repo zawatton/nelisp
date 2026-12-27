@@ -151,3 +151,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-extra pretty printers | `cl-prettyprint`, `cl-prettyexpand` | 38 | 38 | 0 | Covers nil, symbols, strings, vectors, nested/long forms, and expansion of ordinary and CL forms; all match. |
 
 | subr-x pixel width and truncation | `string-pixel-width`, `truncate-string-pixelwise` | 12 | 12 | 0 | Covers empty, ASCII/multibyte, buffer, nil/wrong type, width boundaries and ellipsis; all match in batch. |
+
+| cl-defun arguments | `cl-defun` | 13 | 13 | 0 | Required/optional arguments, supplied-p variables, `&aux`, keyword defaults, nil, duplicate, unknown and missing keyword arguments match. GNU macroexpansion equality remains uncovered. |
