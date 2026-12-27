@@ -116,7 +116,7 @@ When POSITION is omitted, use point."
                  (emacs-cc-indent-1--line-start))
              ;; The last line has no next one unless a newline ends it.
              (and (= (forward-line 1) 0)
-                  (eq (char-before) ?\n)
+                  (eq (char-after (1- (point))) ?\n)
                   (<= (point) maximum)
                   (point)))))
       (while (and (integerp candidate)
