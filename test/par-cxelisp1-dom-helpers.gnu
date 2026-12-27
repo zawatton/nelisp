@@ -1,0 +1,12 @@
+(dom-inner-text '(root nil "a" (b nil "B"))) => "aB"
+(dom-inner-text '(root nil "plain")) => "plain"
+(dom-by-class '(root nil (a ((class . "one x"))) (b ((class . "two"))) (c ((class . "x three")))) "x") => ((a ((class . "one x"))) (c ((class . "x three"))))
+(dom-by-id '(root nil (a ((id . "aa"))) (b ((id . "bb")))) "b") => ((b ((id . "bb"))))
+(dom-by-tag '(root nil (a nil) (b nil) (a nil)) 'a) => ((a nil) (a nil))
+(let ((d '(root ((id . "q")) (a nil "x")))) (dom-set-attribute d 'id "q") d) => (root ((id . "q")) (a nil "x"))
+(let ((d '(root nil (a nil) (b nil)))) (dom-append-child d '(b nil)) d) => (root nil (a nil) (b nil))
+(let* ((d '(root nil (b nil))) (n (caddr d))) (dom-remove-node d n) d) => (root nil (b nil))
+(dom-text '(root nil "a" (b nil "b"))) => "a"
+(dom-texts '(root nil "a" (b nil "b"))) => "a b"
+(dom-non-text-children '(root nil "a" (b nil) "c" (d nil))) => ((b nil) (d nil))
+(dom-by-class '(root nil (a nil)) "x") => nil
