@@ -944,3 +944,6 @@ Added `par-cxelisp1-cl-position-predicates` with 20 guarded calls across `cl-pos
 
 
 Added `par-cxelisp1-cl-replace-edges` with 12 guarded mutation checks for list/vector/string targets, unibyte and multibyte data, source preservation, self-overlapping replacements, partial ranges, dotted sequences, and wrong types. Read GNU `cl-replace` in `cl-seq.el`; stable golden, direct rowdiff 12/12, and selfgate 12/12. Focused tally: 2527 compared, 2495 equal, 32 left, 20 owner fixes. Next: continue uncovered public functions and generalized-variable operations.
+
+
+Added macro parity row `par-cxelisp1-cl-rotatef` with 12 cases. Each row compares normalized macroexpansion, interpreted behavior, and byte-compiled behavior for zero/two/three places, lexical and generalized places (`car`, `nth`, `aref`, symbol variables), repeated places, single-evaluation indexing, and invalid places. GNU golden is stable; direct rowdiff and selfgate pass 12/12. Focused tally: 2539 compared, 2507 equal, 32 left, 20 owner fixes. Next: continue uncovered macros and generalized-variable APIs.
