@@ -801,3 +801,11 @@ gamma delta
 - Added `global-highlight-changes-mode` and `recentf-mode` comparison rows. Both still differ only in match data: GNU leaves `(0 1)` and `(208 232 220 231)`; runtime leaves `(0 19 18 19)`. `recentf-mode` uses `/tmp/cxcmd1-recentf` and removes it after the row, so the GNU golden is stable and no repository file is touched.
 - Counts: 261 compared, 257 equal, 8 fixed, 4 left (252 of 256 comparison files pass). Next resolve one of the match-data-only differences in `global-highlight-changes-mode`, `recentf-mode`, `strokes-mode`, or `type-break-mode`.
 - anvil: `file-read-regexp` and `file-read` inspected GNU `hilit-chg.el`, `recentf.el`, `type-break.el`, and `strokes.el`; the last two are `define-minor-mode` forms, so `nested-defun-read` did not locate the macro forms directly. No source fix yet for these four rows.
+
+## Anvil mode-form lookup patch (2026-12-27)
+
+- `nested-defun-read` and `nested-defun-list` did not recognize top-level `define-minor-mode` or `define-globalized-minor-mode` forms, which blocked repeated GNU mode-source reads. Prepared `anvil-patch/0001-nested-mode-definition-forms.patch` against Anvil `develop`; it extends both lookup patterns and adds ERT coverage for nested mode forms.
+- Validation: direct GNU batch ERT on the Anvil clone passed 2/2. The in-workspace `anvil-ert-compare` invocation failed during setup twice, so direct ERT is the recorded validation. `anvil-rowdiff` is not installed as a callable tool; comparison rows run through the repository selfgate runner.
+- Focused command counts remain 261 compared, 257 equal, 8 fixed, 4 left; the four remaining mismatches are match-data-only: `global-highlight-changes-mode`, `recentf-mode`, `strokes-mode`, `type-break-mode`.
+- Next: use the patched lookup to read the GNU mode macro definitions and continue isolating the command match-data owners. No command behavior fix was completed in this item.
+- anvil: `nested-defun-read/list`, `file-read-regexp`, and direct ERT helped. Missing/misleading tools: mode macro invocations were invisible to nested-defun lookup; `anvil-rowdiff` is unavailable; `anvil-ert-compare` failed setup twice. Patch written: `anvil-patch/0001-nested-mode-definition-forms.patch`.

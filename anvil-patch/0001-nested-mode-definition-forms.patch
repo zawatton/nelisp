@@ -1,0 +1,45 @@
+diff --git a/anvil-sexp.el b/anvil-sexp.el
+index 10bd976..fce109d 100644
+--- a/anvil-sexp.el
++++ b/anvil-sexp.el
+@@ -1322,7 +1322,7 @@ NAME@LINE chooses the definition that starts on LINE among several."
+   (let* ((line (and (string-match "\\`\\(.+\\)@\\([0-9]+\\)\\'" name)
+                     (string-to-number (match-string 2 name))))
+          (name (if line (match-string 1 name) name))
+-         (re (format "^[ \t]*[`',]*\\((\\(?:\\(?:cl-\\)?def\\(?:un\\|macro\\|subst\\)\\|ert-deftest\\|defconst\\|defvar\\(?:-local\\)?\\|defcustom\\|\\(?:defalias\\|fset\\) '\\) *%s\\)\\_>" (regexp-quote name))) found)
++         (re (format "^[ \t]*[`',]*\\((\\(?:\\(?:cl-\\)?def\\(?:un\\|macro\\|subst\\)\\|define-minor-mode\\|define-globalized-minor-mode\\|ert-deftest\\|defconst\\|defvar\\(?:-local\\)?\\|defcustom\\|\\(?:defalias\\|fset\\) '\\) *%s\\)\\_>" (regexp-quote name))) found)
+     (goto-char (point-min))
+     (while (re-search-forward re nil t)
+       (let ((s (match-beginning 1)))
+@@ -1500,7 +1500,7 @@ MCP Parameters:
+                      (lambda (d) (not (member (file-name-nondirectory d)
+                                               '(".git" "target" "node_modules")))))
+                   (list file)))
+-         (re (format "\\((\\(?:\\(?:cl-\\)?def\\(?:un\\|macro\\|subst\\)\\|ert-deftest\\|defconst\\|defvar\\(?:-local\\)?\\|defcustom\\|\\(?:defalias\\|fset\\) '\\) *%s\\_>\\)"
++         (re (format "\\((\\(?:\\(?:cl-\\)?def\\(?:un\\|macro\\|subst\\)\\|define-minor-mode\\|define-globalized-minor-mode\\|ert-deftest\\|defconst\\|defvar\\(?:-local\\)?\\|defcustom\\|\\(?:defalias\\|fset\\) '\\) *%s\\_>\\)"
+                      (regexp-quote name)))
+          rows first-body (all-equal t))
+     (dolist (path files)
+diff --git a/tests/anvil-sexp-nested-out-test.el b/tests/anvil-sexp-nested-out-test.el
+index b16adad..5ff74eb 100644
+--- a/tests/anvil-sexp-nested-out-test.el
++++ b/tests/anvil-sexp-nested-out-test.el
+@@ -13,3 +13,18 @@
+                          ";; -*- lexical-binding: t; -*-\n(defun zz (a) a)\n")))
+       (delete-file in)
+       (delete-file out))))
++
++
++(ert-deftest anvil-sexp-nested-read-mode-definition-forms ()
++  (let ((in (make-temp-file "nr-mode" nil ".el")))
++    (unwind-protect
++        (progn
++          (with-temp-file in
++            (insert "(progn\n  (define-minor-mode zz-mode \"doc\" :lighter \" Z\")\n  (define-globalized-minor-mode zz-global-mode zz-mode zz-turn-on))\n"))
++          (should (string-match-p "(define-minor-mode zz-mode"
++                                  (anvil-sexp--tool-nested-read in "zz-mode")))
++          (should (string-match-p "(define-globalized-minor-mode zz-global-mode"
++                                  (anvil-sexp--tool-nested-read in "zz-global-mode")))
++          (should (string-match-p "definitions=1"
++                                  (anvil-sexp--tool-nested-list in "zz-global-mode"))))
++      (delete-file in))))
