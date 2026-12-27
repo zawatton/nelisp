@@ -1041,3 +1041,6 @@ Added `par-cxelisp1-seq-reduce`: 12 cases cover empty/list/vector/string inputs,
 
 
 Added `par-cxelisp1-seq-remove-keep`: 10 cases each for `seq-remove` and `seq-keep`, covering empty/list/vector/string inputs, unibyte strings, dotted lists, predicate transformations, invalid predicates/sequences and arity. Read GNU definitions via Anvil `elisp-get-function-definition` (`seq.el:354-359, 723-726`). Stable golden; rowdiff and selfgate pass 20/20. Focused tally: 2969 compared, 2934 equal, 35 left, 20 owner fixes. Next: continue the remaining requested public APIs.
+
+
+Added `par-cxelisp1-seq-find`: 12 cases cover nil/list/vector/string inputs, custom default values, missing and found matches, dotted input, and invalid predicates/sequences. Read GNU `seq-find` with Anvil `elisp-get-function-definition` (`seq.el:415-429`). Stable golden; rowdiff and selfgate pass 12/12. Focused tally: 2981 compared, 2946 equal, 35 left, 20 owner fixes. Next: continue requested API coverage.
