@@ -25953,7 +25953,10 @@ line-continuation escapes, which generate nothing)."
           (cons (if byte8 (unibyte-string chr) (char-to-string chr)) next))))))))
 
 (defun nelisp--rd-unescape (body)
-  (let ((out "") (i 0) (n (length body)) (nelisp--rd-in-string t))
+  ;; Join the pieces in batches: growing one string by `concat' per character
+  ;; is quadratic, and one `apply' over all pieces has too many arguments.
+  (let ((done nil) (parts nil) (count 0) (i 0) (n (length body))
+        (nelisp--rd-in-string t))
     (while (< i n)
       (let ((c (aref body i)))
         (if (and (= c 92) (< (1+ i) n))
@@ -25961,15 +25964,28 @@ line-continuation escapes, which generate nothing)."
                          (nelisp--rd-string-escape body (1+ i) n)
                        (end-of-file
                         (signal 'invalid-read-syntax (list "Invalid modifier in string"))))))
-              (setq out (concat out (car r)) i (cdr r)))
-          ;; Like GNU read_string_literal, retain unibyte output when the
-          ;; literal contains only ASCII and raw bytes.  Concat promotes
-          ;; it if a real multibyte character occurs elsewhere.
-          (setq out (concat out (if (>= c #x3fff80)
-                                    (unibyte-string (- c #x3fff00))
-                                  (char-to-string c)))
-                i (1+ i)))))
-    out))
+              (setq parts (cons (car r) parts) i (cdr r)))
+          (if (< c 128)
+              ;; A run of plain ASCII is one piece.  It is unibyte even when
+              ;; BODY is not: a multibyte piece would promote the raw bytes.
+              (let ((j (1+ i)))
+                (while (and (< j n) (< (aref body j) 128) (/= (aref body j) 92))
+                  (setq j (1+ j)))
+                (setq parts (cons (string-to-unibyte (substring body i j)) parts) i j))
+            ;; Like GNU read_string_literal, retain unibyte output when the
+            ;; literal contains only ASCII and raw bytes.  Concat promotes
+            ;; it if a real multibyte character occurs elsewhere.
+            (setq parts (cons (if (>= c #x3fff80)
+                                  (unibyte-string (- c #x3fff00))
+                                (char-to-string c))
+                              parts)
+                  i (1+ i))))
+        (setq count (1+ count))
+        (when (= count 256)
+          (setq done (cons (apply #'concat (nreverse parts)) done)
+                parts nil count 0))))
+    (apply #'concat
+           (nreverse (cons (apply #'concat (nreverse parts)) done)))))
 
 ;; The fallback uses direct values for completed labels and fills cons
 ;; placeholders in place, just like the AOT reader. Only a reference to a
