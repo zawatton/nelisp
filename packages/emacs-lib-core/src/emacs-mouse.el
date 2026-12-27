@@ -91,6 +91,10 @@ classification and position construction; frontends supply transport only."
           (set-mark (nth 1 start))))
       (setq mark-active t deactivate-mark nil))))
 
+(defsubst mouse-movement-p (object)
+  "Return non-nil if OBJECT is a mouse movement event."
+  (eq (car-safe object) 'mouse-movement))
+
 (defun emacs-mouse-track (event)
   "Update an active drag without reading transport or blocking input."
   (interactive "e")
