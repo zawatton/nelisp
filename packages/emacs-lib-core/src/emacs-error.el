@@ -20,9 +20,8 @@
 ;; distinction is moot — Rust translates either to a JSON-RPC error.
 (unless (fboundp 'user-error)
   (defun user-error (format-string &rest args)
-    "Polyfill: signal a user-level error.
-Equivalent to `error' under NeLisp standalone."
-    (signal 'user-error (list (apply #'format format-string args)))))
+    "Signal a user-level error with the standard message format."
+    (signal 'user-error (list (apply #'format-message format-string args)))))
 
 ;; `display-warning' — Emacs warning surface (= shows in *Warnings*).
 ;; Standalone has no buffer; route to `message' so the warning goes to
