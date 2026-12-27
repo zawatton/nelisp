@@ -285,7 +285,7 @@ rxwf	20	2279599	verify
 orgfl	1	628679337	window
 ekbl	2	674539915	verify
 sfx	20000	32515	verify
-sfi	10	197680	verify
+sfi	20000	52962	verify
 tkr	32	2776160	window
 ckr	16	1916700	window
 ppj	1	7077384	window
@@ -574,4 +574,4 @@ fill-paragraphs	40	2712753	verify
 # pipereply: one eight-byte reply of cat, per round trip
 pipe-reply	1000	407084	verify
 # firstoddwrite: the first write of a session, "coding" and a non-ASCII character (no charset map)
-first-odd-write	1	16000000	verify
+first-odd-write	1	5270658	verify
