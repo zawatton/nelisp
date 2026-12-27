@@ -1,0 +1,10 @@
+default ((1 x x 3) (1 x x 3) t)
+count ((x 4 6) (x 4 6) t)
+key ((a . 1) x)
+start (2 x x)
+end (x 4 6)
+from-end (2 4 x)
+vector ([9 1 9] [9 1 9] t)
+string (error void-function (digit-char-p))
+nil nil
+wrong (error wrong-type-argument (sequencep 3))

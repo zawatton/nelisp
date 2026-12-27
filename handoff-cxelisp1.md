@@ -450,3 +450,5 @@ Added cl-delete-if focused destructive row: 10/10 match for list identity and po
 Added cl-remove-duplicates keyword row: 12/12 match for default order, :test, :test-not, :key, :start, :end, :from-end and list/vector/string shapes. Read runtime implementation and GNU cl-seq wrapper; no tested semantic difference surfaced. Total: 948 compared, 947 equal, 1 left, 2 owner fixes. Next: continue selected cl-seq and cl-extra methods, prioritizing missing public APIs.
 
 Added cl-substitute-if keyword row: 10 cases cover list/vector/string, key/count/range/from-end, nil and wrong type; GNU wrapper reviewed, 10/10 match. Total: 958 compared, 957 equal, 1 left, 2 owner fixes. Next: continue requested libraries, then run touched-file ERT and required gates before the final push.
+
+Added cl-nsubstitute-if mutation row: 10/10 match including original list/vector/string state, identity, key/count/range/from-end and errors. GNU cl-seq wrapper reviewed. Total: 968 compared, 967 equal, 1 left, 2 owner fixes. Next: broaden cl-seq and cl-extra coverage, then continue through remaining listed libraries.
