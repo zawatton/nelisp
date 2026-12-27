@@ -341,9 +341,13 @@ KEYS, when non-nil, must be a vector of invoking events."
          (minor-mode-command (and mode-command (boundp function)))
          (pretty-mode-name
           (and minor-mode-command
-               (mapconcat (lambda (part) (capitalize part))
-                          (split-string (substring name 0 (- length 5)) "-")
-                          "-")))
+               (let ((pretty
+                      (mapconcat (lambda (part) (capitalize part))
+                                 (split-string (substring name 0 (- length 5)) "-")
+                                 "-")))
+                 (if (string-prefix-p "Global-" pretty)
+                     (concat "Global " (substring pretty 7))
+                   pretty))))
          (messages-before
           (and (boundp 'messages-buffer-name)
                (get-buffer messages-buffer-name)

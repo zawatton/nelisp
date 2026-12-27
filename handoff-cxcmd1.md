@@ -907,3 +907,9 @@ gamma delta
 - Added `par-cxcmd1-column-number-mode-match.el/.gnu`. It reproduces the census mismatch `(0 19 18 19)` versus nil and now passes all 13 comparison rows. Existing interactive mode-message comparison rows also pass.
 - Focused totals: 269 compared, 269 equal, 20 fixed, 0 left. The four other mode probes still differ and need their own causes: `global-highlight-changes-mode` message spelling/match data, `recentf-mode` status messages, `strokes-mode` match data, and `type-break-mode` match data.
 - anvil: `nested-defun-read` inspected the runtime wrapper; GNU's C implementation and `easy-mmode.el` were read with `file-read`/`nested-defun-read`; `file-create`, `anvil-golden`, and the row runner helped. No Anvil patch.
+## Global mode display name (2026-12-27)
+
+- GNU `easy-mmode-pretty-mode-name` turns the `Global-` prefix into `Global ` when generating minor-mode status. The runtime `call-interactively` fallback title-cased every hyphen uniformly, producing `Global-Highlight-Changes mode enabled` instead of GNU's `Global Highlight-Changes mode enabled`.
+- Updated the mode status name calculation in `call-interactively`. Added `par-cxcmd1-global-highlight-message.el/.gnu`; the focused message row passes. Command-sweep still reports a separate match-data difference for this mode (`(0 1)` vs nil); keep it open for the generated globalized-mode path.
+- Focused totals: 270 compared, 270 equal, 21 fixed, 0 left. Next: investigate the recentf status omission, then strokes/type-break match data.
+- anvil: GNU `easy-mmode-pretty-mode-name` and `define-globalized-minor-mode` were read with `nested-defun-read` and `file-read`; `file-replace-string`, `file-create`, `anvil-golden`, and row runner helped. No Anvil patch.
