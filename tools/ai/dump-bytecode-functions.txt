@@ -250,3 +250,4 @@ emacs-string--towlower
 emacs-syntax-table--run-after
 xor
 define-derived-mode
+syntax-after
