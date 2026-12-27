@@ -6,6 +6,7 @@
 ((cl-mapcar #'+ [1 2] [10 20]) (ok (11 22)))
 ((cl-mapcar #'identity "λé") (ok (955 233)))
 ((cl-mapcar #'list '(a b) '(1 2) '(x y)) (ok ((a 1 x) (b 2 y))))
+((cl-mapcar #'list '(a b) (make-bool-vector 2 t)) (ok ((a t) (b t))))
 ((cl-mapcar #'car '((a . 1) (b . 2))) (ok (a b)))
 ((cl-mapcar #'identity '(a b . c)) (error wrong-type-argument (listp c)))
 ((cl-mapcar #'list [1 2] "xy") (ok ((1 120) (2 121))))

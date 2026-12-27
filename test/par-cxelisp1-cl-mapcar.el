@@ -11,6 +11,7 @@
                 (cl-mapcar #'+ [1 2] [10 20])
                 (cl-mapcar #'identity "λé")
                 (cl-mapcar #'list '(a b) '(1 2) '(x y))
+                (cl-mapcar #'list '(a b) (make-bool-vector 2 t))
                 (cl-mapcar #'car '((a . 1) (b . 2)))
                 (cl-mapcar #'identity '(a b . c))
                 (cl-mapcar #'list [1 2] "xy")
