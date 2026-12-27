@@ -4,6 +4,8 @@
                                (file-name-directory load-file-name)))
   (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-command-loop-builtins.el"
                                (file-name-directory load-file-name)))
+  (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-keymap-builtins.el"
+                               (file-name-directory load-file-name)))
   (load-file (expand-file-name "cxcmd1-require-current-owner.el"
                                (file-name-directory load-file-name))))
 (setenv "COMMAND_SWEEP_CHILD" "dynamic-completion-mode")
