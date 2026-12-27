@@ -697,3 +697,6 @@ Added dedicated `cl-signum` parity from GNU `cl-extra.el`. Thirteen guarded call
 
 
 Added dedicated `cl-intersection` coverage using GNU `cl-seq.el`'s implementation. Thirteen guarded calls cover empty/duplicate lists, strings/numbers, `:test`, `:test-not`, `:key`, bad keyword, dotted and wrong-type inputs. Golden is stable and runtime matches 13/13. Focused tally: 1345 compared, 1335 equal, 10 left outputs in the function-object diagnostic group, seven owner fixes. Next: add `cl-union` and continue the surface.
+
+
+Added `cl-union` parity from GNU `cl-seq.el`: thirteen guarded calls cover empty/equal/duplicate inputs, numbers/strings, custom `:test`/`:test-not`/`:key`, argument preservation, bad keywords, dotted and wrong-type inputs. Golden is stable; runtime matches 13/13. Focused tally: 1358 compared, 1348 equal, 10 left outputs in the shared arity diagnostic group, seven owner fixes. Next: continue the unmentioned public cl-seq helpers.

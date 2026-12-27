@@ -331,3 +331,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-signum | positive/negative/zero integers, signed and fractional floats, bignums, wrong types and arity | 13 | 12 | 0 | Numeric signs match. Left: `(cl-signum)` has GNU arity data `((1 . 1) 0)`; runtime embeds a compiled function object, same evaluator diagnostic group. |
 
 | cl-intersection | empty, duplicates, list/equal/numeric/string, `:test`, `:test-not`, `:key`, bad keyword, dotted and wrong types | 13 | 13 | 0 | GNU preserves the non-destructive set-intersection result and supported keyword semantics; all selected outputs/errors match. |
+
+| cl-union | empty/equal/duplicate lists, numbers/strings, `:test`, `:test-not`, `:key`, non-destructive arguments and invalid inputs | 13 | 13 | 0 | GNU returns union elements without corrupting either input and respects keyword membership tests; selected outputs/errors match. |
