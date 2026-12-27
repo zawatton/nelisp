@@ -743,6 +743,10 @@ Shared by string splitting and numeric parsing."
       (eq ch ?\f) (eq ch 11)))                ; 11 = ?\v
 
 (defun string-search (needle haystack &optional start)
+  (unless (stringp needle)
+    (signal 'wrong-type-argument (list 'stringp needle)))
+  (unless (stringp haystack)
+    (signal 'wrong-type-argument (list 'stringp haystack)))
   (let ((haystack-length (length haystack)))
     (when start
       (unless (integerp start)
