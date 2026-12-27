@@ -373,15 +373,15 @@ Reset the local keymap, syntax and case tables, and mode-line display.
 ;;;; --- macro bridge --------------------------------------------------
 
 (when (emacs-mode-builtins--install-function-p 'define-derived-mode)
-  (defmacro define-derived-mode (child parent name &optional doc &rest body)
-    "Track H bridge: delegates to `emacs-mode-define-derived-mode'.
-
-Built without backquote syntax on purpose (Doc 33 §8 item 221): the
-standalone NeLisp reader's macro system does not correctly invoke a
-user-defined macro whose expansion-producing body is a backquote
-template.  See `emacs-mode-define-derived-mode' for the fuller note."
-    (append (list 'emacs-mode-define-derived-mode child parent name doc)
-            body)))
+  (defmacro define-derived-mode (&rest arguments)
+  "Track H bridge: delegates to `emacs-mode-define-derived-mode'."
+  (when (< (length arguments) 3)
+    (signal 'wrong-number-of-arguments
+            (list (cons 3 4) (length arguments))))
+  (append (list 'emacs-mode-define-derived-mode
+                (nth 0 arguments) (nth 1 arguments)
+                (nth 2 arguments) (nth 3 arguments))
+          (nthcdr 4 arguments))))
 
 ;;;; --- simple.el: special-mode / special-mode-map ----------------------
 

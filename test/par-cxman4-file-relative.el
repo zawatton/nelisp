@@ -1,0 +1,16 @@
+;;; par-cxman4-file-relative.el --- Relative filename parity -*- lexical-binding: t; -*-
+
+(prin1 (list (file-relative-name "/tmp/foo" "/tmp")
+             (file-relative-name "/tmp/λ" "/tmp")
+             (condition-case err (file-relative-name)
+               (error (list (car err) (cdr err))))
+             (condition-case err (file-relative-name "x" "/tmp" nil)
+               (error (list (car err) (cdr err))))))
+(terpri)
+(prin1 (list (file-name-nondirectory (expand-file-name "foo" "/tmp"))
+             (file-name-nondirectory (expand-file-name ".." "/tmp"))
+             (condition-case err (expand-file-name)
+               (error (list (car err) (cdr err))))
+             (condition-case err (expand-file-name "x" "/tmp" nil)
+               (error (list (car err) (cdr err))))))
+(terpri)

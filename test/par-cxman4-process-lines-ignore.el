@@ -1,0 +1,9 @@
+;;; par-cxman4-process-lines-ignore.el --- Ignored process status parity -*- lexical-binding: t; -*-
+
+(prin1 (process-lines-ignore-status "sh" "-c" "printf cxman4; exit 1"))
+(terpri)
+(prin1 (process-lines-ignore-status "sh" "-c" "printf; exit 0"))
+(terpri)
+(prin1 (condition-case err (process-lines-ignore-status)
+         (error (list (car err) (cdr err)))) )
+(terpri)

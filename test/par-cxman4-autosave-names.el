@@ -1,0 +1,15 @@
+;;; par-cxman4-autosave-names.el --- Autosave filename parity -*- lexical-binding: t; -*-
+
+(prin1 (let ((buffer-file-name "/tmp/cxman4-note.txt")
+             (auto-save-file-name-transforms nil))
+         (list (make-auto-save-file-name)
+               (auto-save-file-name-p "#cxman4-note.txt#")
+               (auto-save-file-name-p "cxman4-note.txt"))))
+(terpri)
+(prin1 (list (condition-case err (auto-save-file-name-p)
+               (error (list (car err) (cdr err))))
+             (condition-case err (auto-save-file-name-p "x" nil)
+               (error (list (car err) (cdr err))))
+             (condition-case err (make-auto-save-file-name "x")
+               (error (list (car err) (cdr err))))))
+(terpri)

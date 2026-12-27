@@ -380,10 +380,15 @@ release MUTEX."
     (when (and name (not (stringp name))) (emacs-cc-thread-1--type-error 'stringp name))
     (record 'condition-variable mutex name)))
 (unless (fboundp 'condition-mutex)
-  (defun condition-mutex (cond) "Return the mutex associated with condition variable COND."
+  (defun condition-mutex (&rest arguments)
+  "Return the mutex associated with condition variable COND."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'condition-mutex (length arguments))))
+  (let ((cond (car arguments)))
     (unless (emacs-cc-thread-1--condition-p cond)
       (emacs-cc-thread-1--type-error 'condition-variable-p cond))
-    (aref cond 1)))
+    (aref cond 1))))
 (unless (fboundp 'condition-name)
   (defun condition-name (cond) "Return the name of condition variable COND. If no name was given when COND was created, return nil."
     (unless (emacs-cc-thread-1--condition-p cond) (emacs-cc-thread-1--type-error 'condition-variable-p cond))

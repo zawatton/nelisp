@@ -1,0 +1,1 @@
+((exit nil (wrong-number-of-arguments (process-status 0)) 7 wrong-type-argument (wrong-number-of-arguments (process-exit-status 0))) (("/bin/sh" "-c" "exit 7") wrong-type-argument (wrong-number-of-arguments (process-command 0)) nil wrong-type-argument (wrong-number-of-arguments (process-buffer 0)) nil nil (wrong-number-of-arguments ((1 . 1) 0))))
