@@ -456,3 +456,5 @@ Added cl-nsubstitute-if mutation row: 10/10 match including original list/vector
 Added cl-find-if-not/cl-count-if-not row: ten cases cover negated predicates, key/range/from-end, nil and wrong type; read GNU cl-seq wrappers, 10/10 match. Total: 978 compared, 977 equal, 1 left, 2 owner fixes. Next: cover more cl-extra/cl-seq public calls and revisit baseline sweep differences.
 
 Added cl-search row: ten guarded cases cover list/vector/string, empty sequence, absent match, :from-end, range bounds, :test-not and bad type; GNU cl-seq source reviewed, 10/10 match. Total: 988 compared, 987 equal, 1 left, 2 owner fixes. Next: keep sweeping requested public functions and seek a fixable discrepancy.
+
+Added cl-mismatch row: ten cases cover equal/prefix/middle mismatch, list/vector/string, custom :test, :from-end/ranges, empty and wrong type; reviewed GNU cl-seq source and 10/10 match. Total: 998 compared, 997 equal, 1 left, 2 owner fixes. Next: continue other requested helpers; baseline broad sweep retains closure environment differences requiring representation design.

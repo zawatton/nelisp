@@ -239,3 +239,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-find-if-not / cl-count-if-not | predicate negation, key/range/from-end search, counts, empty and wrong-type cases | 10 | 10 | 0 | GNU cl-seq delegates to cl-find/cl-count with :test-not; selected search direction, keyword and error behavior match. |
 
 | cl-search subsequence API | list/vector/string, empty, absent, from-end, bounds, test-not and wrong-type cases | 10 | 10 | 0 | GNU cl-seq scans candidate subsequences and returns the leftmost match unless :from-end; selected boundaries and errors match. |
+
+| cl-mismatch sequence comparison | equal/prefix/middle mismatch, ranges, from-end, custom test, empty and wrong-type cases | 10 | 10 | 0 | GNU cl-seq returns the first mismatch index, or the unmatched prefix boundary; all selected shapes and keyword options match. |
