@@ -463,3 +463,5 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - Rebuilt the index for `lisp`, `packages`, and `scripts`; `defs-search`, `defs-winner`, `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, and `file-read` helped identify the guarded overlay owner and native ID 43. `defs-index-rebuild` took several minutes before status showed 1,550 files / 37,276 defs / 1,686,389 refs. `nc1-harvest` was misleading for the source-only overlay edit (`skip recompile-differs`); no Anvil patch written.
+
+- Status update: the forced dynamic build is still running (45 minutes elapsed); its current log is in `/tmp/goto-build.log` and the last phase is VM-register analysis of `applyfn-reader.o`. It has not produced an after dump or speed result yet. Next step remains finish this build, bake, compare the three shapes and neighboring rows, then retain or revert based on measured Ir.
