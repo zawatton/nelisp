@@ -204,3 +204,7 @@ A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t 
 ### raw-closure-environment-special-names
 
 The environment a closure captures, read raw, holds names of special variables which GNU does not show: `((a . 1) nv-s1 nv-ns1)` for `((a . 1))` (`test/par-nested-env2`, rows KD; `test/par-startup`, the "env raw" rows). `test/par-nested-env`, row "big call twice", gives `(t t nil)` for `(t t t)`; its cause is not known. All three rows differ since r187 at the latest.
+
+### read-error-partway-returns-partial-data
+
+A read error in the middle of a file (Linux `read`, Windows `ReadFile`) is treated like the end of the file: `insert-file-contents` returns the bytes read so far and signals nothing, where GNU signals `file-error`. Found by reading `nl_bi_rf_read_loop_w` in `scripts/nelisp-standalone-build.el` (2026-12-28); no test forces such an error yet.
