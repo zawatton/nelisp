@@ -1,0 +1,13 @@
+((string-trim "") (ok ""))
+((string-trim "   abc 	
+") (ok "abc"))
+((string-trim "abc") (ok "abc"))
+((string-trim "--abc++" "-+" "+-") (ok "abc++"))
+((string-trim "xabcx" "x" "x") (ok "abc"))
+((string-trim "éabcé" "é" "é") (ok "abc"))
+((string-trim (unibyte-string 32 97 98 99 32)) (ok "abc"))
+((string-trim "  a  b  ") (ok "a  b"))
+((string-trim "abc" "z" "z") (ok "abc"))
+((string-trim nil) (error wrong-type-argument (stringp nil)))
+((string-trim 9) (error wrong-type-argument (stringp 9)))
+((string-trim "abc" "[") (error invalid-regexp ("Unmatched [ or [^")))

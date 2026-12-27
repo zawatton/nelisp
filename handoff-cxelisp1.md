@@ -1005,3 +1005,6 @@ Added `par-cxelisp1-seq-empty-p`: 12 calls cover nil/empty and nonempty lists, v
 
 
 Added `par-cxelisp1-seq-mapcat`: 12 cases exercise empty and nonempty inputs, list/vector/string output types, multibyte strings, nil mappings, dotted sequences, invalid functions/sequences/types. Read GNU's generic with Anvil `elisp-get-function-definition` (`seq.el:533-538`). Stable golden; rowdiff and selfgate pass 12/12. Focused tally: 2790 compared, 2755 equal, 35 left, 20 owner fixes. Next: continue requested public API coverage and prioritize independent mismatches for owner fixes.
+
+
+Added `par-cxelisp1-subr-x-string-trim`: guarded cases cover default/custom regexps, empty/no-match strings, Unicode and unibyte strings, invalid types, and invalid regexp syntax. Read GNU `string-trim` via Anvil `elisp-get-function-definition` (`subr.el:7758-7774`). Stable golden; direct rowdiff and selfgate pass 13/13. Focused tally: 2803 compared, 2768 equal, 35 left, 20 owner fixes. Next: continue requested API coverage, then address independent evaluator/runtime mismatch causes.
