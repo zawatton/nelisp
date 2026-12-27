@@ -109,9 +109,9 @@ Anvil source search/read traced the interpreted function route: `nl_apply_closur
 - `alist-get` source is GNU `subr.el:1110`, a byte-code Lisp definition with arity `(2 . 5)`; runtime binds it as a C subr and direct-call arity errors name the symbol. Updated the generated direct-arity helper to use GNU byte-code function metadata when the host definition is bytecode, emitting a `(min . max)` pair for these compatibility implementations. GNU batch generation confirmed the `alist-get` branch emits `(cons 2 '5)`. This group is pending its one build/dump/row verification.
 - Anvil update: `nested-defun-read`, `defs-search`, `defs-references`, `file-read-regexp`, `nested-defun-replace`, and `nested-parens-check` helped. `defs-references` omitted generated quoted callers and the index needed rebuild after an earlier edit; nested read still found the actual generated definitions. No new patch.
 ### Current state (2025-12-27)
-Fixed: `alist-get` wrong-arity data now reports `((2 . 5) 0)`; fresh `lists` row passes all 198 calls.
-Measured: 963 calls, 954 exact; seven wrong-argument mismatches remain (`/`, `string=`, `string<`, `seq-drop`, `seq-take`, `seq-empty-p`, `seq-uniq`) plus unrelated `random`/`obarray-make`.
-GNU source: `alist-get` arity `(2 . 5)` at `subr.el:1110`; remaining alias reporting at `eval.c:2612-2648`, generic declarations at `seq.el:237,248,271,496`.
-Blocker: none for the finished `alist-get` group; next generic and alias fixes still need owner tracing.
-Anvil: `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-replace-string`, `nested-parens-check`; no new patch; client needed `ANVIL_EMACS` and writable `HOME`.
-Next: group and fix the four `seq-*` dispatcher arity differences, then `/`, `string=`, and `string<`; leave unrelated random/obarray behavior alone.
+Fixed: `alist-get` and four `seq-*` zero-argument error rows; GNU `seq.el` calls match 279/279 through the runtime load-source path.
+Measured: 963 calls, 958 exact; three wrong-argument mismatches remain (`/`, `string=`, `string<`) plus unrelated `random` and `obarray-make`.
+Sources: `alist-get` GNU `subr.el:1110`; sequence generic declarations `seq.el:237,248,271,496`; alias error reporting `eval.c:2612-2648`.
+Blocker: sequence fix is verified on the prebuilt runtime with `--load-source`; full baked runtime build was not repeated after this Lisp-only change.
+Anvil: `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-append`, `file-replace-string`, `nested-parens-check`; no patch.
+Next: fix the three direct alias error names (`/`, `string=`, `string<`), then rerun aggregate and gates.

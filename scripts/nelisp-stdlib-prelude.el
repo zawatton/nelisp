@@ -38847,3 +38847,41 @@ SYNTAX should be \" \", \"w\", \".\" or \"_\"."
 ;; providers; a function defined after that stays a plain closure).
 (when (fboundp 'nelisp--make-lisp-primitive)
   (nelisp--mark-lisp-primitives))
+;; Keep the eager generic dispatchers' GNU arity contract when their lazy
+;; first call is replaced by a method function.  Capture each base only once.
+(ignore-errors (seq-drop nil 0))
+(ignore-errors (seq-take nil 0))
+(ignore-errors (seq-empty-p nil))
+(ignore-errors (seq-uniq nil))
+(unless (get 'seq-drop 'nelisp--seq-arity-base)
+  (put 'seq-drop 'nelisp--seq-arity-base (symbol-function 'seq-drop)))
+(unless (get 'seq-take 'nelisp--seq-arity-base)
+  (put 'seq-take 'nelisp--seq-arity-base (symbol-function 'seq-take)))
+(unless (get 'seq-empty-p 'nelisp--seq-arity-base)
+  (put 'seq-empty-p 'nelisp--seq-arity-base (symbol-function 'seq-empty-p)))
+(unless (get 'seq-uniq 'nelisp--seq-arity-base)
+  (put 'seq-uniq 'nelisp--seq-arity-base (symbol-function 'seq-uniq)))
+(defalias 'seq-drop
+  '(lambda (&rest args)
+     (if (null args)
+         (signal 'wrong-number-of-arguments (list '(1 . 1) 0))
+       (apply (get 'seq-drop 'nelisp--seq-arity-base) args))))
+(defalias 'seq-take
+  '(lambda (&rest args)
+     (if (null args)
+         (signal 'wrong-number-of-arguments (list '(1 . 1) 0))
+       (apply (get 'seq-take 'nelisp--seq-arity-base) args))))
+(defalias 'seq-empty-p
+  '(lambda (&rest args)
+     (if (= (length args) 1)
+         (apply (get 'seq-empty-p 'nelisp--seq-arity-base) args)
+       (signal 'wrong-number-of-arguments
+               (list '(1 . 1) (length args))))))
+(defalias 'seq-uniq
+  '(lambda (&rest args)
+     (cond ((null args)
+            (signal 'wrong-number-of-arguments (list '(1 . 1) 0)))
+           ((> (length args) 2)
+            (signal 'wrong-number-of-arguments
+                    (list '(1 . 2) (length args))))
+           (t (apply (get 'seq-uniq 'nelisp--seq-arity-base) args)))))
