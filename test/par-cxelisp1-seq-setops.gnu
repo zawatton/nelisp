@@ -1,0 +1,12 @@
+(seq-union '(a b a) '(b c)) => (a b c)
+(seq-union [1 2] '(2 3)) => (1 2 3)
+(seq-union '(1 3 5) '(2 4) #'=) => (1 3 5 2 4)
+(seq-union nil '(a b)) => (a b)
+(seq-intersection '(a b a c) '(a c)) => (a a c)
+(seq-intersection [1 2 3 2] '(2 3)) => (2 3 2)
+(seq-intersection '(1 2 3) '(2 4) #'=) => (2)
+(seq-intersection '(a b) nil) => nil
+(seq-difference '(a b a c) '(a)) => (b c)
+(seq-difference [1 2 3 2] '(2)) => (1 3)
+(seq-difference '(1 2 3) '(2 4) #'=) => (1 3)
+(seq-difference '(a b) nil) => (a b)
