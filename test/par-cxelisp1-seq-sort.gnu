@@ -1,0 +1,10 @@
+(seq-sort #'< '(3 1 2)) => (1 2 3)
+(seq-sort #'> [1 3 2]) => [3 2 1]
+(seq-sort #'< "dbca") => "abcd"
+(seq-sort-by #'length #'< '(ccc a bb)) => (error (wrong-type-argument sequencep a))
+(let ((x (list 3 1 2))) (list (seq-sort #'< x) x)) => ((1 2 3) (3 1 2))
+(seq-sort #'< nil) => nil
+(seq-sort #'< [3 2 2 1]) => [1 2 2 3]
+(seq-sort-by #'identity #'< '(4 1 3 2)) => (1 2 3 4)
+(seq-sort #'< "λaβ") => "aβλ"
+(seq-sort #'< 42) => (error (wrong-type-argument sequencep 42))
