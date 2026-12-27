@@ -524,3 +524,7 @@ nelisp-unicode-syntax
 nlre--provider-char-syntax
 syntax-class
 nelisp--lock-attacker
+nelisp--delq-reference
+nelisp--mod-reference
+nelisp--reverse-reference
+nelisp--string-reference

@@ -196,7 +196,6 @@ files--decode-file-bytes	deleted; replaced by the port of coding.c in emacs-cc-c
 emacs-cc-z-textentry-1--install	runs once, when emacs-cc-z-textentry-1.el loads and after the category.c install at bake; never on an edit path
 emacs-cc-z-textentry-1--make-state	runs once, inside emacs-cc-z-textentry-1--install
 emacs-cc-inotify-1--aspects	replaced by emacs-cc-inotify-1--mask, which follows inotify.c
-emacs-shell-command--replace-region	removed by cloud/files2: shell-command inserts as simple.el does
 emacs-edit--forward-word-perbuf	one call of the native scan for the cases the native forward-word declines
 eshell-user-name	alias of user-login-name
 user-login-name	answers once per call from the environment or the user table; no loop
@@ -224,7 +223,6 @@ nelisp--vercmp-order	new; port of filevercmp, only for string-version-lessp; the
 nelisp--vercmp-prefix-length	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
 nelisp--vercmp-run	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
 nelisp-process-result-value	new; runs once per finished process
-emacs-cc-inotify-1--aspects	replaced by emacs-cc-inotify-1--mask, which follows inotify.c
 emacs-cc-census-process-w301--check-mutex	deleted with the inert thread stubs; emacs-cc-thread-1.el implements threads and checks mutexes itself
 nelisp--syntax-current-table	changed only to hand the lookup to emacs-syntax-table-current once the library is loaded; it had no tier before either and runs once per scan, and a pin would add native metadata
 delete-process	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
@@ -303,5 +301,4 @@ warning-suppress-p	r189: byte code in the image (dump-bytecode-functions.txt); w
 nelisp--copy-local-file	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
 nelisp-process-buffer-deliver	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
 nelisp-process-buffer-finish	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
-emacs-cc-z-textentry-1--install	runs once, when emacs-cc-z-textentry-1.el loads and after the category.c install at bake; never on an edit path
-emacs-cc-z-textentry-1--make-state	runs once, inside emacs-cc-z-textentry-1--install
+delq	native builtin now; Lisp body renamed nelisp--delq-reference

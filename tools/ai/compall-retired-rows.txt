@@ -25,3 +25,4 @@ insert nelisp--fl-insert The function is a C-level builtin (nl_fl_w); what it de
 insert-char nelisp--fl-insert-char The function is a C-level builtin (nl_fl_w); what it declines goes to its Lisp reference.
 delete-region nelisp--fl-delete-region The function is a C-level builtin (nl_fl_w); what it declines goes to its Lisp reference.
 move-to-column nelisp--fl-move-to-column The function is a C-level builtin (nl_fl_w); what it declines goes to its Lisp reference.
+delq nelisp--delq-reference Native builtin (proper lists); the Lisp body keeps the other inputs.

@@ -1727,7 +1727,7 @@ The elements before the error are removed first, as there."
           (setq power (* power 2) left power slow tail)
         (if (eq tail slow) (signal 'circular-list (list tail)))))
     (signal 'wrong-type-argument (list 'listp list))))
-(defun delq (elt list)
+(defun nelisp--delq-reference (elt list)
   (unless (listp list) (signal 'wrong-type-argument (list 'listp list)))
   (unless (proper-list-p list) (nelisp--delq-improper elt list))
   (let ((prev nil) (tail list))
@@ -1737,6 +1737,8 @@ The elements before the error are removed first, as there."
         (setq prev tail))
       (setq tail (cdr tail)))
     list))
+(unless (fboundp (quote delq))
+  (defalias (quote delq) (function nelisp--delq-reference)))
 
 ;; `delete' is destructive in Emacs: it rewrites the list in place and the
 ;; caller's variable sees the removal.  This built a fresh list, so
@@ -7954,9 +7956,11 @@ path, which asks for a NUMBER first and only then for an integer."
   nil)
 
 ;; Doc 143 more pure primitives.
-(defun string (&rest chars)
+(defun nelisp--string-reference (&rest chars)
   (dolist (c chars) (nelisp--check-character c))
   (apply #'concat (mapcar #'char-to-string chars)))
+(unless (fboundp (quote string))
+  (defalias (quote string) (function nelisp--string-reference)))
 (defun prin1 (object &optional _stream)
   (let ((nelisp--prn-stdout t) (nelisp--prn-call-cache nil))
           (nelisp--write-stdout-bytes (nelisp--prn-to-string object t)))
@@ -8147,7 +8151,7 @@ quotes in OBJECTS are preserved.
 ;; element, and the wrong one -- and `(reverse "abc")' the same.  Not an
 ;; error, a plausible-looking value, which is the expensive kind.  Measured
 ;; 2026-08-19 against Emacs 30.1.
-(defun reverse (seq)
+(defun nelisp--reverse-reference (seq)
   (cond
    ((null seq) nil)
    ((consp seq)
@@ -8171,7 +8175,7 @@ quotes in OBJECTS are preserved.
               (push (substring plain i next) chunks)
               (setq i next)))
           (apply #'concat chunks))))
-   ((vectorp seq)
+   ((and (vectorp seq) (not (char-table-p seq)))
     (let* ((n (length seq)) (out (make-vector n nil)) (i 0))
       (while (< i n)
         (aset out (- (- n 1) i) (aref seq i))
@@ -8184,6 +8188,8 @@ quotes in OBJECTS are preserved.
         (setq i (1+ i)))
       out))
    (t (signal 'wrong-type-argument (list 'sequencep seq)))))
+(unless (fboundp (quote reverse))
+  (defalias (quote reverse) (function nelisp--reverse-reference)))
 
 ;; `nreverse' reverses a vector in place, as Emacs does, so a caller holding
 ;; the original sees the change.  A string goes through `reverse' and comes
@@ -30223,7 +30229,7 @@ The remainder is exact (C fmod) and then takes B's sign."
             (setq scaled (/ scaled 2.0)))
           (setq r (if (< a 0) (* -1.0 x) x))))
       (if (if (< b 0) (> r 0) (< r 0)) (+ r b) r)))))
-(defun mod (a b)
+(defun nelisp--mod-reference (a b)
   ;; Types before arithmetic: (mod :key 0) is a TYPE error in Emacs, not an
   ;; arithmetic one -- checking the divisor first reported "Arithmetic
   ;; error" for a call whose problem was the dividend.
@@ -30250,6 +30256,8 @@ The remainder is exact (C fmod) and then takes B's sign."
         ;; is R + B, not -R: `(mod 7 -3)' is -2 (7 = -3 * -3 + -2), and -1 is
         ;; what negating gives.  Zero has no sign to carry and stays 0.
         (if (and (< b 0) (/= r 0)) (+ r b) r)))))
+(unless (fboundp (quote mod))
+  (defalias (quote mod) (function nelisp--mod-reference)))
 
 ;; `most-positive-fixnum' / `most-negative-fixnum' were unbound (a latent
 ;; `void-variable' crash: src/nelisp-bytecode.el:1207 already reads
