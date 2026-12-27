@@ -22038,6 +22038,28 @@ write instead of ever touching a real buffer."
              (prog1 (progn ,@(or body (list b)))
                (write-region (nelisp-buffer-string ,b) nil ,f))
            (nelisp-kill-buffer ,b))))))
+(defun nelisp--insert-file-contents-check (filename beg &optional end)
+  "Signal what insert-fileio.c signals before it reads FILENAME from BEG."
+  (let ((full-name (expand-file-name filename)))
+    (unless (file-readable-p full-name)
+      (if (file-exists-p full-name)
+          (signal 'permission-denied
+                  (list "Opening input file" "Permission denied" full-name))
+        (signal 'file-missing
+                (list "Opening input file" "No such file or directory"
+                      full-name))))
+    ;; `file_offset': a natural number, or a float with an integral value.
+    (dolist (offset (list beg end))
+      (unless (or (null offset)
+                  (and (numberp offset) (>= offset 0)
+                       (= offset (truncate offset))))
+        (signal 'wrong-type-argument (list 'file-offset offset))))
+    (when (and beg (fboundp 'nelisp--syscall-stat-field)
+               (not (file-regular-p full-name))
+               (not (file-directory-p full-name)))
+      (signal 'file-error
+              (list "can use a start position only in a regular file"
+                    full-name)))))
 (defun nelisp--insert-file-contents-fast (filename beg end literal)
   "The text of FILENAME between byte offsets BEG and END inserted at point, read straight into
 the buffer's gap (`nelisp-insert-file'); the (NAME CHARS) list `insert-file-contents' answers, or
@@ -22049,6 +22071,11 @@ account for).  The point stays where it was."
          (size (and (integerp mode) (>= mode 0)
                     (= (logand mode #o170000) #o100000)
                     (nelisp--syscall-stat-field full-name 48))))
+    ;; A device or a pipe has no size: with END read only that much, since
+    ;; /dev/zero has no end at all.
+    (when (and end (not beg) (integerp mode) (>= mode 0)
+               (not (memq (logand mode #o170000) '(#o100000 #o040000))))
+      (setq size end))
     ;; GNU reads a non-regular file, or a regular one whose st_size is 0 (/proc, /sys), until EOF
     ;; (`read_non_regular'); the general path does that, so only a regular file of known size is
     ;; read into the gap.
@@ -22090,10 +22117,14 @@ account for).  The point stays where it was."
       (signal 'file-error
               (list "Read error" "Is a directory"
                     (expand-file-name filename))))
-    (unless (file-readable-p filename)
-      (signal 'file-missing
-              (list "Opening input file" "No such file or directory"
-                    (expand-file-name filename))))
+    (nelisp--insert-file-contents-check filename beg end)
+    (when (and visit (not replace) (/= (point-min) (point-max)))
+      (signal 'error (list "Cannot do file visiting in a non-empty buffer")))
+    ;; A part of the file replaces the buffer: erase first and read only
+    ;; that part, not the whole file.
+    (when (and replace (or beg end))
+      (erase-buffer)
+      (setq replace nil))
     (or
      ;; GNU fileio.c: read straight into the gap (`nelisp-insert-file'); the general decoder below
      ;; runs when the bytes are not plain ASCII / well-formed UTF-8 text or REPLACE is set.
@@ -22122,7 +22153,7 @@ account for).  The point stays where it was."
       (when replace (erase-buffer))
       (nelisp-insert selected nelisp--current-buffer)
       (nelisp-goto-char pos nelisp--current-buffer)
-      (list full-name (if replace pos (length selected)))))))
+      (list full-name (length selected))))))
 ;; Literal reads must request raw bytes at the syscall boundary.  The
 ;; default syscall result is tagged as multibyte text; string-as-unibyte
 ;; interprets C0/C1 as internal byte8 escapes and cannot recover arbitrary
@@ -22130,31 +22161,14 @@ account for).  The point stays where it was."
 ;; and BEG/END are applied directly as byte offsets before insertion.
 ;; Existing VISIT/REPLACE behavior and buffer coercion limits are unchanged.
 (unless (fboundp 'insert-file-contents-literally)
-  (defun insert-file-contents-literally (filename &optional _visit beg end
-                                                   _replace)
+  (defun insert-file-contents-literally (filename &optional visit beg end replace)
     "Insert the undecoded bytes of FILENAME into the current buffer.
-Use a fresh unibyte buffer for byte-preserving insertion.  BEG and END
-are byte offsets.  VISIT and REPLACE are accepted and ignored by this
-bootstrap implementation.
+`insert-file-contents' with `no-conversion', as in files.el.
 
 (fn FILENAME &optional VISIT BEG END REPLACE)"
     (nelisp--check-string filename)
-    (unless (file-exists-p filename)
-      ;; Emacs reports the ABSOLUTE name -- a relative one leaves the
-      ;; reader guessing which directory the call was made from.
-      (signal 'file-missing (list "Opening input file" "No such file or directory"
-                                  (expand-file-name filename))))
-    (or
-     (nelisp--insert-file-contents-fast filename beg end t)
-     (let* ((bytes (or (nelisp--syscall-read-file filename t) ""))
-            (total (length bytes))
-            (b (if beg (max 0 (min beg total)) 0))
-            (e (if end (max b (min end total)) total))
-            (slice (substring bytes b e))
-            (pos (nelisp-point nelisp--current-buffer)))
-       (nelisp-insert slice nelisp--current-buffer)
-       (nelisp-goto-char pos nelisp--current-buffer)
-       (list (expand-file-name filename) (length slice))))))
+    (let ((coding-system-for-read 'no-conversion))
+      (insert-file-contents filename visit beg end replace))))
 (unless (fboundp 'processp)
   (defun processp (process)
     (or (and (vectorp process) (> (length process) 0) (eq (aref process 0) 'process))
