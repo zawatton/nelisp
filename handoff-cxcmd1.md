@@ -1171,3 +1171,9 @@ gamma delta
 - GNU `allout.el`'s `allout-outlinify-sticky` inserts an outline heading when the buffer has no outline prefix. The general sweep text was prose, unlike the existing focused rows; added `* Topic\n` as the fitting input for `outlineify-sticky`, `outlinify-sticky`, and `allout-outlinify-sticky`. Removed manual text overrides from the two existing rows and added a separate alias row. All three comparisons pass; the three residuals in the `(0 0)` versus nil subset are now equal, leaving `full-calc` as its sole remaining difference.
 - Full focused recheck: 294 comparisons, 294 equal, 0 left, 0 failures. The preceding keymap sample note counted one extra row before this allout alias was added; this is the verified total.
 - anvil: `nested-defun-read` read GNU `allout-outlinify-sticky`; `file-read-regexp` located its aliases; `file-replace-string`, `file-create`, `anvil-golden`, and the focused row runner helped. No tool failure or patch.
+
+## Full calculator current-source recheck (2026-12-27)
+
+- GNU `calc.el`'s `full-calc` delegates to `calc`, whose startup message calls `substitute-command-keys`. The remaining full-calc match-data sample still differed after loading only the current keymap owner into the old runtime. Added `par-cxcmd1-full-calc-match-data`, which loads the current GNU `calc` and `full-calc` definitions (plus the current keymap formatter owner) into the prebuilt runtime before sweeping; it passes 12/12. This confirms the prebuilt calculator definitions were behind the base.
+- The four-row subset that remained after current keymap-owner loading is now closed: three allout names use their fitting outline fixture and `full-calc` uses current GNU definitions. Focused suite is 295 comparisons, 295 equal, 0 left; full-suite rerun pending this new row.
+- anvil: `nested-defun-read` read GNU `calc` and `full-calc`; `file-create`, `anvil-golden`, and the row runner helped. No tool defect or patch.
