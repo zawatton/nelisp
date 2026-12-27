@@ -88,6 +88,14 @@ and EMACSDOC override, as in GNU."
           (and info-dir
                (or (file-exists-p (expand-file-name "emacs.info" info-dir))
                    (file-exists-p (expand-file-name "emacs.info.gz" info-dir)))))
+         (runtime-etc-dir
+          (and bindir
+               (expand-file-name
+                (format "../share/emacs/%s/etc/" emacs-version) bindir)))
+         (runtime-tutorial-present
+          (and runtime-etc-dir
+               (file-exists-p
+                (expand-file-name "tutorials/TUTORIAL" runtime-etc-dir))))
          (configured-info
           (and (boundp 'configure-info-directory)
                (stringp configure-info-directory)
@@ -95,6 +103,18 @@ and EMACSDOC override, as in GNU."
                     (expand-file-name "emacs.info" configure-info-directory))
                    (file-exists-p
                     (expand-file-name "emacs.info.gz" configure-info-directory))))))
+    (when (and runtime-tutorial-present (not (getenv "EMACSDATA"))
+               (not (file-exists-p
+                     (expand-file-name "tutorials/TUTORIAL" data-directory)))
+               (file-directory-p runtime-etc-dir))
+      (setq data-directory (file-name-as-directory runtime-etc-dir))
+      (when (and (boundp 'doc-directory) (not (getenv "EMACSDOC")))
+        (setq doc-directory data-directory)))
+    (when (and (boundp 'tutorial-directory)
+               (not (get 'tutorial-directory 'customized-value))
+               (get 'tutorial-directory 'standard-value))
+      (setq tutorial-directory
+            (eval (car (get 'tutorial-directory 'standard-value)))))
     (when (and info-present (not configured-info))
       (setq configure-info-directory (directory-file-name info-dir))
       (when (and (boundp 'Info-directory-list)

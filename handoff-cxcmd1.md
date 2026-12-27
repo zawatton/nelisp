@@ -1272,3 +1272,10 @@ gamma delta
 - This did not justify an owner fix: GNU and vendored `project-current`, `project-any-command`, and `project-remember-project` source bodies are identical, while the change comes from lower match-data state in the runtime. A speculative wrapper around the project commands was tried and reverted because preserving the incoming match data would not match GNU's `(1 1)`.
 - Next: isolate the lower match-data producer with a minimal command, then fix at its runtime owner or take the next reproducible command group.
 - anvil: `nested-defun-read` and `nested-defun-list` compared GNU and vendored project definitions; direct replay exposed the common match-data difference. No Anvil defect or patch.
+
+## Tutorial resource path after runtime relocation (2026-12-27)
+
+- `help-with-tutorial` failed in the runtime because `tutorial-directory` stayed at the vendored bake path even after the runtime found the installed Emacs 31.1 `etc/` directory. GNU `startup.el` defines `tutorial-directory` from `data-directory`. The runtime reinit now uses the adjacent installed `etc/` bundle when `EMACSDATA` is unset and it contains `tutorials/TUTORIAL`, then reevaluates the standard `tutorial-directory` value unless the user customized it. Explicit `EMACSDATA` and `EMACSDOC` overrides remain honored.
+- Added `par-cxcmd1-help-with-tutorial-resource`; it now matches GNU 1166/1166. The golden check passes from the tool's unrelated working directory. Focused suite: 304 compared, 304 equal, 0 left, 0 process failures; cumulative fixed comparison rows: 54.
+- This also validates the runtime's installed `data-directory` fallback, not only the tutorial variable. Next: continue with the largest remaining reproducible mismatch from the command census; Info node lookup and project match data remain outstanding.
+- anvil: `nested-defun-read` read GNU `help-with-tutorial` and startup `tutorial-directory` definitions; `file-replace-string`, `file-create`, `nested-parens-check`, `anvil-golden`, and the row runner plus full focused suite verified the fix. No Anvil defect or patch.
