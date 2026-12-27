@@ -1,0 +1,10 @@
+(cl-reduce '+ nil) => 0
+(cl-reduce '+ 'nil) => 0
+(cl-reduce '+ '(3)) => 3
+(cl-reduce '+ '(1 2 3 4)) => 10
+(cl-reduce '- '(1 2 3)) => -4
+(cl-reduce '- '(1 2 3) :from-end t) => 2
+(cl-reduce '+ '(1 2 3 4) :start 1 :end 3) => 5
+(cl-reduce '+ '(1 2 3) :initial-value 10) => 16
+(cl-reduce '+ [1 2 3]) => 6
+(cl-reduce '+ "λaλ") => 2007
