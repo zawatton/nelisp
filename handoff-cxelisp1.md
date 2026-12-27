@@ -1056,3 +1056,6 @@ Added `par-cxelisp1-seq-partition`: 12 cases cover empty/list/vector/string inpu
 
 
 Added `par-cxelisp1-seq-first-rest`: 10 `seq-first` and 10 `seq-rest` calls cover empty/nonempty lists, vectors, multibyte/unibyte strings, improper lists and invalid types. Read GNU definitions via Anvil `elisp-get-function-definition` (`seq.el:125-131`). Stable golden; direct rowdiff and selfgate pass 20/20. Focused tally: 3045 compared, 3010 equal, 35 left, 20 owner fixes. Next: continue other requested APIs.
+
+
+Added `par-cxelisp1-seq-do`: 10 cases each for `seq-do` and `seq-do-indexed`, covering empty/list/vector/string inputs, multibyte/unibyte data, callback side effects and indices, dotted sequences, and invalid callbacks/types. Read GNU implementations using Anvil `elisp-get-function-definition` (`seq.el:133-150`). Stable golden; rowdiff and selfgate pass 20/20. Focused tally: 3065 compared, 3030 equal, 35 left, 20 owner fixes. Next: continue remaining public names.
