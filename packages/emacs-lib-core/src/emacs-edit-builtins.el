@@ -3859,4 +3859,6 @@ BUFFER may be a buffer or a buffer name."
 )
 
 
+(provide 'emacs-edit-builtins)
+
 ;;; emacs-edit-builtins.el ends here
