@@ -1,3 +1,4 @@
+Global Superword mode enabled
 NAME global-superword-mode
 TEXT "alpha beta
 gamma delta

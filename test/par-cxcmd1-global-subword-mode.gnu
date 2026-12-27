@@ -1,3 +1,4 @@
+Global Subword mode enabled
 NAME global-subword-mode
 TEXT "alpha beta
 gamma delta
