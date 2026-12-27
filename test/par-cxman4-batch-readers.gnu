@@ -1,0 +1,1 @@
+Expression: Default expression: Name: Empty name: Pattern: Default pattern: ((+ 1 2) nil (wrong-type-argument (stringp nil)) "hello" "" (wrong-type-argument (stringp nil)) "foo.*" "x+" (wrong-type-argument (stringp nil)))
