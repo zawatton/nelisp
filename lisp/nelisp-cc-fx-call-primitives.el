@@ -9029,38 +9029,43 @@
                 (nl_buf_leaf_more id stk sp argc resw b)))))))))))))
     ;; 43 goto-char, 46 bobp, 47 eobp, 48 narrow-to-region, 49 widen: B the buffer record.
     (defun nl_buf_leaf_more (id stk sp argc resw b)
-      (let* ((pend (ptr-read-u64 (- b 6) 104)) (blen (ptr-read-u64 (- b 6) 112))
-             (len (ptr-read-u64 (- b 6) 120)) (ns (ptr-read-u64 (- b 6) 64))
-             (ne (ptr-read-u64 (- b 6) 72)))
-        (if (/= (logand blen 3) 1) -3
-          (if (/= (logand len 3) 1) -3
-            (let* ((pt (if (= pend 3) (+ blen 4) pend))
-                   (pmin (if (= ns 3) 5 ns))
-                   (pmax (if (= ne 3) (+ len 4) ne)))
-              (if (/= (logand pt 3) 1) -3
-                (if (/= (logand pmin 3) 1) -3
-                  (if (/= (logand pmax 3) 1) -3
-                    (if (= id 46) (seq (ptr-write-u64 resw 0 (if (= pt pmin) 7 3)) 0)
-                      (if (= id 47) (seq (ptr-write-u64 resw 0 (if (= pt pmax) 7 3)) 0)
-                        (if (= id 43)
-                            ;; Fgoto_char on an integer: clamp into BEGV..ZV and record the
-                            ;; pending point (nil when it is the gap position, which
-                            ;; `nelisp-buffer--settle' relies on); the value is the
-                            ;; argument, not the clamp.
-                            (let* ((a (if (= argc 1) (heap-read-u64 (+ stk (* (- sp 1) 8)) 0) 3)))
-                              (if (= (logand a 3) 1)
-                                  (let* ((c (if (< a pmin) pmin (if (> a pmax) pmax a))))
-                                    (seq (wf_dirty_escape)
-                                         (ptr-write-u64 (- b 6) 104 (if (= c (+ blen 4)) 3 c))
-                                         (ptr-write-u64 resw 0 a)
-                                         0))
-                                -3))
+      (if (= id 43)
+          ;; Fgoto_char does not depend on the old point.  Validate only the
+          ;; bounds and integer argument it needs, then clamp and write PEND.
+          (let* ((r (- b 6))
+                 (blen (ptr-read-u64 r 112))
+                 (len (ptr-read-u64 r 120))
+                 (ns (ptr-read-u64 r 64))
+                 (ne (ptr-read-u64 r 72))
+                 (a (if (= argc 1) (heap-read-u64 (+ stk (* (- sp 1) 8)) 0) 3)))
+            (if (and (= (logand blen 3) 1)
+                     (= (logand len 3) 1)
+                     (or (= ns 3) (= (logand ns 3) 1))
+                     (or (= ne 3) (= (logand ne 3) 1))
+                     (= (logand a 3) 1))
+                (let* ((pmin (if (= ns 3) 5 ns))
+                       (pmax (if (= ne 3) (+ len 4) ne))
+                       (c (if (< a pmin) pmin (if (> a pmax) pmax a))))
+                  (seq (wf_dirty_escape)
+                       (ptr-write-u64 r 104 (if (= c (+ blen 4)) 3 c))
+                       (ptr-write-u64 resw 0 a)
+                       0))
+              -3))
+        (let* ((pend (ptr-read-u64 (- b 6) 104)) (blen (ptr-read-u64 (- b 6) 112))
+               (len (ptr-read-u64 (- b 6) 120)) (ns (ptr-read-u64 (- b 6) 64))
+               (ne (ptr-read-u64 (- b 6) 72)))
+          (if (/= (logand blen 3) 1) -3
+            (if (/= (logand len 3) 1) -3
+              (let* ((pt (if (= pend 3) (+ blen 4) pend))
+                     (pmin (if (= ns 3) 5 ns))
+                     (pmax (if (= ne 3) (+ len 4) ne)))
+                (if (/= (logand pt 3) 1) -3
+                  (if (/= (logand pmin 3) 1) -3
+                    (if (/= (logand pmax 3) 1) -3
+                      (if (= id 46) (seq (ptr-write-u64 resw 0 (if (= pt pmin) 7 3)) 0)
+                        (if (= id 47) (seq (ptr-write-u64 resw 0 (if (= pt pmax) 7 3)) 0)
                           (if (= id 48)
-                              ;; Fnarrow_to_region on two fixnums inside the whole buffer:
-                              ;; START and END swap into order, the bounds are stored and
-                              ;; point is moved into them (pend nil when it is the gap
-                              ;; position).  Markers, other types and out-of-range positions
-                              ;; are the Lisp's (args-out-of-range data).
+                              ;; Fnarrow_to_region on two fixnums inside the whole buffer.
                               (let* ((x (if (= argc 2) (heap-read-u64 (+ stk (* (- sp 2) 8)) 0) 3))
                                      (y (if (= argc 2) (heap-read-u64 (+ stk (* (- sp 1) 8)) 0) 3)))
                                 (if (= (logand x 3) 1)

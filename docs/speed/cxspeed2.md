@@ -515,3 +515,19 @@ The same-form baked baseline was 7,344.5 instructions/op (1,000 calls). Loading 
 The nil-position source edit was reverted because a same-binary Callgrind comparison showed no reliable gain. The 1,000-call baked baseline was 8,921.8 Ir/op; the edited dump was 8,909.5 Ir/op (-0.14%, within run noise). GNU Emacs 31.1 used the same byte-compiled 1,000-call driver and a no-op byte-compiled funcall loop: 136,070,698 minus 135,723,672 = 347,026 Ir total, or 347.0 Ir/op. Runtime's top three after rows remained `m5_fx_run_body` 3,969, `m5_fx_call_subr_resolved` 524, and `m5_fx_callout_prepared` 522. Existing census timing for short calls is GNU 0.0107s vs runtime 0.2668s per 200K calls (24.9x); that gap remains open.
 
 The branch source is back to its baseline owner definition. The expanded `par-line-number-at-pos-speed3` row and GNU golden remain as comparison coverage for explicit nil and nil at narrowed point-min; the original dump matched 10/10 after the revert. Totals: 50 rows / 567 outputs, all equal; 11 speed fixes, 25 speed-open. No gain claimed.
+
+
+## `forward-char` native in-range reuse rejected
+
+At `nelisp--motion-forward-char`, tried routing the in-range forward case through the existing `nelisp-ec-forward-char` native entry while preserving the boundary/error branches. GNU `src/cmds.c` `Fforward_char` delegates to `move_point`; runtime before/after Callgrind, same binary/dump driver: 385.6 → 388.1 Ir/op (+0.65%). GNU 31.1 same byte-compiled 1,000-call driver minus a byte-compiled no-op funcall loop: 135,927,334 − 135,805,454 = 121,880 Ir total, 121.9 Ir/op. Top after rows stayed `nl_buf_leaf_run` 171, `wf_vl_gen` 109.8, and `wf_vmproto_run` 52.2. The change did not usefully reduce dispatch cost and was reverted. Both `par-forward-char-speed3` (7/7) and `par-forward-char-direct2` (14/14) matched GNU on baseline and edited dumps. No speed fix counted.
+
+
+## `goto-char` direct leaf redesign WIP
+
+A native path already exists at `nl_buf_leaf_more` (ID 43), but it first reads and validates the old point even though GNU `Fgoto_char` only needs the argument, BEGV/ZV, and buffer length to clamp and store the new point. Baseline Callgrind, 1,000 calls: short ASCII 314.6, long ASCII 305.4, multibyte 314.6 Ir/op. GNU 31.1 short ASCII, same byte-compiled driver minus no-op loop: 135,831,703 − 135,717,443 = 114,260 / 1,000 = 114.3 Ir/op. The native owner is split before its shared old-point reads for ID 43, preserving the existing checks/fallback for IDs 46–49 and invalid arguments.
+
+`par-goto-char-speed2` baseline matched 7/7, including marker, clamping, multibyte, and error data. The source change is WIP until a forced dynamic build and same-image before/after Callgrind validate it. `regen-native-pins.sh` passed. Totals unchanged: 50 rows / 567 outputs equal, 11 speed fixes, 25 open.
+
+## Other attempts
+
+The earlier `nelisp-ov--put` same-value source edit was reverted: loading the edited prelude helper did not refresh its harvested FXIR row; the baked dump still showed the original IR, and `nc1-harvest` reported `skip recompile-differs`. Its 4,203.1 → 4,200.3 Ir/op numbers are invalid for that source edit and are not a speed fix. The short `forward-line` current profile is 1,057.5 Ir/op vs GNU 563.5; long dense lines are 2,303.8 vs GNU 2,891.8. No change made there.

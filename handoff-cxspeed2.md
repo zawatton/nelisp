@@ -436,3 +436,30 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - Used `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, `file-read`, `file-replace-string`, and `file-append`. `defs-winner` still needs ordered files; no Anvil patch added. One initial restore form accidentally included the generated lexical-binding header; caught by `git diff`, then repaired through Anvil and verified the source diff contains only the deliberate revert.
+
+
+## `forward-char` in-range native reuse rejected
+
+- Small case: byte-compiled `(forward-char 1)` from the middle of a 4,096-byte ASCII buffer, 1,000 iterations. Read GNU `src/cmds.c` `Fforward_char` (`move_point`) and the active runtime owner `nelisp--motion-forward-char`. Tried using existing `nelisp-ec-forward-char` for the safe in-range forward case.
+- Same binary/dump Callgrind: runtime 385.6 → 388.1 Ir/op (+0.65%). GNU 31.1 byte-compiled call loop 135,927,334 Ir minus a byte-compiled no-op funcall loop 135,805,454 Ir = 121,880/1,000 = 121.9 Ir/op. Top after runtime functions: `nl_buf_leaf_run` 171; `wf_vl_gen` 109.8; `wf_vmproto_run` 52.2. This is a regression above the 0.3% limit, so reverted through Anvil.
+- `par-forward-char-speed3` matched 7/7 and `par-forward-char-direct2` matched 14/14 before and after the experiment. No speed fix count change. Totals remain 50 comparison rows / 567 outputs equal; 11 fixed, 25 open. Next: profile `forward-line` or the next largest remaining census candidate and use the existing owner leaf only if its exact path is measurably cheaper.
+
+### anvil
+
+- `nested-defun-read`/`replace`, `nested-parens-check`, and `file-read` used. `nested-defun-list` is name-specific, and `defs-winner` needs ordered files; no patches written. Restored helper from the committed definition and confirmed no tracked source diff.
+
+
+## `goto-char` native leaf WIP
+
+- Small example: `(goto-char 2)` in a short ASCII buffer. Read GNU 31.1 `src/editfns.c` `Fgoto_char` and runtime native owner `nl_buf_leaf_more` ID 43. Existing native helper read/validated PEND even though goto-char only needs argument, BEGV/ZV and buffer length. Moved ID 43 ahead of shared PEND work, retaining strict fixnum validation/decline, clamp, PEND encoding, return value, and the untouched BOBP/EOBP/narrow/widen branches.
+- Baseline Callgrind, 1,000 calls: short ASCII 314.6, long ASCII 305.4, multibyte 314.6 Ir/op. GNU short ASCII: 135,831,703 Ir minus 135,717,443 Ir from an otherwise matching no-op byte-compiled loop = 114,260 / 1,000 = 114.3 Ir/op. `par-goto-char-speed2` baseline matched 7/7 (including markers, clamping, multibyte and errors).
+- WIP: native-unit change needs a forced dynamic build before after-profile and comparison rows. `bash tools/regen-native-pins.sh` passed. Next: build, run `par-goto-char-speed2`, profile all three shapes against the saved baseline dump, and check neighboring `bolp`/`eolp`/narrow rows stay within 0.3%; revert if measured cost fails.
+- Totals remain 50 rows / 567 outputs equal; 11 fixed, 25 open. No fix count yet.
+
+## Rejected and stale-row attempts
+
+- The `nelisp-ov--put` same-value edit targeted the source helper, but the baked row stayed old; `nc1-harvest` on the loaded definition skipped `recompile-differs`. Reverted it and make no speed claim. Its baseline/after 4,203.1/4,200.3 Ir/op are invalid as a source-code comparison. Short `forward-line` profile is 1,057.5 Ir/op vs GNU 563.5; dense long profile is 2,303.8 vs GNU 2,891.8; no change there.
+
+### anvil
+
+- Rebuilt the index for `lisp`, `packages`, and `scripts`; `defs-search`, `defs-winner`, `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, and `file-read` helped identify the guarded overlay owner and native ID 43. `defs-index-rebuild` took several minutes before status showed 1,550 files / 37,276 defs / 1,686,389 refs. `nc1-harvest` was misleading for the source-only overlay edit (`skip recompile-differs`); no Anvil patch written.
