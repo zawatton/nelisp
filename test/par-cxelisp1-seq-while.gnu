@@ -1,0 +1,10 @@
+(seq-drop-while #'numberp '(1 2 a 3)) => (a 3)
+(seq-take-while #'numberp '(1 2 a 3)) => (1 2)
+(seq-drop-while #'identity [nil a b]) => [nil a b]
+(seq-take-while #'identity [a b nil c]) => [a b]
+(seq-drop-while #'numberp "12a3") => ""
+(seq-take-while #'numberp "12a3") => "12a3"
+(seq-drop-while #'identity nil) => nil
+(seq-take-while #'identity '(a b)) => (a b)
+(seq-drop-while #'identity '(a . b)) => (error (wrong-type-argument listp b))
+(seq-take-while #'numberp 42) => (error (wrong-type-argument sequencep 42))
