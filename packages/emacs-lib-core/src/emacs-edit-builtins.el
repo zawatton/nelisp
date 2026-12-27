@@ -3965,3 +3965,30 @@ Host Emacs keeps its own commands.  Editor semantics remain in this module."
       (let ((inhibit-message (and noninteractive (fboundp 'nelisp-ec-buffer-p))))
         (message "Global Subword mode disabled")))
     global-subword-mode))
+(defvar global-superword-mode nil)
+(defun global-superword-mode--enable-in-buffer ()
+  (when global-superword-mode
+    (superword-mode 1)))
+(defun global-superword-mode (&optional arg)
+  "Toggle Superword mode in all buffers."
+  (interactive "P")
+  (save-match-data
+    (setq global-superword-mode
+          (if (null arg) (not global-superword-mode)
+            (if (eq arg 'toggle) (not global-superword-mode)
+              (> (prefix-numeric-value arg) 0))))
+    (if global-superword-mode
+        (progn
+          (add-hook 'after-change-major-mode-hook
+                    #'global-superword-mode--enable-in-buffer)
+          (dolist (buffer (buffer-list))
+            (with-current-buffer buffer (superword-mode 1)))
+          (let ((inhibit-message (and noninteractive (fboundp 'nelisp-ec-buffer-p))))
+            (message "Global Superword mode enabled")))
+      (remove-hook 'after-change-major-mode-hook
+                   #'global-superword-mode--enable-in-buffer)
+      (dolist (buffer (buffer-list))
+        (with-current-buffer buffer (superword-mode -1)))
+      (let ((inhibit-message (and noninteractive (fboundp 'nelisp-ec-buffer-p))))
+        (message "Global Superword mode disabled")))
+    global-superword-mode))
