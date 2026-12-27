@@ -1009,3 +1009,4 @@ derived-mode-p
 provided-mode-derived-p
 derived-mode-all-parents
 nelisp--load-note-local-specials
+emacs-process--native-plain-p
