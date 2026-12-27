@@ -500,10 +500,19 @@ the Lisp watcher registry."
     (setq emacs-batch-stdio-pending-newline nil))
   ;; Source files loaded from now on expand as in GNU's `load'.
   (setq emacs-load-eager-expansion t)
-  ;; The image holds bytecomp, which GNU batch has not loaded: its compiler
-  ;; macros for these motions would change what a huge argument signals.
-  (put 'backward-char 'compiler-macro nil)
-  (put 'backward-word 'compiler-macro nil)
+  ;; GNU batch has not loaded bytecomp. Keep its motion calls for arguments
+  ;; that may negate to a bignum, but retain the compiler macros for safe
+  ;; literal arguments, as before eager expansion.
+  (put 'backward-char 'compiler-macro
+       (lambda (form &optional arg)
+         (if (or (null arg) (and (fixnump arg) (> arg most-negative-fixnum)))
+             (bytecomp--backward-char form arg)
+           form)))
+  (put 'backward-word 'compiler-macro
+       (lambda (form &optional arg)
+         (if (or (null arg) (and (fixnump arg) (> arg most-negative-fixnum)))
+             (bytecomp--backward-word form arg)
+           form)))
   (nemacs-runtime-dump-reinit--relocate-load-path)
   (nemacs-runtime-dump-reinit--relocate-tree)
   ;; The image holds the bake's terminal coding.  GNU takes it from the
@@ -854,63 +863,6 @@ REQUIRED means the package policy selected this source over bytecode."
             (setq found (nelisp--fx-same-list-p env (aref row 8)))))))
     found))
 
-;; GNU built without a window system defines none of these functions, and
-;; term/*-win.el test `fboundp' on some of them to refuse to load.  A batch or terminal
-;; session starts without them; the GUI puts them back before it uses them.
-(defconst nemacs-window-system-functions
-  '(pgtk-backend-display-class pgtk-disown-selection-internal
-    pgtk-display-monitor-attributes-list pgtk-drop-finish pgtk-font-name
-    pgtk-frame-edges pgtk-frame-geometry pgtk-frame-restack
-    pgtk-get-page-setup pgtk-get-selection-internal
-    pgtk-mouse-absolute-pixel-position pgtk-own-selection-internal
-    pgtk-page-setup-dialog pgtk-print-frames-dialog pgtk-register-dnd-targets
-    pgtk-selection-exists-p pgtk-selection-owner-p
-    pgtk-set-monitor-scale-factor pgtk-set-mouse-absolute-pixel-position
-    pgtk-set-resource pgtk-update-drop-status pgtk-use-im-context
-    x-close-connection 
-    x-create-frame x-display-backing-store
-    x-display-color-cells x-display-grayscale-p x-display-list
-    x-display-mm-height x-display-mm-width x-display-pixel-height
-    x-display-pixel-width x-display-planes x-display-save-under
-    x-display-screens x-display-visual-class x-export-frames x-family-fonts
-    x-file-dialog x-frame-edges x-frame-geometry x-get-resource x-gtk-debug
-    x-gtk-launch-uri x-handle-args x-handle-display x-handle-geometry
-    x-handle-iconic x-handle-initial-switch x-handle-name-switch
-    x-handle-numeric-switch x-handle-switch x-handle-xrm-switch x-hide-tip
-    x-list-fonts x-menu-bar-open-internal 
-    x-open-connection x-parse-geometry x-select-font x-server-max-request-size
-    x-setup-function-keys x-show-tip xw-color-defined-p xw-color-values
-    xw-defined-colors xw-display-color-p))
-
-;; Only common-win.el's Lisp variables.  The C variables of window builds
-;; stay: Customize lists them (par-cus-start, from an X11 GNU).
-(defconst nemacs-window-system-variables
-  '(x-alternatives-map x-colors x-command-line-resources x-display-name))
-
-(defvar nemacs-window-system--saved nil
-  "The bindings `nemacs-window-system-names-hide' removed.")
-
-(defun nemacs-window-system-names-hide ()
-  "Unbind the window-system names and remember their bindings."
-  (dolist (name nemacs-window-system-functions)
-    (when (fboundp name)
-      (push (list 'fset name (symbol-function name)) nemacs-window-system--saved)
-      (fmakunbound name)))
-  (dolist (name nemacs-window-system-variables)
-    (when (boundp name)
-      (push (list 'set name (default-value name)) nemacs-window-system--saved)
-      (makunbound name))))
-
-(defun nemacs-window-system-names-restore ()
-  "Put back the bindings `nemacs-window-system-names-hide' removed.
-A name bound again since then keeps its newer binding."
-  (pcase-dolist (`(,kind ,name ,value) nemacs-window-system--saved)
-    (if (eq kind 'fset)
-        (unless (fboundp name) (fset name value))
-      (unless (boundp name) (set-default name value))))
-  (setq nemacs-window-system--saved nil))
-
-
 (defun nemacs-runtime-dump-reinit-prepare (root)
   "Byte-compile runtime helpers and record the load path for ROOT."
   ;; GNU -Q frames have no `tabs' parameter until the tab bar is used, but
@@ -979,55 +931,7 @@ A name bound again since then keeps its newer binding."
                     nemacs-runtime-dump-reinit--save-doc-path
                     nemacs-runtime-dump-reinit--finish-path-state
                     nemacs-runtime-dump-reinit--package-paths
-                    nemacs-runtime-dump-reinit
-                    ;; One request on a kept connection: the send and wait
-                    ;; layers of network processes and the buffer wrappers
-                    ;; their filter goes through.  Compiled, a request takes
-                    ;; about a third less time.
-                    emacs-process-events--reap-children
-                    emacs-process-events--all-fds
-                    emacs-process-events-dispatch-pending
-                    emacs-process--native-live-processes
-                    emacs-process-dispatch-pending
-                    emacs-process--network-process-p
-                    emacs-process--event-process-p
-                    emacs-process--native-process-p
-                    emacs-process--fallback-process-p
-                    emacs-process-processp
-                    process-send-string
-                    process-status
-                    process-buffer
-                    erase-buffer
-                    emacs-buffer--ext-base-buffer
-                    emacs-buffer-builtins--indirect-family
-                    emacs-buffer--ensure-text-property-ext
-                    emacs-buffer--native-buffer-p
-                    emacs-buffer-builtins--whole-buffer-size
-                    emacs-buffer--native-property-owner
-                    emacs-buffer--native-property-state
-                    emacs-buffer-builtins--share-text
-                    emacs-buffer-builtins--share-current-text
-                    emacs-buffer--increment-ext-modified-tick
-                    emacs-buffer--native-property-text-commit
-                    emacs-buffer-builtins--indirect-edit
-                    emacs-buffer-builtins--run-edit
-                    emacs-buffer-builtins--change-edit
-                    emacs-buffer-builtins--restore-restriction-state
-                    emacs-buffer-builtins--save-restriction-state
-                    emacs-buffer-builtins--native-nelisp-insert-before-markers
-                    emacs-buffer-builtins--insert-before-markers-next
-                    emacs-buffer-builtins--insertion-recording
-                    emacs-buffer-builtins--public-insert-args
-                    emacs-buffer-builtins--public-insert-before-markers
-                    emacs-buffer-builtins--insert-before-markers-wrapper
-                    emacs-buffer-builtins--native-nelisp-erase-buffer
-                    emacs-buffer--native-erase-around-advice
-                    emacs-buffer-builtins--unshared-erase-buffer
-                    emacs-buffer-builtins--peer-points
-                    emacs-buffer-builtins--erase-buffer-next
-                    emacs-buffer-builtins--verify-read-only-text
-                    emacs-buffer-builtins--barf-if-buffer-read-only
-                    )))
+                    nemacs-runtime-dump-reinit)))
       (let* ((fn (symbol-function name))
              (body (and (fboundp 'nelisp--closure-cons)
                         (nthcdr 3 (nelisp--closure-cons fn))))
@@ -1158,8 +1062,7 @@ A name bound again since then keeps its newer binding."
     ;; Finish its retry transaction before freezing the image: otherwise a
     ;; user's first .elc definition incorrectly takes the public fset path.
     (when (fboundp 'nelisp--fx-retry-errored)
-      (nelisp--fx-retry-errored)))
-  (nemacs-window-system-names-hide))
+      (nelisp--fx-retry-errored))))
 
 (defun nemacs-runtime-dump-reinit--record-load-path (root)
   "Record the baked load path and its relocation matches for ROOT."

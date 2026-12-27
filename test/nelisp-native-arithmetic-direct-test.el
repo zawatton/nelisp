@@ -72,10 +72,11 @@
     (should (eq (cadar table) :word))
     ;; r190: eaaf9f142 added reverse and delq, 8d6e7246b added string, 45ba669d8
     ;; added six text-property writers: 275.  Changed rows: mod (eaaf9f142,
-    ;; 232979727); 3180e8d92 is not in r190a.
+    ;; 232979727); 3180e8d92 is not in r190a.  381d3f861 gave the five
+    ;; editing entries nelisp--fl-* (ids 7-11) their own dispatcher.
     (should (= (length table) 275))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "cb88959ba90565b8259f6630ff88263de22314884afbf499804e645dddaa540d"))))
+                   "afe86bd7b7048abb7c5b542df33a16f8e2f26ab5f798a3e7e09f90e4ea1d3b57"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)

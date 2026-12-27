@@ -9407,7 +9407,10 @@
            (let* ((v (nl_rxentry_value env sym)))
              (if (/= (nl_val_tag v) 8) 0
                (if (< (nl_vector_length v) 52) 0 v)))))))
-    (defun nl_fl_w (args env id)
+    ;; `nl_fl_w' for the insert family and `delete-region' (ids 7 to 11), which
+    ;; run the change hooks and so assign variables.  Kept apart so that the
+    ;; other entries stay watcher-safe, as before the hooks.
+    (defun nl_fl_edit_w (args env id)
       (let* ((st (nl_fl_state env)))
         (if (= st 0)
             (let* ((name (alloc-bytes 24 8)))
@@ -9430,6 +9433,25 @@
                                          0)
                                        (nl_fl_hooked id st env b (- b 6) out args (m5_list_len args 0))
                                      (nl_fl_run id st env b (- b 6) out args (m5_list_len args 0))))))))))
+            (if (/= answer 2) answer
+              (nl_apply_function_w (nl_vector_slot_word st (+ 24 id)) args env 0))))))
+    (defun nl_fl_w (args env id)
+      (let* ((st (nl_fl_state env)))
+        (if (= st 0)
+            (let* ((name (alloc-bytes 24 8)))
+              (seq (ptr-write-u64 name 0 3255381746650998126)
+                   (ptr-write-u64 name 8 7310575247905614950)
+                   (nl_buf_delegate args env name 16)))
+          (let* ((cur (nl_buf_current env))
+                 (b (if (= cur 0) 0 (nl_gb_record cur)))
+                 (answer (if (= b 0) 2
+                           (if (= (nl_gb_ok (- b 6)) 0) 2
+                             (let* ((out (alloc-bytes 64 8)))
+                               (if (= (nl_ss_bounds (- b 6) (+ out 8)) 0) 2
+                                 (if (or (< (ptr-read-u64 out 8) (ptr-read-u64 out 16))
+                                         (> (ptr-read-u64 out 8) (ptr-read-u64 out 24)))
+                                     2
+                                   (nl_fl_run id st env b (- b 6) out args (m5_list_len args 0)))))))))
             (if (/= answer 2) answer
               (nl_apply_function_w (nl_vector_slot_word st (+ 24 id)) args env 0))))))
     (defun nl_fl_arg (args argc i) (if (< i argc) (wf_arg_word args i) 3))

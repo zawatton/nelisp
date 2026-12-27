@@ -971,9 +971,13 @@ Such a file is expanded eagerly, as GNU Lisp does with every file: expanding
 when the form runs would see the caller's file instead.")
   (defun emacs-load--load-context-source-p (source)
     "Return non-nil when SOURCE uses one of `emacs-load--load-context-macros'."
-    (let ((openings emacs-load--load-context-macros) found)
+    ;; A source without the common ERT opening needs neither exact ERT check.
+    (let ((openings emacs-load--load-context-macros) found
+          (ert-resource (emacs-load--artifact-string-search "(ert-resource-" source 0)))
       (while (and openings (not found))
-        (setq found (emacs-load--artifact-string-search (car openings) source 0)
+        (setq found (and (or ert-resource
+                             (not (string-prefix-p "(ert-resource-" (car openings))))
+                         (emacs-load--artifact-string-search (car openings) source 0))
               openings (cdr openings)))
       found))
   (defvar macroexp--pending-eager-loads)
