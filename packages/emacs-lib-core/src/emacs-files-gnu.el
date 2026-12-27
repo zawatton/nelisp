@@ -7688,18 +7688,20 @@ inode-number, device-number and file-number."
   (and (fboundp 'null-device) (symbol-function 'null-device)))
 (defvar emacs-files-gnu--original-exec-suffixes
   (and (fboundp 'exec-suffixes) (symbol-function 'exec-suffixes)))
-(defun null-device (&rest arguments)
-  "The connection-local value of `null-device'."
-  (unless (= (length arguments) 0)
-    (signal 'wrong-number-of-arguments
-            (list '(0 . 0) (length arguments))))
-  (apply emacs-files-gnu--original-null-device arguments))
-(defun exec-suffixes (&rest arguments)
-  "The connection-local value of `exec-suffixes'."
-  (unless (= (length arguments) 0)
-    (signal 'wrong-number-of-arguments
-            (list '(0 . 0) (length arguments))))
-  (apply emacs-files-gnu--original-exec-suffixes arguments))
+(when (emacs-files-gnu--install-provider-p 'null-device)
+  (defun null-device (&rest arguments)
+    "The connection-local value of `null-device'."
+    (unless (= (length arguments) 0)
+      (signal 'wrong-number-of-arguments
+              (list '(0 . 0) (length arguments))))
+    (apply emacs-files-gnu--original-null-device arguments)))
+(when (emacs-files-gnu--install-provider-p 'exec-suffixes)
+  (defun exec-suffixes (&rest arguments)
+    "The connection-local value of `exec-suffixes'."
+    (unless (= (length arguments) 0)
+      (signal 'wrong-number-of-arguments
+              (list '(0 . 0) (length arguments))))
+    (apply emacs-files-gnu--original-exec-suffixes arguments)))
 
 (provide 'emacs-files-gnu)
 
