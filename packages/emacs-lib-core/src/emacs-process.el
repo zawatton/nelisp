@@ -1486,9 +1486,10 @@ per DESTINATION at point."
                         (number-to-string
                          (setq emacs-process--region-input-counter
                                (1+ emacs-process--region-input-counter))))
-                (or (and (boundp 'temporary-file-directory)
-                         temporary-file-directory)
-                    "/tmp/")))
+                (file-name-as-directory
+                 (or (and (boundp 'temporary-file-directory)
+                          temporary-file-directory)
+                     "/tmp/"))))
          (rc nil))
     (when (and delete (not (stringp start)))
       (if (null start)

@@ -1,0 +1,4 @@
+par-cxcmd1-command-char-prompt rc=0 ROWS=2 MESSAGES=2
+par-cxcmd1-Buffer-menu-unmark-all-buffers rc=0 ROWS=2 MESSAGES=2
+par-cxcmd1-ebnf-style-answer rc=0 ROWS=1 ERROR=GNU-eof-runtime-nil
+par-cxcmd1-ebnf-x-answer rc=0 ROWS=2 PROMPT+ERROR

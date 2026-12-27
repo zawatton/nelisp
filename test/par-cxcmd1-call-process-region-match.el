@@ -1,4 +1,9 @@
 ;; -*- lexical-binding: t; -*-
+(when (fboundp 'nelisp-ec-buffer-p)
+  (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-process.el"
+                               (file-name-directory load-file-name)))
+  (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-process-builtins.el"
+                               (file-name-directory load-file-name))))
 (with-temp-buffer
   (insert "alpha beta\n")
   (set-match-data '(2 4))
