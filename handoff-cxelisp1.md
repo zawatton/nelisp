@@ -691,3 +691,6 @@ Added `cl-mod` parity from GNU `cl-extra.el`'s delegation to `cl-floor`. Twelve 
 
 
 Added a dedicated `cl-isqrt` row from GNU `cl-extra.el`'s integer Newton iteration. Thirteen guarded calls cover zero, small/perfect/nonperfect and bignum values, negative/noninteger/wrong types, and arity. Twelve outputs match; only wrong-arity data differs by compiled-function object. Golden is stable. Focused tally: 1319 compared, 1310 equal, 9 left outputs, seven owner fixes. Next: `cl-signum`.
+
+
+Added dedicated `cl-signum` parity from GNU `cl-extra.el`. Thirteen guarded calls cover positive/negative/zero integers, signed zero, fractions, bignums, wrong types and arity. Twelve outputs match; only wrong-arity data differs by compiled-function object. Golden is stable. Focused tally: 1332 compared, 1322 equal, 10 left output rows, seven owner fixes. Next: continue the remaining public cl-extra helpers and retain the evaluator design decision.
