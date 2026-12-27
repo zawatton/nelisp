@@ -765,3 +765,5 @@ handle-focus-out	window system: handles a graphical focus event
 whois	network access
 whois-reverse-lookup	network access
 close-display-connection	window system: closes a graphical frame
+image-dired	window system: opens a thumbnail display buffer
+image-dired-show-all-from-dir	window system: opens a thumbnail display buffer

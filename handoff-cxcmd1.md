@@ -1189,3 +1189,9 @@ gamma delta
 - GNU `vc--prompt-other-working-tree` signals `user-error` with `substitute-command-keys` output. The older prebuilt runtime retained help-face text properties in `error-message-string`; GNU's display string is plain text. The current runtime owner in `emacs-error.el` already strips properties for `user-error`, so loading that current definition into the prebuilt runtime fixes two reproduced VC commands (`vc-switch-working-tree` and `vc-apply-to-other-working-tree`); `vc-move-working-tree` has a separate `stringp` error and stays open.
 - Added `par-cxcmd1-vc-switch-working-tree-error-string` as the minimal propertized user-error case; the comparison passes 1/1. Focused row count is 297 (new row individually verified); full recheck pending.
 - anvil: `nested-defun-read` read GNU `vc--prompt-other-working-tree` and the runtime `error-message-string` owner; `defs-search`, `file-create`, `file-replace-string`, and `anvil-golden` helped. No tool defect or patch.
+
+## Image-Dired window-system skips (2026-12-27)
+
+- Added `image-dired` and `image-dired-show-all-from-dir` to the skip ledger. GNU `lisp/image/image-dired.el` aliases the former to the latter; the latter opens a Dired view, displays thumbnails, and pops to the thumbnail buffer, so it needs a window-system context.
+- The current broad replay contained these two commands among its three timed-out processes. With them excluded, the recorded sweep scope is reduced by two; the remaining KKC timeout is still open and will be retried with a prepared Return event.
+- anvil: `nested-defun-read` inspected GNU `image-dired-show-all-from-dir`; `file-append` updated the skip ledger. No tool issue or patch.
