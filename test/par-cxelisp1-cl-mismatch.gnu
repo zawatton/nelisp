@@ -1,10 +1,17 @@
-equal-list nil
-prefix 2
-value 1
-vector 2
-string 2
-range 2
-from-end 1
-test nil
-empty nil
-wrong (error wrong-type-argument (sequencep 3))
+((cl-mismatch '(a b c) '(a b c)) (ok nil))
+((cl-mismatch '(a x c) '(a b c)) (ok 1))
+((cl-mismatch '(a b) '(a b c)) (ok 2))
+((cl-mismatch '(a b c) '(a b)) (ok 2))
+((cl-mismatch [1 2 3] [1 4 3]) (ok 1))
+((cl-mismatch "aλc" "aλd") (ok 2))
+((cl-mismatch '(a b c d) '(a x c d) :from-end t) (ok 1))
+((cl-mismatch '(a b c) '(a x c) :start1 1 :end1 3) (ok 1))
+((cl-mismatch '(a b c) '(x b c) :start1 1 :start2 1) (ok nil))
+((cl-mismatch '("A" "b") '("a" "B") :test #'string-equal) (ok 0))
+((cl-mismatch '(65 98) '(97 66) :key #'downcase) (ok nil))
+((cl-mismatch '(a b) '(x y) :test-not #'eq) (ok nil))
+((cl-mismatch nil nil) (ok nil))
+((cl-mismatch nil '(a)) (ok 0))
+((cl-mismatch '(a . b) '(a . b)) (error wrong-type-argument (listp b)))
+((cl-mismatch '(a) 17) (error wrong-type-argument (sequencep 17)))
+((cl-mismatch '(a b) '(a b) :bogus t) (error error ("Bad keyword argument :bogus")))
