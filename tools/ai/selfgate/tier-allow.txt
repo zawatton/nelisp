@@ -335,3 +335,15 @@ pcase--get-macroexpander	r190a: GNU's byte code inside a wrapper (277affeec), so
 nemacs-main--watch-hangup	r190a: called once when a terminal session starts (4608e5ab8)
 emacs-cc-inotify-1--drain	deleted; replaced by the merged file notification lane; its parts (--parse, --event) are native
 emacs-cc-editfns-2--validate-region	r191: argument check of the region primitives (09a2d836a); once per command, as GNU validate_region
+add-hook	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
+buffer-match-p	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
+clone-indirect-buffer	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
+emacs-help--function-arglist-arity-advice	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
+emacs-process-builtins--call-shell-region-arity-advice	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
+emacs-process-builtins--partition-arity-advice	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
+emacs-process-builtins--process-file-shell-command-arity-advice	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
+insert-buffer	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
+match-buffers	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
+remove-hook	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
+set-buffer-major-mode	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
+substitute-command-keys	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
