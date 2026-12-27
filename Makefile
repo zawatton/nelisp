@@ -6,7 +6,7 @@
         standalone-tarball standalone-tarball-verify \
         verify-elisp-fixtures \
         standalone-eval standalone-eval-clean standalone-eval-test standalone-eval-j \
-        standalone-reader standalone-reader-test standalone-reader-load-smoke standalone-reader-checked standalone-reader-fmt-smoke standalone-reader-prelude-equal-reload-smoke standalone-reader-declare-strip-smoke standalone-reader-nested-backquote-macro-smoke standalone-reader-derived-mode-shape-smoke standalone-reader-pcase-quote-literal-smoke standalone-reader-catch-throw-tag-smoke standalone-reader-cond-let-shape-smoke standalone-reader-ffi-smoke ffi-dsl ffi-loader standalone-reader-tls-smoke standalone-reader-tls-smoke-linux standalone-reader-tls-smoke-windows standalone-reader-process-smoke standalone-reader-realrt-smoke standalone-reader-repl-smoke standalone-reader-prelude-test standalone-reader-intern-soft-smoke standalone-reader-intern-soft-loop-smoke standalone-reader-number-token-smoke standalone-reader-getenv-smoke standalone-selfhost-test standalone-selfhost-mt-test standalone-parallel-compile-test standalone-chunk-growth-test \
+        standalone-reader standalone-reader-test standalone-reader-load-smoke standalone-reader-bigread-smoke standalone-reader-checked standalone-reader-fmt-smoke standalone-reader-prelude-equal-reload-smoke standalone-reader-declare-strip-smoke standalone-reader-nested-backquote-macro-smoke standalone-reader-derived-mode-shape-smoke standalone-reader-pcase-quote-literal-smoke standalone-reader-catch-throw-tag-smoke standalone-reader-cond-let-shape-smoke standalone-reader-ffi-smoke ffi-dsl ffi-loader standalone-reader-tls-smoke standalone-reader-tls-smoke-linux standalone-reader-tls-smoke-windows standalone-reader-process-smoke standalone-reader-realrt-smoke standalone-reader-repl-smoke standalone-reader-prelude-test standalone-reader-intern-soft-smoke standalone-reader-intern-soft-loop-smoke standalone-reader-number-token-smoke standalone-reader-getenv-smoke standalone-selfhost-test standalone-selfhost-mt-test standalone-parallel-compile-test standalone-chunk-growth-test \
         standalone-reader-mod-float-smoke standalone-reader-match-data-smoke standalone-reader-current-time-smoke standalone-reader-require-provide-smoke \
         alloc-check-collect standalone-reader-checked-soak standalone-reader-shadow-smoke standalone-reader-elt-smoke \
         nelisp-performance-gate nelisp-nelix-command-gate nelisp-native-artifact-gate nelisp-nelix-native-hot-gate \
@@ -1885,6 +1885,16 @@ standalone-reader-load-smoke: standalone-reader
 	  exit 1; \
 	fi
 
+# Reads of files over 8 MiB, whole and ranged (an old runtime stopped at
+# 8 MiB).  Also run by `standalone-reader-checked', which is the Windows CI
+# build step.
+standalone-reader-bigread-smoke: standalone-reader
+	@out="$$($(STANDALONE_BIN) --load test/nelisp-big-read-smoke.el)"; \
+	case "$$out" in \
+	  *'"bigread-ok"'*) echo "[standalone-reader-bigread-smoke] PASS: -> $$out";; \
+	  *) echo "[standalone-reader-bigread-smoke] FAIL: -> $$out"; exit 1;; \
+	esac
+
 # Feature registry and dependency-failure contract.  The missing-feature case
 # is caught only to assert its condition type; require itself must signal it.
 standalone-reader-require-provide-smoke: standalone-reader
@@ -1943,7 +1953,7 @@ standalone-string-block-leak-smoke: $(if $(wildcard target/nelisp target/nelisp.
 # NB: pass NELISP_STANDALONE_TARGET as a make VARIABLE (not just env) —
 # MSYS make drops it from recipe environments otherwise:
 #   make standalone-reader-checked NELISP_STANDALONE_TARGET=windows-x86_64
-standalone-reader-checked: standalone-reader
+standalone-reader-checked: standalone-reader standalone-reader-bigread-smoke
 	@mkdir -p target
 	@printf '%s\n' '(nelisp--alloc-check-report)' > target/alloc-check-report.el
 	@printf '%s\n' '(+ 40 3)' > target/alloc-check-compute.el
