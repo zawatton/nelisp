@@ -652,7 +652,7 @@ version-consistency|release/stage-d-v3.0/install-v3.ps1|s/\[string\]\$Version = 
 # diagnostic and structurally requires `nlre--string-match-calls' to remain
 # zero.  This injection is therefore proved by entering the regexp engine,
 # independent of how quickly that host executes it.
-standalone-reader-splitstring-perf-smoke|scripts/nelisp-standalone-build.el|s/((and sep (nelisp--literal-separator-p sep))/((and nil sep (nelisp--literal-separator-p sep))/|disables the literal-separator fast path of the shipped `split-string' (the embedded definition), so a multi-byte literal separator falls through to the regexp-engine path
+standalone-reader-splitstring-perf-smoke|scripts/nelisp-standalone-build.el|s/((and sep (nelisp--literal-separator-p sep))/((and nil sep (nelisp--literal-separator-p sep))/; s/(if (eq r t) (nelisp--split-string-declined s sep omit trim) r)))/(if nil r (nelisp--split-string-lisp s sep omit trim))))/|sends the shipped `split-string' past its native leaf and disables the literal-separator fast path of the Lisp fallback, so a multi-byte literal separator falls through to the regexp-engine path
 # Doc 201 §4 item 1.  `standalone-reader-winpath-smoke' polices the three
 # windows-native path defects Doc 201 §1/§2 and its §4 follow-up fixed:
 # `path-separator' vs `system-type', `file-exists-p' answering yes/no at all,
