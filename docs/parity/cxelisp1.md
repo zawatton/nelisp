@@ -445,3 +445,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 | seq-position | 12 empty/no-match/first/multiple list/vector/string/unibyte and custom equality cases | 12 | 12 | 0 | GNU first zero-based match and custom comparator order match. |
 | seq-positions | 12 empty/no-match/first/multiple list/vector/string/unibyte and custom equality cases | 12 | 12 | 1 | Added the missing guarded `seq-positions` fallback using `seq-do-indexed`; all selected indices and errors match GNU. |
+
+| string-blank-p | 12 empty, ASCII whitespace, non-whitespace, Unicode, unibyte and wrong-type strings | 12 | 12 | 0 | GNU checks exactly space/tab/newline/carriage return; runtime values match. |
