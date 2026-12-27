@@ -1,5 +1,20 @@
 ;;; par-cxman4-keymaps.el --- Keymap manual parity samples -*- lexical-binding: t; -*-
 
+(let ((test-file (or load-file-name buffer-file-name)))
+  (when (and test-file (fboundp 'nelisp--syscall-path-int))
+    (with-temp-buffer
+      (insert-file-contents
+       (expand-file-name "../scripts/nelisp-stdlib-prelude.el"
+                         (file-name-directory test-file)))
+      (dolist (name '(nelisp--prn-contains-char-table-p
+                      nelisp--prn-emacs-char-table
+                      nelisp--prn-object
+                      prin1-to-string))
+        (goto-char (point-min))
+        (search-forward (format "(defun %s " name))
+        (backward-char (length (format "(defun %s " name)))
+        (eval (read (current-buffer)))))))
+
 (when (fboundp 'nelisp-stdlib-sparse-keymap-install)
   (nelisp-stdlib-sparse-keymap-install))
 
