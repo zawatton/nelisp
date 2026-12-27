@@ -1017,3 +1017,6 @@ Added `par-cxelisp1-seq-contains-p`: 12 cases cover lists, vectors, multibyte/un
 
 
 Added `par-cxelisp1-seq-position`: 12 cases cover list/vector/string inputs, multibyte and unibyte strings, first/missing matches, custom equality functions, dotted lists, invalid sequences and predicates. Read GNU's generic via Anvil `elisp-get-function-definition` (`seq.el:466-476`). Stable golden; rowdiff and selfgate pass 12/12. Focused tally: 2849 compared, 2814 equal, 35 left, 20 owner fixes. Next: continue the public API census, then make owner-level fixes for any independently actionable mismatches.
+
+
+Added `par-cxelisp1-seq-set-ops`: 10 cases each for `seq-difference` and `seq-intersection`, with nil/list/vector/string inputs, multibyte/unibyte strings, duplicates, custom equality, and invalid sequence types. Read both GNU generics with Anvil `elisp-get-function-definition` in `seq.el`. Stable golden; direct rowdiff and selfgate pass 20/20. Focused tally: 2869 compared, 2834 equal, 35 left, 20 owner fixes. Next: continue the requested API census and pick an independently actionable mismatch for a runtime fix.
