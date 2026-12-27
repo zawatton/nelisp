@@ -227,3 +227,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | subr-x join and emptiness | string-join and string-empty-p nil, singleton, multibyte, unibyte, separator and wrong-type cases | 13 | 13 | 0 | GNU mapconcat-backed string joining and zero-length checks agree, including the selected wrong-type errors. |
 
 | subr-x legacy conditional macros | if-let / when-let single, multiple and test bindings, empty cases and expansions | 10 | 10 | 0 | GNU 31.1 compatibility macro source and runtime behavior agree for the retained legacy syntax and expansions. |
+
+| cl-delete-if destructive behavior | cl-delete-if list/vector, head/middle/all/no removal, key, count and range | 10 | 10 | 0 | GNU cl-seq delegates to destructive cl-delete; observed returned sequence and original storage contents agree across selected cases. |

@@ -444,3 +444,5 @@ Added subr-x conditional binding macro row: 14 calls cover success/failure, sequ
 Added subr-x string join/empty row: 13 cases match, including separator forms, Unicode, unibyte, and wrong types. Read string-join and string-empty-p owner definitions. Total: 916 compared, 915 equal, 1 left, 2 owner fixes. Next: continue cl-seq or cl-extra sweeps and seek another actionable mismatch.
 
 Added if-let/when-let legacy macro row: ten cases cover single/multiple/test bindings, nil and empty paths plus macroexpansions; GNU subr.el definitions reviewed, 10/10 match. Total: 926 compared, 925 equal, 1 left, 2 owner fixes. Next: move to another requested library and prioritize surfaced differences.
+
+Added cl-delete-if focused destructive row: 10/10 match for list identity and post-call storage, vectors, key/count/range and wrong type. Read GNU cl-seq implementation and runtime stub/alias definitions; despite the stub description, observed tested behavior matches. Total: 936 compared, 935 equal, 1 left, 2 owner fixes. Next: continue requested cl-seq and investigate remaining generic error representation.
