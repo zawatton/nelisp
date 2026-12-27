@@ -395,3 +395,9 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - `nested-defun-read`, `nested-defun-replace`, and `nested-parens-check` used. `anvil-affected HEAD 'par-*'` again reported 2 changed definitions and 0 affected tests because call edges do not connect these primitive rows; the existing explicit-include patch covers that limitation. Manual marker/overlay/character row selection was required. No new Anvil patch.
+
+## `subst-char-in-region` multibyte replacement WIP
+
+- Reproduced the remaining row mismatch: replacing U+00E9 with equal-byte-width U+00E1 in a multibyte buffer raises `Attempt to store non-ASCII char into multibyte string`; GNU returns normally and leaves the replacement in place. GNU `src/editfns.c` scans encoded bytes and writes the replacement bytes in place.
+- At the Lisp owner, changed the temporary multibyte replacement to a character vector during substitution and converted it back to a string after the loop; ASCII keeps the existing string-copy path. This should preserve character indices while avoiding string `aset`'s non-ASCII failure. `par-subst-char-in-region-speed3` is the comparison row; validation is pending.
+- Counters remain 50 rows / 565 cases compared; 49 fully equal rows / 555 equal cases plus this row at 9/10; 11 functions fixed, 25 open. Next: bake dump, run the row and marker/line regression rows, and profile the long ASCII case. Revert if any semantics or speed regression appears.

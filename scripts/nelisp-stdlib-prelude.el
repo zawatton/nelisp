@@ -18185,33 +18185,35 @@ accessible portion, as GNU's cmds.c does; point stays put in that case."
     "From START to END, replace FROMCHAR with TOCHAR each time it occurs.
 Markers and text properties stay where they are (the replacement is
 written over the characters in the gap buffer); the buffer is marked modified only when
-a character changed."
+ a character changed."
     (let* ((b (or nelisp--current-buffer (nelisp-buffer--ambient nil)))
            (lo (min start end)) (hi (max start end)))
       (unless (and (>= lo (or (nelisp-buffer-narrow-start b) 1))
                    (<= hi (or (nelisp-buffer-narrow-end b)
                               (1+ (nelisp-buffer-len b)))))
-        (signal 'args-out-of-range (list start end)))
+	(signal 'args-out-of-range (list start end)))
       (let* ((text (nelisp-buffer-substring lo hi b))
-             (new (let ((out (copy-sequence text)) (i 0) (n (length text)))
+             (multi (multibyte-string-p text))
+             (new (let ((out (if multi (vconcat text) (copy-sequence text)))
+			(i 0) (n (length text)))
                     (while (< i n)
                       (when (eq (aref out i) fromchar) (aset out i tochar))
                       (setq i (1+ i)))
-                    out)))
-        (unless (equal new text)
+                    (if multi (concat out) out))))
+	(unless (equal new text)
           (if (= (string-bytes (char-to-string fromchar))
-                 (string-bytes (char-to-string tochar)))
+		 (string-bytes (char-to-string tochar)))
               (progn
-                (nelisp--gb-overwrite b (1- lo) new)
-                (setf (nelisp-buffer-modified b) t)
-                (nelisp-buffer--bump-tick b))
+		(nelisp--gb-overwrite b (1- lo) new)
+		(setf (nelisp-buffer-modified b) t)
+		(nelisp-buffer--bump-tick b))
             ;; Different widths: positions shift, so redo the region.
             (let ((pt (point)))
               (nelisp-delete-region lo hi b)
               (nelisp-goto-char lo b)
               (nelisp-insert new b)
-              (nelisp-goto-char pt b))))))
-    nil))
+              (nelisp-goto-char pt b)))))
+      nil)))
 
 (unless (fboundp 'move-to-column)
   (defun move-to-column (column &optional _force)
