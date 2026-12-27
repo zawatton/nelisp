@@ -349,3 +349,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-nsubstitute-if-not | destructive list/vector/string, count/from-end/ranges/key, return identity and invalid inputs | 12 | 12 | 0 | GNU reuses mutable sequence storage when possible; selected returned values, mutations and errors match. |
 
 | cl-nsublis | atom/nested tree, identity and mutation, `:test`, `:test-not`, `:key`, predicate filters and invalid inputs | 13 | 13 | 0 | GNU substitutes through the tree destructively via `setcar`; returned identity, mutation and keyword behavior match. |
+
+| cl-subst-if-not | atom/nested/vector trees, no-match, non-destructive source state, `:key`, invalid keyword and types | 12 | 12 | 0 | GNU copies/rebuilds tree structure while replacing elements that fail the predicate; selected values and errors match. |

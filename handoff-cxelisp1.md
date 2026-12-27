@@ -724,3 +724,6 @@ Added `cl-nsubstitute-if-not` parity after reading GNU `cl-seq.el`'s destructive
 
 
 Added `cl-nsublis` coverage after reading GNU `cl-seq.el`. Thirteen guarded cases cover atoms/nested lists, mutation and result identity, custom tests/keys, predicate filters, and invalid input. Stable golden and runtime comparison are 13/13. Focused tally: 1456 compared, 1446 equal, 10 left in evaluator function-object arity data, seven owner fixes. Next: continue remaining `cl-seq` tree APIs.
+
+
+Added `cl-subst-if-not` parity after reading GNU `cl-seq.el`. Twelve guarded cases cover atoms/nested/vector trees, no-match, preserved source, `:key`, bad keywords and invalid types. Golden is stable and runtime matches 12/12. Focused tally: 1468 compared, 1458 equal, 10 left in evaluator function-object errors, seven owner fixes. Next: continue `cl-seq` tree variants.

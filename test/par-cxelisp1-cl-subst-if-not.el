@@ -1,0 +1,18 @@
+;;; par-cxelisp1-cl-subst-if-not.el --- cl-subst-if-not parity -*- lexical-binding: t; -*-
+(require 'cl-lib)
+(dolist (form '((cl-subst-if-not 'x #'numberp '(a 1 (b 2) c))
+                (cl-subst-if-not 'x #'numberp 'a)
+                (cl-subst-if-not 'x #'numberp nil)
+                (cl-subst-if-not 'x #'numberp '(1 2 3))
+                (cl-subst-if-not 'x #'symbolp '(a 1 (b 2)))
+                (cl-subst-if-not 'x #'numberp [a 1 (b 2)])
+                (let ((tree (list 'a (list 1 'b)))) (list (cl-subst-if-not 'x #'numberp tree) tree))
+                (cl-subst-if-not 'x #'numberp '((a . 1) (b . 2)) :key #'car)
+                (cl-subst-if-not 'x #'numberp '(a 1 b 2) :key #'identity)
+                (cl-subst-if-not 'x #'numberp '(a 1) :unknown t)
+                (cl-subst-if-not 'x #'numberp '(a . b))
+                (cl-subst-if-not 'x #'numberp 42)))
+  (prin1 (condition-case err
+             (list form (eval form))
+           (error (list form 'error (car err) (cdr err)))))
+  (terpri))
