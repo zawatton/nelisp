@@ -224,20 +224,29 @@
                            (command-sweep--prompt-answer args "/tmp/")))
                         ((symbol-function 'read-buffer)
                          (lambda (&rest args)
-                           (let* ((prompt (car args))
+                           (save-match-data
+                             (let* ((prompt (car args))
                                   (default (cadr args))
                                   (default-name (cond ((bufferp default) (buffer-name default))
                                                       ((and (stringp default) (get-buffer default)) default)))
                                   (buffer-prompt
                                    (if (and (= (length args) 3)
-                                            default-name)
+                                            default-name
+                                            (not
+                                             (let ((suffix
+                                                    (concat "(default " default-name "): ")))
+                                               (and (>= (length prompt) (length suffix))
+                                                    (equal suffix
+                                                           (substring prompt
+                                                                      (- (length prompt)
+                                                                         (length suffix))))))))
                                        (concat (string-remove-suffix ": " prompt)
                                                " (default " default-name "): ")
                                      prompt)))
                              (let ((command-sweep--defer-prompts t))
                                (command-sweep--prompt-answer
                                 (cons buffer-prompt (cdr args))
-                                "*command-sweep-target*")))))
+                                "*command-sweep-target*"))))))
                         ((symbol-function 'read-face-name)
                          (lambda (&rest _args) 'default))
                         ((symbol-function 'yes-or-no-p)
