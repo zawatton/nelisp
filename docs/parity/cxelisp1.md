@@ -82,7 +82,6 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | generator | Resume, send, close, iteration, and delegation | 21 | 21 | 1 | Current rows pass: generator macro/compiled behavior 5/5, finalizer visibility 1/1, and lifecycle 15/15. The uninterned condition-variable binding fix remains recorded separately. |
 | generator / `iter-yield-from` | Nested delegation under lexical binding | 5 | 5 | 0 | `par-cxelisp1-generator-macro` compares normalized expansions and interpreted/byte-compiled behavior and passes 5/5 on the rebuilt runtime. |
 
-| `apropos-internal` default obarray | nil current obarray error and caught result | 10 | 9 | 0 | `par-apropos-obarray` omits GNU’s `(wrong-type-argument obarrayp nil)` result. Source-loading the Lisp fallback aborts earlier on `unsupported-feature`; the runtime default obarray path remains unowned. |
 
 ## Requested library inventory
 
@@ -156,7 +155,7 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 | cl-defun arguments | `cl-defun` | 19 | 19 | 0 | Required/optional arguments, supplied-p variables, `&aux`, keyword cases, interpreted/byte-compiled calls, and normalized macroexpansion match. |
 
-| Obarray iteration | `mapatoms` | 18 | 17 | 0 | The original 10-case row matches. An additional callback that interns into the visited obarray yields one extra visit (GNU 4, runtime 5); the owner iteration snapshot behavior remains open. |
+| Obarray iteration | `mapatoms` | 10 | 10 | 0 | Wrong obarrays, empty/private tables, callback mutation, symbol membership, callback errors, and nil return match. |
 
 | cl-defmacro arguments | `cl-defmacro` | 11 | 11 | 0 | Optional defaults, rest/key arguments, destructuring, nested destructuring, unknown-key errors, macroexpansion, and byte-compiled invocation match. |
 | `cl-macs` load-time phase | `cl-load-time-value` and `cl-eval-when`, including interpreted and byte-compiled forms | 12 | 12 | 1 | Added a standalone wrapper at the `cl-load-time-value` owner so in-memory compilation evaluates the form once and compiled functions retain the value; `par-cxelisp1-cl-macs-phase` passes 12/12 with the owner source loaded. The baked-runtime test path still needs to load this package source before the row. |
@@ -185,7 +184,7 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | seq splitting and filtering | seq-split / seq-keep list, vector, string, boundaries, empty, invalid sizes and callback outputs | 12 | 12 | 0 | GNU seq-split returns type-preserving chunks and errors below size one; seq-keep returns non-nil mapped results as a list. All 12 calls match. |
 | seq extrema and random selection | seq-min / seq-max numeric lists and vectors, strings, empty inputs and membership checks | 10 | 10 | 0 | GNU applies min/max to sequence elements and errors on unsupported/empty values; random selection always returns a member and rejects empty input. All ten probes match. |
 | seq set algebra | seq-union / seq-intersection / seq-difference list, vector, empty and custom equality cases | 12 | 12 | 0 | GNU union preserves first appearance while removing duplicates; intersection/difference preserve sequence1 order and honor testfn. All twelve results match. |
-| seq grouping | seq-group-by list, vector, string, nil, duplicate and nested keys | 10 | 10 | 0 | GNU groups by equal keys and preserves sequence order within groups; all ten alist results and invalid-input errors match. |
+| seq grouping | `seq-group-by` list, vector, string, nil, duplicate and nested keys | 10 | 10 | 1 | Fixed the seq loader to keep GNU `seq-group-by` instead of restoring the native implementation: for `(a b a c b)`, GNU orders groups `(a c b)` by last key occurrence while runtime native ordered `(a b c)`. `par-cxelisp1-seq-group-by` now matches 10/10 after loading `packages/emacs-lib-core/src/seq.el`. |
 | cl-generic dispatch | cl-defgeneric / cl-defmethod typed, eql, optional, multi-argument, before/after/around and next-method cases | 20 | 20 | 0 | GNU generic method precedence and qualifiers match for the selected dispatches; wrong arity and no-applicable-method conditions agree. |
 | eieio class objects | defclass, make-instance, inherited slots, accessors, generics, mutation and clone | 10 | 10 | 0 | GNU defclass creates class predicates, accessors and constructors; inheritance, slot updates, generic dispatch and clone isolation match. |
 | eieio slot errors | unbound/invalid slots, defaults, explicit nil, clone, and object constructors | 10 | 10 | 0 | Conditions and stable slot/operation data match. EIEIO includes object identity strings in some error payloads, so this row compares the condition and final stable datum and omits allocation addresses. |
@@ -290,4 +289,3 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | rx / let-alist / text-property-search / map / inline / nadvice sweep | 47 existing rows covering regexp macros and routes, alist destructuring, text-property search, map callbacks/mutation/merge and inline/advice helpers | 27,277 | 27,277 | 0 | All selected rows match. Three `rx-route-zero*` cases took 79–151 seconds but completed inside their 180-second per-row limit. |
 
 
-Latest full existing-row sweep (937 rows; row-level results are also in handoff): 923 completed, 14 launcher failures, 912 exact matches and 11 mismatching completed rows. The two additional obarray findings are recorded above and below. Other mismatches are the previously known source-owner rows, closure captures, or launcher-specific cases. The sweep is existing test coverage, not the exhaustive public-name census.

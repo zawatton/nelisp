@@ -18,7 +18,7 @@
   ;; These entry points have rows in nelisp-fxir-native-data.el. Keep the
   ;; registered functions when the GNU file installs its generic dispatchers.
   (when (fboundp 'nelisp--write-stdout-bytes)
-    (dolist (name '(seq-elt seq-group-by seq-length seq-map seq-reduce seq-uniq))
+    (dolist (name '(seq-elt seq-length seq-map seq-reduce seq-uniq))
       (when (fboundp name)
         (push (cons name (symbol-function name)) saved))))
   (unwind-protect
