@@ -319,6 +319,7 @@
                                      (substring logged 0 -1)
                                    logged))
                                 messages))))))))
+          (quit (setq err (error-message-string e)))
           (error (setq err (error-message-string e)))))
       (dolist (prompt (nreverse command-sweep--deferred-prompts))
         (princ prompt))
