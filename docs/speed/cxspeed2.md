@@ -481,3 +481,7 @@ The explicit integer path in `nl_gb_char_leaf` no longer decodes or validates cu
 | `char-before` | multibyte, current point | 481.7 | 468.0 | -2.8% | `wf_vl_bq` 211, `nl_gb_char_leaf` 176, `wf_vmproto_run` 50 |
 
 *The 3.6-instruction short-shape difference is below the documented Callgrind noise floor (about 1,800 total instructions over 500 calls). The long profile was repeated three times; the median is shown because the run spread was 317.9–344.2 instructions/op.
+
+### Beginning-of-line cache guard rejected
+
+GNU `src/cmds.c` implements `beginning-of-line` by computing `line-beginning-position` and setting point. An Anvil edit simplified the cache-stability predicate in `emacs-cc-search-1--with-line-cache`. The comparison row still matched 7/7, but changing this macro prevented `emacs-cc-search-1--beginning-of-line` from reaching its prior FXIR path: the comparable no-movement profile rose from 2,451.8 to 3,691.1 instructions/op and showed generic `m5_fx_run_body`/subr dispatch. The macro was restored; a matching re-bake returned 2,450.5 instructions/op with the FXIR owner in the top profile. No beginning-of-line fix is counted.
