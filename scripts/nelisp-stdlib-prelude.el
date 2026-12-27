@@ -21045,8 +21045,10 @@ and leaves point unmoved, answering nil."
     "Doc 204 P5: bookkeeping only -- this substrate has exactly one real
 mode function (`emacs-lisp-mode', below) and no mode-dispatch machinery
 of any kind (no keymaps, no hooks, no `define-derived-mode')."))
+;; Not `setq-default': `set-default' is defined further down, and no buffer
+;; has a binding of its own yet.
 (unless (boundp 'mode-name)
-  (setq-default mode-name nil))
+  (setq mode-name nil))
 
 (unless (fboundp 'emacs-lisp-mode)
   (defun emacs-lisp-mode ()
@@ -35512,10 +35514,20 @@ frames that were unwound since are put back; their handle is nil."
         (let ((nelisp--primitive-implementation
                (if (nelisp--closure-p nelisp--fn)
                    nelisp--fn
-                 (nelisp--primitive-wrapper nelisp--fn))))
+                 (nelisp--primitive-wrapper nelisp--fn)))
+              ;; A Subr object has no slot for a spec: keep it beside it,
+              ;; or `make-local-variable' stops being a command.
+              (nelisp--spec (and (fboundp 'interactive-form)
+                                 (interactive-form nelisp--fn))))
           (fset nelisp--name
                 (nelisp--make-lisp-primitive
-                 nelisp--primitive-implementation nelisp--name)))))))
+                 nelisp--primitive-implementation nelisp--name))
+          (when nelisp--spec
+            (unless nelisp--command-implementation-specs
+              (setq nelisp--command-implementation-specs
+                    (make-hash-table :test 'eq)))
+            (puthash (symbol-function nelisp--name) nelisp--spec
+                     nelisp--command-implementation-specs)))))))
 ;; Mark before the buffer bridge below captures `set-buffer' and
 ;; `current-buffer': it compares their function cells with EQ.
 (when (fboundp 'nelisp--make-lisp-primitive)

@@ -722,7 +722,7 @@ section comment for the full contract."
 ;; features)' guards the cons), `featurep' is a 1-line `memq'.
 
 (unless (boundp 'features)
-  (setq-default features nil))
+  (set 'features nil))
 
 (defun provide (feature)
   "Mark FEATURE (a symbol) as available.  Adds it to `features' if not
