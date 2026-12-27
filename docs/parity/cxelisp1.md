@@ -141,3 +141,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | subr-x `with-work-buffer` | work buffer reuse, scoping, unwind behavior | 10 | 10 | 0 | Covers contents, point, buffer restoration, nested calls, error cleanup, and result values; all match. |
 
 | map merge operations | `map-merge`, `map-merge-with` | 10 | 10 | 0 | Covers alist/plist targets, precedence, duplicate keys, combiner behavior, empty inputs, preserved inputs and invalid types; all match. |
+
+| cl-extra/printing | `cl-fresh-line`, `terpri` | 30 | 30 | 1 | Fixed `terpri` to accept GNU’s optional `ENSURE` argument, skip output when already at BOL, and return the matching result/error data. `cl-fresh-line` now matches. |

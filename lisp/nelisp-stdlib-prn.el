@@ -1,5 +1,6 @@
 ;;; nelisp-stdlib-prn.el --- elisp Sexp printer / serializer  -*- lexical-binding: t; byte-compile-warnings: (not redefine); -*-
 
+(defvar nelisp--stdout-last-char nil)
 ;; Phase 7 Stage 7.1.2 (2026-05-07, Doc 64).
 ;;
 ;; elisp re-implementation of `prin1-to-string' / `prin1' / `terpri'.
@@ -383,13 +384,27 @@ This affects only `prin1'.")
 (defun prin1-to-string (object &optional noescape _overrides)
     (nelisp--prn-to-string object (not noescape)))
 
-(defun terpri (&optional stream)
-  "Output a newline to STREAM or `standard-output' (Doc 22 A9)."
-  (let ((s (or stream standard-output)))
-    (if (or (null s) (eq s t))
-        (nelisp--write-stdout-bytes "\n")
-      (nelisp--emit-to-stream "\n" s)))
-  t)
+(defun terpri (&optional stream ensure)
+  "Output a newline to STREAM or `standard-output' (Doc 22 A9).  If ENSURE is non-nil, only output a newline when not already at beginning of line."
+  (let* ((s (or stream standard-output))
+         (at-bol
+          (and ensure
+               (cond
+                ((or (null s) (eq s t))
+                 (eq nelisp--stdout-last-char ?\n))
+                ((and (fboundp 'bufferp) (bufferp s))
+                 (with-current-buffer s (bolp)))
+                ((functionp s)
+                 (signal 'error (list "Unsupported function argument" s)))
+                (t nil)))))
+    (if at-bol
+        nil
+      (if (or (null s) (eq s t))
+          (nelisp--write-stdout-bytes "\n")
+        (nelisp--emit-to-stream "\n" s))
+      (when (or (null s) (eq s t))
+        (setq nelisp--stdout-last-char ?\n))
+      t)))
 
 (defun prin1 (object &optional stream)
   "Print OBJECT in read syntax to STREAM or `standard-output' (Doc 22 A9)."

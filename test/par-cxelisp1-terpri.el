@@ -1,0 +1,13 @@
+;;; -*- lexical-binding: t; -*-
+(defun cxelisp-terpri-run (name thunk) (condition-case err (princ (format "%S %S\n" name (funcall thunk))) (error (princ (format "%S (error %S %S)\n" name (car err) (cdr err))))))
+(cxelisp-terpri-run (quote unconditional) (lambda () (terpri)))
+(cxelisp-terpri-run (quote ensure-after-newline) (lambda () (terpri nil (quote ensure))))
+(cxelisp-terpri-run (quote ensure-again) (lambda () (terpri nil (quote ensure))))
+(cxelisp-terpri-run (quote unconditional-again) (lambda () (terpri)))
+(cxelisp-terpri-run (quote buffer-at-bol) (lambda () (with-temp-buffer (list (terpri (current-buffer) (quote ensure)) (buffer-string)))))
+(cxelisp-terpri-run (quote buffer-after-text) (lambda () (with-temp-buffer (insert "a") (list (terpri (current-buffer) (quote ensure)) (buffer-string)))))
+(cxelisp-terpri-run (quote buffer-after-newline) (lambda () (with-temp-buffer (insert "a\n") (list (terpri (current-buffer) (quote ensure)) (buffer-string)))))
+(cxelisp-terpri-run (quote buffer-unconditional) (lambda () (with-temp-buffer (list (terpri (current-buffer)) (buffer-string)))))
+(cxelisp-terpri-run (quote standard-output-return) (lambda () (terpri nil (quote ensure))))
+(cxelisp-terpri-run (quote standard-output-unconditional) (lambda () (terpri nil)))
+(cxelisp-terpri-run (quote function-stream-ensure) (lambda () (terpri (quote ignore) (quote ensure))))

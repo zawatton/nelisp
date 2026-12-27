@@ -315,3 +315,8 @@ The prior handoff arithmetic was off by one file and overcounted output totals. 
 
 
 `map-merge` row added using one guarded call per form: ten calls cover alist/plist output, precedence, duplicate keys, custom combiners, empty inputs, input preservation, and invalid type. GNU/runtime and Anvil golden check pass. Counts: 867 files, 853 runnable, 157,424 expected, 157,419 equal, 5 left.
+
+
+Fixed a real `cl-extra`/printing mismatch at the `terpri` owner. GNU `terpri` accepts an optional `ENSURE`, avoids printing when already at BOL, returns nil when it skips, and includes the offending function stream in error data. NeLisp had one argument and always wrote a newline. Added `nelisp--stdout-last-char` state for noninteractive standard output and BOL checks for buffer streams; function-stream errors carry the matching data. Minimal case was repeated `(cl-fresh-line)` calls between output rows, which showed extra blank rows in NeLisp. With the new definition loaded, `par-cxelisp1-cl-extra-properties` passes 13/13 and `par-cxelisp1-terpri` passes 17/17; both Anvil goldens pass.
+
+Totals after the fix rows: 869 `par-*.el` files, 855 runnable, 157,454 expected outputs, 157,449 equal, 5 left. The active mismatch cause remains the five closure environment outputs; the `terpri` cause is fixed.
