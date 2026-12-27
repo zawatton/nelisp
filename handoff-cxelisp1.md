@@ -1059,3 +1059,6 @@ Added `par-cxelisp1-seq-first-rest`: 10 `seq-first` and 10 `seq-rest` calls cove
 
 
 Added `par-cxelisp1-seq-do`: 10 cases each for `seq-do` and `seq-do-indexed`, covering empty/list/vector/string inputs, multibyte/unibyte data, callback side effects and indices, dotted sequences, and invalid callbacks/types. Read GNU implementations using Anvil `elisp-get-function-definition` (`seq.el:133-150`). Stable golden; rowdiff and selfgate pass 20/20. Focused tally: 3065 compared, 3030 equal, 35 left, 20 owner fixes. Next: continue remaining public names.
+
+
+Added `par-cxelisp1-subr-x-remove-prefix-suffix`: 10 calls each for `string-remove-prefix` and `string-remove-suffix`, covering empty/present/missing affixes, multibyte and unibyte strings, case sensitivity, and invalid string inputs. Read both GNU definitions with Anvil `elisp-get-function-definition` (`subr-x.el:137-149`). Stable golden; rowdiff and selfgate pass 20/20. Focused tally: 3085 compared, 3050 equal, 35 left, 20 owner fixes. Next: continue the remaining API census.
