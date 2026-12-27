@@ -26,3 +26,10 @@ insert-char nelisp--fl-insert-char The function is a C-level builtin (nl_fl_w); 
 delete-region nelisp--fl-delete-region The function is a C-level builtin (nl_fl_w); what it declines goes to its Lisp reference.
 move-to-column nelisp--fl-move-to-column The function is a C-level builtin (nl_fl_w); what it declines goes to its Lisp reference.
 delq nelisp--delq-reference Native builtin (proper lists); the Lisp body keeps the other inputs.
+add-text-properties add-text-properties r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
+put-text-property put-text-property r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
+remove-list-of-text-properties remove-list-of-text-properties r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
+remove-text-properties remove-text-properties r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
+reverse reverse r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
+set-text-properties set-text-properties r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
+string string r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
