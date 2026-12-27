@@ -2112,15 +2112,41 @@ Standalone: returns FILENAME unchanged (no home-dir abbreviation)."
             (substring-no-properties s)
           s)))))
 
-(unless (fboundp 'y-or-n-p)
-  (defun y-or-n-p (prompt)
-    "Stub: non-interactive standalone answers no (nil)."
-    (ignore prompt) nil))
+(defun y-or-n-p (prompt)
+    "Ask a question and return non-nil if the answer is y."
+    (let* ((length (length (or prompt "")))
+           (padded (concat prompt
+                           (if (and (> length 0)
+                                    (not (= (aref prompt (1- length)) ? )))
+                               " " "")
+                           "(y or n) "))
+           (current-prompt padded)
+           (answer nil))
+      (while (not (member answer '("y" "Y" "n" "N")))
+	(princ current-prompt)
+	(setq answer (nelisp--stdin-read-line))
+	(unless (member answer '("y" "Y" "n" "N"))
+        (setq current-prompt (concat "Please answer y or n.  " padded))))
+      (and (member answer '("y" "Y")) t)))
 
-(unless (fboundp 'yes-or-no-p)
-  (defun yes-or-no-p (prompt)
-    "Stub: non-interactive standalone answers no (nil)."
-    (ignore prompt) nil))
+(defun yes-or-no-p (prompt)
+  "Ask a yes-or-no question and return non-nil if the answer is yes."
+  (unless (stringp prompt)
+    (signal 'wrong-type-argument (list 'stringp prompt)))
+  (let* ((short (bound-and-true-p use-short-answers))
+         (suffix (if short "(y or n) "
+                   (or yes-or-no-prompt "(yes or no) ")))
+         (length (length prompt))
+         (space (if (and (> length 0)
+                         (not (= (aref prompt (1- length)) ? )))
+                    " " ""))
+         (full-prompt (concat prompt space suffix))
+         (answer (progn
+                   (princ full-prompt)
+                   (downcase (nelisp--stdin-read-line-with-default full-prompt)))))
+    (if short
+        (string-equal answer "y")
+      (string-equal answer "yes"))))
 
 ;;;; --- file / property / terminal helpers (vendor-coverage 2026-06-06 batch2)
 
