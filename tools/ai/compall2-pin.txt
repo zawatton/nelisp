@@ -523,3 +523,7 @@ nelisp-casetab--modify-syntax-entry
 nelisp-unicode-syntax
 nlre--provider-char-syntax
 syntax-class
+
+# Multibyte integer-prefix scanner split from the generic numeric walk.
+nelisp--string-to-number-multibyte-integer-prefix
+nelisp--string-to-number-walk-core
