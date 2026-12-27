@@ -1,0 +1,28 @@
+;;; -*- lexical-binding: t; -*-
+(require 'map)
+(require 'macroexp)
+(defun cx-map-normalize (x table)
+  (cond ((symbolp x) (let ((n (symbol-name x)))
+                       (if (or (intern-soft n) (gethash x table)) x
+                         (let ((g (intern (format "cx-g%u" (hash-table-count table)))))
+                           (puthash x g table) g))))
+        ((consp x) (cons (cx-map-normalize (car x) table)
+                         (cx-map-normalize (cdr x) table)))
+        (t x)))
+(defconst cx-map-pcase-cases
+  '((alist . (pcase '((a . 1) (b . 2)) ((map a b) (list a b))))
+    (keyword . (pcase '(:x 5) ((map :x) (list x))))
+    (fallback . (pcase 5 ((map a) a) (_ 'no-match)))
+    (missing . (pcase '((b . 2)) ((map a) a) (_ 'no-match)))
+    (nested . (pcase '((a . ((b . 7)))) ((map a (map b)) b)))
+    (hash . (let ((h (make-hash-table :test 'eq))) (puthash 'a 9 h) (pcase h ((map a) a))))
+    (empty . (pcase nil ((map a) a) (_ 'empty)))
+    (expand . (cx-map-normalize (macroexpand-all '(pcase x ((map a b) (list a b)))) (make-hash-table :test #'eq)))
+    (expand-keyword . (cx-map-normalize (macroexpand-all '(pcase x ((map :a) a))) (make-hash-table :test #'eq)))
+    (compiled-alist . (funcall (byte-compile (lambda () (pcase '((a . 1)) ((map a) a))))))
+    (compiled-miss . (funcall (byte-compile (lambda () (pcase 9 ((map a) a) (_ 'fallback))))))
+    (pcase-let . (pcase-let (((map a b) '((a . 2) (b . 3)))) (+ a b)))))
+(dolist (case cx-map-pcase-cases)
+  (condition-case err
+      (princ (format "%S %S\n" (car case) (eval (cdr case) t)))
+    (error (princ (format "%S (error %S %S)\n" (car case) (car err) (cdr err))))))
