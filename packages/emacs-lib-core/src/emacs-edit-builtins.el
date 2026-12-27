@@ -3826,3 +3826,29 @@ Host Emacs keeps its own commands.  Editor semantics remain in this module."
 (provide 'emacs-edit-builtins)
 
 ;;; emacs-edit-builtins.el ends here
+(defun center-line (&optional nlines)
+  "Center the current line within the width specified by `fill-column'."
+  (interactive "P")
+  (when nlines (setq nlines (prefix-numeric-value nlines)))
+  (while (not (eq nlines 0))
+    (save-match-data
+      (save-excursion
+        (let* ((line-start (save-excursion
+                             (beginning-of-line)
+                             (back-to-indentation)
+                             (point)))
+               (lm (max 0 (+ left-margin
+                             (or (get-text-property line-start 'left-margin) 0))))
+               space)
+          (beginning-of-line)
+          (delete-horizontal-space)
+          (end-of-line)
+          (delete-horizontal-space)
+          (setq space (- fill-column lm (current-column)))
+          (when (> space 0)
+            (beginning-of-line)
+            (indent-to (+ lm (/ space 2))))))
+    (cond ((null nlines) (setq nlines 0))
+          ((> nlines 0) (setq nlines (1- nlines)) (forward-line 1))
+          ((< nlines 0) (setq nlines (1+ nlines)) (forward-line -1)))))
+)
