@@ -3566,7 +3566,12 @@ subr.el: (cdr (assq/assoc KEY ALIST [TESTFN])) or DEFAULT; REMOVE is ignored."
     (let ((l (nelisp-seq--to-list seq)) (acc nil))
       (while l (setq acc (cons (funcall fn (car l)) acc)) (setq l (cdr l)))
       (nreverse acc))))
+(unless (fboundp 'seq-keep)
+  (defun seq-keep (function sequence)
+    "Apply FUNCTION to SEQUENCE and return its non-nil results as a list."
+    (delq nil (seq-map function sequence))))
 (unless (fboundp 'seq-map-indexed)
+
   (defun seq-map-indexed (function sequence)
     "Return the result of applying FUNCTION with each SEQUENCE element and index."
     (let ((index 0))
