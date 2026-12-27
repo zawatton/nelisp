@@ -17139,6 +17139,7 @@ With non-nil UNIQUE, pick a different name when NEWNAME is in use."
     (nelisp-overlay-p object)))
 
 (unless (fboundp 'make-overlay)
+  /tmp/mkov-base-prelude:17142-17155
   (defun make-overlay (beg end &optional buffer front-advance rear-advance)
     "Create a new overlay with range BEG to END in BUFFER and return it.
 If omitted, BUFFER defaults to the current buffer.
@@ -17152,30 +17153,7 @@ for the rear of the overlay advance when text is inserted there
     (cond ((null buffer) (setq buffer nelisp--current-buffer))
           ((not (nelisp-buffer-p buffer))
            (signal 'wrong-type-argument (list 'bufferp buffer))))
-    (if (and (buffer-live-p buffer) (integerp beg) (integerp end))
-        (let* ((low (if (< beg end) beg end))
-               (high (if (< beg end) end beg))
-               (z (1+ (nelisp-buffer-len buffer)))
-               (obeg (max 1 (min low z)))
-               (oend (max obeg (min high z))))
-          (setq nelisp-ov--serial (1+ nelisp-ov--serial))
-          (let* ((ov (nelisp-ov--make :plist nil :id nelisp-ov--serial))
-                 (node (vector ov nil nil nil -1 -1 0 0 0 nil
-                               (and front-advance t) (and rear-advance t))))
-            (setf (nelisp-ov--node ov) node)
-            (let* ((tree (nelisp-buffer-overlays buffer))
-                   (fl (if front-advance 2 0)))
-              (unless tree
-                (setq tree (nelisp-itree--make))
-                (setf (nelisp-buffer-overlays buffer) tree))
-              (setf (nelisp-ov--end-node ov) nil)
-              (setf (nelisp-ov--buffer ov) buffer)
-              (nelisp-itree-insert tree node obeg oend)
-              (unless (= fl 0)
-                (setf (nelisp-itree-flags tree)
-                      (logior (nelisp-itree-flags tree) fl)))
-              ov)))
-      (nelisp-ov--make-overlay buffer beg end front-advance rear-advance))))
+    (nelisp-ov--make-overlay buffer beg end front-advance rear-advance)))
 
 (unless (fboundp 'move-overlay)
   (defun move-overlay (overlay beg end &optional buffer)

@@ -298,3 +298,9 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 - GNU `buffer.c Fmake_overlay`, runtime `make-overlay`, `nelisp-ov--make-overlay`, `nelisp-ov--build`, and `nelisp-ov--add` were read with Anvil. Added an owner-level integer-endpoint branch that inlines record construction and overlay-tree insertion, preserving the marker/invalid/dead-buffer helper fallback.
 - `par-make-overlay-speed3` matched 8/8 when the candidate definition was loaded after dump reinit. Loading the entire prelude as a row override failed (it redefined unrelated runtime state); use the isolated definition file.
 - A transient byte-compiled profile measured 101,258.7 instructions/op versus the matching baked baseline 85,834.6; that is not a valid comparison because the baseline function is baked into the word tier and the loaded candidate is byte-compiled. Next: rebuild the runtime from source, regenerate a matching dump, rerun the row and Callgrind profile before accepting or reverting.
+
+## `make-overlay` integer-path rejected
+
+- The integer-endpoint owner branch in `b3f4b84e9` passed its 8/8 comparison row but increased matching Callgrind from 85,834.6 to 108,541.9 instructions/op (+26.5%). Reverted the implementation with Anvil; no make-overlay fix counted.
+- Current totals remain 46 committed comparison rows / 525 cases; 45 complete rows / 515 equal cases plus `subst-char-in-region` at 9/10; 7 fixed operations, 29 left. Next operation: measure `make-marker` and identify the existing direct record allocation path before editing its owner.
+- `defs-index-rebuild` still reports 0 indexed files/defs, so search via the index is unavailable; targeted Anvil reads succeeded. `nested-defun-read` read runtime `make-marker` and GNU `Fmake_marker`; no other tool failure was used as a reason to stop.

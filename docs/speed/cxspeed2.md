@@ -434,3 +434,7 @@ A 4,096-character single-line buffer measured 50,065.1 instructions/op. The scal
 The word-mask attempt from `1b02d0c44` was rejected after 38/68 `par-line-motion` outputs differed. The corrected adaptive path uses `nl_gb_ffind` when the next newline is farther than one word, and a direct byte batch for short-line runs. All comparison rows now match: line-motion 68/68, beginning-of-line 7/7, count-lines 8/8, line-number-at-pos 8/8.
 
 Callgrind for a 4,096-newline buffer and 100 lines/call fell from 18,946.1 to 2,339.1 instructions/op (-87.7%). A 4,096-character single line and forward-line 1 measured 14,349.4 instructions/op; this avoids the 50,065.1 scalar-probe cost. Dense top costs: `nl_gb_forward_line` 1,601; `nl_buf_leaf_run` 200; `nl_gb_ffindb` 114.
+
+### `make-overlay` integer fast-path rejection
+
+The integer-endpoint wrapper branch passed `par-make-overlay-speed3` 8/8, but the matching rebuilt runtime profile rose from 85,834.6 to 108,541.9 instructions/op (+26.5%). The transient byte-compiled override was also slower and is not valid evidence for the baked word tier. Reverted the branch. This is not a make-overlay fix.
