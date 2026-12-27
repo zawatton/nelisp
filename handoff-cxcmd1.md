@@ -1243,3 +1243,10 @@ gamma delta
 - The runtime prelude already had an around-advice helper to create the table, but its `eval-after-load 'keymap` registration missed the case where `keymap` was already loaded. Changed the owning startup registration to install the advice immediately when the function exists, with deferred registration only before load.
 - Added `par-cxcmd1-key-translate-remove`; it loads the changed prelude helper and installer into the prebuilt runtime. GNU golden is stable and matches, runtime comparison passes 12/12. The focused suite before this row was 300/300; rerun it next for current count.
 - anvil: `defs-references` found the runtime prelude helper; `nested-defun-read` read GNU `key-translate` and `key-translate-select`; `file-replace-string`, `file-create`, `nested-parens-check`, `anvil-golden`, and the row runner verified the fix. No tool defect or patch.
+
+## Info startup coverage update (2026-12-27)
+
+- Added `par-cxcmd1-info-directory` for the installed Info directory command after initializing a stale `Info-directory-list`; it matches GNU 109/109. Its golden is byte stable. This is the second command-level row covering the relocated manual lookup fix.
+- Current focused suite: 302 compared, 302 equal, 0 left, 0 process failures. Cumulative fixed comparison rows: 52.
+- Current Info replay is not fully closed: `info-apropos` still returns a number-or-marker error in the runtime, `info-emacs-bug` asks for a `Bugs` node absent from the manual, and the two command-node lookups differ around the Key Index. These need source-level follow-up; the two targeted rows above verify the startup directory correction, not those independent Info behaviors. Next: inspect and fix the Info lookup/node mismatch at its runtime owner, then retry the 14-command set with a 120-second limit per process.
+- anvil: `file-create` and `anvil-golden` generated/checked the row; row runner and the parallel focused suite passed. No tool defect or patch.
