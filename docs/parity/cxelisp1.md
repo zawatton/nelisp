@@ -449,3 +449,6 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | string-blank-p | 12 empty, ASCII whitespace, non-whitespace, Unicode, unibyte and wrong-type strings | 12 | 12 | 0 | GNU checks exactly space/tab/newline/carriage return; runtime values match. |
 
 | hash-table-empty-p | 12 empty/populated/cleared hash tables and wrong-type inputs | 12 | 12 | 0 | GNU count-based emptiness and error data match. |
+
+| hash-table-keys | 12 empty, eq/equal/eql, nil-key/value, compound and invalid table cases; canonicalized hash order | 12 | 12 | 0 | GNU key extraction matches after sorting the unspecified hash iteration order for comparison. |
+| hash-table-values | 12 empty, eq/equal/eql, nil-key/value, compound and invalid table cases; canonicalized hash order | 12 | 12 | 0 | GNU value extraction matches after sorting the unspecified hash iteration order for comparison. |

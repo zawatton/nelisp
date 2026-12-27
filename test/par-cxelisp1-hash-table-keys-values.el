@@ -1,0 +1,25 @@
+;;; par-cxelisp1-hash-table-keys-values.el --- hash table extractors parity -*- lexical-binding: t; -*-
+(require 'subr-x)
+(defun cxelisp-sort-printed (items)
+  (sort (copy-sequence items) (lambda (a b) (string-lessp (prin1-to-string a) (prin1-to-string b)))))
+(defun cxelisp-hash-keys-call (table)
+  (condition-case err (list 'ok (cxelisp-sort-printed (hash-table-keys table)))
+    (error (list 'error (car err) (cdr err)))))
+(defun cxelisp-hash-values-call (table)
+  (condition-case err (list 'ok (cxelisp-sort-printed (hash-table-values table)))
+    (error (list 'error (car err) (cdr err)))))
+(dolist (form '((make-hash-table)
+                (let ((h (make-hash-table))) (puthash 'a 1 h) h)
+                (let ((h (make-hash-table))) (puthash 'a 1 h) (puthash 'b 2 h) h)
+                (let ((h (make-hash-table :test 'equal))) (puthash "a" "A" h) (puthash "b" "B" h) h)
+                (let ((h (make-hash-table :test 'eql))) (puthash 1 :one h) (puthash 2 :two h) h)
+                (let ((h (make-hash-table))) (puthash nil nil h) h)
+                (let ((h (make-hash-table))) (puthash 'list '(a b) h) (puthash 'vector [1 2] h) h)
+                '[1 2]
+                "string"
+                '(a b)
+                17
+                t))
+  (let ((table (eval form t)))
+    (prin1 (list form (cxelisp-hash-keys-call table) (cxelisp-hash-values-call table)))
+    (terpri)))
