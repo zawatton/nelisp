@@ -865,3 +865,5 @@ Follow-up on string-glyph-split: loading the owner file through the prebuilt tar
 Added string-reverse coverage from GNU subr-x.el: 11 calls cover empty, one and many characters, multibyte, combining sequence, flag, unibyte, nil, list/vector accepted by the alias, and wrong type. Stable GNU golden; 11/11 match. Focused tally: 2200 compared, 2175 equal, 25 left, 15 owner fixes. Next: continue remaining public subr-x and requested API coverage.
 
 Anvil follow-up: anvil-golden runs commands from an unrelated directory, so a relative -l test/... path fails; rerunning with the absolute workspace path created and verified the golden.
+
+Validation note: make -s lisp-byte-compile failed on repository findings (4 gate findings: 3 bug-class and 1 style; diagnostics reported nelisp-cl-macros.el free cl--gensym-counter and nelisp-stdlib-prn.el style baseline mismatch). The targeted Anvil byte-compile of the glyph owner could not load emacs-char-table because Anvil's isolated compiler omitted the package load path; the glyph parity test compiled cleanly.
