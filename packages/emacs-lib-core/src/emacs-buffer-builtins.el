@@ -4741,3 +4741,22 @@ do: not at all under `inhibit-modification-hooks', which they bind to t."
 (provide 'emacs-buffer-builtins)
 
 ;;; emacs-buffer-builtins.el ends here
+(defun clone-indirect-buffer (newname display-flag &optional norecord)
+  "Create an indirect twin of the current buffer named NEWNAME."
+  (interactive
+   (progn
+     (when (get major-mode 'no-clone-indirect)
+       (error "Cannot indirectly clone a buffer in %s mode" mode-name))
+     (list (if current-prefix-arg
+               (read-buffer "Name of indirect buffer: " (current-buffer)))
+           t)))
+  (when (get major-mode 'no-clone-indirect)
+    (error "Cannot indirectly clone a buffer in %s mode" mode-name))
+  (setq newname (or newname (buffer-name)))
+  (when (string-match "<[0-9]+>\\'" newname)
+    (setq newname (substring newname 0 (match-beginning 0))))
+  (let* ((name (generate-new-buffer-name newname))
+         (buffer (make-indirect-buffer (current-buffer) name t)))
+    (when display-flag
+      (pop-to-buffer buffer nil norecord))
+    buffer))
