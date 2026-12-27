@@ -1,0 +1,10 @@
+(color-rgb-to-hex 1 0 0) => "#ffff00000000"
+(color-rgb-to-hex 1 0.5 0 2) => "#ff7f00"
+(color-rgb-to-hex 0 0.5 1 4) => "#00007fffffff"
+(color-blend '(1 0.5 0) '(0 0 1)) => (0.5 0.25 0.5)
+(color-blend '(1 0.5 0) '(0 0 1) 1) => (1 0.5 0)
+(color-blend '(1 0.5 0) '(0 0 1) 0) => (0 0.0 1)
+(color-gradient '(0 0 0) '(1 1 1) 0) => nil
+(color-gradient '(0 0 0) '(1 1 1) 1) => ((0.5 0.5 0.5))
+(color-gradient '(0 0 0) '(1 1 1) 3) => ((0.25 0.25 0.25) (0.5 0.5 0.5) (0.75 0.75 0.75))
+(color-complement '(1 0.5 0)) => (error (wrong-type-argument number-or-marker-p nil))
