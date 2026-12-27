@@ -742,3 +742,6 @@ Added `cl-member-if-not` parity from GNU `cl-seq.el`. Twelve guarded cases cover
 
 
 Added `cl-notany` parity from GNU `cl-extra.el`'s `not cl-some` definition. Twelve guarded cases cover empty/all-false/any-true, list/vector/string, multi-sequence comparisons, short-circuit order and invalid inputs. Golden is stable; runtime matches 12/12. Focused tally: 1528 compared, 1518 equal, 10 left in evaluator arity diagnostics, seven owner fixes. Next: `cl-notevery`, then remaining cl-extra names.
+
+
+Added `cl-notevery` parity from GNU `cl-extra.el`'s `not cl-every` definition. Twelve guarded calls cover empty/all-true/any-false, list/vector/string, multiple sequences, short-circuit order and invalid inputs. Golden is stable; runtime matches 12/12. Focused tally: 1540 compared, 1530 equal, 10 left in evaluator arity diagnostics, seven owner fixes. Next: cover remaining cl-extra names, including `cl-describe-type` and property helpers.

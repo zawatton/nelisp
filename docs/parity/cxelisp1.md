@@ -361,3 +361,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-member-if-not | list tail results, keyed predicates, empty/no-match, dotted list and invalid input/keyword | 12 | 12 | 0 | GNU returns the original tail beginning at the first element that fails PREDICATE; all selected results and errors match. |
 
 | cl-notany | empty/all-false/any-true, list/vector/string, parallel sequences, short-circuit mutation and bad inputs | 12 | 12 | 0 | GNU negates `cl-some` while preserving short-circuit and multi-sequence behavior; all selected results/errors match. |
+
+| cl-notevery | empty/all-true/any-false, list/vector/string, parallel sequences, short-circuit mutation and bad inputs | 12 | 12 | 0 | GNU negates `cl-every` with its short-circuit and multi-sequence behavior; selected results and errors match. |

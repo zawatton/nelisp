@@ -1,0 +1,18 @@
+;;; par-cxelisp1-cl-notevery.el --- cl-notevery parity -*- lexical-binding: t; -*-
+(require 'cl-extra)
+(dolist (form '((cl-notevery #'numberp nil)
+                (cl-notevery #'numberp '(1 2 3))
+                (cl-notevery #'numberp '(1 a 2))
+                (cl-notevery #'identity '(1 2))
+                (cl-notevery #'identity '(1 nil 2))
+                (cl-notevery #'numberp [1 2 3])
+                (cl-notevery #'numberp "abc")
+                (cl-notevery #'= '(1 2 3) '(1 2 3))
+                (cl-notevery #'= '(1 2) '(1 9 3))
+                (let ((seen nil)) (list (cl-notevery (lambda (x) (push x seen) (numberp x)) '(1 a 3)) (nreverse seen)))
+                (cl-notevery #'numberp '(a . b))
+                (cl-notevery #'numberp 42)))
+  (prin1 (condition-case err
+             (list form (eval form))
+           (error (list form 'error (car err) (cdr err)))))
+  (terpri))
