@@ -938,3 +938,6 @@ Added `par-cxelisp1-cl-search` with 20 guarded calls covering empty and repeated
 
 
 Added `par-cxelisp1-cl-mismatch` with 17 guarded calls for equal and differing prefixes, list/vector/multibyte-string sequences, `:from-end`, range bounds, custom test/key options, nil, dotted sequences, wrong types, and invalid keywords. Read GNU `cl-mismatch` in `cl-seq.el`; stable golden, direct rowdiff 17/17, and selfgate 17/17. Focused tally: 2495 compared, 2463 equal, 32 left, 20 owner fixes. Next: continue remaining public sequence and runtime APIs.
+
+
+Added `par-cxelisp1-cl-position-predicates` with 20 guarded calls across `cl-position-if` and `cl-position-if-not`, covering list/vector/string inputs, forward and reverse search, start/end, keys, empty/no-match, and invalid predicate or improper input. Read both GNU wrappers in `cl-seq.el`; stable golden, direct rowdiff 20/20, and selfgate 20/20. Focused tally: 2515 compared, 2483 equal, 32 left, 20 owner fixes. Next: continue remaining public functions and macros.
