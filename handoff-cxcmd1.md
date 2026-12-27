@@ -1033,3 +1033,9 @@ gamma delta
 - `cua-selection-mode` still emits two `Cua mode enabled` lines vs one in GNU, and match data differs nil vs `(0 0 0 0)`. Tried precreating `*Messages*` and suppressing generic status for nested mode calls; neither changed the row, so both experiments were reverted. The minimal row is `par-cxcmd1-cua-selection-mode`. Next: trace message ownership between nested `cua-mode` and `cua-selection-mode` before changing the status bridge.
 - Focused total remains 279 compared, 271 equal, 8 left, 0 failed.
 - anvil: `nested-defun-read`, `file-read`, `file-replace-string`, `nested-parens-check`, and row runner helped. No Anvil patch.
+
+## Auto-compression wrapper probe (2026-12-27)
+
+- `auto-compression-mode` was the next open item. In a fresh row process, direct `(let ((emacs-command-loop--called-interactively 'auto-compression-mode)) (auto-compression-mode 'toggle))` leaves nil match data, while the full interactive `call-interactively` row leaves `(0 19 18 19)`. Direct `customize-mark-as-set` also leaves nil after loading the current require owner. The owner-boundary failure is the generic mode `call-interactively` path; two earlier attempts to isolate its mode-name/status formatting did not change the row and were reverted.
+- Next: take `sort-columns` from the remaining open rows; its GNU/runtime row differs only in match data.
+- anvil: `nested-defun-read` inspected `auto-compression-mode` and `jka-compr-install`; `file-replace-string` and row runner helped. No Anvil patch.
