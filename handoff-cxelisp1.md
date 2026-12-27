@@ -1071,3 +1071,6 @@ Added `par-cxelisp1-subr-x-string-replace`: 12 calls cover repeated/no matches, 
 
 
 Added `par-cxelisp1-cl-copy-revappend`: 10 cases each for `cl-copy-list` and `cl-revappend`, covering nil/proper/dotted lists, atoms and invalid sequences, nested elements, copy identity, output order, and post-call argument structure. Read both GNU definitions via Anvil `elisp-get-function-definition` (`cl-lib.el:486-494`, `cl-extra.el:595-599`). Stable golden; rowdiff and selfgate pass 20/20. Focused tally: 3137 compared, 3102 equal, 35 left, 20 owner fixes. Next: continue other requested functions.
+
+
+Added `par-cxelisp1-cl-copy-seq-subseq`: 10 cases each for `cl-copy-seq` and `cl-subseq`, covering list/vector/string copies, identity and shallow structure, multibyte/unibyte strings, negative and out-of-range bounds, reversed bounds, and invalid sequences. Read GNU definitions with Anvil `elisp-get-function-definition` (`cl-lib.el:359`, `cl-lib.el` cl-subseq). Stable golden; rowdiff and selfgate pass 20/20. Focused tally: 3157 compared, 3122 equal, 35 left, 20 owner fixes. Next: continue remaining requested API names.
