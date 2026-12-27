@@ -956,3 +956,6 @@ Added `par-cxelisp1-cl-callf` with 20 forms comparing normalized macroexpansion 
 
 
 Added `par-cxelisp1-gv-ref` with 12 guarded forms comparing normalized macroexpansion plus interpreted and byte-compiled behavior. It exercises symbol, `car`, `nth`, `aref`, string, and special-variable places; getter/setter closures; one-time place evaluation; repeated reads; and invalid places. Read GNU `gv-ref` in `gv.el`; stable golden, direct rowdiff 12/12, and selfgate 12/12. Focused tally: 2582 compared, 2550 equal, 32 left, 20 owner fixes. Next: continue the remaining `gv` and requested-library names.
+
+
+Added `par-cxelisp1-gv-setter` with 12 guarded calls covering ordinary, built-in, and uninterned setter names plus invalid values. Read GNU `gv-setter` in `gv.el`; stable golden, direct rowdiff 12/12, and selfgate 12/12. Focused tally: 2594 compared, 2562 equal, 32 left, 20 owner fixes. Next: continue `gv` and other requested-library public names.

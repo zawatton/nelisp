@@ -1,0 +1,18 @@
+;;; par-cxelisp1-gv-setter.el --- gv-setter parity -*- lexical-binding: t; -*-
+(require 'gv)
+(dolist (form '((gv-setter 'cxelisp-gv-plain)
+                (gv-setter 'symbol-value)
+                (gv-setter 'symbol-function)
+                (gv-setter 'car)
+                (gv-setter 'aref)
+                (gv-setter 'nth)
+                (gv-setter 'gv-ref)
+                (gv-setter (make-symbol "cxelisp-gv-uninterned"))
+                (gv-setter nil)
+                (gv-setter 17)
+                (gv-setter "name")
+                (gv-setter '(name))))
+  (prin1 (list form
+               (condition-case err (list 'ok (eval form t))
+                 (error (list 'error (car err) (cdr err))))))
+  (terpri))
