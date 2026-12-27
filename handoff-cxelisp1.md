@@ -1062,3 +1062,6 @@ Added `par-cxelisp1-seq-do`: 10 cases each for `seq-do` and `seq-do-indexed`, co
 
 
 Added `par-cxelisp1-subr-x-remove-prefix-suffix`: 10 calls each for `string-remove-prefix` and `string-remove-suffix`, covering empty/present/missing affixes, multibyte and unibyte strings, case sensitivity, and invalid string inputs. Read both GNU definitions with Anvil `elisp-get-function-definition` (`subr-x.el:137-149`). Stable golden; rowdiff and selfgate pass 20/20. Focused tally: 3085 compared, 3050 equal, 35 left, 20 owner fixes. Next: continue the remaining API census.
+
+
+Added `par-cxelisp1-subr-x-prefix-suffix-p`: 10 calls each for `string-prefix-p` and `string-suffix-p`, covering empty/matching/missing affixes, ignore-case, Unicode/unibyte strings, longer affixes, and invalid types. Read both GNU definitions with Anvil `elisp-get-function-definition` (`subr-x.el`). Stable golden; rowdiff and selfgate pass 20/20. Focused tally: 3105 compared, 3070 equal, 35 left, 20 owner fixes. Next: continue requested APIs.
