@@ -10,7 +10,7 @@
   (ignore read-only)
   (if (and (macroexp-compiling-p)
            (boundp 'byte-compile-current-file)
-           byte-compile-current-file)
+           (and byte-compile-current-file (boundp 'byte-compile--outbuffer)))
       (funcall emacs-cc-cl-macs--load-time-value-original form read-only)
     (list 'quote (eval form lexical-binding))))
 
