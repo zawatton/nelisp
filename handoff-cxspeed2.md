@@ -375,3 +375,12 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - `nested-defun-read` and `nested-defun-replace` handled the source and macro. The first profile after changing the macro exposed a native-tier fallback that semantic row comparisons alone did not reveal; reverting and rebaking restored the FXIR path. No Anvil tool defect or patch was found.
+
+## `make-overlay` endpoint check probe rejected
+
+- Read GNU `src/buffer.c` `Fmake_overlay` and the Anvil-owned `nelisp-ov--make-overlay`/`nelisp-ov--pos`. Cached endpoint marker predicates and reused direct marker positions after same-buffer validation. `par-make-overlay-speed3` passed 8/8, but matching marker-shaped Callgrind (100 calls, 10 warmups) was 95,938.5→95,976.9 instructions/op, within noise and not faster. Restored the owner, re-baked, and verified `par-make-overlay-speed3` 8/8. No function count change.
+- Totals remain 49 rows / 555 cases compared; 48 full-equal rows / 545 equal cases plus `subst-char-in-region` at 9/10; 11 fixed operations, 25 open. Next: the measured make-overlay gap needs a direct native owner route that can allocate overlay records and call interval-tree insertion without Lisp; the design and cost target are already in `docs/speed/cxspeed2.md`.
+
+### anvil
+
+- Used `nested-defun-read`, `nested-defun-replace`, and `nested-parens-check`; the first profile showed no total improvement. Restored the original definition and re-tested. No Anvil defect or patch arose.

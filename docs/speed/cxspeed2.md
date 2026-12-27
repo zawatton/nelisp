@@ -485,3 +485,7 @@ The explicit integer path in `nl_gb_char_leaf` no longer decodes or validates cu
 ### Beginning-of-line cache guard rejected
 
 GNU `src/cmds.c` implements `beginning-of-line` by computing `line-beginning-position` and setting point. An Anvil edit simplified the cache-stability predicate in `emacs-cc-search-1--with-line-cache`. The comparison row still matched 7/7, but changing this macro prevented `emacs-cc-search-1--beginning-of-line` from reaching its prior FXIR path: the comparable no-movement profile rose from 2,451.8 to 3,691.1 instructions/op and showed generic `m5_fx_run_body`/subr dispatch. The macro was restored; a matching re-bake returned 2,450.5 instructions/op with the FXIR owner in the top profile. No beginning-of-line fix is counted.
+
+### `make-overlay` marker validation probe rejected
+
+GNU `src/buffer.c` checks endpoint markers belong to the target buffer, then coerces each endpoint to a fixnum before clipping and tree insertion. I cached the two marker predicates in `nelisp-ov--make-overlay` and used marker-position directly after the same-buffer check to avoid the repeated type and buffer checks in `nelisp-ov--pos`. The marker comparison row remained equal at 8/8, but same-shape 100-call Callgrind was 95,938.5 before and 95,976.9 after (within noise and not an improvement). Reverted the owner; no make-overlay speed change is accepted.
