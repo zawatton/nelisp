@@ -323,3 +323,6 @@ Totals after the fix rows: 869 `par-*.el` files, 855 runnable, 157,454 expected 
 
 
 `cl-seq` destructive set/tree row added: ten calls cover `cl-nunion`, `cl-nintersection`, `cl-nset-difference`, exclusive-or variants, `cl-rassoc` predicates and tree substitutions. Runtime row and Anvil golden check pass. Counts: 870 files, 856 runnable, 157,464 expected, 157,459 equal, 5 left.
+
+
+`cl-assoc` follow-up: ten guarded cases cover key extraction, test/test-not, from-end and ranges, no-match, nil, and dotted entries. Runtime and Anvil golden check pass. Counts: 871 files, 857 runnable, 157,474 expected, 157,469 equal, 5 left.

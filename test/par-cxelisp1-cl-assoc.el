@@ -1,0 +1,13 @@
+;;; -*- lexical-binding: t; -*-
+(require (quote cl-seq))
+(defun cxelisp-cl-assoc-run (name thunk) (condition-case err (princ (format "%S %S\n" name (funcall thunk))) (error (princ (format "%S (error %S %S)\n" name (car err) (cdr err))))))
+(cxelisp-cl-assoc-run (quote direct) (lambda () (cl-assoc (quote b) (quote ((a . 1) (b . 2))))))
+(cxelisp-cl-assoc-run (quote key) (lambda () (cl-assoc 3 (quote ((x . 1) (y . 3))) :key (function cdr))))
+(cxelisp-cl-assoc-run (quote string-case) (lambda () (cl-assoc "ABC" (quote ((a . 1) ("abc" . 2))) :test (function equalp))))
+(cxelisp-cl-assoc-run (quote test-not) (lambda () (cl-assoc 2 (quote ((a . 1) (b . 2))) :test-not (function /=))))
+(cxelisp-cl-assoc-run (quote from-end) (lambda () (cl-assoc (quote a) (quote ((a . 1) (b . 2) (a . 3))) :from-end t)))
+(cxelisp-cl-assoc-run (quote start-end) (lambda () (cl-assoc (quote a) (quote ((a . 1) (b . 2) (a . 3))) :start 1 :end 3)))
+(cxelisp-cl-assoc-run (quote no-match) (lambda () (cl-assoc (quote z) (quote ((a . 1))))))
+(cxelisp-cl-assoc-run (quote nil) (lambda () (cl-assoc (quote a) nil)))
+(cxelisp-cl-assoc-run (quote wrong-list) (lambda () (cl-assoc (quote a) 42)))
+(cxelisp-cl-assoc-run (quote dotted-entry) (lambda () (cl-assoc 2 (quote ((a . 1) . 2)))))
