@@ -23,6 +23,7 @@
         (fset 'make-network-process (lambda (&rest args) (cons 'network args)))
         (prin1 (list (open-network-stream "n" nil "host" 42 :type 'plain)
                      (open-network-stream "e" nil "" 0 :nowait t)
-                     (cxman4-network-capture "n" nil "host")))
+                     (cxman4-network-capture "n" nil "host")
+                     (cxman4-network-capture "n" nil 7 42 :type 'plain)))
         (terpri))
     (fset 'make-network-process original)))

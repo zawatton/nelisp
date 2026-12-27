@@ -1,1 +1,1 @@
-((network :name "n" :buffer nil :host "host" :service 42 :nowait nil :noquery nil :tls-parameters nil :coding nil) (network :name "e" :buffer nil :host "" :service 0 :nowait t :noquery nil :tls-parameters nil :coding nil) (wrong-number-of-arguments ((4 . 4) 3)))
+((network :name "n" :buffer nil :host "host" :service 42 :nowait nil :noquery nil :tls-parameters nil :coding nil) (network :name "e" :buffer nil :host "" :service 0 :nowait t :noquery nil :tls-parameters nil :coding nil) (wrong-number-of-arguments ((4 . 4) 3)) (wrong-type-argument (stringp 7)))
