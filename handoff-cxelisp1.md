@@ -816,3 +816,5 @@ Added `map-remove` coverage from GNU `map.el`: 12 cases cover alist, plist, vect
 Added `map-keys-apply` coverage from GNU `map.el`: 12 cases cover alist, plist, vector, multibyte/unibyte string, hash and empty maps, plus invalid callbacks/maps. Golden stable; 12/12 match with the indexed seq and `map-do` fixes loaded. Focused tally: 1901 compared, 1876 equal, 25 left, 11 owner fixes. Next: continue `map-values-apply` and the remaining requested API census.
 
 Added `map-values-apply` coverage from GNU `map.el`: 12 cases cover nil, alist, plist, vector, string, unibyte string, empty hash, nil-valued entries and invalid inputs. Stable golden; 12/12 match. Focused tally: 1913 compared, 1888 equal, 25 left, 11 owner fixes. Next: continue remaining public map/seq/subr-x APIs and the broader census.
+
+Added `string-trim-right` coverage from GNU `subr.el`: 14 calls cover default/custom regexp, no match, empty/whitespace, leading content, Unicode and unibyte strings, wrong type and invalid regexp. Stable golden; 14/14 match. Focused tally: 1927 compared, 1902 equal, 25 left, 11 owner fixes. Next: continue per-function coverage of the requested libraries.
