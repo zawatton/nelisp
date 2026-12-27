@@ -422,3 +422,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | map-remove | alist, plist, vector, string, hash, nil pairs, predicates and invalid map | 12 | 12 | 0 | GNU removal returns retained alist entries; runtime matches selected representations. Callback byte-code source-location metadata is normalized for unsupported-map error data. |
 
 | map-keys-apply | 12 nil/alist/plist/vector/string/unibyte/hash/invalid map and callback cases | 12 | 12 | 0 | GNU delegates to `map-apply`; keys and array indices match. Generic error callback metadata is normalized. |
+
+| map-values-apply | 12 nil/alist/plist/vector/string/unibyte/hash and invalid map/callback cases | 12 | 12 | 0 | GNU applies FUNCTION to each map value; selected sequences and errors match. Generic error callback metadata is normalized. |
