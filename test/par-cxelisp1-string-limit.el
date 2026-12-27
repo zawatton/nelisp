@@ -1,0 +1,12 @@
+;;; par-cxelisp1-string-limit.el --- string-limit parity -*- lexical-binding: t; -*-
+(require 'subr-x)
+(defun cxelisp-string-limit-call (string length end coding)
+  (condition-case err (list 'ok (string-limit string length end coding))
+    (error (list 'error (car err) (cdr err)))))
+(dolist (case '(("abcdef" 3 nil nil) ("abcdef" 3 t nil) ("abc" 5 nil nil)
+                ("" 0 nil nil) ("abcdef" 0 nil nil) ("abcdef" -1 nil nil)
+                ("λabc" 2 nil nil) ("abc" 2 nil utf-8) ("λabc" 2 nil utf-8)
+                ("abc" 2 t utf-8) (17 2 nil nil) ("abc" "2" nil nil)))
+  (prin1 (list (car case) (cdr case)
+               (cxelisp-string-limit-call (car case) (cadr case) (nth 2 case) (nth 3 case))))
+  (terpri))
