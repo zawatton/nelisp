@@ -10694,27 +10694,25 @@ FN returns non-nil to stop.  COLLECTION is a list, a hash table or an obarray."
                           close-group)))))))))) 
 
   (defun regexp-opt (strings &optional paren)
-  "Return a regexp matching one of STRINGS, grouped according to PAREN."
-  (let* ((single-characters
-          (and strings
-               (not (memq nil (mapcar (lambda (string) (= (length string) 1))
-                                      strings)))))
-         (body (cond ((null strings) regexp-unmatchable)
-                     (single-characters
-                      (concat "[" (mapconcat #'regexp-quote strings "") "]"))
-                     (t (mapconcat #'regexp-quote strings "\\|"))))
-         (open (cond ((stringp paren) paren)
-                     ((eq paren 'words) "\\<\\(")
-                     ((eq paren 'symbols) "\\_<\\(")
-                     (paren "\\(")
-                     (single-characters "")
-                     (t "\\(?:")))
-         (close (cond ((eq paren 'words) "\\)\\>")
-                      ((eq paren 'symbols) "\\)\\_>")
-                      (paren "\\)")
-                      (single-characters "")
-                      (t "\\)"))))
-    (concat open body close))))
+    "Return a regexp matching any string in STRINGS, as Emacs builds it."
+    ;; Emacs names `list-or-vector-p' here, not `listp': STRINGS may be
+    ;; either, and a caller handed a string gets a predicate that says so.
+    ;; Two predicates, by what the argument IS: a string is a sequence but
+    ;; not a list or vector, so it names `list-or-vector-p'; anything that
+    ;; is not a sequence at all names `sequencep'.  Measured -- one name for
+    ;; both would be wrong half the time.
+    (let* ((open (cond ((stringp paren) paren) (paren "\\(")))
+           (re (if strings
+                   (regexp-opt-group
+                    (let ((sorted (sort (if (or (listp strings) (vectorp strings)) (copy-sequence strings) strings))))
+                      ;; `delete-dups' of a vector is `listp' in Emacs 31.
+                      (unless (listp sorted) (signal 'wrong-type-argument (list 'listp sorted)))
+                      (delete-dups sorted))
+                    (or open t) (not open))
+                 (concat (or open "\\(?:") regexp-unmatchable "\\)"))))
+      (cond ((eq paren (quote words)) (concat "\\<" re "\\>"))
+            ((eq paren (quote symbols)) (concat "\\_<" re "\\_>"))
+            (t re)))))
 ;; `kbd' and `key-description' were absent, so a caller got `void-function'.
 ;; This pair covers the modifier-prefixed and named keys that appear in key
 ;; sequences written as text; a full `read-kbd-macro' (angle-bracket function
