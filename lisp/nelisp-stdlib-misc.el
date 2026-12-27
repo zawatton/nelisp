@@ -1658,7 +1658,8 @@ splicing, is the honest match for Emacs's own documented contract.
      ((arrayp map)
       (dotimes (index (length map))
         (funcall function index (aref map index))))
-     (t (dolist (pair map) (funcall function (car pair) (cdr pair)))))
+     ((listp map) (dolist (pair map) (funcall function (car pair) (cdr pair))))
+     (t (signal 'cl-no-applicable-method (list 'map-do function map))))
     nil))
 
 ;; ---- `read-string' / `read-from-minibuffer' batch semantics ----------

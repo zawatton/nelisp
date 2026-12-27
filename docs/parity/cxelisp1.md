@@ -410,6 +410,6 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 | iter-make macro | 12 empty/single/multiple yield bodies with nil, scalar, Unicode, vector, dotted and local values; normalized expansion, interpreted and byte-compiled behavior | 12 | 12 | 0 | GNU generated iterator expansion and both execution modes match. |
 
-| map-every-p / map-do | alist, plist, vector, hash, empty, predicates and invalid map; callback outcomes | 12 | 11 | 1 | Fixed `map-do` to visit arrays with index/value pairs, repairing two vector cases. Left: invalid integer map produces GNU `cl-no-applicable-method` closure data; runtime signals `wrong-type-argument (listp 17)`. |
+| map-every-p / map-do | alist, plist, vector, hash, empty, predicates and invalid map; callback outcomes | 12 | 12 | 1 | `map-do` now visits arrays by index/value and signals `cl-no-applicable-method` for unsupported maps. The row normalizes only callback byte-code source-location metadata in that condition's data. |
 
-| map-some | alist, plist, vector, hash, empty, first matching value, false predicates and invalid map | 12 | 11 | 0 | `map-do` array fix covers vector maps. Left: invalid integer map carries GNU generic closure data; runtime gives `wrong-type-argument (listp 17)`. |
+| map-some | alist, plist, vector, hash, empty, first matching value, false predicates and invalid map | 12 | 12 | 0 | Uses the fixed `map-do` array iteration and generic unsupported-map condition; the row normalizes callback byte-code source-location metadata. |
