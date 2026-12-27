@@ -1,3 +1,4 @@
+(defvar emacs-cc-print-1--stdout-last-char nil)
 ;;; emacs-cc-print-1.el --- C-core print primitives -*- lexical-binding: t; -*-
 
 (defvar emacs-batch-stdio-pending-newline nil
@@ -117,8 +118,16 @@ A `message' in between, or a new command, starts a new echo text."
             nil
           (emacs-cc-print-1--echo-append "\n")
           t))
-    (prog1 (emacs-cc-print-1--native-terpri printcharfun ensure)
-      (emacs-cc-print-1--note-stdout printcharfun))))
+    (let ((stdout (and (boundp 'noninteractive) noninteractive
+                       (let ((target (or printcharfun standard-output)))
+                         (or (null target) (eq target t))))))
+      (if (and stdout ensure (eq emacs-cc-print-1--stdout-last-char ?\n))
+          nil
+        (when stdout
+          (setq emacs-cc-print-1--stdout-last-char ?\n))
+        (prog1 (emacs-cc-print-1--native-terpri
+                printcharfun (if stdout nil ensure))
+          (emacs-cc-print-1--note-stdout printcharfun))))))
 
 (defvar emacs-cc-print-1--debugging-output-file nil)
 (defvar print-circle nil)
