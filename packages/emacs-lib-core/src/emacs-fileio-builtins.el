@@ -582,6 +582,14 @@ literal dollar sign; substituted values are never expanded recursively."
   (defvar terminal-coding-system 'utf-8-unix
     "Standalone default terminal coding system."))
 
+;; The runtime core binds these globals before this standalone bridge loads,
+;; so the defvar fallbacks above cannot establish GNU's UTF-8 defaults.
+(when (emacs-fileio-builtins--standalone-p)
+  (when (fboundp 'set-default-coding-systems)
+    (set-default-coding-systems 'utf-8-unix))
+  (setq keyboard-coding-system 'utf-8-unix
+        terminal-coding-system 'utf-8-unix))
+
 (unless (boundp 'image-file-name-extensions)
   (defvar image-file-name-extensions
     '("png" "jpg" "jpeg" "gif" "svg" "webp")

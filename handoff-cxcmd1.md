@@ -943,3 +943,9 @@ gamma delta
 - The setup script completed, but its valgrind check reported `failed to start tool 'memcheck' for platform 'amd64-linux'`; instruction-count profiling was unavailable in this container.
 - Focused totals remain 279 compared, 279 equal, 30 fixed, 0 left. Open differences include Help command match state, and the broader stale census's remaining command rows.
 - anvil: source reads and row runs worked; `anvil-rowdiff` remains unavailable. No patch written.
+## UTF-8 coding defaults in standalone startup (2026-12-27)
+
+- Minimal example: `emacs -Q --batch` reports default buffer, keyboard, terminal, and subprocess coding as `utf-8-unix`; the standalone runtime reported `nil`, `no-conversion`, `us-ascii`, and `(undecided-unix . utf-8-unix)`. GNU `set-default-coding-systems` in `lisp/international/mule-cmds.el` establishes these defaults. The runtime's pre-bound `buffer-file-coding-system` prevented the fileio `defvar` fallback from setting the default.
+- The standalone path in `emacs-fileio-builtins.el` now calls `set-default-coding-systems` and synchronizes current keyboard/terminal values to UTF-8. Added `par-cxcmd1-coding-defaults.el/.gnu` and `par-cxcmd1-describe-current-coding-system-current-source.el/.gnu`; both pass. The current-source command row now also matches its complete sweep output.
+- Focused totals: 281 compared, 281 equal, 32 fixed, 0 left. Open: Help display-table match data, then refresh the command census; the broader snapshot remains stale.
+- anvil: GNU `set-default-coding-systems`, runtime fileio coding definitions, `file-read`, `nested-defun-read`, `file-replace-string`, `nested-parens-check`, golden generation and row runner helped. No Anvil patch.
