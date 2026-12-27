@@ -438,3 +438,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | seq-find | 12 empty/default, first/middle/last/no-match, list/vector/Unicode/unibyte and invalid sequence/predicate cases | 12 | 12 | 0 | GNU first-match and fallback default behavior match. |
 
 | seq-reduce | 12 empty, numeric/list/string/vector/multibyte/unibyte, nil values, accumulator order and invalid inputs | 12 | 12 | 0 | GNU accumulator-first fold order and initial-value behavior match. |
+
+| seq-random-elt | 12 deterministic stubbed indices across list/vector/Unicode/unibyte/bool-vector, empty and invalid sequences | 12 | 12 | 1 | Added the missing guarded fallback; stubbed `random` verifies index bound and selected result. |

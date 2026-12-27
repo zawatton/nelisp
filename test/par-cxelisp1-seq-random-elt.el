@@ -1,0 +1,17 @@
+;;; par-cxelisp1-seq-random-elt.el --- seq-random-elt parity -*- lexical-binding: t; -*-
+(require 'seq)
+(require 'cl-lib)
+(defun cxelisp-seq-random-call (seq forced-index)
+  (let (limit)
+    (condition-case err
+        (let ((value (cl-letf (((symbol-function 'random)
+                                (lambda (n) (setq limit n) forced-index)))
+                       (seq-random-elt seq))))
+          (list 'ok value limit))
+      (error (list 'error (car err) (cdr err) limit)))))
+(dolist (case '((nil 0) ('(a) 0) ('(a b c) 0) ('(a b c) 1) ('(a b c) 2)
+                ('[10 20] 1) ('"λa" 0) ((unibyte-string 65 66) 1)
+                ('[nil t] 0) ('[] 0) ('(a . b) 0) (17 0)))
+  (let ((seq-value (eval (car case) t)))
+    (prin1 (list (car case) (cadr case) (cxelisp-seq-random-call seq-value (cadr case))))
+    (terpri)))
