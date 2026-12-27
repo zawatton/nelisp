@@ -235,7 +235,12 @@ earlier call here or a genuine `ffi:library' open of an unknown SONAME."
     (nl-ffi-smoke-should (> (length (nth 1 (cdr sig))) 0)))
   ;; A known, successfully declared library's handle is still nil: it
   ;; never calls `dlopen' at all (see `ffi:library').
-  (nl-ffi-smoke-should (null (nl-ffi-library-handle "libc.so.6"))))
+  ;; A fresh table: since 59b17ccec a lookup outside the build-time table
+  ;; (earlier tests do one) `dlopen's the declared known libraries.
+  (let ((nl-ffi--libraries (make-hash-table :test 'equal))
+        (nl-ffi--library-order nil))
+    (ffi:library "libc.so.6")
+    (nl-ffi-smoke-should (null (nl-ffi-library-handle "libc.so.6")))))
 
 ;;;; --- step 2: raw dlopen/dlsym/dlclose table rows, no DSL involved --------
 

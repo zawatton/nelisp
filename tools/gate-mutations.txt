@@ -81,7 +81,7 @@ prelude-toplevel-check|scripts/nelisp-stdlib-prelude.el|/^  (defun seq-length (s
 unsafe-inventory|lisp/nelisp-cc-alloc-dealloc.el|/^(provide 'nelisp-cc-alloc-dealloc)$/i\(defun nl-check-inventory--gm-injected () (ptr-read-u64 nil 0))|a kernel file with no `pinned-kernel-call' line starts calling an unsafe primitive
 ns-inventory|lisp/nelisp-stdlib.el|s/^  (if (nelisp--num-lt2 x 0) (nelisp--sub2 0 x) x))$/  (progn (setq x x) (if (nelisp--num-lt2 x 0) (nelisp--sub2 0 x) x)))/|a pinned ns-collision-divergent pair's definition drifts to a new shape, subject and file list unchanged
 fallback-inventory|lisp/nelisp-artifact.el|s/^               (error nil)))$/               (error (progn nil))))/|a pinned bare-handler site's exact shape drifts while its file and toplevel stay the same
-pkg-graph|src/nelisp-file-notify.el|s/(require 'filenotify)/(require 'inotify)/|a hard host require is swapped for a different unresolved one, count unchanged
+pkg-graph|src/nelisp-file-notify.el|s/(require 'filenotify)/(require 'nelisp-gate-mutation-absent)/|a hard host require is swapped for a different unresolved one, count unchanged
 generated-source-parse|scripts/nelisp-standalone-build.el|s/"(defvar features nil)\\n"/"(defvar features nil\\n"/|drops a closing paren inside a generated string literal, invisible to parens-check
 # doc200-census proof (2026-08-26): changing the sole direct tag-5 test in
 # `nl_jit_length' to 50 made the live key vanish.  RED printed
@@ -491,7 +491,7 @@ standalone-reader-socket-smoke|scripts/nelisp-standalone-build.el|s/(cfd (syscal
 # "process-status reads open the instant make-network-process returns"
 # contract Doc 194 S1.3 measured against real Emacs 30.1 and this gate's
 # own `roundtrip' case checks.
-standalone-reader-network-process-smoke|packages/nelisp-process-adapter/src/nelisp-process-adapter.el|s/(proc (nelisp--make-network-process-object name 'open fd)))/(proc (nelisp--make-network-process-object name 'closed fd)))/|a freshly-connected client process reports status closed instead of open, breaking Doc 194 S1.3's measured "open the instant make-network-process returns" contract
+standalone-reader-network-process-smoke|packages/nelisp-process-adapter/src/nelisp-process-adapter.el|s/(t (aset proc 2 'open))))$/(t (aset proc 2 'closed))))/|a freshly-connected client process reports status closed instead of open, breaking Doc 194 S1.3's measured "open the instant make-network-process returns" contract
 # Doc 194 P1 (feat/network-process-p0): manually verified RED-with-
 # injection / GREEN-with-injection-reverted before adding --
 # `nelisp--hosts-file-lookup' always answers nil, as if `/etc/hosts' (or
@@ -542,7 +542,7 @@ standalone-reader-tls-smoke|scripts/nelisp-standalone-build.el|s/(ptr-write-u64 
 # "failed with code 0\n" and transitions to `failed' instead of `open' --
 # measured RED at `mixed=(failed ("failed with code 0\n") nil
 # ("finished\n"))' (the "ok" case's own network status, expected `open').
-standalone-reader-network-process-nowait-smoke|packages/nelisp-process-adapter/src/nelisp-process-adapter.el|s/(if (= err 0)/(if (= err 999)/|a successful nonblocking connect (real SO_ERROR 0) is misclassified as failed, firing "failed with code 0\n" instead of transitioning to open
+standalone-reader-network-process-nowait-smoke|packages/nelisp-process-adapter/src/nelisp-process-adapter.el|s/(if (= errno 0)$/(if (= errno 999)/|a successful nonblocking connect (real SO_ERROR 0) is misclassified as failed, firing "failed with code 0\n" instead of transitioning to open
 # windows-x86_64 async-process fixture bound: suppress the shared-loop pump
 # entirely, so the child can start and write but its output can never reach
 # the filter.  The first fixture-dependent accept-process-output must exhaust
@@ -560,7 +560,7 @@ standalone-reader-process-adapter-smoke|packages/nelisp-process-adapter/src/neli
 # smoke's own `filters-shared'/`both-received' checks both flip false --
 # measured RED at `(listen 5 2 t nil nil t listen closed t)' (positions
 # 4 and 5, expected both `t'), GREEN again with the real copy restored.
-standalone-reader-network-process-server-smoke|packages/nelisp-process-adapter/src/nelisp-process-adapter.el|s/(process-put child :filter (process-get proc :filter))/(process-put child :filter nil)/|an auto-accepted child's filter is dropped instead of inherited from the :server t listener, so per-connection data never reaches the caller's filter
+standalone-reader-network-process-server-smoke|packages/nelisp-process-adapter/src/nelisp-process-adapter.el|s/(nelisp-net--set child :filter filter)/(nelisp-net--set child :filter nil)/|an auto-accepted child's filter is dropped instead of inherited from the :server t listener, so per-connection data never reaches the caller's filter
 # Doc 194 P7 (feat/socket-ipv6): manually verified RED-with-injection /
 # GREEN-with-injection-reverted before adding.  `nl_socket_build_
 # sockaddr6' writes sin6_family = AF_INET(2) instead of AF_INET6(10) --
@@ -652,7 +652,7 @@ version-consistency|release/stage-d-v3.0/install-v3.ps1|s/\[string\]\$Version = 
 # diagnostic and structurally requires `nlre--string-match-calls' to remain
 # zero.  This injection is therefore proved by entering the regexp engine,
 # independent of how quickly that host executes it.
-standalone-reader-splitstring-perf-smoke|scripts/nelisp-standalone-build.el|s/(if (and sep (nelisp--literal-separator-p sep))/(if (and nil sep (nelisp--literal-separator-p sep))/|disables the literal-separator fast path of the shipped `split-string' (the embedded definition), so a multi-byte literal separator falls through to the regexp-engine path
+standalone-reader-splitstring-perf-smoke|scripts/nelisp-standalone-build.el|s/((and sep (nelisp--literal-separator-p sep))/((and nil sep (nelisp--literal-separator-p sep))/|disables the literal-separator fast path of the shipped `split-string' (the embedded definition), so a multi-byte literal separator falls through to the regexp-engine path
 # Doc 201 §4 item 1.  `standalone-reader-winpath-smoke' polices the three
 # windows-native path defects Doc 201 §1/§2 and its §4 follow-up fixed:
 # `path-separator' vs `system-type', `file-exists-p' answering yes/no at all,

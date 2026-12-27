@@ -87,20 +87,26 @@
         (nelisp-pls-fail "float vector does not read back equal"
                          (length s))))))
 
-;; 3. Deep nest: 200 levels print as exactly 200 "(" + "nil" + 200 ")",
+;; 3. Deep nest: 199 levels (the most print.c takes; 200 signal since
+;;    95034bd59, as in GNU) print as exactly 199 "(" + "nil" + 200 ")",
 ;;    and `print-level' 3 caps a deeper one the way Emacs does.
-(let* ((depth 200)
+(unless (equal (condition-case e (let ((print-length nil) (print-level nil))
+                                   (prin1-to-string (nelisp-pls-nest 200)))
+                 (error (cadr e)))
+               "Apparently circular structure being printed")
+  (nelisp-pls-fail "a 200-deep nest must signal" 200))
+(let* ((depth 199)
        (deep (nelisp-pls-nest depth))
        (s (let ((print-length nil) (print-level nil))
             (prin1-to-string deep)))
        (expected (concat (make-string depth 40) "nil" (make-string depth 41))))
   (unless (equal s expected)
-    (nelisp-pls-fail "200-deep nest" (length s)))
+    (nelisp-pls-fail "199-deep nest" (length s)))
   (let ((capped (let ((print-level 3) (print-length nil))
                   (prin1-to-string (nelisp-pls-nest 4)))))
     (unless (equal capped "(((...)))")
       (nelisp-pls-fail "print-level 3 on a 4-deep nest" capped))))
 
-(princ "[print-large-sexp-smoke] PASS: 10k-int list 70001 bytes exact, 300-float vector round-trips, 200-deep nest exact, print-level caps\n")
+(princ "[print-large-sexp-smoke] PASS: 10k-int list 70001 bytes exact, 300-float vector round-trips, 199-deep nest exact, 200 signals, print-level caps\n")
 
 ;;; print-large-sexp-smoke.el ends here
