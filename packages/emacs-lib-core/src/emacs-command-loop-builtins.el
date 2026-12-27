@@ -352,8 +352,7 @@ KEYS, when non-nil, must be a vector of invoking events."
                                     arg)))))
             (setq rest (cdr rest)))
           (setq command-history (cons entry command-history))))
-      (save-match-data
-	(apply #'funcall-interactively function args)))))
+	(apply #'funcall-interactively function args))))
 
 (when (emacs-command-loop-builtins--install-function-p 'funcall-interactively)
   (defalias 'funcall-interactively
