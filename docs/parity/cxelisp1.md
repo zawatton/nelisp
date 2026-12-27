@@ -221,3 +221,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | map predicates and transforms | mapp / map-empty-p / map-length / map-contains-key / key/value apply / filter / remove / copy / some | 20 | 20 | 0 | GNU map.el generic and representation methods match for lists, plists, arrays and hash tables, including empty, missing-key and range cases. |
 
 | subr-x string trimming | string-blank-p / string-trim / left / right normal and custom regexp whitespace cases | 24 | 24 | 0 | GNU source documents the trim regexp rules and empty results; normal/custom boundaries, multibyte/unibyte values and errors match. |
+
+| subr-x conditional binding macros | if-let* / when-let* / and-let* sequential, empty, legacy and test-only bindings plus expansion | 14 | 14 | 0 | Read GNU subr.el macro definitions; binding order, nil short circuit, empty forms and observed expansions match in interpreted evaluation. |
