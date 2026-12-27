@@ -745,3 +745,6 @@ Added `cl-notany` parity from GNU `cl-extra.el`'s `not cl-some` definition. Twel
 
 
 Added `cl-notevery` parity from GNU `cl-extra.el`'s `not cl-every` definition. Twelve guarded calls cover empty/all-true/any-false, list/vector/string, multiple sequences, short-circuit order and invalid inputs. Golden is stable; runtime matches 12/12. Focused tally: 1540 compared, 1530 equal, 10 left in evaluator arity diagnostics, seven owner fixes. Next: cover remaining cl-extra names, including `cl-describe-type` and property helpers.
+
+
+Added a dedicated `cl-getf`/gv row. The first probe required only `cl-lib`, so `setf (cl-getf ...)` lacked the `cl-extra` gv expander; corrected the row to load its owning library (`cl-extra`). Twelve calls then match 12/12, including reads/defaults, malformed plist, and generalized-variable update/insert/nil writes. No runtime fix was needed. Golden is stable. Focused tally: 1552 compared, 1542 equal, 10 left in the evaluator function-object error group, seven owner fixes. Next: continue the remaining cl-extra public surface.

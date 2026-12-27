@@ -363,3 +363,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-notany | empty/all-false/any-true, list/vector/string, parallel sequences, short-circuit mutation and bad inputs | 12 | 12 | 0 | GNU negates `cl-some` while preserving short-circuit and multi-sequence behavior; all selected results/errors match. |
 
 | cl-notevery | empty/all-true/any-false, list/vector/string, parallel sequences, short-circuit mutation and bad inputs | 12 | 12 | 0 | GNU negates `cl-every` with its short-circuit and multi-sequence behavior; selected results and errors match. |
+
+| cl-getf generalized variable | plist reads/default/duplicates, `setf` replace/insert/nil values, malformed plist and wrong type | 12 | 12 | 0 | Loading the owning `cl-extra` library installs the GNU gv expander; reads, mutations and errors match. |

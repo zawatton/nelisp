@@ -1,0 +1,18 @@
+;;; par-cxelisp1-cl-getf.el --- cl-getf parity -*- lexical-binding: t; -*-
+(require 'cl-extra)
+(dolist (form '((cl-getf '(:a 1 :b 2) :a)
+                (cl-getf '(:a 1 :b 2) :b)
+                (cl-getf '(:a 1) :missing)
+                (cl-getf '(:a 1) :missing 'fallback)
+                (cl-getf nil :a 9)
+                (cl-getf '(:a 1 :a 2) :a)
+                (cl-getf '(:a) :a 'fallback)
+                (let ((plist (list :a 1 :b 2))) (let ((value (setf (cl-getf plist :a) 9))) (list value plist)))
+                (let ((plist (list :a 1))) (let ((value (setf (cl-getf plist :new) 9))) (list value plist)))
+                (let ((plist (list :a 1))) (setf (cl-getf plist :a) nil) plist)
+                (cl-getf '(:a 1) :a :extra)
+                (cl-getf 42 :a)))
+  (prin1 (condition-case err
+             (list form (eval form))
+           (error (list form 'error (car err) (cdr err)))))
+  (terpri))
