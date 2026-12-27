@@ -389,3 +389,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-typep | atomic, compound, range, predicate and unknown types | 17 | 17 | 0 | Runtime matches GNU type recognition and error data on the covered cases. |
 
 | iter-next | forwarding :next and yield result through a controlled iterator | 12 | 12 | 0 | GNU `generator.el` delegates directly to the iterator; runtime preserves the call and result. |
+
+| thunk-force | controlled delayed functions returning nil, booleans, numbers, strings, dotted data; invalid values and arity | 12 | 12 | 0 | Read GNU `thunk.el`: the owner directly funcalls the delayed value; all selected return and error cases match. |

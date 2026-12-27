@@ -1,0 +1,11 @@
+;;; par-cxelisp1-thunk-force.el --- thunk-force parity -*- lexical-binding: t; -*-
+(require 'thunk)
+(defun cxelisp-thunk-force-call (delayed)
+  (condition-case err (list 'ok (thunk-force delayed))
+    (error (list 'error (car err) (cdr err)))))
+(dolist (form '((lambda () nil) (lambda () t) (lambda () 0) (lambda () -9)
+                (lambda () "") (lambda () "multi-byte λ") (lambda () '(a . b))
+                (lambda () [1 nil "x"]) (lambda () (quote symbol))
+                (lambda (x) x) nil 17))
+  (prin1 (list form (cxelisp-thunk-force-call (eval form t))))
+  (terpri))
