@@ -14,6 +14,8 @@
                (file-selinux-context "cxman4://probe")
                (file-extended-attributes "cxman4://probe")
                (set-file-acl "cxman4://probe" "ACL")
+               (set-file-selinux-context missing nil)
+               (set-file-selinux-context "cxman4://probe" nil)
                (set-file-selinux-context "cxman4://probe" '(nil nil "TYPE" nil))
                (set-file-extended-attributes "cxman4://probe"
                                               '((acl . "ACL")
