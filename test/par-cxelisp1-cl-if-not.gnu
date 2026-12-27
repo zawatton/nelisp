@@ -1,0 +1,10 @@
+(cl-position-if-not #'numberp '(1 2 a b)) => 2
+(cl-position-if-not #'numberp [1 2 3]) => nil
+(cl-position-if-not #'numberp "12a") => nil
+(cl-position-if-not #'numberp '(a b 3) :from-end t) => 1
+(cl-position-if-not #'numberp '(1 a 2 b) :start 2 :end 4) => 3
+(cl-count-if-not #'numberp '(1 a 2 b)) => 2
+(cl-count-if-not #'numberp [1 a 2 b]) => 2
+(cl-count-if-not #'numberp "1a2") => 0
+(cl-count-if-not #'numberp '(1 a 2 b) :start 1 :end 3) => 1
+(cl-count-if-not #'numberp 42) => (error (wrong-type-argument sequencep 42))
