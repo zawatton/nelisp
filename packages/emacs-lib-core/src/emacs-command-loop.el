@@ -3120,7 +3120,7 @@ the call, then promotes `this-command' to `last-command'."
     (let ((result
            (let ((emacs-command-loop--called-interactively function))
              ;; `called-interactively-p' looks for this frame.
-             (apply #'funcall-interactively function args))))
+             (apply #'emacs-command-loop-funcall-interactively function args))))
       ;; keyboard.c publishes last-prefix-arg after command-execute and
       ;; before post-command-hook.  Prefix commands rely on the previous
       ;; command's value while they run.

@@ -4044,7 +4044,16 @@ Host Emacs keeps its own commands.  Editor semantics remain in this module."
       "Toggle column number display."
       (interactive "P")
       (save-match-data
-        (funcall emacs-edit--column-number-mode-original arg)))))
+        (let ((interactivep
+             (or (called-interactively-p 'interactive)
+                 (and (boundp 'emacs-command-loop--called-interactively)
+                      (eq emacs-command-loop--called-interactively
+                          'column-number-mode)))))
+        (save-match-data
+          (funcall emacs-edit--column-number-mode-original arg)
+          (when interactivep
+            (message "Column-Number mode %sabled"
+                     (if column-number-mode "en" "dis")))))))))
 (defvar emacs-edit--size-indication-mode-original nil)
 (when (and (fboundp 'size-indication-mode)
            (null emacs-edit--size-indication-mode-original))

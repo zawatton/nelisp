@@ -57,7 +57,8 @@
 
 (defun emacs-command-loop-builtins--install-function-p (symbol)
   "Return non-nil when SYMBOL should be installed as an unprefixed bridge."
-  (or (and (memq symbol '(sit-for sleep-for input-pending-p kill-emacs))
+  (or (and (memq symbol '(sit-for sleep-for input-pending-p kill-emacs
+                           call-interactively))
            (fboundp 'nelisp--write-stdout-bytes))
       (not (boundp 'emacs-version))
       (get symbol 'emacs-stub-bulk)
@@ -352,7 +353,7 @@ KEYS, when non-nil, must be a vector of invoking events."
                                     arg)))))
             (setq rest (cdr rest)))
           (setq command-history (cons entry command-history))))
-	(apply #'funcall-interactively function args))))
+	(apply #'emacs-command-loop-funcall-interactively function args))))
 
 (when (emacs-command-loop-builtins--install-function-p 'funcall-interactively)
   (defalias 'funcall-interactively
