@@ -1,0 +1,18 @@
+;;; par-cxelisp1-cl-member-if-not.el --- cl-member-if-not parity -*- lexical-binding: t; -*-
+(require 'cl-lib)
+(dolist (form '((cl-member-if-not #'numberp '(1 a 2 b))
+                (cl-member-if-not #'symbolp '(1 a 2 b))
+                (cl-member-if-not #'numberp '(1 2 3))
+                (cl-member-if-not #'numberp nil)
+                (cl-member-if-not #'null '(a nil b))
+                (cl-member-if-not #'numberp '((a . 1) (b . x) (c . 2)) :key #'cdr)
+                (cl-member-if-not #'numberp '((a . 1) (b . 2)) :key #'cdr)
+                (cl-member-if-not #'numberp '(1 a 2) :key #'identity)
+                (cl-member-if-not #'numberp '(1 a 2) :unknown t)
+                (cl-member-if-not #'numberp '(1 a . b))
+                (cl-member-if-not #'numberp [1 a 2])
+                (cl-member-if-not #'numberp 42)))
+  (prin1 (condition-case err
+             (list form (eval form))
+           (error (list form 'error (car err) (cdr err)))))
+  (terpri))
