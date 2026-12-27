@@ -1,0 +1,18 @@
+;;; par-cxelisp1-cl-rassoc-if-not.el --- cl-rassoc-if-not parity -*- lexical-binding: t; -*-
+(require 'cl-lib)
+(dolist (form '((cl-rassoc-if-not #'numberp '((a . 1) (b . x) (c . 2)))
+                (cl-rassoc-if-not #'symbolp '((a . x) (b . 2)))
+                (cl-rassoc-if-not #'null '((a . nil) (b . x)))
+                (cl-rassoc-if-not #'numberp nil)
+                (cl-rassoc-if-not #'numberp '((a . 1) (b . 2)))
+                (cl-rassoc-if-not #'numberp '((a . x) (b . 2)) :key #'cdr)
+                (cl-rassoc-if-not #'numberp '((a 1) (b x)) :key #'cadr)
+                (cl-rassoc-if-not #'stringp '((a . "x") (b . 2)) :key #'cdr)
+                (cl-rassoc-if-not #'numberp '((a . 1) (b . y)) :key #'cdr)
+                (cl-rassoc-if-not #'numberp '((a . x) . bad))
+                (cl-rassoc-if-not #'numberp 42)
+                (cl-rassoc-if-not #'numberp '((a . 1)) :unknown t)))
+  (prin1 (condition-case err
+             (list form (eval form))
+           (error (list form 'error (car err) (cdr err)))))
+  (terpri))

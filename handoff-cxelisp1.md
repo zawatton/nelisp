@@ -709,3 +709,6 @@ Added a dedicated `cl-assoc-if-not` row from GNU `cl-seq.el`. Twelve guarded cal
 
 
 Added `cl-rassoc-if` parity from GNU `cl-seq.el`: twelve guarded calls cover cdr predicates, empty/no match, `:key`, dotted alists and invalid types/keywords. Golden is stable; runtime matches 12/12. Focused tally: 1394 compared, 1384 equal, 10 left in the evaluator error-data group, seven owner fixes. Next: `cl-rassoc-if-not`.
+
+
+Added `cl-rassoc-if-not` parity from GNU `cl-seq.el`; twelve guarded calls cover negated cdr predicates, empty/no match, `:key`, dotted alists and invalid types/keywords. Golden is stable, runtime matches 12/12. Focused tally: 1406 compared, 1396 equal, 10 left in the shared evaluator error-data group, seven owner fixes. Next: continue remaining public cl-seq functions.
