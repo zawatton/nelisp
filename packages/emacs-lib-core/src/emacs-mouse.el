@@ -109,9 +109,12 @@ classification and position construction; frontends supply transport only."
       (error "Window-system position coordinates are unavailable"))))
 
 
-(defsubst mouse-movement-p (object)
+(defun mouse-movement-p (&rest arguments)
   "Return non-nil if OBJECT is a mouse movement event."
-  (eq (car-safe object) 'mouse-movement))
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list '(1 . 1) (length arguments))))
+  (eq (car-safe (car arguments)) 'mouse-movement))
 
 (defun emacs-mouse-track (event)
   "Update an active drag without reading transport or blocking input."
