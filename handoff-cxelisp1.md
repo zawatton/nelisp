@@ -776,3 +776,5 @@ Added `cl-describe-type` batch-error row from GNU `cl-extra.el`. Ten guarded unk
 Fixed `cl-gensym` at its Lisp owner after reading GNU 31.1 `cl-macs.el`: it now returns fresh uninterned symbols, uses integer prefixes without advancing the counter, and falls back to `G` for non-string/non-integer prefixes. Anvil golden stable; 12/12 runtime rows match. Focused tally: 1656 compared, 1631 equal, 25 left, 8 owner fixes. Next: test remaining public cl-macs names, then the requested libraries.
 
 Added `cl-gentemp` coverage from GNU `cl-macs.el`: 11 calls cover default/custom prefixes, existing-name collisions, unusual prefixes and counter progression. Golden is stable; 11/11 match. Focused tally: 1667 compared, 1642 equal, 25 left, 8 owner fixes. Next: continue public cl-macs and other requested families.
+
+Added `cl-typep` coverage based on GNU 31.1 `cl-macs.el`: 17 guarded calls cover atomic and compound types, ranges, predicate types and unknown type data. Stable golden; 17/17 match. Focused tally: 1684 compared, 1659 equal, 25 left, 8 owner fixes. Next: continue uncovered cl-macs and requested package functions.

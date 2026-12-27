@@ -1,0 +1,13 @@
+;;; par-cxelisp1-cl-typep.el --- cl-typep parity -*- lexical-binding: t; -*-
+(require 'cl-lib)
+(defun cxelisp-typep-call (value type)
+  (condition-case err (list 'ok (cl-typep value type))
+    (error (list 'error (car err) (cdr err)))))
+(dolist (case '((nil null) (nil t) (1 integer) (1.5 number) ("x" string)
+                ((1 2) list) ([1 2] vector) ("x" sequence) (3 (integer 1 4))
+                (4 (integer 1 4)) (3 (member 2 3 4)) (3 (eql 3))
+                (3 (satisfies numberp)) (3 (or string integer))
+                ("a" (and string (satisfies stringp))) (3 (not string))
+                (3 cxelisp-missing-type)))
+  (prin1 (list case (cxelisp-typep-call (car case) (cadr case))))
+  (terpri))
