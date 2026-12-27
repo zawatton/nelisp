@@ -468,6 +468,16 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
             (list '(3 . 3) (length arguments))))
   (apply emacs-process-builtins--original-start-process-shell-command arguments))
 
+(defvar emacs-process-builtins--original-start-file-process
+  (and (fboundp 'start-file-process)
+       (symbol-function 'start-file-process)))
+(defun start-file-process (&rest arguments)
+  "Start PROGRAM with ARGS, allowing file name handlers."
+  (when (< (length arguments) 3)
+    (signal 'wrong-number-of-arguments
+            (list '(3 . 3) (length arguments))))
+  (apply emacs-process-builtins--original-start-file-process arguments))
+
 (defvar emacs-process-builtins--original-start-file-process-shell-command
   (and (fboundp 'start-file-process-shell-command)
        (symbol-function 'start-file-process-shell-command)))
