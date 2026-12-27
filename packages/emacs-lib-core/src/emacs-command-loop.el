@@ -4744,6 +4744,16 @@ in app/session glue)."
             (list '(0 . 0) (length arguments))))
   (apply emacs-command-loop--original-undefined arguments))
 
+(defvar emacs-command-loop--original-universal-argument
+  (and (fboundp 'universal-argument)
+       (symbol-function 'universal-argument)))
+(defun universal-argument (&rest arguments)
+  "Begin a numeric argument for the following command."
+  (unless (= (length arguments) 0)
+    (signal 'wrong-number-of-arguments
+            (list '(0 . 0) (length arguments))))
+  (apply emacs-command-loop--original-universal-argument arguments))
+
 (defvar emacs-command-loop--original-digit-argument
   (and (fboundp 'digit-argument) (symbol-function 'digit-argument)))
 (defvar emacs-command-loop--original-negative-argument

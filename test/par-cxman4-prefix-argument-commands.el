@@ -5,7 +5,9 @@
       (insert-file-contents
        (expand-file-name "../packages/emacs-lib-core/src/emacs-command-loop.el"
                          (file-name-directory test-file)))
-      (dolist (name '("emacs-command-loop--original-digit-argument"
+      (dolist (name '("emacs-command-loop--original-universal-argument"
+                      "universal-argument"
+                      "emacs-command-loop--original-digit-argument"
                       "emacs-command-loop--original-negative-argument"
                       "digit-argument" "negative-argument"))
         (goto-char (point-min))
@@ -24,6 +26,7 @@
         (fset 'universal-argument--mode (lambda (&rest _) nil))
         (prin1
          (list
+          (let ((prefix-arg nil)) (universal-argument) prefix-arg)
           (let ((prefix-arg nil) (last-command-event ?7))
             (digit-argument nil) prefix-arg)
           (let ((prefix-arg 4) (last-command-event ?0))
@@ -31,7 +34,8 @@
           (cxman4-arg-capture #'digit-argument)
           (let ((prefix-arg 3)) (negative-argument 3) prefix-arg)
           (let ((prefix-arg '-)) (negative-argument '-) prefix-arg)
-          (cxman4-arg-capture #'negative-argument nil nil)))
+          (cxman4-arg-capture #'negative-argument nil nil)
+          (cxman4-arg-capture #'universal-argument 1)))
         (terpri))
     (fset 'prefix-command-preserve-state old-preserve)
     (fset 'universal-argument--mode old-mode)))

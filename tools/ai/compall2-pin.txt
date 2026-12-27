@@ -559,3 +559,4 @@ minibuffer-prompt-end
 undefined
 digit-argument
 negative-argument
+universal-argument
