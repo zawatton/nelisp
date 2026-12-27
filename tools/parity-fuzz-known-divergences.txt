@@ -14,6 +14,12 @@
 # fix the divergence or justify it in the commit.  A listed name the
 # name the host Emacs lacks (oracle gap) or whose calls all abort is neither
 # new nor stale.
+#
+# Host-dependent entries: acos asin atan cos sin tan.  On the CI runner
+# (ubuntu-26.04) all 3 cases of each disagree; the runtime answers
+# (nelisp-unsupported-primitive acos) where its libm call does not work.
+# On Debian 13 (glibc 2.41) they agree, so a local run reports exactly
+# these six as stale.  Keep them until the libm call works on the runner.
 Snarf-documentation
 abbrev-mode
 abort-if-file-too-large
