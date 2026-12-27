@@ -10746,7 +10746,18 @@
              (nr root))
         (seq
          (if (= cut-first 1) (setq nr (nl_tpw_cut nr s stk)) 0)
-         (if (if (/= nr 0) (= cut-last 1) 0) (setq nr (nl_tpw_cut nr e stk)) 0)
+         (if (if (/= nr 0) (= cut-last 1) 0)
+             ;; The part before E gets the copy (GNU split_interval_left):
+             ;; exchange the two lists, so that one which the caller holds
+             ;; for a position from E on keeps its contents.
+             (seq (setq nr (nl_tpw_cut nr e stk))
+                  (if (= nr 0) 0
+                    (let* ((l (nl_tpw_at nr 0 (- e 1) out))
+                           (r (nl_tpw_at nr 0 e out))
+                           (p (nl_tp_slot r 3)))
+                      (seq (nl_tp_vset r 3 (nl_tp_slot l 3))
+                           (nl_tp_vset l 3 p)))))
+           0)
          (if (= nr 0) 0
            (if (= op 4) (nl_tpw_replace nr s e a)
              (seq (nl_tpw_apply nr 0 s e op a b) nr))))))

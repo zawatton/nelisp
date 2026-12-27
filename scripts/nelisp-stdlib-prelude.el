@@ -15517,6 +15517,20 @@ K is already a boundary or outside the tree."
     (let* ((found (nelisp--tp-find root k nelisp--tp-fsbox))
            (fs (aref nelisp--tp-fsbox 0)))
       (nelisp--tp-cut-found root k found fs))))
+
+(defun nelisp--tp-cut-end (root e)
+  "`nelisp--tp-cut' for the END of a range which is about to be changed.
+E is inside an interval.  As GNU split_interval_left with copy_properties, the
+part before E is the one which gets the copy: a list which `text-properties-at'
+returned for a position from E on keeps its identity and its contents."
+  (setq root (nelisp--tp-cut root e))
+  (let* ((left (nelisp--tp-find root (1- e) nelisp--tp-fsbox))
+         (right (nelisp--tp-find root e nelisp--tp-fsbox))
+         (copy (aref right 3)))
+    (aset right 3 (aref left 3))
+    (aset left 3 copy))
+  root)
+
 (unless (fboundp 'nelisp--tp-attach)
   (fset 'nelisp--tp-attach (symbol-function 'nelisp--tp-attach-reference)))
 
@@ -15847,10 +15861,7 @@ existing value as add-face-text-property does.  Return (NEW-ROOT . CHANGED)."
                          (not (nelisp--tp-has-all props (aref last 3))))))
       (when (and first-lacks (< fs s)) (setq root (nelisp--tp-cut-found root s first fs)))
       (when (and last-lacks (> le e))
-        ;; Cutting FIRST at S changes the node that contains E when FIRST is LAST.
-        (setq root (if (and first-lacks (< fs s) (eq first last))
-                       (nelisp--tp-cut root e)
-                     (nelisp--tp-cut-found root e last ls)))))
+        (setq root (nelisp--tp-cut-end root e))))
     (setq changed (if mode
                       (nelisp--tp-span-reference root s e props mode)
                     (nelisp--tp-span root s e props)))
@@ -15893,7 +15904,7 @@ when PLISTP, else a list of properties.  Return (NEW-ROOT . CHANGED)."
            (last-has (if (eq first last) first-has
                        (nelisp--tp-has-some keys (aref last 3) plistp))))
       (when (and first-has (< fs s)) (setq root (nelisp--tp-cut root s)))
-      (when (and last-has (> le e)) (setq root (nelisp--tp-cut root e))))
+      (when (and last-has (> le e)) (setq root (nelisp--tp-cut-end root e))))
     (nelisp--tp-do-span (nd st root s e stop)
       (when (nelisp--tp-remove-props keys plistp nd)
         (setq changed t)))
