@@ -36,6 +36,7 @@
 #   (thread-last 5 (+ 3) (* 2))                               -> 16
 #   (string-join '("a" "b" "c") "-")                          -> "a-b-c"
 # All nine remaining entries: identical on this build and on host Emacs 31.1.
+hash-table-contains-p|scripts/nelisp-stdlib-prelude.el|native helper for the time before subr-x is loaded; probed against GNU Emacs 31.1 on 2026-12-27: 3 calls, all equal
 named-let|scripts/nelisp-stdlib-prelude.el|pre-existing NeLisp subr-x-shaped helper, verified byte-for-byte vs Emacs 31.1 (measured before vendor/emacs-lisp/emacs-lisp/subr-x.el existed, per vendor/README.md's load-path-ordering note)
 
 # S5 core/API boundary review (2026-09-30).  These are bootstrap-owned
@@ -61,6 +62,7 @@ regexp-opt|scripts/nelisp-stdlib-prelude.el|Core bootstrap regexp compiler primi
 regexp-opt-charset|scripts/nelisp-stdlib-prelude.el|Core regexp compiler helper is used by the bootstrap regexp-opt implementation; GNU regexp-opt.el remains explicitly require-able.
 regexp-opt-group|scripts/nelisp-stdlib-prelude.el|Core regexp compiler helper is used by the bootstrap regexp-opt implementation; GNU regexp-opt.el remains explicitly require-able.
 setf|lisp/nelisp-cl-macros.el|Core generalized-variable macro expansion is required while loading core/compiler forms; GNU cl-macs.el remains explicitly require-able.
+time-to-seconds|scripts/nelisp-stdlib-prelude.el|GNU has the same alias of float-time; probed against GNU Emacs 31.1 on 2026-12-27: 3 calls, all equal
 with-no-warnings|lisp/nelisp-stdlib-eval-special.el|Core compiler declaration form is parsed during bootstrap; GNU packages use it as source syntax.
 with-suppressed-warnings|lisp/nelisp-stdlib-eval-special.el|Core compiler declaration form is parsed during bootstrap; GNU packages use it as source syntax.
 
