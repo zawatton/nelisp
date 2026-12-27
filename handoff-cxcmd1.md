@@ -1305,3 +1305,9 @@ gamma delta
 - The project replay after project-list path refresh similarly clears the bake-HOME error but leaves match-data differences for four project commands. Keep these as open behavior differences, not skips.
 - Next: isolate whether the remaining match/paragraph state is from command implementations or runtime match-data/mode primitives, then add only a row after the behavior matches. Focused suite remains 307 compared, 307 equal, 0 left; fixed comparison rows 57.
 - anvil: `file-read` inspected the installed `etc/DEBUG`; `nested-defun-list` showed GNU and vendored `outline-mode` macro bodies are sourced equivalently. Targeted resource experiments exposed the first differing fields; no Anvil patch.
+
+## Repeated file-local outline state mismatch (2026-12-27)
+
+- Minimal command: `view-emacs-debugging` opens the installed `etc/DEBUG`. Text/error output now matches after the data-root fix, but runtime ends with `MATCH (0 0 0 0)` vs GNU `(15 35 15 33)` and `paragraph-separate` has an extra `outline-regexp` suffix. The same pattern affects `view-emacs-problems`; `view-emacs-todo` only differs in match data.
+- Tried both the default text-mode fixture and an empty fundamental-mode fixture. Both reproduce the state mismatch, so the fixture change was reverted and no comparison row was kept. GNU and vendored `outline-mode` source are aligned; next source owner to inspect is file-local mode application (`view-file`/`hack-local-variables`) and its ordering with `outline-mode`.
+- anvil: `nested-defun-read` read GNU `view-emacs-problems`/`view-help-file`; `file-read` inspected `DEBUG`; `nested-defun-list` showed outline macro source equivalence. Two fixture attempts failed to remove the mismatch, recorded here. No Anvil defect or patch.
