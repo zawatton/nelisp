@@ -236,7 +236,9 @@ The result contains `:status', `:message', and `:edit'."
 (defvar undo-auto--this-command-amalgamating)
 
 (defun emacs-edit--self-insert-overwrite (beg c n)
-  "Clear and pad the columns for N copies of C to overwrite at BEG."
+  "Overwrite at BEG with N copies of C, if there is anything to replace.
+Return non-nil when the characters have been inserted, leaving point
+after them; otherwise the caller inserts as usual."
   (let ((end beg)
         (padding 0))
     (if (eq overwrite-mode 'overwrite-mode-binary)
@@ -263,15 +265,22 @@ The result contains `:status', `:message', and `:edit'."
                       column (+ column width))
                 (when (> column target)
                   (setq padding (- column target)))))))))
-    (let ((deleted (buffer-substring beg end)))
-      (delete-region beg end)
-      (when (fboundp 'emacs-undo-record-delete)
-        (emacs-undo-record-delete deleted beg)))
-    (when (> padding 0)
-      (insert-char ?\s padding t)
+    (if (= end beg)
+        nil
+      ;; insdel.c replace_range records the insertion, after the old text,
+      ;; before the deletion of that text.
+      (goto-char end)
+      (insert-char c n t)
+      (when (> padding 0)
+        (insert-char ?\s padding t))
       (when (fboundp 'emacs-undo-record-insert)
-        (emacs-undo-record-insert beg (point))))
-    (goto-char beg)))
+        (emacs-undo-record-insert end (point)))
+      (let ((deleted (buffer-substring beg end)))
+        (delete-region beg end)
+        (when (fboundp 'emacs-undo-record-delete)
+          (emacs-undo-record-delete deleted beg)))
+      (goto-char (+ beg n))
+      t)))
 
 (defmacro emacs-edit--modification-tick ()
   "Read the current text and property tick for abbrev amalgamation."
@@ -285,62 +294,118 @@ The result contains `:status', `:message', and `:edit'."
            (+ (nelisp-buffer-tick buffer) (if owner (aref owner 9) 0)))
        (buffer-modified-tick))))
 
+;; The values `nelisp--self-insert-usual' reads, in the order it expects them.
+(defvar files--undo-auto-amalgamate-definition nil)
+(defconst emacs-edit--self-insert-gate
+  (vector emacs-buffer-builtins--edit-gate
+          'last-command-event 'overwrite-mode 'abbrev-mode
+          'auto-fill-function 'auto-fill-chars 'font-lock-mode
+          'emacs-font-lock--state :dirty 'undo-auto--last-boundary-cause
+          'undo-auto--this-command-amalgamating 'this-command 'last-command
+          'amalgamating-undo-limit
+          'emacs-buffer-builtins--run-before-change
+          'emacs-buffer-builtins--run-after-change
+          'emacs-edit--self-insert-hooked))
+
+(defun emacs-edit--self-insert-hooked (c)
+  "Insert C where `nelisp--self-insert-usual' cannot any more.
+It has run `before-change-functions', which left a state its insertion
+does not handle; the rest of the change is done here."
+  (let ((beg (point)))
+    (let ((inhibit-modification-hooks t))
+      (insert-char c 1 t)
+      (when (fboundp 'emacs-undo-record-insert)
+        (emacs-undo-record-insert beg (point))))
+    (emacs-buffer-builtins--run-after-change beg (point) 0)
+    (when (and (or (bound-and-true-p font-lock-mode)
+                   (and (boundp 'emacs-font-lock--state)
+                        (gethash (current-buffer) emacs-font-lock--state)))
+               (fboundp 'emacs-font-lock-mark-dirty-region))
+      (emacs-font-lock-mark-dirty-region beg (point)))))
+
 (defun emacs-edit--self-insert-command (n char)
   "Insert CHAR N times in the current buffer, running insertion hooks."
-  (unless (fixnump n)
-    (signal 'wrong-type-argument (list 'fixnump n)))
-  (when char
-    (setq last-command-event char))
-  (when (< n 0)
-    (error "Negative repetition argument %d" n))
-  ;; cmds.c calls this even when N is zero or the event isn't a character.
-  (when (and (< n 2) (fboundp 'undo-auto-amalgamate))
-    (undo-auto-amalgamate))
-  (let ((c (or char last-command-event))
-        (boundary nil)
-        (skip nil))
-    (cond
-     ((not (characterp c)) (ding))
-     ((emacs-edit--pure-buffer-p)
-      (let ((remaining n))
-        (while (> remaining 0)
-          (emacs-edit-self-insert-direct c)
-          (setq remaining (1- remaining)))))
-     (t
-      (when (and (> n 0) buffer-read-only (not inhibit-read-only))
-        (barf-if-buffer-read-only))
-      (when (and (bound-and-true-p abbrev-mode)
-                 (not (eq (char-syntax c) ?w))
-                 (eq (char-syntax (preceding-char)) ?w))
-        (let* ((tick (emacs-edit--modification-tick))
-               (abbrev (expand-abbrev))
-               (hook (and abbrev (symbolp abbrev) (symbol-function abbrev))))
-          (setq skip (and hook (symbolp hook) (get hook 'no-self-insert))
-                boundary (not (= (emacs-edit--modification-tick) tick)))))
-      (unless skip
-        (let ((beg (point)))
-          (when (and (> n 0) (< beg (point-max))
-                     (emacs-edit-overwrite-mode-active-p))
-            (emacs-edit--self-insert-overwrite beg c n)
-            (setq boundary t))
-          (insert-char c n t)
-          (when (fboundp 'emacs-undo-record-insert)
-            (emacs-undo-record-insert beg (point)))
-          ;; Fill on the previous line when the inserted character is LF.
-          (when (and (bound-and-true-p auto-fill-function)
-                     (if (and (boundp 'auto-fill-chars) (char-table-p auto-fill-chars))
-                         (aref auto-fill-chars c)
-                       (memq c '(?\s ?\n))))
-            (when (eq c ?\n) (goto-char (1- (point))))
-            (when (internal-auto-fill) (setq boundary t))
-            (when (and (eq c ?\n) (< (point) (point-max)))
-              (goto-char (1+ (point)))))
-          (when (fboundp 'emacs-font-lock-mark-dirty-region)
-            (emacs-font-lock-mark-dirty-region beg (point)))))))
-    (when (and (characterp c) (not skip) (bound-and-true-p post-self-insert-hook))
-      (run-hooks 'post-self-insert-hook))
-    (when (and boundary (not skip))
-      (setq undo-auto--this-command-amalgamating nil)))
+  (if (and files--undo-auto-amalgamate-definition
+           (eq (symbol-function 'undo-auto-amalgamate)
+               files--undo-auto-amalgamate-definition)
+           (eq (symbol-function 'undo-auto--undoable-change)
+               files--undo-auto-change-definition)
+           (eq (symbol-function 'undo-auto--boundary-ensure-timer)
+               files--undo-auto-timer-definition)
+           (not (and (bound-and-true-p nelisp-ec--current-buffer)
+                     (emacs-edit--pure-buffer-p)))
+           (nelisp--self-insert-usual n char nelisp--current-buffer
+                                      emacs-edit--self-insert-gate))
+      (when (bound-and-true-p post-self-insert-hook)
+        (run-hooks 'post-self-insert-hook))
+      ;; `fixnump', `characterp' and the two predicates below are written out:
+      ;; a call costs over 1,000 instructions for every typed character.
+      (unless (and (integerp n)
+                   (>= n most-negative-fixnum) (<= n most-positive-fixnum))
+        (signal 'wrong-type-argument (list 'fixnump n)))
+      (when char
+        (setq last-command-event char))
+      (when (< n 0)
+        (error "Negative repetition argument %d" n))
+      ;; cmds.c calls this even when N is zero or the event isn't a character.
+      (when (and (< n 2) (fboundp 'undo-auto-amalgamate))
+        (undo-auto-amalgamate))
+      (let ((c (or char last-command-event))
+            (boundary nil)
+            (skip nil))
+        (cond
+         ((not (and (integerp c) (>= c 0) (<= c #x3fffff))) (ding))
+         ((and (bound-and-true-p nelisp-ec--current-buffer)
+               (emacs-edit--pure-buffer-p))
+          (let ((remaining n))
+            (while (> remaining 0)
+              (emacs-edit-self-insert-direct c)
+              (setq remaining (1- remaining)))))
+         (t
+          (when (and (> n 0) buffer-read-only (not inhibit-read-only))
+            (barf-if-buffer-read-only))
+          (when (and (bound-and-true-p abbrev-mode)
+                     (not (eq (char-syntax c) ?w))
+                     (eq (char-syntax (preceding-char)) ?w))
+            (let* ((tick (emacs-edit--modification-tick))
+                   (abbrev (expand-abbrev))
+                   (hook (and abbrev (symbolp abbrev) (symbol-function abbrev))))
+              (setq skip (and hook (symbolp hook) (get hook 'no-self-insert))
+                    boundary (not (= (emacs-edit--modification-tick) tick)))))
+          (unless skip
+            (let ((beg (point)))
+              (unless (and (> n 0) (< beg (point-max))
+                           overwrite-mode
+                           (not (eq overwrite-mode 'nelisp--unbound-marker))
+                           (progn (setq boundary t)
+                                  (emacs-edit--self-insert-overwrite beg c n)))
+                ;; cmds.c inserts through the edit protocol, not through
+                ;; `insert-char'; the native edit records its own undo entry.
+                (unless (and (fboundp 'emacs-buffer-builtins--self-insert)
+                             (emacs-buffer-builtins--self-insert c n))
+                  (insert-char c n t)
+                  (when (fboundp 'emacs-undo-record-insert)
+                    (emacs-undo-record-insert beg (point)))))
+              ;; Fill on the previous line when the inserted character is LF.
+              (when (and (bound-and-true-p auto-fill-function)
+                         (if (and (boundp 'auto-fill-chars) (char-table-p auto-fill-chars))
+                             (aref auto-fill-chars c)
+                           (memq c '(?\s ?\n))))
+                (when (eq c ?\n) (goto-char (1- (point))))
+                (when (internal-auto-fill) (setq boundary t))
+                (when (and (eq c ?\n) (< (point) (point-max)))
+                  (goto-char (1+ (point)))))
+              ;; A buffer that font lock never touched has nothing to redo.
+              (when (and (or (bound-and-true-p font-lock-mode)
+                             (and (boundp 'emacs-font-lock--state)
+                                  (gethash (current-buffer) emacs-font-lock--state)))
+                         (fboundp 'emacs-font-lock-mark-dirty-region))
+                (emacs-font-lock-mark-dirty-region beg (point)))))))
+        (when (and (integerp c) (>= c 0) (<= c #x3fffff)
+                   (not skip) (bound-and-true-p post-self-insert-hook))
+          (run-hooks 'post-self-insert-hook))
+        (when (and boundary (not skip))
+          (setq undo-auto--this-command-amalgamating nil))))
   nil)
 
 (when (emacs-edit-builtins--install-function-p 'self-insert-command)
@@ -352,7 +417,30 @@ Run `post-self-insert-hook' once after the insertion, even when N is zero."
     (interactive "p")
     (emacs-edit--self-insert-command n char)))
 
-;; GNU 31.1 simple.el `newline', unchanged: it inserts through
+(defvar emacs-edit--newline-margin-functions nil
+  "The standard indentation functions used by the quiet newline case.")
+
+(defun emacs-edit--capture-newline-margin-functions (&optional file)
+  "Capture the GNU indentation helpers once indent has loaded.
+FILE is the name just loaded, or nil when inspecting startup history."
+  (unless emacs-edit--newline-margin-functions
+    (let ((regexp (load-history-regexp "indent")))
+      (when (if file (string-match-p regexp file)
+              (load-history-filename-element regexp))
+        (setq emacs-edit--newline-margin-functions
+              (vector (symbol-function 'move-to-left-margin)
+                      (symbol-function 'current-left-margin)
+                      (symbol-function 'looking-at)
+                      (symbol-function 'get-text-property))))))
+  (when emacs-edit--newline-margin-functions
+    (remove-hook 'after-load-functions
+                 #'emacs-edit--capture-newline-margin-functions)))
+
+(emacs-edit--capture-newline-margin-functions)
+(unless emacs-edit--newline-margin-functions
+  (add-hook 'after-load-functions #'emacs-edit--capture-newline-margin-functions))
+
+;; Like GNU 31.1 simple.el `newline', this inserts through
 ;; `self-insert-command', so the newline inherits sticky properties
 ;; (insert-and-inherit), auto-fill and abbrevs run, and an interactive call
 ;; runs `post-self-insert-hook' (`electric-indent-mode' indents the new line).
@@ -367,32 +455,54 @@ Run `post-self-insert-hook' once after the insertion, even when N is zero."
          (last-command-event ?\n)
          (inhibit-auto-fill (or (bound-and-true-p inhibit-auto-fill) arg))
          (arg (prefix-numeric-value arg))
-         (procsym (make-symbol "newline-postproc"))
+         (procsym (and interactive (make-symbol "newline-postproc")))
          (postproc
           (lambda ()
-            (remove-hook 'post-self-insert-hook procsym t)
+            (when procsym
+              (remove-hook 'post-self-insert-hook procsym t))
             (if (bound-and-true-p use-hard-newlines)
                 (set-hard-newline-properties
                  (- (point) arg) (point)))
             (save-excursion
               (goto-char beforepos)
               (beginning-of-line)
-              (and (looking-at "[ \t]+$")
+              (and (not (and (not procsym)
+                             (eolp)
+                             emacs-edit--newline-margin-functions
+                             (eq (symbol-function 'looking-at)
+                                 (aref emacs-edit--newline-margin-functions 2))))
+                   (looking-at "[ \t]+$")
                    (> (current-left-margin) 0)
                    (delete-region (point)
                                   (line-end-position))))
             (or was-page-start
-                (move-to-left-margin nil t)))))
-    (fset procsym postproc)
+                ;; On an empty final line the standard margin code has
+                ;; nothing to fix if no left margin is in effect.
+                (unless (and (not procsym)
+                             (eobp)
+                             (eq (char-before) ?\n)
+                             (eq left-margin 0)
+                             (not (minibufferp))
+                             emacs-edit--newline-margin-functions
+                             (eq (symbol-function 'move-to-left-margin)
+                                 (aref emacs-edit--newline-margin-functions 0))
+                             (eq (symbol-function 'current-left-margin)
+                                 (aref emacs-edit--newline-margin-functions 1))
+                             (eq (symbol-function 'get-text-property)
+                                 (aref emacs-edit--newline-margin-functions 3))
+                             (not (get-text-property (1- (point)) 'left-margin)))
+                  (move-to-left-margin nil t))))))
     (if (not interactive)
         (let ((post-self-insert-hook (list postproc)))
           (self-insert-command arg))
+      (fset procsym postproc)
       (unwind-protect
           (progn
             (add-hook 'post-self-insert-hook procsym nil t)
             (self-insert-command arg))
         (remove-hook 'post-self-insert-hook procsym t))))
   nil)
+
 
 (when (emacs-edit-builtins--install-function-p 'newline)
   (defun newline (&optional n interactive)
@@ -401,7 +511,7 @@ Native commands use `current-buffer' and its change hooks/undo.  The shared
 pure-buffer adapter records changes in its ec-buffer undo history."
     (interactive "*P\np")
     (let ((count (prefix-numeric-value n)))
-      (when (< count 0) (error "Negative repetition argument %d" count))
+      (when (< count 0) (error "Repetition argument has to be non-negative"))
       (if (not (emacs-edit--pure-buffer-p))
           (emacs-edit--gnu-newline n interactive)
         (let ((beg (nelisp-ec-point)))
@@ -3177,37 +3287,35 @@ if all requested words were traversed, nil at a buffer or field edge."
 ;; F426: the native `forward-word' declines to the Lisp scan whenever the
 ;; global, monotone `emacs-buffer--char-props-seen' is set, and image boot
 ;; sets it, so every call paid the Lisp scan.  Fields come only from text
-;; properties and overlays, so a buffer whose sidecar holds neither can run
-;; the native leaf with the flag bound to nil.  The test is O(1), the same
-;; one the `buffer-substring' fast path uses.  Every other decline reason
-;; of the native leaf (non-ASCII, `words-include-escapes', ...) is unchanged.
-;; Limitation: the native scan may decline to the Lisp scan with the flag
-;; bound to nil; a boundary callback that creates the first property
-;; interval of the session would have its global flag write undone on exit
-;; (the per-buffer test still sees the sidecar, so only a direct caller of
-;; the private native subr is affected).
+;; properties and overlays, so `nelisp--forward-word-gated' runs the native
+;; leaf when the current buffer holds neither (the record and the sidecar;
+;; an O(1) test), and reads the gate variables through a symbol vector
+;; instead of by name.  Nothing is bound.  When it declines, the plain native
+;; `forward-word' runs and keeps every decline reason as before.
 (defvar emacs-buffer--char-props-seen)
 (defvar emacs-edit--forward-word-wrapper nil
   "The installed per-buffer `forward-word' wrapper object, or nil.")
 (defvar emacs-edit--forward-word-native nil
   "The native `forward-word' subr kept under a private name (F426).")
 
+(defconst emacs-edit--forward-word-gate
+  [parse-sexp-lookup-properties words-include-escapes
+     find-word-boundary-function-table word-separating-categories
+     emacs-syntax-table--current emacs-syntax-table--buffer-local
+     emacs-syntax-table--standard-char-table emacs-buffer--char-props-seen
+     default-text-properties char-property-alias-alist emacs-buffer--state]
+  "The variables `nelisp--forward-word-gated' reads, in the order it expects them.")
+
 (defun emacs-edit--forward-word-perbuf (&optional arg)
   "Move point forward ARG words; like `forward-word'.
-Runs the native scan with the global property flag cleared when the current
-buffer has no text-property intervals and no overlays.  Overlays live only in
-the buffer record (`nelisp-buffer-overlays', an interval tree or nil), not in
-the emacs-buffer sidecar; text properties are checked in both stores."
-  (let ((ext (gethash (current-buffer) emacs-buffer--state)))
-    ;; Bind only when the global flag is set: binding an already-nil flag would
-    ;; drop a first-property write made during the call at unbind.
-    (if (and emacs-buffer--char-props-seen
-             (or (null ext) (null (emacs-buffer--ext-text-props ext)))
-             (null (nelisp-buffer-overlays nelisp--current-buffer))
-             (null (nelisp-buffer-text-properties nelisp--current-buffer)))
-        (let ((emacs-buffer--char-props-seen nil))
-          (funcall emacs-edit--forward-word-native arg))
-      (funcall emacs-edit--forward-word-native arg))))
+The native scan reads its variables through `emacs-edit--forward-word-gate'
+and itself checks that the current buffer has no text properties and no
+overlays.  When it declines, nothing was done and the native `forward-word'
+scans as usual."
+  (let ((value (nelisp--forward-word-gated arg emacs-edit--forward-word-gate)))
+    (if (eq value 0)
+        (funcall emacs-edit--forward-word-native arg)
+      value)))
 
 (let ((cur (and (fboundp 'forward-word) (symbol-function 'forward-word))))
   (cond
@@ -3222,8 +3330,7 @@ the emacs-buffer sidecar; text properties are checked in both stores."
          (fboundp 'nelisp--forward-word-reference)
          (boundp 'emacs-buffer--char-props-seen)
          (boundp 'emacs-buffer--state)
-         (fboundp 'nelisp-buffer-overlays)
-         (fboundp 'nelisp-buffer-text-properties)
+         (fboundp 'nelisp--forward-word-gated)
          (not (eq cur (symbol-function 'emacs-edit--forward-word-lisp)))
          (not (eq cur (symbol-function 'nelisp--forward-word-reference))))
     (setq emacs-edit--forward-word-native cur)
@@ -3405,14 +3512,10 @@ skip the kill entirely."))
     "Text properties to discard when yanking, or t to discard all of them."))
 
 (unless (boundp 'yank-handled-properties)
-  ;; GNU Emacs ships three handlers here (`yank-handler', `font-lock-face'
-  ;; and `category').  None of them is ported, so an empty list is the
-  ;; accurate statement of what this substrate does with yanked properties.
-  ;; Naming the handlers anyway would put void functions in a list that
-  ;; `insert-for-yank' walks.
-  (defvar yank-handled-properties nil
-    "Alist of (PROPERTY . FUNCTION) run over yanked text.
-Empty here: the handlers GNU Emacs installs are not ported."))
+  (defvar yank-handled-properties
+    '((font-lock-face . yank-handle-font-lock-face-property)
+      (category . yank-handle-category-property))
+    "Alist of (PROPERTY . FUNCTION) run over yanked text."))
 
 (unless (boundp 'yank-undo-function)
   (defvar yank-undo-function nil

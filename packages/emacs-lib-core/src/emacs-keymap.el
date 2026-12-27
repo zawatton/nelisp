@@ -1084,7 +1084,11 @@ entry whose MAP does not resolve to a keymap is skipped."
   "Resolve ALIST directly until repeated use amortizes cache setup.
 The small entry stays compiled even for cold startup callers. Repeated use
 of the same alist in the same buffer admits the watcher-backed cache."
-  (when (consp alist)
+  ;; The usual case on every key: no mode of ALIST is on.  The native test
+  ;; reads the variables; it declines to the walk below otherwise.
+  (when (and (consp alist)
+             (not (and (fboundp 'nelisp--keymap-modes-off-p)
+                       (nelisp--keymap-modes-off-p alist))))
     (let* ((buffer (current-buffer))
            (entry (assq alist emacs-keymap--minor-map-seen))
            (seen (cdr entry)))
@@ -1104,6 +1108,7 @@ of the same alist in the same buffer admits the watcher-backed cache."
 ;; This loop-free entry otherwise inherits the cold source-load countdown.
 ;; Compile the small dispatcher once, while baking/loading the package.
 (when (fboundp 'nelisp--fx-register)
+  (nelisp--fx-register 'emacs-keymap--collect-minor-mode-maps)
   (nelisp--fx-register 'emacs-keymap--active-minor-mode-maps))
 
 (defun emacs-keymap--resolve-emulation-alist (element)
@@ -1302,15 +1307,39 @@ buffer supplies the remaining maps."
 
 ;;; D. lookup helpers
 
+(defun emacs-keymap--may-remap-p (map)
+  "Return nil when the keymap MAP cannot hold a [remap CMD] binding.
+A `remap' entry or a composed sub-keymap, here or in a parent, makes the
+full lookup necessary, as does any other shape."
+  (or (not (proper-list-p map))
+      (assq 'remap map)
+      (assq 'keymap map)
+      (let ((parent (assq :emacs-keymap-parent map)))
+        (and parent (emacs-keymap--may-remap-p (cdr parent))))))
+
+(defun emacs-keymap--remapped (binding chain)
+  "Return the remapping of command BINDING in the maps of CHAIN, else BINDING.
+GNU keymap.c Fkey_binding remaps a command symbol once through [remap CMD]."
+  (or (and binding
+           (symbolp binding)
+           (catch 'remapped
+             (let ((key (vector 'remap binding)))
+               (dolist (km chain)
+                 (let ((other (and (emacs-keymap--may-remap-p km)
+                                   (emacs-keymap-lookup-key km key))))
+                   (when (and other (not (numberp other)))
+                     (throw 'remapped other)))))
+             nil))
+      binding))
+
 ;;;###autoload
 (defun emacs-keymap-key-binding (key &optional accept-default no-remap position)
   "Return the binding for KEY in the active keymap chain.
 ACCEPT-DEFAULT — see `emacs-keymap-lookup-key'.
-NO-REMAP — accepted for arity compatibility, currently no-op (= remap is
-deferred per non-goal).  POSITION — the buffer position used for
+NO-REMAP non-nil returns the command without its [remap CMD] replacement.
+POSITION — the buffer position used for
 text-property / overlay slot resolution when
 `emacs-keymap-chain-with-textprop' is non-nil."
-  (ignore no-remap)
   (let ((chain (emacs-keymap-active-maps-at position))
         (result nil))
     (catch 'found
@@ -1319,7 +1348,9 @@ text-property / overlay slot resolution when
           (when (and b (not (numberp b)))
             (setq result b)
             (throw 'found t)))))
-    (if (and (consp result) (eq (car result) 'menu-item)) (nth 2 result) result)))
+    (when (and (consp result) (eq (car result) 'menu-item))
+      (setq result (nth 2 result)))
+    (if no-remap result (emacs-keymap--remapped result chain))))
 
 ;;;###autoload
 (defun emacs-keymap-map-keymap (function keymap)

@@ -156,15 +156,22 @@
       (if (= rc 0)
           (if (= (extern-call nl_uninterned_symbol_equal out (+ env 64)) 1) 1 0)
         1)))))
-    ;; The private v1 adapter still has to return its historical WORD. Embed
-    ;; the same status body rather than add a native call per symbol read.
-    ;; The canonical status entry remains independent and publishes OUTW.
+    ;; The word entry consumes a direct lexical hit without allocating an
+    ;; output slot or converting the status. The shared lookup tail still
+    ;; uses the same status ABI for older frames and globals.
     (let (word status)
       (dolist (form (cdr source))
         (when (eq (cadr form) 'nl_env_lookup_val_w) (setq word form))
         (when (eq (cadr form) 'nl_env_lookup_val_s) (setq status form)))
-      (setcar (cdr (cadr (nth 3 word)))
-              (list 'rc (copy-tree (nth 3 status)))))
+      (let* ((body (copy-tree (nth 3 status)))
+             (result (car (last (nth 2 body))))
+             (fallback (nth 3 result)))
+        (setcar (nthcdr 2 result) 'first)
+        (setcar (nthcdr 3 result)
+                `(let* ((outw (frame-alloc-or-heap 8 :word))
+                        (rc ,fallback))
+                   (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
+        (setcar (nthcdr 3 word) body)))
     source)
   "Doc 135 Stage 135.C AOT source for simple env-leaf ctx-accessors.
 

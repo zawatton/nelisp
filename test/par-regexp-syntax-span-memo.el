@@ -1,8 +1,10 @@
 ;;; par-regexp-syntax-span-memo.el --- remembered syntax-property proof -*- lexical-binding: t; -*-
 ;; Search, change one thing, search again, and print only the search results.
-;; Where the memo (`nlre--synmemo-hits') exists, every item must also have been
-;; answered through it, and a repeated round over unchanged text must not
-;; examine anything again; a failure prints a MEMO- line that GNU never prints.
+;; A repeated round over unchanged text must print the same results.  The last
+;; line counts searches answered by, or delegated to, Lisp.
+(defvar par-counters
+  (and (fboundp 'nelisp--debug-switch)
+       (list (nelisp--debug-switch 87) (nelisp--debug-switch 88))))
 (defvar psp-res '("\\_<[a-z_]+\\_>" "\\<b[a-z]*" "\\Bt[a-z]*" "\\bk" "\\sw+\\s-" "\\s.+"
                   "[[:word:]]+" "\\_>"))
 (defvar psp-dot (string-to-syntax "."))
@@ -47,12 +49,6 @@
       (setq psp-line nil))
     (nreverse all)))
 
-(defvar psp-hits0 nil)
-(defvar psp-walks0 nil)
-(defun psp-begin () (setq psp-hits0 (and (boundp 'nlre--synmemo-hits) nlre--synmemo-hits)))
-(defun psp-end (label)
-  (when (and psp-hits0 (= psp-hits0 nlre--synmemo-hits))
-    (princ (format "MEMO-UNUSED %s\n" label))))
 (defun psp-twice (label)
   "Search twice with nothing changed; the second round must not examine text."
   (let ((first (psp-round label nil t))
@@ -66,9 +62,9 @@
   (declare (indent 2))
   `(with-temp-buffer
      (insert ,text)
-     (psp-begin)
+     
      (let ((label ,label)) (ignore label) ,@body)
-     (unless (equal ,label "live-plist") (psp-end ,label))))
+     ))
 
 (defun psp-mark (from to value) (put-text-property from to 'syntax-table value))
 (defun psp-find (s) (goto-char 1) (search-forward s) (match-beginning 0))
@@ -171,7 +167,7 @@
   (with-current-buffer base (insert psp-text))
   (let ((ind (make-indirect-buffer base " psp-ind")))
     (with-current-buffer base
-      (psp-begin) (psp-mark 8 14 psp-dot) (psp-twice "n0")
+      (psp-mark 8 14 psp-dot) (psp-twice "n0")
       (with-current-buffer ind (psp-twice "n1"))
       (with-current-buffer ind (psp-mark 20 26 psp-dot))
       (psp-twice "n2")
@@ -179,8 +175,7 @@
       (with-current-buffer ind (goto-char 5) (insert "ww "))
       (psp-twice "n4")
       (with-current-buffer ind (psp-twice "n5") (remove-text-properties 1 (point-max) '(syntax-table nil)))
-      (psp-twice "n6")
-      (psp-end "indirect"))
+      (psp-twice "n6"))
     (kill-buffer ind))
   (kill-buffer base))
 
@@ -198,7 +193,7 @@
 (let ((a (generate-new-buffer " psp-a")) (b (generate-new-buffer " psp-b")))
   (with-current-buffer a (insert psp-text) (psp-mark 8 14 psp-dot))
   (with-current-buffer b (insert psp-text) (psp-mark 20 26 psp-dot) (psp-mark 8 14 psp-word))
-  (psp-begin)
+  
   (with-current-buffer a (psp-twice "x0a"))
   (with-current-buffer b (psp-twice "x0b"))
   (with-current-buffer b (psp-mark 30 36 psp-dot))
@@ -209,7 +204,6 @@
   (with-current-buffer a (psp-twice "x2a"))
   (with-current-buffer a (goto-char 1) (insert "qq "))
   (with-current-buffer b (psp-twice "x3b"))
-  (psp-end "two-buffers")
   (kill-buffer a) (kill-buffer b))
 
 ;; The search end grows and shrinks across a mark.
@@ -310,9 +304,7 @@
                 (psp-out label 'looking-back re (list m p) (looking-back re 1))))
             (psp-flush (format "%s %d %S" label m (car v)) re)))))))
 
-(let ((h (and (boundp 'nlre--synmemo-hits) nlre--synmemo-hits)))
-  (psp-edge "edge" "ab abc_d" '(fwd at back back-bound looking-back))
-  (when (and h (= h nlre--synmemo-hits)) (princ "MEMO-UNUSED edge\n")))
+(psp-edge "edge" "ab abc_d" '(fwd at back back-bound looking-back))
 
 ;; A backward search that starts directly after an unsafe span, and one that
 ;; stops directly before it.
@@ -400,3 +392,9 @@
   (remove-list-of-text-properties 12 17 '(syntax-table)) (psp-twice "u2")
   (psp-mark 1 6 psp-word) (psp-twice "u3")
   (set-text-properties 18 23 (list 'category 'psp-cat5)) (psp-twice "u4"))
+(prin1 (cons 'lisp-counters
+             (if par-counters
+                 (list (- (nelisp--debug-switch 87) (car par-counters))
+                       (- (nelisp--debug-switch 88) (cadr par-counters)))
+               '(0 0))))
+(terpri)

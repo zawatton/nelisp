@@ -66,9 +66,6 @@ format-message
 handler-bind-1
 nelisp-buffer-local--free
 kill-all-local-variables
-nelisp--jse
-nelisp--jc
-nelisp--jq
 nelisp--motion-skip-table
 nelisp--motion-parse-skip-spec
 nelisp--motion-skip-forward
@@ -126,7 +123,6 @@ set-buffer
 nelisp-generate-new-buffer
 other-buffer
 nelisp-buffer-local--kill-buffer-locals
-nelisp--jp-key
 nelisp--message-quote-template
 text-quoting-style
 call-process
@@ -134,7 +130,6 @@ nelisp--rris-expand
 nelisp-cl-macros--struct-lookup-prop
 apply-partially
 nelisp--casify-simple
-nelisp--jp-string
 nelisp--insert-reference
 nelisp-erase-buffer
 nelisp-buffer--shift-markers-on-insert
@@ -209,7 +204,6 @@ nlre--nat-looking-at
 nelisp--common-prefix
 nlre--install-syntax-cache-hook
 insert-buffer-substring
-nelisp--json-parse-fast
 nelisp-stdlib--whitespace-p
 local-variable-if-set-p
 closurep
@@ -219,7 +213,6 @@ regexp-opt
 nelisp--case-byte
 nlre--search-forward-entry-lisp
 nlre--looking-at-1
-nelisp--json-serialize-fast
 cl--unused-var-p
 cl--loop-handle-accum
 run-hook-with-args
@@ -231,7 +224,6 @@ nelisp--tf-text
 cl--loop-let
 cl--loop-build-ands
 generate-new-buffer
-nelisp--jk
 remq
 replace-regexp-in-string
 nelisp--message-quoting-style
@@ -271,7 +263,6 @@ nelisp--case-prepare-table
 nlre--candidate-start-p
 nelisp--format-princ
 file-exists-p
-nelisp--jp-trailing-ws-p
 hash-table-size
 nelisp-marker-ins-p
 nlre--flip-case

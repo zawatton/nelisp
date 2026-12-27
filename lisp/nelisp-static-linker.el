@@ -66,6 +66,7 @@
 ;; Compile-time-only declarations for sibling writers loaded on demand.
 (defvar nelisp-pe--section-alignment)
 (defvar nelisp-pe--machine-arm64)
+(declare-function nelisp-elf-machine-page-size "nelisp-elf-write" (machine))
 (declare-function nelisp-mach-o-write-executable "nelisp-mach-o-write"
                   (file-path sections))
 (declare-function nelisp-mach-o-exe-layout "nelisp-mach-o-write"
@@ -926,7 +927,8 @@ must NOT emit a `.rela.text' section).  Returns FILE-PATH."
          (combined (nelisp-link-combine-sections units mach))
          (layout (or section-layout
                      (nelisp-link--compute-layout
-                      combined nil nil text-alignment)))
+                      combined nil (nelisp-elf-machine-page-size mach)
+                      text-alignment)))
          (link-result (nelisp-link-units-2pass units layout mach))
          (bytes (plist-get link-result :bytes))
          (symtab (plist-get link-result :symtab))
@@ -1091,7 +1093,9 @@ function so direct call relocations can target them."
                                          &optional entry-sym imports options)
   "Link UNITS and emit a PE32+ executable to FILE-PATH.
 IMPORTS has the same shape as `nelisp-pe-write-exe-binary' generic :imports.
-OPTIONS is a plist accepting PE image options such as :stack-reserve.
+OPTIONS is a plist accepting PE image options such as :stack-reserve,
+:subsystem (`console' or `gui'), :resources, :unwind and :aslr, which lets
+Windows move the image and adds base relocations for that.
 Imported function names are resolved by synthesized in-image thunks, so normal
 Phase47 `extern-call' direct rel32 calls can target Windows IAT entries."
   (require 'nelisp-pe-write)
@@ -1150,6 +1154,13 @@ Phase47 `extern-call' direct rel32 calls can target Windows IAT entries."
            :machine (when (eq machine 'aarch64)
                       (progn (require 'nelisp-pe-write)
                              nelisp-pe--machine-arm64))
+           :subsystem (plist-get options :subsystem)
+           :resources (plist-get options :resources)
+           :unwind (plist-get options :unwind)
+           :aslr (plist-get options :aslr)
+           :abs64-relocs (and (plist-get options :aslr)
+                              (nelisp-link--pe-abs64-site-rvas
+                               all-units combined layout nelisp-link--pe-image-base))
            :stack-reserve (plist-get options :stack-reserve)
            :stack-commit (plist-get options :stack-commit)
            :heap-reserve (plist-get options :heap-reserve)
@@ -1187,6 +1198,7 @@ IMPORTS is as for `nelisp-link-units-pe32'.  OPTIONS is a plist:
   :dll-name    export directory DLL name (default \"nelisp.dll\")
   :entry       DllMain symbol (default none: writer appends a TRUE stub)
   :no-reloc    omit .reloc (negative-control hook)
+  :resources   resources for the .rsrc section
   :unwind      sorted (BEGIN END UNWIND-INFO) triples relative to linked .text
 Every `abs64' relocation site in UNITS gets an IMAGE_REL_BASED_DIR64 entry.
 Exported functions use the Win64 ABI (rcx, rdx, r8, r9 -> rax) as written by
@@ -1253,6 +1265,7 @@ the units; the linker does not translate calling conventions."
            :unwind (plist-get options :unwind)
            :dll-name (plist-get options :dll-name)
            :image-base base
+           :resources (plist-get options :resources)
            :no-reloc (plist-get options :no-reloc)))
     file-path))
 

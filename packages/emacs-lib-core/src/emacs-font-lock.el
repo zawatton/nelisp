@@ -642,9 +642,11 @@ registered jit-lock functions receive the same visible interval."
 Multiple calls union into a single interval — minimum-START to
 maximum-END.  No-op when font-lock state is unavailable for BUF.
 Returns the new (BEG . END) interval."
-  (let* ((b (or buf (emacs-font-lock--current-buffer))))
+  (let ((b (or buf (emacs-font-lock--current-buffer))))
     (when b
-      (let ((existing (emacs-font-lock--state-get b :dirty)))
+      ;; Updating an interval needs neither a new state plist nor a second
+      ;; look up of the existing one.  Allocate state only on the first mark.
+      (let ((existing (plist-get (gethash b emacs-font-lock--state) :dirty)))
         (if (consp existing)
             (progn
               (when (< start (car existing))

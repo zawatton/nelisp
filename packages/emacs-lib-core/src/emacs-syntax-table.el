@@ -780,6 +780,33 @@ Large subjects retain direct reads. Never copy text on an edit tick."
     (vector i depth mindepth open instr incomment scan-style afterq
             last-sexp last-start scstart tok-start quoted-syntax done)))
 
+(declare-function nelisp--syntax-parse-run "ext:nelisp-runtime"
+                  (region ascii scan end n offset targetdepth flags style))
+
+(defun emacs-syntax-table--parse-native
+    (region ascii tbl offset end n scan
+     comment-escape targetdepth stopbefore commentstop)
+  "Like `emacs-syntax-table--parse-interval' without a syntax property.
+The runtime scans and updates SCAN in place; what it does not take is left
+to the Lisp loop."
+  (let ((flags (+ (if comment-escape 1 0) (if stopbefore 2 0)
+                  (cond ((eq commentstop 'syntax-table) 8) (commentstop 4) (t 0))))
+        miss last last-at)
+    ;; The same character reported twice at one index was not recorded; the
+    ;; Lisp loop then takes the rest.
+    (while (and (setq miss (nelisp--syntax-parse-run
+                            region ascii scan end n offset targetdepth flags
+                            'syntax-table))
+                (not (and (eql miss last) (eql (aref scan 0) last-at))))
+      (setq last miss last-at (aref scan 0))
+      ;; A character missing from the code cache; this records it.
+      (emacs-syntax-table--parse-code tbl ascii miss nil))
+    (if (or (aref scan 13) (>= (aref scan 0) end))
+        scan
+      (emacs-syntax-table--parse-interval
+       region ascii tbl nil offset end n scan
+       comment-escape targetdepth stopbefore commentstop))))
+
 (defvar emacs-syntax-table--parse-roots nil
   "Live objects for the dynamically active partial parse.")
 
@@ -906,10 +933,17 @@ nesting, escapes and continuation states use the raw syntax flag bits."
             (setq region (aset roots 1 (string-as-unibyte region)))))
         (aset scan 0 (- i offset)))
       (setq scan (aset roots 2
-                       (emacs-syntax-table--parse-interval
-                        region ascii tbl syntax-property offset
-                        (- (min property-end region-end) offset) (- n offset) scan
-                        comment-escape targetdepth stopbefore commentstop)))
+                       (if (and (null syntax-property)
+                                (or (null targetdepth) (integerp targetdepth))
+                                (fboundp 'nelisp--syntax-parse-run))
+                           (emacs-syntax-table--parse-native
+                            region ascii tbl offset
+                            (- (min property-end region-end) offset) (- n offset) scan
+                            comment-escape targetdepth stopbefore commentstop)
+                         (emacs-syntax-table--parse-interval
+                          region ascii tbl syntax-property offset
+                          (- (min property-end region-end) offset) (- n offset) scan
+                          comment-escape targetdepth stopbefore commentstop))))
       (setq i (+ offset (aref scan 0))))
     (let ((tok-start (aref scan 11))
           (stop-pos (or (aref scan 13) (max from to))))
@@ -1198,12 +1232,40 @@ When EXACT is non-nil, check for a comment ending immediately before POS."
 
 (declare-function nelisp--forward-comment-1 nil (buf hi pos &optional table))
 
+(defun emacs-syntax-table--nothing-to-skip-p (count)
+  "Non-nil when `forward-comment' COUNT cannot move from point.
+That is so when the character next to point, in the direction of COUNT,
+is neither whitespace nor part of a comment delimiter."
+  (let ((pos (if (> count 0) (point) (1- (point)))))
+    (and (/= count 0) (>= pos (point-min)) (< pos (point-max))
+         ;; The table first: with a comment or blank next, there is
+         ;; something to skip and no property need be read.
+         (let* ((entry (aref (syntax-table) (char-after pos)))
+                (raw (if (consp entry) (car entry) 0)))
+           (and (memq (logand raw 255) '(1 2 3 4 5 6 7 8 9 10))
+                (= 0 (logand raw (if (> count 0) 65536 524288)))))
+         (or (not parse-sexp-lookup-properties)
+             ;; A property not written yet could give it another syntax.
+             (and (or (not (bound-and-true-p syntax-propertize-function))
+                      (< pos syntax-propertize--done))
+                  (not (get-text-property pos 'syntax-table)))))))
+
 (defun emacs-syntax-table-forward-comment (count)
   "Skip COUNT comments in the current buffer, returning t on completion.
 Use the current syntax table, including paired, fenced, styled and nested
 comments.  Whitespace is skipped only while looking for the next comment."
   (unless (integerp count)
     (signal 'wrong-type-argument (list 'fixnump count)))
+  (if (emacs-syntax-table--nothing-to-skip-p count)
+      nil
+    (let ((fast (and (fboundp 'nelisp--forward-comment-fast)
+                     (nelisp--forward-comment-fast count))))
+      (if fast
+          (progn (goto-char (car fast)) (cdr fast))
+        (emacs-syntax-table--forward-comment-lisp count)))))
+
+(defun emacs-syntax-table--forward-comment-lisp (count)
+  "The Lisp form of `emacs-syntax-table-forward-comment' with COUNT."
   (let* ((remaining (abs count)) (pos (point)) (lo (point-min))
          (hi (point-max)) (done nil)
          (buffer (and (> count 0) (fboundp 'nelisp--forward-comment-1)
@@ -1247,30 +1309,11 @@ comments.  Whitespace is skipped only while looking for the next comment."
     (and (emacs-char-table-p object)
          (eq (emacs-char-table-subtype object) 'syntax-table))))
 
-(defconst emacs-syntax-table--code-designators
-  (vconcat emacs-syntax-table--code-spec)
-  "Vector of the designators indexed by raw syntax class.")
-
-(when (emacs-syntax-table--install-function-p 'char-syntax)
-  (defun char-syntax (char)
-    "Return the syntax class designator character for CHAR (current table)."
-    (if (and (integerp char) (<= 0 char) (< char 128)
-             emacs-char-table--fast-aref-p)
-        ;; The native bridge uses the live buffer-local variable cell.
-        (let* ((table (or emacs-syntax-table--current
-                          (and (boundp emacs-syntax-table--local-key)
-                               (symbol-value emacs-syntax-table--local-key))
-                          emacs-syntax-table--standard-char-table
-                          (emacs-syntax-table-standard)))
-               (entry (aref table char))
-               (code (if (consp entry) (car entry)
-                       (if (integerp entry) entry 0))))
-          (aref emacs-syntax-table--code-designators (logand code 255)))
-      (emacs-syntax-table-char-syntax char)))
-  ;; gnu562: recognized by the prelude's `capitalize' / `upcase-initials'
-  ;; fast path, which then fetches the current table once per string.
-  (defvar emacs-syntax-table--char-syntax-def (symbol-function 'char-syntax)
-    "The `char-syntax' this file installed."))
+;; `char-syntax' and `syntax-table' are builtins (`nl_syntax_w').
+(defvar emacs-syntax-table--char-syntax-def (symbol-function 'char-syntax)
+  "The builtin `char-syntax'.
+The prelude's `capitalize' and `upcase-initials' fast path recognizes it and
+then fetches the current table once per string.")
 
 (when (emacs-syntax-table--install-function-p 'standard-syntax-table)
   (defun standard-syntax-table ()
@@ -1339,11 +1382,6 @@ comments.  Whitespace is skipped only while looking for the next comment."
     "Set CHAR's syntax to DESCRIPTOR in TABLE (default current)."
     (emacs-syntax-table-modify-entry char descriptor table)))
 
-(when (emacs-syntax-table--install-function-p 'syntax-table)
-  (defun syntax-table ()
-    "Return the current syntax char-table."
-    (emacs-syntax-table-current)))
-
 (defvar emacs-syntax-table--own-setter nil
   "Non-nil when `set-syntax-table' is this library's definition, so
 `with-syntax-table' may restore through `emacs-syntax-table-set-current'.")
@@ -1390,162 +1428,6 @@ and move point to the stop position.  COMMENTSTOP is accepted for call
 compatibility and stops at comment boundaries."
     (emacs-syntax-table-parse-partial-sexp
      from to nil nil state targetdepth stopbefore commentstop)))
-
-
-
-;;;; --- skip-syntax-forward / skip-syntax-backward ---------------------------
-;; The prelude's `nelisp--skip-syntaxes' resolves the table through its own
-;; per-buffer registry, so `with-syntax-table' (a dynamic binding here) and a
-;; table-valued `syntax-table' text property were ignored.  This is GNU
-;; syntax.c `skip_syntaxes' over live buffer characters, resolving the
-;; table through `emacs-syntax-table-current'.
-
-;; Per-call setup used to dominate (a 256-slot fastmap vector, an assq per
-;; class char, a whole-buffer string copy).  The class fastmap is now cached by
-;; the syntax string's content (built once, read-only afterwards); text is
-;; read with the native `char-after'; the table lookup is inlined.
-(defvar emacs-syntax-table--skip-map-cache (make-hash-table :test 'equal)
-  "Content-keyed cache: SYNTAX string -> 256-slot class fastmap (t or nil).")
-(defvar emacs-syntax-table--skip-last-syntax nil
-  "Private copy of the SYNTAX string whose fastmap is `--skip-last-map'.")
-(defvar emacs-syntax-table--skip-last-map nil
-  "Fastmap of `emacs-syntax-table--skip-last-syntax'.")
-
-(defun emacs-syntax-table--skip-fastmap (syntax)
-  "Return the GNU `skip_syntaxes' fastmap of SYNTAX: slot CODE is t iff
-raw class code CODE is skipped (leading ^ complements all 256 slots).
-Results are cached by content; the cache keys are private copies, so
-mutating the caller's string later cannot corrupt them.  The returned
-vector is shared and must not be modified."
-  (if (equal syntax emacs-syntax-table--skip-last-syntax)
-      emacs-syntax-table--skip-last-map
-    (let ((map (gethash syntax emacs-syntax-table--skip-map-cache)))
-      (unless map
-        (let* ((n (length syntax)) (i 0)
-               (neg (and (> n 0) (= (logand (aref syntax 0) 255) ?^))))
-          (setq map (make-vector 256 neg))
-          (when neg (setq i 1))
-          (while (< i n)
-            (let* ((char (logand (aref syntax i) 255))
-                   (code (or (cdr (assq char nelisp--syntax-spec-codes)) 255)))
-              (aset map code (not neg)))
-            (setq i (1+ i)))
-          (when (>= (hash-table-count emacs-syntax-table--skip-map-cache) 64)
-            (clrhash emacs-syntax-table--skip-map-cache))
-          (puthash (copy-sequence syntax) map emacs-syntax-table--skip-map-cache)))
-      (setq emacs-syntax-table--skip-last-syntax (copy-sequence syntax)
-            emacs-syntax-table--skip-last-map map)
-      map)))
-
-(declare-function nelisp--syntax-scan-ascii nil (table))
-(declare-function nelisp-syntax-table-properties-p nil (&optional include-overlays from to))
-
-(defun emacs-syntax-table--skip-syntaxes (forward syntax limit)
-  "GNU `skip_syntaxes': skip classes in SYNTAX from point, return the distance."
-  ;; Bind the cursor origin before the first call, keeping loop reads lexical.
-  (let ((origin (if forward 1 2)))
-    (unless (stringp syntax)
-      (signal 'wrong-type-argument (list 'stringp syntax)))
-    (let* ((buffer (and (boundp 'nelisp--current-buffer) nelisp--current-buffer))
-           (lo (if buffer (nelisp-point-min buffer) (point-min)))
-           (hi (if buffer (nelisp-point-max buffer) (point-max)))
-           (start (if buffer (nelisp-point buffer) (point))))
-      (cond ((null limit) (setq limit (if forward hi lo)))
-            ((markerp limit)
-             (setq limit (or (marker-position limit)
-                             (signal 'error '("Marker does not point anywhere")))))
-            ((not (integerp limit))
-             (signal 'wrong-type-argument (list 'integer-or-marker-p limit))))
-      (setq limit (max lo (min hi limit)))
-      (if (if forward (>= start limit) (<= start limit))
-          0
-        (let* ((map (if (equal syntax emacs-syntax-table--skip-last-syntax)
-                        emacs-syntax-table--skip-last-map
-                      (emacs-syntax-table--skip-fastmap syntax)))
-               ;; Same result as `emacs-syntax-table-current' with the
-               ;; standalone no-buffer-local-table shortcut inlined.
-               (table (or emacs-syntax-table--current
-                          (if (and (fboundp 'nelisp--repr)
-                                   (not (boundp emacs-syntax-table--local-key)))
-                              (or emacs-syntax-table--standard-char-table
-                                  (emacs-syntax-table-standard))
-                            (emacs-syntax-table-current))))
-               ;; Reuse a current memo, or select the contiguous side of a
-               ;; single-byte gap once for the whole requested scan.
-               (memo (and buffer (aref buffer 15)))
-               (text (cond ((and memo (= (car memo) (aref buffer 11)))
-                            (cdr memo))
-                           ((and buffer (= (aref buffer 14) (aref buffer 18)))
-                            (let ((gap (1+ (aref buffer 13))))
-                              (cond
-                               ((= (aref buffer 17) (aref buffer 18)) (aref buffer 2))
-                               ((<= (if forward limit start) gap) (aref buffer 2))
-                               ((>= (if forward start limit) gap)
-                                (setq origin (- origin (- (length (aref buffer 2))
-                                                          (aref buffer 18))))
-                                (aref buffer 2)))))))
-               (plsp (and (boundp 'parse-sexp-lookup-properties)
-                          parse-sexp-lookup-properties
-                          (or (not buffer)
-                              (bound-and-true-p default-text-properties)
-                              (bound-and-true-p char-property-alias-alist)
-                              (not (fboundp 'nelisp-syntax-table-properties-p))
-                              (nelisp-syntax-table-properties-p t))))
-               (ascii (and (not plsp) (fboundp 'nelisp--syntax-scan-ascii)
-                           (nelisp--syntax-scan-ascii table)))
-               (pos start) (c nil) (e nil))
-          ;; A raw entry is (CODE . MATCHING-CHAR) with flags in CODE's high
-          ;; bits; anything else counts as class 0.
-          (if forward
-              (while (and (< pos limit)
-                          (progn
-                            (setq c (cond (text (aref text (- pos origin)))
-                                          (buffer (nelisp--gb-char buffer (1- pos)))
-                                          (t (char-after pos))))
-                            (setq e (cond (plsp (emacs-syntax-table--skip-prop-entry table pos c))
-                                          ((and ascii (< c 128)) (aref ascii c))
-                                          (t (aref table c))))
-                            (aref map (if (consp e) (logand (car e) 255) 0))))
-                (setq pos (1+ pos)))
-            (while (and (> pos limit)
-                        (progn
-                          (setq c (cond (text (aref text (- pos origin)))
-                                        (buffer (nelisp--gb-char buffer (- pos 2)))
-                                        (t (char-after (1- pos)))))
-                          (setq e (cond (plsp (emacs-syntax-table--skip-prop-entry table (1- pos) c))
-                                        ((and ascii (< c 128)) (aref ascii c))
-                                        (t (aref table c))))
-                          (aref map (if (consp e) (logand (car e) 255) 0))))
-              (setq pos (1- pos))))
-          (goto-char pos)
-          (- pos start))))))
-
-(defun emacs-syntax-table--skip-prop-entry (table at c)
-  "Raw syntax entry of char C at AT honouring `syntax-table' properties."
-  (let ((prop (get-char-property at 'syntax-table)))
-    (cond ((consp prop) prop)
-          ((and prop (emacs-char-table-p prop)
-                (eq (emacs-char-table-subtype prop) 'syntax-table))
-           (aref prop c))
-          (t (aref table c)))))
-
-(when (and (fboundp 'nelisp--skip-syntaxes)
-           (emacs-syntax-table--install-function-p 'skip-syntax-forward))
-  (defun skip-syntax-forward (syntax &optional limit)
-    "Move forward across chars in syntax classes SYNTAX, stopping at LIMIT.
-If SYNTAX starts with ^, skip classes absent from the rest of SYNTAX.
-Return the distance traveled, either zero or positive."
-    (if (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
-        (nelisp--syntax-skip-forward
-         #'emacs-syntax-table--skip-syntaxes syntax limit)
-      (emacs-syntax-table--skip-syntaxes t syntax limit)))
-  (defun skip-syntax-backward (syntax &optional limit)
-    "Move backward across chars in syntax classes SYNTAX, stopping at LIMIT.
-If SYNTAX starts with ^, skip classes absent from the rest of SYNTAX.
-Return the distance traveled, either zero or negative."
-    (when (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
-      (nelisp--syntax-ready-before (point)))
-    (emacs-syntax-table--skip-syntaxes nil syntax limit)))
 
 (provide 'emacs-syntax-table)
 

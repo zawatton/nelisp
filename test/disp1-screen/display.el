@@ -1,0 +1,12 @@
+;;; display.el --- screen scenario -*- lexical-binding: t; -*-
+(s-buffer "abcdefgh display string\n" "abcdefgh space\n" "abcdefgh align\n" "abcdefgh multi\n" "abcdefgh margin\n" "abcdefgh right\n" "plain\n")
+(defun s-disp (line spec &optional from to)
+  (goto-char (point-min)) (forward-line line)
+  (put-text-property (+ (point) (or from 2)) (+ (point) (or to 5)) 'display spec))
+(s-disp 0 "[STR]")
+(s-disp 1 '(space :width 10))
+(s-disp 2 '(space :align-to 30))
+(s-disp 3 "M1\nM2")
+(s-disp 4 '((margin left-margin) "LM"))
+(s-disp 5 '((margin right-margin) "RMRMRMRMRMRM"))
+(goto-char (point-min))

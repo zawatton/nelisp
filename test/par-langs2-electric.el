@@ -1,0 +1,50 @@
+;;; par-langs2-electric.el --- electric pairs and indentation while typing -*- lexical-binding: t; -*-
+(load (expand-file-name "par-langs2-common" (file-name-directory load-file-name)) nil t)
+
+(require 'elec-pair)
+(require 'electric)
+
+(defun pl2-type (string)
+  (mapc (lambda (c)
+          (let ((last-command-event c))
+            (cond ((eq c ?\n) (newline 1 t))
+                  (t (self-insert-command 1 c)))))
+        string))
+
+(defvar pl2-scripts
+  '((emacs-lisp-mode . "(defun f (x)\n(when x\n(list \"a\" x)))")
+    (c-mode . "int f(int x) {\nif (x > 0) {\nreturn a[x];\n}\nelse\nreturn 0;\n}\n")
+    (c++-mode . "class A {\npublic:\nint f() const { return 1; }\n};\nnamespace n {\nint x;\n}\n")
+    (java-mode . "class A {\nvoid f(int x) {\nswitch (x) {\ncase 1:\ng(\"s\", 'c');\nbreak;\n}\n}\n}\n")
+    (python-mode . "def f(x):\nif x:\nreturn [x, {'a': (1)}]\n")
+    (js-mode . "function f(x) {\nif (x) {\nreturn [x, {a: \"b\"}];\n}\n}\n")
+    (sh-mode . "f() {\nif [ -n \"$1\" ]; then\necho '$1'\nfi\n}\n")
+    (perl-mode . "sub f {\nmy ($x) = @_;\nif ($x) {\nprint \"$x\\n\";\n}\n}\n")
+    (ruby-mode . "def f(x)\nif x\n[x, {a: 'b'}]\nend\nend\n")
+    (sql-mode . "select (a, 'b')\nfrom t\nwhere x = 1;\n")
+    (css-mode . "a {\ncolor: rgb(1, 2, 3);\ncontent: \"x\";\n}\n")
+    (mhtml-mode . "<div class=\"a\">\n<p>x</p>\n</div>\n")
+    (nxml-mode . "<a b=\"c\">\n<d/>\n</a>\n")
+    (makefile-gmake-mode . "all: a b\n\techo $(CC) ${X}\n")
+    (awk-mode . "BEGIN {\nif (x) {\nprint \"a\" (x)\n}\n}\n")
+    (lisp-mode . "(defun f (x)\n(loop for i in x\ncollect (list i \"s\")))")))
+
+(electric-pair-mode 1)
+(electric-indent-mode 1)
+
+(dolist (entry pl2-scripts)
+  (with-temp-buffer
+    (pl2-try (car entry)
+      (let ((inhibit-message t))
+        (funcall (car entry))
+        (switch-to-buffer (current-buffer))
+        (pl2-say "== %S" (car entry))
+        (pl2-type (cdr entry))
+        (pl2-say "%S %d" (buffer-substring-no-properties (point-min) (point-max))
+                 (point))
+        ;; Backspace over an empty pair removes both characters.
+        (erase-buffer)
+        (pl2-type "x = f([")
+        (call-interactively (key-binding "\177"))
+        (pl2-say "%S %d" (buffer-substring-no-properties (point-min) (point-max))
+                 (point))))))

@@ -29,6 +29,8 @@
   "nelisp-comp-handler-lowering" (blocks operand-slot))
 (declare-function nelisp-eln-limple-handlers-layout
   "nelisp-eln-limple-handlers" (plan))
+(declare-function nelisp-eln-registration--limple-native-set-p
+  "nelisp-eln-registration" ())
 (defvar nelisp-comp-limple--unit-targets)
 (defvar nelisp-comp-limple--subr-targets)
 (defvar nelisp-comp-backend--operator-lowerers)
@@ -110,8 +112,20 @@
       (unless (and (null destination) (= (length form) 4))
         (nelisp-comp-limple--error "Invalid set_internal call"))
       (setq nelisp-comp-limple--call-width (max 2 nelisp-comp-limple--call-width))
-      (list 'invoke nil (nelisp-comp-limple--relocation-root '(set-internal))
-            (mapcar #'nelisp-comp-limple--value (cddr form))))
+      (let ((fallback (nelisp-comp-limple--relocation-root '(set-internal)))
+            (args (mapcar #'nelisp-comp-limple--value (cddr form))))
+        (if (and (subr-primitive-p (symbol-function 'set))
+                 ;; The first unit of a session is compiled before anything has
+                 ;; loaded native code: without this it kept the slow setter.
+                 (require 'nelisp-eln-registration nil t)
+                 (fboundp 'nelisp-eln-registration--limple-native-set-p)
+                 (nelisp-eln-registration--limple-native-set-p))
+            (let ((index (or (gethash 'set nelisp-comp-limple--subr-targets)
+                             (puthash 'set
+                                      (hash-table-count nelisp-comp-limple--subr-targets)
+                                      nelisp-comp-limple--subr-targets))))
+              (list 'invoke-subr nil fallback args index 'set-internal))
+          (list 'invoke nil fallback args))))
      (t (nelisp-comp-limple--ordinary-call form destination)))))
 
 (defun nelisp-comp-limple--ordinary-call (form destination)

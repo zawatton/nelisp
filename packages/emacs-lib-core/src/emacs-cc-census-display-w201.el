@@ -145,9 +145,8 @@ The batch frame is not attached to a tty output device."
       (funcall emacs-cc-census-display-w201--sound-backend sound))))
 
 (unless (fboundp 'redirect-frame-focus)
-  (defvar emacs-cc-census-display-w201--focus-backend
-    (symbol-function 'redirect-frame-focus)
-    "The focus backend installed before this validation layer.")
+  (defvar emacs-cc-census-display-w201--focus-backend nil
+    "Backend that routes keyboard focus, or nil when the frame has none.")
   (defun redirect-frame-focus (&rest arguments)
     "Redirect FRAME's keyboard focus to FOCUS-FRAME, or cancel it for nil."
     (emacs-cc-census-display-w201--arity 'redirect-frame-focus arguments 1 2)
@@ -158,7 +157,9 @@ The batch frame is not attached to a tty output device."
       (when focus-frame
         (emacs-cc-census-display-w201--live-frame focus-frame))
       ;; Actual event routing remains the responsibility of the frame backend.
-      (funcall emacs-cc-census-display-w201--focus-backend frame focus-frame))))
+      (when emacs-cc-census-display-w201--focus-backend
+        (funcall emacs-cc-census-display-w201--focus-backend
+                 frame focus-frame)))))
 
 (unless (fboundp 'run-window-configuration-change-hook)
   (defun run-window-configuration-change-hook (&rest arguments)

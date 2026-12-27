@@ -161,6 +161,18 @@ Slots:
 
 ;;; Module state
 
+(defvar emacs-frame-backend-alist nil
+  "Alist of (NAME . HANDLER) a window system registers for frame primitives.
+The definition of NAME calls HANDLER with its own arguments.  Within the
+handler the alist is empty, so calling NAME there runs the definition
+itself.")
+
+(defun emacs-frame-backend-call (name &rest arguments)
+  "Call the handler registered for NAME with ARGUMENTS."
+  (let ((handler (cdr (assq name emacs-frame-backend-alist)))
+        (emacs-frame-backend-alist nil))
+    (apply handler arguments)))
+
 (defvar emacs-frame--id-counter 0
   "Monotonically increasing frame-id counter (Doc 34 §2.11).")
 
@@ -583,6 +595,14 @@ core derived values: `width', `height', `pixel-width',
   (emacs-frame--apply-params (emacs-frame--get frame)
                              (list (cons parameter value)))
   value)
+
+(defun emacs-frame-remove-frame-parameter (frame parameter)
+  "Forget the user value of PARAMETER on FRAME, returning nil."
+  (let ((f (emacs-frame--get frame)))
+    (setf (emacs-frame-parameters f)
+          (assq-delete-all parameter
+                           (copy-sequence (emacs-frame-parameters f)))))
+  nil)
 
 (defun emacs-frame-modify-frame-parameters (frame alist)
   "Apply ALIST of (PARAMETER . VALUE) pairs to FRAME, returning nil."

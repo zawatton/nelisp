@@ -15,6 +15,8 @@
 (declare-function emacs-font-ffi--pattern-string
                   "emacs-font-ffi" (pattern property))
 (declare-function emacs-font-ffi-available-p "emacs-font-ffi" ())
+(declare-function emacs-cc-xfaces-1--set-attribute "emacs-cc-xfaces-1"
+                  (face attr value &optional frame))
 (declare-function emacs-font-ffi--address "emacs-font-ffi" (owner))
 (declare-function emacs-font-ffi--fc-call
                   "emacs-font-ffi" (func result arguments &rest args))
@@ -3250,6 +3252,38 @@ the region."
     t))
 
 
+;; GNU keeps a pixel width for each window: a split gives the new window a
+;; whole number of columns and leaves the rest to the old one.  The tree
+;; here counts columns only, and they can add up to one more cell than the
+;; pixels hold.
+(defun nelisp-gui-pango--split-shares (children horizontal span total)
+  "Return the pixel extents of CHILDREN sharing SPAN, TOTAL units in all."
+  (let* ((units (mapcar (if horizontal #'emacs-window-total-cols
+                          #'emacs-window-total-lines)
+                        children))
+         (cell (and horizontal (emacs-frame-frame-char-width
+                                (nelisp-gui-pango--current-frame))))
+         (excess (if cell (- (* (apply #'+ units) cell) span) 0))
+         (count (length units))
+         (largest (apply #'max units)))
+    (cond
+     ;; No whole number of cells to keep: proportional shares.
+     ((or (<= excess 0) (>= excess cell) (< count 2))
+      (mapcar (lambda (size) (floor (* span size) total)) units))
+     ;; `balance-windows' on three or more: equal pixels, the rest first.
+     ((and (> count 2) (= largest (apply #'min units)))
+      (let ((each (/ span count)))
+        (cons (- span (* each (1- count))) (make-list (1- count) each))))
+     ;; The first window holds the odd pixels, as the one the others were
+     ;; split from; of two, the second does when it is the wider one.
+     (t
+      (let ((holder (if (and (= count 2) (> (nth 1 units) (nth 0 units))) 1 0))
+            (index -1))
+        (mapcar (lambda (size)
+                  (setq index (1+ index))
+                  (- (* size cell) (if (= index holder) excess 0)))
+                units))))))
+
 (defun nelisp-gui-pango--collect-window-boxes (node left right &optional realized)
   "Return physical X boxes for NODE and its descendants within LEFT..RIGHT."
   (if (emacs-window-leaf-p node)
@@ -3259,20 +3293,22 @@ the region."
            (span (- right left))
            (total (max 1 (if horizontal (emacs-window-total-cols node)
                            (emacs-window-total-lines node))))
+           ;; Children on top of each other all get the full width.
+           (shares (and horizontal
+                        (nelisp-gui-pango--split-shares
+                         children horizontal span total)))
            (remaining span)
            (offset 0)
            (rest children)
            (boxes nil))
       (while rest
         (let* ((child (car rest))
-               (units (if horizontal (emacs-window-total-cols child)
-                        (emacs-window-total-lines child)))
                (extent
-                (if (cdr rest)
+                (if (and horizontal (cdr rest))
                     (or (and horizontal realized
                              (emacs-window-window-parameter
                               child 'emacs-window--realized-pixel-width))
-                        (floor (* span units) total))
+                        (nth (- (length children) (length rest)) shares))
                   remaining)))
           (setq boxes
                 (append boxes
@@ -3285,6 +3321,51 @@ the region."
                 offset (+ offset extent)
                 rest (cdr rest))))
       boxes)))
+(defvar emacs-window--decorations-dirty)
+(defvar emacs-window--any-decoration)
+
+;; The frame's fringe widths while a painter has the two fringe variables
+;; bound to one window's widths.
+(defvar nelisp-gui-pango--frame-fringes nil)
+
+(defun nelisp-gui-pango--window-decorations (window frame)
+  "Return WINDOW's fringes and vertical scroll bar on FRAME.
+This is the one reader of the per-window settings: a plist with
+:left-fringe, :right-fringe, :scrollbar-width (pixels), :side (left,
+right or nil) and :excess (pixels beyond the frame's defaults)."
+  (let* ((frame-left (if nelisp-gui-pango--frame-fringes
+                         (car nelisp-gui-pango--frame-fringes)
+                       nelisp-gui-pango-left-fringe))
+         (frame-right (if nelisp-gui-pango--frame-fringes
+                          (cdr nelisp-gui-pango--frame-fringes)
+                        nelisp-gui-pango-right-fringe))
+         (frame-side (let ((side (emacs-frame-frame-parameter
+                                  frame 'vertical-scroll-bars)))
+                       (and (memq side '(left right)) side)))
+         (theme-width (max 0 (or (and (fboundp 'nelisp-gui-scrollbar-width)
+                                      (nelisp-gui-scrollbar-width))
+                                 0)))
+         (frame-bar (if frame-side theme-width 0)))
+    (if (not emacs-window--any-decoration)
+        (list :left-fringe frame-left :right-fringe frame-right
+              :scrollbar-width frame-bar
+              :side (and (> frame-bar 0) frame-side) :excess 0)
+      (let* ((parameters (emacs-window-parameters window))
+             (fringes (cdr (assq 'emacs-window--fringes parameters)))
+             (bars (cdr (assq 'emacs-window--scroll-bars parameters)))
+             (side (cond ((not bars) frame-side)
+                         ((eq (nth 1 bars) t) frame-side)
+                         (t (nth 1 bars))))
+             (bar (cond ((not side) 0)
+                        ((car bars))
+                        (t theme-width)))
+             (left (or (car fringes) frame-left))
+             (right (or (nth 1 fringes) frame-right)))
+        (list :left-fringe left :right-fringe right
+              :scrollbar-width bar :side (and (> bar 0) side)
+              :excess (- (+ left right bar)
+                         (+ frame-left frame-right frame-bar)))))))
+
 (defun nelisp-gui-pango--window-geometry (window frame)
   "Return WINDOW's shared frame-pixel intervals on FRAME.
 Split-node proportions place pixel boxes from the root to each leaf.  This
@@ -3302,26 +3383,24 @@ contains further splits."
                  (while (emacs-window-parent node)
                    (setq node (emacs-window-parent node)))
                  node))
+         (layout (emacs-window-window-parameter
+                  root 'emacs-window--realized-layout))
          (realized
-          (and (equal (emacs-window-window-parameter
-                       root 'emacs-window--realized-layout)
-                      (list frame-width cell-width))
+          (and layout
+               (equal layout (list frame-width cell-width))
                (emacs-window--realized-pixel-layout-valid-p root)))
          (boxes (nelisp-gui-pango--collect-window-boxes
                  root 0 content-width realized))
-         (side (emacs-frame-frame-parameter frame 'vertical-scroll-bars))
+         (decorations (nelisp-gui-pango--window-decorations window frame))
+         (side (plist-get decorations :side))
          ;; GNU reserves the scroll-bar column in the minibuffer window too
          ;; (blank there; `window-scroll-bars' and `window-body-width' of
          ;; the minibuffer equal a body window's), so the echo area and
          ;; minibuffer wrap at the same column as other windows.
-         (scrollbar-width
-          (if (memq side '(left right))
-              (max 0 (or (and (fboundp 'nelisp-gui-scrollbar-width)
-                              (nelisp-gui-scrollbar-width)) 0))
-            0)))
-    (let* ((box (cdr (assq window
-                           (mapcar (lambda (entry) (cons (car entry) (cdr entry)))
-                                   boxes))))
+         (scrollbar-width (plist-get decorations :scrollbar-width))
+         (left-fringe (plist-get decorations :left-fringe))
+         (right-fringe (plist-get decorations :right-fringe)))
+    (let* ((box (cdr (assq window boxes)))
            (box-left (+ border (or (car box) 0)))
            (box-right (+ border (or (cadr box) content-width)))
            (bar-left (if (eq side 'left) scrollbar-width 0))
@@ -3332,13 +3411,14 @@ contains further splits."
                         ((eq side 'right) right)
                         (t right)))
            (margin (* nelisp-gui-pango-margin cell-width))
-           (text-left (+ left nelisp-gui-pango-left-fringe margin))
-           (text-right (- right nelisp-gui-pango-right-fringe margin)))
+           (text-left (+ left left-fringe margin))
+           (text-right (- right right-fringe margin)))
       (list :left left :right right :top top-pixels :bottom bottom-pixels
             :box-left box-left :box-right box-right
             :text-left text-left :text-right text-right
             :grid-origin (- text-left (* left-column cell-width))
-            :scrollbar-x bar-x :scrollbar-width scrollbar-width))))
+            :scrollbar-x bar-x :scrollbar-width scrollbar-width
+            :left-fringe left-fringe :right-fringe right-fringe))))
 
 ;;; GNU font queries for the XCB frame.  The batch providers answer for a
 ;;; text terminal ("Window system frame should be used"); GNU code such as
@@ -3395,9 +3475,25 @@ contains further splits."
               (puthash key height per-window))
             height))))))
 
+(defvar nelisp-gui-pango--foundry-cache nil
+  "Alist of font family and the foundry Fontconfig gives for it.")
+
+(defun nelisp-gui-pango--foundry (family)
+  "Return FAMILY's foundry as GNU's font names spell it, or \"*\"."
+  (or (cdr (assoc family nelisp-gui-pango--foundry-cache))
+      (let ((foundry (or (and (fboundp 'emacs-font-ffi-fontconfig-match)
+                              (plist-get (emacs-font-ffi-fontconfig-match
+                                          family nil ?a)
+                                         :foundry))
+                         "*")))
+        (push (cons family (format "%s" foundry))
+              nelisp-gui-pango--foundry-cache)
+        (format "%s" foundry))))
+
 (defun nelisp-gui-pango--xlfd-name (family pixel-size weight style)
   "Return a normalized XLFD-style name for realized font attributes."
-  (format "-*-%s-%s-%s-normal-*-%d-*-*-*-m-0-iso10646-1"
+  (format "-%s-%s-%s-%s-normal-*-%d-*-*-*-m-0-iso10646-1"
+          (nelisp-gui-pango--foundry family)
           family
           (cond ((>= weight 700) "bold") ((<= weight 300) "light") (t "regular"))
           (pcase style (1 "oblique") (2 "italic") (_ "normal"))
@@ -3464,6 +3560,45 @@ contains further splits."
                              (aref nelisp-gui-frontend--renderer 0) width height)
         (setq nelisp-gui-frontend--paint-needed t
               nelisp-gui-pango-force-paint t)))))
+
+;; GNU's realized default face carries a font object, and its weight, slant
+;; and width are the font's wherever the face spec leaves them at the default.
+(defun nelisp-gui-pango--realize-default-face-font (frame)
+  "Store the realized font object and its style on FRAME's default face."
+  (let ((object (let ((nelisp-gui-pango-font-size
+                       nelisp-gui-pango--realized-font-size))
+                  (nelisp-gui-pango--font-object-for-family-char
+                   nelisp-gui-pango--realized-family ?a))))
+    (when object
+      ;; The fontconfig match carries no style: name the requested one.
+      (let ((data (copy-sequence (aref object 1))))
+        (setq data (plist-put data :weight
+                              (cond
+                               ((>= nelisp-gui-pango--font-weight 700) 'bold)
+                               ((> nelisp-gui-pango--font-weight 400) 'medium)
+                               (t 'regular))))
+        (setq data (plist-put data :slant
+                              (if (> nelisp-gui-pango--font-style 0)
+                                  'italic
+                                'normal)))
+        (setq data (plist-put data :width 'normal))
+        (setq data (plist-put data :size (plist-get data :pixel-size)))
+        (setq object (vector 'font-object data)))
+      ;; The attribute store is written directly: the public setters would
+      ;; re-enter the font change hooks.
+      (emacs-cc-xfaces-1--set-attribute 'default :font object frame)
+      (dolist (attribute '(:weight :slant :width))
+        (let ((value (font-get object attribute)))
+          (when (and value
+                     (memq (internal-get-lisp-face-attribute
+                            'default attribute frame)
+                           '(unspecified normal regular)))
+            (emacs-cc-xfaces-1--set-attribute
+             'default attribute value frame))))
+      (let ((foundry (font-get object :foundry)))
+        (when foundry
+          (emacs-cc-xfaces-1--set-attribute
+           'default :foundry (format "%s" foundry) frame))))))
 
 (defun nelisp-gui-pango--refresh-font (&optional font)
   "Re-realize the selected XCB frame's default font only after it changes."
@@ -3549,7 +3684,8 @@ contains further splits."
                 (setq nelisp-gui-pango--requested-font-settings settings
                       nelisp-gui-pango--color-cache nil
                       nelisp-gui-pango-force-paint t
-                      nelisp-gui-frontend--paint-needed t)))))))))
+                      nelisp-gui-frontend--paint-needed t)))))
+        (nelisp-gui-pango--realize-default-face-font (selected-frame))))))
 
 (defun nelisp-gui-pango--face-font-changed (face frame &rest attributes)
   "Refresh the GUI renderer after a default-face font attribute change."
@@ -3983,18 +4119,22 @@ Rows already painted keep their old background until a full paint."
 (defvar nelisp-gui-pango--native-window-fringes nil)
 
 (defun nelisp-gui-pango--window-fringes (&optional window)
-  "GNU `window-fringes' for XCB windows: the realized fringe widths.
-A width the provider reports for the window itself (a positive number)
-is kept; only an unset (nil or 0) width becomes the frame's realized one."
-  (let ((result (funcall nelisp-gui-pango--native-window-fringes window)))
-    (if (nelisp-gui-pango--gui-frame-p
-         (ignore-errors (window-frame (or window (selected-window)))))
-        (list (if (and (integerp (nth 0 result)) (> (nth 0 result) 0))
-                  (nth 0 result) nelisp-gui-pango-left-fringe)
-              (if (and (integerp (nth 1 result)) (> (nth 1 result) 0))
-                  (nth 1 result) nelisp-gui-pango-right-fringe)
-              (nth 2 result) (nth 3 result))
-      result)))
+  "GNU `window-fringes' for XCB windows: (LEFT RIGHT OUTSIDE PERSISTENT)."
+  (let ((live (or window (selected-window))))
+    (cond
+     ((not (nelisp-gui-pango--gui-frame-p (window-frame live)))
+      (funcall nelisp-gui-pango--native-window-fringes window))
+     ((not emacs-window--any-decoration)
+      ;; No window has settings of its own: the frame's widths.
+      (list nelisp-gui-pango-left-fringe nelisp-gui-pango-right-fringe
+            nil nil))
+     (t
+      (let ((geometry (nelisp-gui-pango--window-decorations
+                       live (nelisp-gui-pango--current-frame)))
+            (settings (emacs-window--fringe-settings live)))
+        (list (plist-get geometry :left-fringe)
+              (plist-get geometry :right-fringe)
+              (nth 2 settings) (nth 3 settings)))))))
 
 (defun nelisp-gui-pango--install-query (symbol function saved)
   "Install FUNCTION for SYMBOL while preserving its pre-GUI definition in SAVED."
@@ -4374,6 +4514,14 @@ accessor."
          (buffer (emacs-window-window-buffer window))
          (geometry (nelisp-gui-pango--window-geometry window frame))
          (truncate-p (nelisp-gui-pango--window-truncate-lines-p window buffer))
+         (nelisp-gui-pango--frame-fringes
+          (or nelisp-gui-pango--frame-fringes
+          (cons nelisp-gui-pango-left-fringe
+          nelisp-gui-pango-right-fringe)))
+         (nelisp-gui-pango-left-fringe
+          (plist-get geometry :left-fringe))
+         (nelisp-gui-pango-right-fringe
+          (plist-get geometry :right-fringe))
          (no-special-glyphs
           (and (fboundp 'emacs-frame-frame-parameter)
                (emacs-frame-frame-parameter frame 'no-special-glyphs)))
@@ -4906,6 +5054,7 @@ PREVIOUS is the renderer's retained state."
                         (bound-and-true-p nelisp-gui-tooltip--state)
                         (> (or (bound-and-true-p emacs-minibuffer--depth) 0) 0)))
                (nelisp-gui-pango--retained-echo-p previous)
+               (not emacs-window--decorations-dirty)
                (= (nth 3 scene) nelisp-gui-pango-left-fringe)
                (= (nth 4 scene) nelisp-gui-pango-right-fringe)
                (= (nth 5 scene) nelisp-gui-pango-margin)
@@ -4956,6 +5105,10 @@ PREVIOUS is the renderer's retained state."
               (let* ((frame (nelisp-gui-pango--current-frame))
                      (edges (nth 1 window-scene))
                      (geometry (nth 2 window-scene))
+                     (nelisp-gui-pango--frame-fringes
+                      (cons nelisp-gui-pango-left-fringe nelisp-gui-pango-right-fringe))
+                     (nelisp-gui-pango-left-fringe (plist-get geometry :left-fringe))
+                     (nelisp-gui-pango-right-fringe (plist-get geometry :right-fringe))
                      (row-height (emacs-frame-frame-char-height frame))
                      (nelisp-gui-pango--body-y-offset (emacs-frame-pixels-body-y 0 frame))
                      (body-top (+ nelisp-gui-pango--body-y-offset
@@ -5051,7 +5204,8 @@ retained matrix."
          (not (or (bound-and-true-p nelisp-gui-menu--popup)
                   (bound-and-true-p nelisp-gui-menu--dropdowns)
                   (bound-and-true-p nelisp-gui-tooltip--state)))
-         (= (nth 3 scene) nelisp-gui-pango-left-fringe)
+         (not emacs-window--decorations-dirty)
+               (= (nth 3 scene) nelisp-gui-pango-left-fringe)
          (= (nth 4 scene) nelisp-gui-pango-right-fringe)
          (= (nth 5 scene) nelisp-gui-pango-margin)
          (nelisp-gui-pango--retained-scrollbar-p
@@ -5130,6 +5284,7 @@ Fall back when the change affects window layout or any row outside the edit."
                ;; Line numbers always decline: do so before the rebuild.
                (not (aref old 16))
                (null (nth 5 previous))
+               (not emacs-window--decorations-dirty)
                (= (nth 3 scene) nelisp-gui-pango-left-fringe)
                (= (nth 4 scene) nelisp-gui-pango-right-fringe)
                (= (nth 5 scene) nelisp-gui-pango-margin)
@@ -5258,6 +5413,10 @@ Fall back when the change affects window layout or any row outside the edit."
             (let* ((frame (nelisp-gui-pango--current-frame))
                    (edges (nth 1 window-scene))
                    (geometry (nth 2 window-scene))
+                   (nelisp-gui-pango--frame-fringes
+                    (cons nelisp-gui-pango-left-fringe nelisp-gui-pango-right-fringe))
+                   (nelisp-gui-pango-left-fringe (plist-get geometry :left-fringe))
+                   (nelisp-gui-pango-right-fringe (plist-get geometry :right-fringe))
                    (row-height (emacs-frame-frame-char-height frame))
                    (nelisp-gui-pango--body-y-offset
                     (emacs-frame-pixels-body-y 0 frame))
@@ -5405,7 +5564,8 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
          (previous (aref r 9))
          (reuse-scene
           (nelisp-gui-pango--reuse-scene-p
-           previous windows nelisp-gui-pango-force-paint
+           previous windows
+           (or nelisp-gui-pango-force-paint emacs-window--decorations-dirty)
            (and (boundp 'nelisp-gui-frontend--paint-needed)
                 nelisp-gui-frontend--paint-needed)))
          (window-scenes
@@ -5459,7 +5619,10 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                                 emacs-special-buffers-echo-message)
                            (and (boundp 'emacs-minibuffer--depth)
                                 emacs-minibuffer--depth)))
-         (full (or nelisp-gui-pango-force-paint (not (equal scene (car previous)))))
+         (full (or nelisp-gui-pango-force-paint
+                   (prog1 emacs-window--decorations-dirty
+                     (setq emacs-window--decorations-dirty nil))
+                   (not (equal scene (car previous)))))
          ;; A new scene evaluates the items of a displayed menu or tool bar,
          ;; which can run Lisp.  Every key of the command loop builds one.
          (_ (unless (or reuse-scene
@@ -5495,6 +5658,14 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                (window-scene (assq w window-scenes))
                (geometry (nth 2 window-scene))
                (buffer (emacs-window-window-buffer w))
+               (nelisp-gui-pango--frame-fringes
+                (or nelisp-gui-pango--frame-fringes
+                (cons nelisp-gui-pango-left-fringe
+                nelisp-gui-pango-right-fringe)))
+               (nelisp-gui-pango-left-fringe
+                (plist-get geometry :left-fringe))
+               (nelisp-gui-pango-right-fringe
+                (plist-get geometry :right-fringe))
                (number-mode
                 (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
                (truncate-p

@@ -11,13 +11,22 @@
            (print-quoted t) (print-gensym t) (print-escape-nonascii t))
       ;; Pins of the registry as of 93f21d63c ("Regenerate native rows"); it
       ;; grew with the rows added since bc08e6b03, e.g. 0e8687415 and e219b516a.
-      (should (= (length rows) 1313))
-      (should (= (length (delete-dups (mapcar #'cadr rows))) 1313))
+      ;; Re-pinned at 0bb76edfa: since 116a22cf9 (1313 rows), 67 rows were
+      ;; added and 10 removed, the JSON helpers and `string-match-p' now being
+      ;; reader builtins (64a75c8e8, e43cfc4a4); ids are reassigned.
+      ;; The native editing merge retired three hook runners and added the four
+      ;; Lisp references of the hook builtins and three editing helpers.
+      ;; The forward-word gate reader added one row: 1387.  The regeneration
+      ;; at ac5d5d6a9 added the command loop's macro and requeue tests and the
+      ;; redisplay escape test, among others, and retired `delete-region': 1390.
+      ;; Written by repin-fxir-test.sh after each regeneration.
+      (should (= (length rows) 1806))
+      (should (= (length (delete-dups (mapcar #'cadr rows))) 1806))
       (should (eq (nth 6 (car (last rows))) :mutant))
       (should (= (cadr (car (last rows)))
                  (1+ (apply #'max (mapcar #'cadr (butlast rows))))))
       (should (equal (secure-hash 'sha256 (prin1-to-string rows))
-                     "8b3574bd6e707bf85734d3d188e42df71b21315c33d24864f3dea992b0ff45c9")))
+                     "6405547ede9ab5317ad2ae9c7162860e37638c337a064ed34e577589304f2074")))
     (should-not (fboundp 'nelisp-cc-fxir-native-source))))
 
 (ert-deftest nelisp-cc-fxir-rows-win64-retains-word-vm-path ()

@@ -1,0 +1,7 @@
+(par-menu (interactive "@e") (1 . 1) t)
+(dired-mode-subdir-menu (interactive "@e") (1 . 1) t)
+(occur-menu-map (interactive "@e") (1 . 1) t)
+(text-mode-menu (interactive "@e") (1 . 1) t)
+(emacs-lisp-mode-menu (interactive "@e") (1 . 1) t)
+(lisp-mode-menu (interactive "@e") (1 . 1) t)
+(isearch-menu-bar-map (interactive "@e") (1 . 1) t)

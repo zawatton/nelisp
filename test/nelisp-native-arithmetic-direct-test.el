@@ -50,10 +50,29 @@
     ;; 81b6dfead, 38c24d2a4, edea29e97, 5f7a60ed8 (+1 each), d8bcf8848 (+2):
     ;; looking-at, match-data, set-match-data and the nelisp--gb-* / --tp-*
     ;; primitives.  Only the nelisp--rx-exec and number-to-string rows changed.
+    ;; Since that pin (116a22cf9), eighteen rows were added, 198 -> 216, for
+    ;; native routes: 64a75c8e8 JSON (+3), e43cfc4a4 / a312dd5b2 / 6ffa93e13 /
+    ;; ed6dbbbf4 / 610470433 / 7854517dd regexp and replacement (+10), 9c53a9951
+    ;; var-probe (+1), 24886f5ae list scanning (+2), a58cf9259 split and join
+    ;; (+2).  No row was removed.  Only three rows changed: format (2741eacda,
+    ;; printer settings need env, and later editing short paths),
+    ;; nelisp--native-substring (41a1fa63c, character positions) and
+    ;; nelisp--rx-exec (52e25fd1e and later regexp work).
+    ;; 2026-12-26: +5 native search, skip-chars and move-column rows,
+    ;; then +2 for skip-syntax-forward and -backward, and +4 for
+    ;; char-syntax, syntax-class-to-char, syntax-table and nelisp--syntax-after,
+    ;; and +14 for the hash step (nelisp--maphash-step), the editing leaves
+    ;; (nelisp--gb-edit, -motion, -excursion, nelisp--self-insert-usual,
+    ;; nelisp--keymap-modes-off-p) and the hook runners (8): 241.
+    ;; Then +24 for the filling entries nelisp--fl-* (nl_fl_w): 265.  No
+    ;; other row changed (the hash without them is the previous pin).
+    ;; r189 integration: native1 changed concat and the string-as/make/to
+    ;; multibyte and unibyte rows (`bf_string_own_word'); the count stays 265.
+    ;; +1 for nelisp--forward-word-gated: 266.
     (should (eq (cadar table) :word))
-    (should (= (length table) 198))
+    (should (= (length table) 266))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "0d1a3a14269db9b5a351ea963510b4a52af9e9b0dd552f26232bb9e1d3f04018"))))
+                   "85539da4e0342f902e6de0feb6f6b4e1eb9f7a4ed495050f2b12b681a4b408ac"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)

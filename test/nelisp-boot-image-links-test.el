@@ -41,7 +41,8 @@
                         ((and (= ptr 5128) (= offset (if arm 24 28))) (plist-get settings :exe-uid))
                         ((gethash (cons ptr offset) memory))
                         (t (error "Unexpected memory read %s+%s" ptr offset)))))
-      (cl-letf (((symbol-function 'nl_os_open_read) (lambda (_) (plist-get settings :exe-open)))
+      (cl-letf (((symbol-function 'nl_boot_application_forget) #'ignore)
+                ((symbol-function 'nl_os_open_read) (lambda (_) (plist-get settings :exe-open)))
                 ((symbol-function 'nl_boot_image_open) open)
                 ((symbol-function 'syscall-direct)
                  (lambda (opcode &rest args)
@@ -99,7 +100,8 @@
                                     :exe-sid 3000 :image-sid 3000 :equal-sid 1
                                     :exe-open 10 :image-open 11)))
          (memory (make-hash-table :test #'equal)) closed freed calls opens token)
-    (cl-letf (((symbol-function 'nelisp-boot-links-test--extern)
+    (cl-letf (((symbol-function 'nl_boot_application_forget) #'ignore)
+              ((symbol-function 'nelisp-boot-links-test--extern)
                (lambda (api &rest args)
                  (push (cons api args) calls)
                  (pcase api

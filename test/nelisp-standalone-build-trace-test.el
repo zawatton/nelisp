@@ -12,6 +12,7 @@
   (add-to-list 'load-path (expand-file-name directory
                                            (file-name-directory nelisp-build-trace-test--source))))
 (require 'nelisp-aot-compiler)
+(require 'nelisp-standalone-watcher-safe)
 (require 'nelisp-static-linker)
 (require 'nelisp-standalone-arena-rewrite)
 (require 'nelisp-version)

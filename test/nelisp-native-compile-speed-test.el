@@ -180,6 +180,7 @@ reuse cannot be observed in that Emacs.  `load-history' is newest first."
   "Temporarily load only the atom printer functions, leaving host primitives intact."
   (let* ((names '(nelisp--prn-chunks-add nelisp--prn-chunks-string
                   nelisp--prn-symbol-char-needs-escape-p
+                  nelisp--prn-digits-end nelisp--prn-number-syntax-p
                   nelisp--prn-symbol-needs-leading-escape-p
                   nelisp--prn-symbol-escaped-uncached nelisp--prn-symbol-escaped))
          (owners (mapcar (lambda (name) (cons name (and (fboundp name) (symbol-function name)))) names)))

@@ -128,13 +128,26 @@
     (dolist (forbidden '(wf_bytecode_w_link_events wf_bytecode_w_aux_unwinds
                          wf_bytecode_w_aux_spill alloc-bytes ptr-write-u64))
       (should-not (sst--find (abq--form name) (lambda (x) (eq x forbidden))))))
-  (let (kinds)
+  (let (kinds
+        ;; General binding events (kind 0) are pushed by
+        ;; `m5_fx_general_event', not through `wf_bytecode_unwind_push'.
+        ;; Read the marker word from the production writer itself.
+        (general (sst--find
+                  (cl-find-if (lambda (x) (eq (cadr x) 'm5_fx_general_event))
+                              nelisp-standalone--applyfn-bytecode-helpers)
+                  (lambda (x) (and (consp x) (eq (car x) 'ptr-write-u64)
+                                   (equal (nth 1 x) '(+ aux (+ 104 (* cnt 16))))
+                                   (eql (nth 2 x) 0))))))
+    ;; The marker must be a fixnum WORD, so it can never equal a symbol WORD.
+    (should (and general (= 1 (logand (nth 3 general) 3))))
     (cl-labels ((walk (x)
                  (when (consp x)
                    (when (eq (car x) 'wf_bytecode_unwind_push)
                      ;; The dynamic `kind' argument is resolved below from
                      ;; its binding (commit 935af1943 added kinds 4, 5, 6).
                      (unless (eq (nth 3 x) 'kind) (push (nth 3 x) kinds)))
+                   (when (equal x '(m5_fx_general_event env aux))
+                     (push (ash (nth 3 general) -2) kinds))
                    (when (equal x '(kind (if (= opcode 140) 6 4)))
                      (push 4 kinds) (push 6 kinds))
                    (mapc #'walk x))))

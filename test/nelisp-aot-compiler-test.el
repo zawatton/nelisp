@@ -774,12 +774,13 @@ status 22: middle, head and tail chunks found, outside address not."
             (should (= (plist-get result :exit) 0))))
       (when (file-exists-p path) (delete-file path)))))
 
-(ert-deftest nelisp-aot-compiler/e2e-arch-rejects-non-x86_64 ()
-  "Asking for `:arch 'aarch64' signals (= v1 OOS)."
+(ert-deftest nelisp-aot-compiler/e2e-arch-rejects-unknown ()
+  "An `:arch' that has no code generator signals.
+AArch64 has one: see nelisp-arm64-linux-exec-test.el."
   (let ((path (nelisp-aot-compiler-test--tmp-binary "arch-rej")))
     (unwind-protect
         (should-error
-         (nelisp-aot-compile-sexp '(exit 0) path :arch 'aarch64)
+         (nelisp-aot-compile-sexp '(exit 0) path :arch 'riscv64)
          :type 'nelisp-aot-compiler-error)
       (when (file-exists-p path) (delete-file path)))))
 

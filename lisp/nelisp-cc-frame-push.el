@@ -216,7 +216,7 @@
     (defun nelisp_frame_push_direct (frames-ptr lex-sym-ptr _ht-sym-ptr cap-scratch-ptr)
       ;; The reserve owns compact frames until capture. Ordinary scratch
       ;; remains native stack storage; no heap record is made on this path.
-      (nl_frame_stack_push frames-ptr lex-sym-ptr cap-scratch-ptr 0)))
+      (nl_frame_stack_push frames-ptr lex-sym-ptr cap-scratch-ptr 3)))
   "AOT source for Doc 111 §111.E #21 / Doc 115 §115.3
 `frame_push_rust_direct'.
 

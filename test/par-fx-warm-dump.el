@@ -39,10 +39,16 @@
                    (beginning-of-line . emacs-cc-search-1--beginning-of-line)
                    (end-of-line . emacs-cc-search-1--end-of-line)))
     (let* ((fn (symbol-function (car entry)))
-           (body (nthcdr 3 (nelisp--closure-cons fn)))
-           (record (gethash body nelisp--fx-table)))
-      (unless (and (eq fn (symbol-function (cdr entry)))
-                   (vectorp record) (<= (aref record 1) -16))
+           (body (and (not (subrp fn)) (nthcdr 3 (nelisp--closure-cons fn))))
+           (record (and body (gethash body nelisp--fx-table))))
+      ;; The text primitives' native entry (`nelisp--fl-NAME') takes over
+      ;; four of these names; it is compiled, too.
+      (unless (or (let ((native (intern (concat "nelisp--fl-"
+                                                (symbol-name (car entry))))))
+                    (and (fboundp native) (subrp fn)
+                         (eq fn (symbol-function native))))
+                  (and (eq fn (symbol-function (cdr entry)))
+                       (vectorp record) (<= (aref record 1) -16)))
         (error "Lost native line-motion provider for %S" (car entry))))))
 
 (defun par-fx-warm-call ()

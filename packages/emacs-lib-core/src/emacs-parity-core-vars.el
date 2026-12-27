@@ -96,6 +96,11 @@ configure-time feature list, so it is empty, as for a minimal build."))
   "Enable trampolines for advised primitives.
 A string specifies a directory for trampoline artifacts.")
 
+;; The aliases GNU's preloaded subr.el makes, so that loading it again
+;; finds them and does not warn.
+(defvaralias 'comp-enable-subr-trampolines 'native-comp-enable-subr-trampolines)
+(defvaralias 'messages-buffer-max-lines 'message-log-max)
+
 (when (fboundp 'nelisp--native-subr-create)
   (autoload 'comp-trampoline-search "nelisp-comp-trampoline")
   (autoload 'nelisp-comp--install-subr-trampoline "nelisp-comp-trampoline")
@@ -514,9 +519,14 @@ if OBJECT does not identify a displayed buffer or a live window."
             t)))
        (t nil)))))
 (unless (fboundp 'set-window-fringes)
-  (defun set-window-fringes (&rest _args)
-    "Headless no-op: fringe geometry is display-only in the batch substrate."
-    nil))
+  (defun set-window-fringes (window &optional left right outside persistent)
+    "Set the fringe widths of WINDOW; return t if anything changed.
+A terminal or batch window has no fringes, so nothing is stored there."
+    (let ((win (or window (selected-window))))
+      (unless (window-live-p win)
+        (signal 'wrong-type-argument (list 'window-live-p win)))
+      (and (display-graphic-p (window-frame win))
+           (emacs-window--set-fringes win left right outside persistent)))))
 
 ;; --- terminal speed (GNU dispnew.c) ---
 ;; `isearch.el' reads `baud-rate' on every search step (the slow-terminal

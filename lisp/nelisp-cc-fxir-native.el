@@ -2166,8 +2166,8 @@ This deliberately small effect summary proves only absence of calls, memory,
 global references and traps.  Ordinary inlining still applies all its checks.
 The source DSL is inspected before normalization: every accepted operation
 already has a nontrapping scalar compiler lowering.  Unknown syntax declines."
-  (when (equal (or target (getenv "NELISP_STANDALONE_TARGET") "linux-x86_64")
-               "linux-x86_64")
+  (when (member (or target (getenv "NELISP_STANDALONE_TARGET") "linux-x86_64")
+                '("linux-x86_64" "linux-aarch64" "linux-arm64"))
     (let ((providers (make-hash-table :test 'eq)) result
           (catalog (or forms nelisp-cc-fxir-native--shared-source)))
       (cl-labels

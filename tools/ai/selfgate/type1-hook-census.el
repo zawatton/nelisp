@@ -1,0 +1,38 @@
+;;; hook-intervals.el --- Measure hooks on an actual edit -*- lexical-binding: t; -*-
+(setq-default lexical-binding t)
+(setq gc-cons-threshold most-positive-fixnum)
+
+(defun type1-r3-meter (name function args)
+  (princ (format "TYPE1-HOOK %s %S\n" name args))
+  (pcf-ir-request 0)
+  (prog1 (apply function args) (pcf-ir-request 1)))
+
+(defun type1-r3-edit (command hook function)
+  (with-temp-buffer
+    (insert ";; x")
+    (rename-buffer "type1-hook-edit" t)
+    (emacs-lisp-mode)
+    (let ((noninteractive nil)) (font-lock-mode 1))
+    (font-lock-ensure)
+    (buffer-enable-undo)
+    (setq buffer-undo-list nil)
+    (let ((wrapper (lambda (&rest args) (type1-r3-meter function function args))))
+      (set (make-local-variable hook)
+           (mapcar (lambda (entry) (if (eq entry function) wrapper entry))
+                   (symbol-value hook)))
+      (princ (format "TYPE1-EDIT %s\n" command))
+      (let ((last-command-event ?x))
+        (if (eq command 'delete-backward-char) (delete-backward-char 1)
+          (self-insert-command 1))))))
+
+(dolist (command '(self-insert-command delete-backward-char))
+  (dolist (entry '((before-change-functions syntax-ppss-flush-cache)
+                   (after-change-functions jit-lock-after-change)
+                   (jit-lock-after-change-extend-region-functions
+                    font-lock-extend-jit-lock-region-after-change)
+                   (post-self-insert-hook electric-indent-post-self-insert-function)
+                   (post-self-insert-hook blink-paren-post-self-insert-function)))
+    (when (or (eq command 'self-insert-command)
+              (not (eq (car entry) 'post-self-insert-hook)))
+      (apply #'type1-r3-edit command entry))))
+(princ "TYPE1-HOOK-CENSUS-COMPLETE\n")

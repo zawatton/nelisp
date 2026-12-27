@@ -93,6 +93,47 @@
             (lambda (a b) (> (aref a 1) (aref b 1)))))))
 
 (unless (fboundp 'find-composition-internal)
+  (defun emacs-cc-composite-1--mark-p (char)
+    "Return non-nil if CHAR combines with the character before it."
+    (and char (>= char #x300)
+         (memq (get-char-code-property char 'general-category) '(Mn Mc Me))))
+
+  (defun emacs-cc-composite-1--continues-p (position)
+    "Return non-nil if the character at POSITION joins the one before it.
+Combining marks, emoji modifiers, and both sides of a zero width joiner."
+    (let ((char (char-after position)))
+      (and char (> position (point-min))
+           (or (emacs-cc-composite-1--mark-p char)
+               (= char #x200d)
+               (and (>= char #x1f3fb) (<= char #x1f3ff))
+               (eq (char-before position) #x200d)))))
+
+  (defun emacs-cc-composite-1--automatic (pos)
+    "Return the automatic composition covering POS, or nil.
+As in GNU, only in a buffer the selected window shows: a character and
+what `emacs-cc-composite-1--continues-p' joins to it, with the glyph string of a text terminal."
+    (when (and (bound-and-true-p auto-composition-mode)
+               enable-multibyte-characters
+               (< pos (point-max))
+               (eq (window-buffer (selected-window)) (current-buffer)))
+      (let ((from pos) (to (1+ pos)))
+        (while (emacs-cc-composite-1--continues-p from)
+          (setq from (1- from)))
+        (while (emacs-cc-composite-1--continues-p to)
+          (setq to (1+ to)))
+        (when (and (> to (1+ from))
+                   (>= (char-after from) 32)
+                   (not (emacs-cc-composite-1--mark-p (char-after from))))
+          (let ((chars (append (buffer-substring-no-properties from to) nil))
+                (gstring (make-vector 10 nil))
+                (i 0))
+            (aset gstring 0 (vconcat (list buffer-file-coding-system) chars))
+            (dolist (c chars)
+              (let ((width (if (emacs-cc-composite-1--mark-p c) 0 (char-width c))))
+                (aset gstring (+ i 2) (vector 0 1 c c width 0 width 1 0 nil))
+                (setq i (1+ i))))
+            (list from to gstring))))))
+
   (defun find-composition-internal (pos limit string detail-p)
     "Internal use only.\n\nReturn information about composition at or nearest to position POS.\nSee `find-composition' for more details."
     (ignore limit detail-p)
@@ -106,7 +147,7 @@
             nil)
         (unless (and (<= (point-min) pos) (<= pos (point-max)))
           (signal 'args-out-of-range (list (current-buffer) pos)))
-        nil))))
+        (emacs-cc-composite-1--automatic pos)))))
 
 (unless (fboundp 'decompose-region)
   ;; GNU lisp/composite.el (not vendored); org calls it for pretty entities.

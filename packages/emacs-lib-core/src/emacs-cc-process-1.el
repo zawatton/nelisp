@@ -67,8 +67,13 @@ This inserts a status message into the process's buffer, if there is one."
     (let ((buffer (process-buffer proc)))
       (when (buffer-live-p buffer)
         (with-current-buffer buffer
-          (goto-char (point-max))
-          (insert msg))))))
+          (let* ((inhibit-read-only t)
+                 (opoint (point-marker))
+                 (mark (and (fboundp 'process-mark) (process-mark proc))))
+            (goto-char (or (and mark (marker-position mark)) (point-max)))
+            (insert-before-markers "\nProcess " (process-name proc) " " msg)
+            (when mark (set-marker mark (point)))
+            (goto-char opoint)))))))
 
 (unless (fboundp 'internal-default-signal-process)
   (defun internal-default-signal-process (process sigcode &optional remote)
@@ -112,9 +117,10 @@ the order of the list, until one of them returns non-nil."
   (defun list-system-processes ()
     "Return a list of numerical process IDs of all running processes.
 If this functionality is unsupported, return nil."
-    (condition-case nil
-        (delq nil (mapcar #'process-id (process-list)))
-      (error nil))))
+    ;; sysdep.c list_system_processes: the numeric entries of /proc.
+    (and (file-directory-p "/proc")
+         (mapcar #'string-to-number
+                 (directory-files "/proc" nil "\\`[0-9]+\\'")))))
 
 (unless (fboundp 'make-serial-process)
   (defun make-serial-process (&rest args)
@@ -147,32 +153,13 @@ nil, `ipv4' or `ipv6'."
     (ignore full)
     nil))
 
-(unless (fboundp 'network-lookup-address-info)
-  (defun network-lookup-address-info (name &optional family hint)
-    "Look up Internet Protocol address info of NAME.
-FAMILY is nil, `ipv4' or `ipv6'; HINT supports `numeric'."
-    (unless (stringp name) (signal 'wrong-type-argument (list 'stringp name)))
-    (when (and family (not (memq family '(ipv4 ipv6))))
-      (error "Invalid address family: %s" family))
-    (when (and hint (not (eq hint 'numeric)))
-      (error "Invalid lookup hint: %s" hint))
-    (when (and (eq hint 'numeric) (fboundp 'string-to-number))
-      (condition-case nil
-          (let ((addr (and (fboundp 'make-network-process)
-                           (make-network-process :name "cc-process-probe"
-                                                 :family (or family 'ipv4)
-                                                 :host name :service 0
-                                                 :nowait t))))
-            (when addr (delete-process addr)))
-        (error nil)))
-    nil))
-
 (unless (fboundp 'process-datagram-address)
   (defun process-datagram-address (process)
-    "Get the current datagram address associated with PROCESS."
+    "Get the current datagram address associated with PROCESS.
+Only a datagram connection has one; the network adapter answers for those."
     (unless (and (fboundp 'processp) (processp process))
       (signal 'wrong-type-argument (list 'processp process)))
-    (if (fboundp 'process-contact) (process-contact process :remote) nil)))
+    nil))
 
 (unless (fboundp 'process-query-on-exit-flag)
   (defun process-query-on-exit-flag (process)

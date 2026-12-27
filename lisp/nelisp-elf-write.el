@@ -104,6 +104,7 @@
 (defconst nelisp-elf--r-x86-64-64    1 "R_X86_64_64 (= 64-bit absolute).")
 (defconst nelisp-elf--r-x86-64-pc32  2 "R_X86_64_PC32 (= 32-bit PC-relative).")
 (defconst nelisp-elf--r-x86-64-plt32 4 "R_X86_64_PLT32 (= 32-bit PC-rel via PLT).")
+(defconst nelisp-elf--r-aarch64-abs64 257 "R_AARCH64_ABS64 (= 64-bit absolute).")
 (defconst nelisp-elf--r-aarch64-adr-prel-pg-hi21 275
   "R_AARCH64_ADR_PREL_PG_HI21 (= ADRP page-relative hi21).")
 (defconst nelisp-elf--r-aarch64-add-abs-lo12-nc 277
@@ -1239,15 +1240,31 @@ RW segment: .got / .dynamic."
 
 ;; ---- §91.b reloc-type symbol → ELF constant mapping ----
 
-(defun nelisp-elf--reloc-type-code (sym)
+(defun nelisp-elf-machine-page-size (machine)
+  "Return the segment alignment for MACHINE, an architecture tag or EM_ code.
+An arm64 kernel may use pages of 4, 16 or 64 KiB, so there the segments must
+not share any 64 KiB page, as GNU ld arranges them."
+  (if (memq machine (list 'aarch64 'arm64 nelisp-elf--em-aarch64))
+      #x10000
+    #x1000))
+
+(defun nelisp-elf--reloc-type-code (sym &optional machine)
   "Translate the user-facing reloc TYPE symbol SYM to its ELF constant.
 Supported: `pc32' (= R_X86_64_PC32), `abs64' (= R_X86_64_64),
 `plt32' (= R_X86_64_PLT32), `adr-prel-pg-hi21' (=
 R_AARCH64_ADR_PREL_PG_HI21), `add-abs-lo12-nc' (=
 R_AARCH64_ADD_ABS_LO12_NC), `b26-pc' (= R_AARCH64_CALL26).  Raw
-integers pass through unchanged."
+integers pass through unchanged.  MACHINE is the EM_ code of the object, by
+default x86-64: the numbers of the two machines overlap."
   (cond
    ((integerp sym) sym)
+   ((eql machine nelisp-elf--em-aarch64)
+    (pcase sym
+      ('abs64 nelisp-elf--r-aarch64-abs64)
+      ('adr-prel-pg-hi21 nelisp-elf--r-aarch64-adr-prel-pg-hi21)
+      ('add-abs-lo12-nc nelisp-elf--r-aarch64-add-abs-lo12-nc)
+      ('b26-pc nelisp-elf--r-aarch64-call26)
+      (_ (error "nelisp-elf: no AArch64 relocation for %S" sym))))
    ((eq sym 'pc32)  nelisp-elf--r-x86-64-pc32)
    ((eq sym 'abs64) nelisp-elf--r-x86-64-64)
    ((eq sym 'plt32) nelisp-elf--r-x86-64-plt32)
@@ -1804,7 +1821,7 @@ Doc 91 §91.c."
          (rodata-size (if have-rodata (nelisp-elf--byte-length rodata) 0))
          (data-size   (if have-data (nelisp-elf--byte-length data) 0))
          (vaddr-base  nelisp-elf--minimal-vaddr-base)
-         (page-size   #x1000)
+         (page-size   (nelisp-elf-machine-page-size machine-em))
          ;; ---- RX segment layout (= Ehdr + Phdrs + .text + .rodata).
          (phnum      (if have-rw 2 1))
          (phdr-off   nelisp-elf--ehdr-size)
@@ -2100,7 +2117,7 @@ Doc 91 §91.c."
       (logand (ash rx-segment-memsz -40) #xff)
       (logand (ash rx-segment-memsz -48) #xff)
       (logand (ash rx-segment-memsz -56) #xff)
-      ;; p_align u64 (= page-size = #x1000)
+      ;; p_align u64 (= page-size)
       (logand page-size #xff)
       (logand (ash page-size -8)  #xff)
       (logand (ash page-size -16) #xff)
@@ -2242,7 +2259,7 @@ Doc 91 §91.c."
              (or (plist-get rel :offset) 0)
              (nelisp-elf-rela-info
               sym-idx
-              (nelisp-elf--reloc-type-code rtype))
+              (nelisp-elf--reloc-type-code rtype machine-em))
              (or (plist-get rel :addend) 0))))))
     ;; ---- Shdr table ----
     (let ((pad (- shoff (nelisp-elf-buffer-length cbuf))))
@@ -2373,7 +2390,9 @@ PLIST is the same shape `nelisp-elf--build-rich' accepts (= :text /
 :entry-sym (= ET_REL has no entry point — the linker resolves it).
 Sections .symtab / .strtab / .shstrtab are always emitted; .rela.text
 is emitted only when :relocs is non-empty.  Symbol :value fields are
-treated as section-relative offsets (= no vaddr-base addition)."
+treated as section-relative offsets (= no vaddr-base addition).
+A non-nil :gnu-stack adds an empty .note.GNU-stack section, which tells
+the linker that the object does not need an executable stack."
   (let* ((text     (nelisp-elf--coerce-unibyte
                     (or (plist-get plist :text)
                         (error "nelisp-elf: :text is required"))))
@@ -2502,6 +2521,11 @@ treated as section-relative offsets (= no vaddr-base addition)."
                     shstrtab-chunks)
               (setq shstrtab-pos (+ shstrtab-pos (length s) 1))
               off)))
+         (sh-name-gnu-stack
+          (when (plist-get plist :gnu-stack)
+            (push (concat ".note.GNU-stack" (unibyte-string 0)) shstrtab-chunks)
+            (setq shstrtab-pos (+ shstrtab-pos 16))
+            (- shstrtab-pos 16)))
          (shstrtab-bytes (apply #'concat (nreverse shstrtab-chunks)))
          (shstrtab-size  shstrtab-pos)
          (strtab-off (+ shstrtab-off shstrtab-size))
@@ -2584,7 +2608,7 @@ treated as section-relative offsets (= no vaddr-base addition)."
          (symtab-shndx (progn (setq idx (1+ idx)) idx))
          (_rela-shndx (and have-rela (setq idx (1+ idx)) idx))
          (_rela-data-shndx (and have-rela-data (setq idx (1+ idx)) idx))
-         (shnum (1+ idx))
+         (shnum (+ idx (if sh-name-gnu-stack 2 1)))
          (cbuf (nelisp-elf-make-buffer)))
     ;; ---- Ehdr (= ET_REL: no phdrs, no entry).
     ;; Wave 21: inline the 64-byte ELF64 Ehdr literally instead of going
@@ -2704,7 +2728,7 @@ treated as section-relative offsets (= no vaddr-base addition)."
                (addend (or (plist-get rel :addend) 0))
                (info (nelisp-elf-rela-info
                       sym-idx
-                      (nelisp-elf--reloc-type-code (plist-get rel :type)))))
+                      (nelisp-elf--reloc-type-code (plist-get rel :type) machine-em))))
           (nelisp-elf--build-rel-rela cbuf offset info addend))))
     ;; ---- .rela.data (relocs patching .data, Doc 06 Step C-2: a pointer
     ;; baked into a `.data' blob, e.g. a string-literal field or `&global').
@@ -2722,7 +2746,7 @@ treated as section-relative offsets (= no vaddr-base addition)."
                (addend (or (plist-get rel :addend) 0))
                (info (nelisp-elf-rela-info
                       sym-idx
-                      (nelisp-elf--reloc-type-code (plist-get rel :type)))))
+                      (nelisp-elf--reloc-type-code (plist-get rel :type) machine-em))))
           (nelisp-elf--build-rel-rela cbuf offset info addend))))
     ;; ---- Shdr table.
     (let ((pad (- shoff (nelisp-elf-buffer-length cbuf))))
@@ -2773,6 +2797,10 @@ treated as section-relative offsets (= no vaddr-base addition)."
        cbuf sh-name-rela-data nelisp-elf--sht-rela
        0 0 rela-data-off rela-data-size
        symtab-shndx data-shndx 8 nelisp-elf--rela-size))
+    (when sh-name-gnu-stack
+      (nelisp-elf--build-rel-shdr
+       cbuf sh-name-gnu-stack nelisp-elf--sht-progbits
+       0 0 after-rela-data 0 0 0 1 0))
     (nelisp-elf-buffer-bytes cbuf)))
 
 ;;;###autoload
@@ -2800,6 +2828,7 @@ or a plist that drives the §91.b/§91.c rich path:
   :entry-sym  symbol name resolved to e_entry (required for ET_EXEC,
               ignored for ET_REL — `ld' picks the entry at link time).
   :machine    arch tag, `x86_64' (default) / `aarch64' / integer EM_* code.
+  :gnu-stack  non-nil adds .note.GNU-stack to an ET_REL object.
 
 When :data or :bss-size is present the ET_EXEC loader image splits
 into two PT_LOAD segments — one RX (= .text + .rodata) and one RW

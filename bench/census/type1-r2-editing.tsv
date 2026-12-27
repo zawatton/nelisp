@@ -1,0 +1,22 @@
+# Control 90e1f0dd3 and GNU Emacs 31.1. Callgrind 3.24 Ir with checked byte-compiled callers.
+# Steady numbers are (N=200 minus N=0)/200. Kill/yank counts are per pair.
+# The ordinary self-gate uses a different caller and records 878434 / 2058401 for the pair.
+# NeLisp single counts are isolated windows in an initialized process with fresh buffers.
+# GNU single counts are N=1 minus N=0 and include cold first-call effects.
+mode	entry	command	nelisp_steady_ir	gnu_steady_ir	nelisp_single_ir	gnu_single_ir
+emacs-lisp-mode	command-execute	delete-backward-char	678019.52	29472.62	497384.00	243487
+emacs-lisp-mode	command-execute	kill-yank	2071066.64	112641.66	1949619.00	109348
+emacs-lisp-mode	command-execute	newline	2673746.16	144232.81	4861516.00	160738
+emacs-lisp-mode	command-execute	undo	1119392.39	128895.13	744803.00	57525
+emacs-lisp-mode	direct	delete-backward-char	621675.53	23951.56	464666.00	237644
+emacs-lisp-mode	direct	kill-yank	1972568.64	103331.26	2066217.00	99631
+emacs-lisp-mode	direct	newline	1158668.16	57386.15	1441043.00	94697
+emacs-lisp-mode	direct	undo	1069645.44	123704.12	584441.00	51085
+fundamental-mode	command-execute	delete-backward-char	125835.43	10528.19	182484.00	14647
+fundamental-mode	command-execute	kill-yank	896703.45	57585.09	1115273.00	53341
+fundamental-mode	command-execute	newline	1061072.40	48507.86	1716700.00	53196
+fundamental-mode	command-execute	undo	364828.52	44592.72	356702.00	30217
+fundamental-mode	direct	delete-backward-char	72964.69	5009.64	105572.00	9051
+fundamental-mode	direct	kill-yank	805131.79	48277.14	1564060.00	43947
+fundamental-mode	direct	newline	455937.77	17230.10	1292360.00	20543
+fundamental-mode	direct	undo	318158.73	39401.79	409575.00	24738

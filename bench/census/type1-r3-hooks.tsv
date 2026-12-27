@@ -1,0 +1,16 @@
+# 57680ac18 runtime, Callgrind Ir within each hook invocation on one edit.
+# Actual font-locked Emacs Lisp buffer, undo enabled, no user hooks.
+# Inclusive counts include the metering wrapper apply and end request.
+# first-change-hook, default before/after-change, and default post-command were empty.
+# jit-lock--antiblink-post-command and eldoc-schedule-timer are post-command hooks;
+# neither is called by these direct edit operations.
+command	phase	function	arguments	inclusive_ir
+self-insert-command	before-change	syntax-ppss-flush-cache	(5 5)	31105
+self-insert-command	after-change	jit-lock-after-change	(5 6 0)	219219
+self-insert-command	post-self-insert	electric-indent-post-self-insert-function	nil	49666
+self-insert-command	post-self-insert	blink-paren-post-self-insert-function	nil	40052
+delete-backward-char	before-change	syntax-ppss-flush-cache	(4 5)	31105
+delete-backward-char	after-change	jit-lock-after-change	(4 4 1)	214798
+self-insert-command	jit-lock-extension	font-lock-extend-jit-lock-region-after-change	(5 6 0)	77195
+delete-backward-char	jit-lock-extension	font-lock-extend-jit-lock-region-after-change	(4 4 1)	77165
+# The extension is included in the jit-lock-after-change total.

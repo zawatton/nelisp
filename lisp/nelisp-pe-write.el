@@ -68,6 +68,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(declare-function nelisp-pe-resource-section "nelisp-pe-resource" (resources rva))
 
 ;; ---- COFF format constants (= Microsoft PE/COFF spec §3) ----
 
@@ -98,6 +99,8 @@
 (defconst nelisp-pe--characteristic-large-address-aware #x0020
   "IMAGE_FILE_LARGE_ADDRESS_AWARE.")
 
+(defconst nelisp-pe--subsystem-windows-gui 2
+  "IMAGE_SUBSYSTEM_WINDOWS_GUI.")
 (defconst nelisp-pe--subsystem-windows-cui 3
   "IMAGE_SUBSYSTEM_WINDOWS_CUI.")
 
@@ -705,17 +708,23 @@ COFF relocation addends are stored in the section bytes."
                                                    iat-rva iat-size
                                                    &optional export-rva export-size
                                                    reloc-rva reloc-size
-                                                   exception-rva exception-size)
+                                                   exception-rva exception-size
+                                                   resource-rva resource-size)
   "Write the PE32+ 16-entry data-directory table.
 The optional EXPORT-* / RELOC-* arguments fill IMAGE_DIRECTORY_ENTRY_EXPORT
 and IMAGE_DIRECTORY_ENTRY_BASERELOC.
-EXCEPTION-* fill the AMD64 exception directory."
+EXCEPTION-* fill the AMD64 exception directory and RESOURCE-* the
+resource directory."
   (dotimes (i 16)
     (cond
      ;; IMAGE_DIRECTORY_ENTRY_EXPORT
      ((= i 0)
       (nelisp-pe--write-le32 cbuf (or export-rva 0))
       (nelisp-pe--write-le32 cbuf (or export-size 0)))
+     ;; IMAGE_DIRECTORY_ENTRY_RESOURCE
+     ((= i 2)
+      (nelisp-pe--write-le32 cbuf (or resource-rva 0))
+      (nelisp-pe--write-le32 cbuf (or resource-size 0)))
      ;; IMAGE_DIRECTORY_ENTRY_EXCEPTION
      ((= i 3)
       (nelisp-pe--write-le32 cbuf (or exception-rva 0))
@@ -796,7 +805,8 @@ EXCEPTION-* fill the AMD64 exception directory."
      cbuf import-rva import-size iat-rva iat-size
      (plist-get fields :export-rva) (plist-get fields :export-size)
      (plist-get fields :reloc-rva) (plist-get fields :reloc-size)
-     (plist-get fields :exception-rva) (plist-get fields :exception-size))))
+     (plist-get fields :exception-rva) (plist-get fields :exception-size)
+     (plist-get fields :resource-rva) (plist-get fields :resource-size))))
 
 (defun nelisp-pe--write-pe-section-header (cbuf fields)
   "Write an IMAGE_SECTION_HEADER for a PE image."
@@ -2639,178 +2649,6 @@ Accepted inputs:
                    imports))
     imports)
    (t (error "nelisp-pe: invalid imports %S" imports))))
-
-(defun nelisp-pe--build-generic-exe (spec)
-  "Build a PE32+ console EXE from arbitrary section payload SPEC.
-SPEC keys:
-  :text       required unibyte .text bytes
-  :rodata     optional .rdata bytes
-  :data       optional .data bytes
-  :entry-rva  optional entry RVA, defaults to .text RVA (#x1000)
-  :imports    optional import list accepted by `nelisp-pe--normalize-imports'
-  :stack-reserve / :stack-commit optional PE stack sizes."
-  (let* ((text (or (plist-get spec :text)
-                   (error "nelisp-pe: generic EXE :text is required")))
-         (rodata (plist-get spec :rodata))
-         (data (plist-get spec :data))
-         (imports (nelisp-pe--normalize-imports (plist-get spec :imports)))
-         (have-rodata (and rodata (> (length rodata) 0)))
-         (have-data (and data (> (length data) 0)))
-         (have-idata imports)
-         (num-sections (+ 1
-                          (if have-rodata 1 0)
-                          (if have-data 1 0)
-                          (if have-idata 1 0)))
-         (pe-offset nelisp-pe--dos-header-size)
-         (nt-headers-size (+ 4
-                             nelisp-pe--header-size
-                             nelisp-pe--optional-header-pe32-plus-size
-                             (* num-sections nelisp-pe--section-header-size)))
-         (size-of-headers
-          (nelisp-pe--align-up (+ pe-offset nt-headers-size)
-                               nelisp-pe--file-alignment))
-         (text-rva nelisp-pe--section-alignment)
-         (rdata-rva (and have-rodata
-                         (nelisp-pe--align-up (+ text-rva (length text))
-                                              nelisp-pe--section-alignment)))
-         (data-rva (and have-data
-                        (nelisp-pe--align-up
-                         (+ (or rdata-rva text-rva)
-                            (if have-rodata (length rodata) (length text)))
-                         nelisp-pe--section-alignment)))
-         (idata-rva (and have-idata
-                         (nelisp-pe--align-up
-                          (+ (cond
-                              (have-data data-rva)
-                              (have-rodata rdata-rva)
-                              (t text-rva))
-                             (cond
-                              (have-data (length data))
-                              (have-rodata (length rodata))
-                              (t (length text))))
-                          nelisp-pe--section-alignment)))
-         (idata-info (and have-idata
-                          (nelisp-pe--build-idata idata-rva imports)))
-         (idata-bytes (and idata-info (plist-get idata-info :bytes)))
-         (text-raw-size (nelisp-pe--align-up (length text)
-                                             nelisp-pe--file-alignment))
-         (rdata-raw-size (if have-rodata
-                             (nelisp-pe--align-up (length rodata)
-                                                  nelisp-pe--file-alignment)
-                           0))
-         (data-raw-size (if have-data
-                            (nelisp-pe--align-up (length data)
-                                                 nelisp-pe--file-alignment)
-                          0))
-         (idata-raw-size (if have-idata
-                             (nelisp-pe--align-up (length idata-bytes)
-                                                  nelisp-pe--file-alignment)
-                           0))
-         (text-raw-ptr size-of-headers)
-         (rdata-raw-ptr (and have-rodata (+ text-raw-ptr text-raw-size)))
-         (data-raw-ptr (and have-data
-                            (+ text-raw-ptr text-raw-size rdata-raw-size)))
-         (idata-raw-ptr (and have-idata
-                             (+ text-raw-ptr text-raw-size
-                                rdata-raw-size data-raw-size)))
-         (last-rva (cond (have-idata idata-rva)
-                         (have-data data-rva)
-                         (have-rodata rdata-rva)
-                         (t text-rva)))
-         (last-size (cond (have-idata (length idata-bytes))
-                          (have-data (length data))
-                          (have-rodata (length rodata))
-                          (t (length text))))
-         (size-of-image
-          (nelisp-pe--align-up (+ last-rva last-size)
-                               nelisp-pe--section-alignment))
-         (entry-rva (or (plist-get spec :entry-rva) text-rva))
-         (cbuf (nelisp-pe--make-buffer)))
-    (nelisp-pe--write-dos-stub cbuf pe-offset)
-    (nelisp-pe--write-bytes cbuf (unibyte-string #x50 #x45 #x00 #x00))
-    (nelisp-pe--write-pe-file-header
-     cbuf
-     (list :machine (plist-get spec :machine)  ; nil -> amd64 default
-           :num-sections num-sections
-           :characteristics
-           (logior nelisp-pe--characteristic-executable
-                   nelisp-pe--characteristic-large-address-aware)))
-    (nelisp-pe--write-optional-header64
-     cbuf
-     (list :entry-rva entry-rva
-           :text-rva text-rva
-           :size-of-code text-raw-size
-           :size-of-initialized-data (+ rdata-raw-size data-raw-size
-                                        idata-raw-size)
-           :size-of-image size-of-image
-           :size-of-headers size-of-headers
-           :import-rva (if idata-info (plist-get idata-info :import-rva) 0)
-           :import-size (if idata-info (plist-get idata-info :import-size) 0)
-           :iat-rva (if idata-info (plist-get idata-info :iat-rva) 0)
-           :iat-size (if idata-info (plist-get idata-info :iat-size) 0)
-           :stack-reserve (plist-get spec :stack-reserve)
-           :stack-commit (plist-get spec :stack-commit)
-           :heap-reserve (plist-get spec :heap-reserve)
-           :heap-commit (plist-get spec :heap-commit)))
-    (nelisp-pe--write-pe-section-header
-     cbuf
-     (list :name ".text"
-           :virtual-size (length text)
-           :virtual-address text-rva
-           :raw-data-size text-raw-size
-           :raw-data-ptr text-raw-ptr
-           :characteristics nelisp-pe--scn-exe-text-flags))
-    (when have-rodata
-      (nelisp-pe--write-pe-section-header
-       cbuf
-       (list :name ".rdata"
-             :virtual-size (length rodata)
-             :virtual-address rdata-rva
-             :raw-data-size rdata-raw-size
-             :raw-data-ptr rdata-raw-ptr
-             :characteristics nelisp-pe--scn-rdata-flags)))
-    (when have-data
-      (nelisp-pe--write-pe-section-header
-       cbuf
-       (list :name ".data"
-             :virtual-size (length data)
-             :virtual-address data-rva
-             :raw-data-size data-raw-size
-             :raw-data-ptr data-raw-ptr
-             :characteristics nelisp-pe--scn-data-flags)))
-    (when have-idata
-      (nelisp-pe--write-pe-section-header
-       cbuf
-       (list :name ".idata"
-             :virtual-size (length idata-bytes)
-             :virtual-address idata-rva
-             :raw-data-size idata-raw-size
-             :raw-data-ptr idata-raw-ptr
-             :characteristics nelisp-pe--scn-idata-flags)))
-    (let ((header-pad (- size-of-headers (nelisp-pe--buffer-length cbuf))))
-      (when (< header-pad 0)
-        (error "nelisp-pe: PE headers exceed SizeOfHeaders"))
-      (nelisp-pe--write-pad cbuf header-pad))
-    (unless (= (nelisp-pe--buffer-length cbuf) text-raw-ptr)
-      (error "nelisp-pe: .text raw pointer drift"))
-    (nelisp-pe--write-bytes cbuf text)
-    (nelisp-pe--write-pad cbuf (- text-raw-size (length text)))
-    (when have-rodata
-      (unless (= (nelisp-pe--buffer-length cbuf) rdata-raw-ptr)
-        (error "nelisp-pe: .rdata raw pointer drift"))
-      (nelisp-pe--write-bytes cbuf rodata)
-      (nelisp-pe--write-pad cbuf (- rdata-raw-size (length rodata))))
-    (when have-data
-      (unless (= (nelisp-pe--buffer-length cbuf) data-raw-ptr)
-        (error "nelisp-pe: .data raw pointer drift"))
-      (nelisp-pe--write-bytes cbuf data)
-      (nelisp-pe--write-pad cbuf (- data-raw-size (length data))))
-    (when have-idata
-      (unless (= (nelisp-pe--buffer-length cbuf) idata-raw-ptr)
-        (error "nelisp-pe: .idata raw pointer drift"))
-      (nelisp-pe--write-bytes cbuf idata-bytes)
-      (nelisp-pe--write-pad cbuf (- idata-raw-size (length idata-bytes))))
-    (nelisp-pe--buffer-bytes cbuf)))
 
 (defun nelisp-pe--build-virtualalloc-exitprocess-exe ()
   "Build a minimal PE32+ console EXE that proves VirtualAlloc import wiring."
@@ -4970,7 +4808,7 @@ SPEC keys:
     (nelisp-pe--write-pad cbuf (- idata-raw-size (length idata-bytes)))
     (nelisp-pe--buffer-bytes cbuf)))
 
-;;; ---- Doc 138 Stage S1 PE32+ DLL writer ----
+;;; ---- Doc 138 Stage S1 PE32+ DLL writer, shared with generic EXEs ----
 
 (defun nelisp-pe--build-edata (edata-rva dll-name exports text-rva)
   "Build an export section payload loaded at EDATA-RVA.
@@ -5059,24 +4897,32 @@ One block per 4 KiB page; blocks are padded to 4 bytes with an ABSOLUTE
   (unibyte-string #xb8 #x01 #x00 #x00 #x00 #xc3)
   "mov eax,1 ; ret -- DllMain that returns TRUE.")
 
-(defun nelisp-pe--build-generic-dll (spec)
-  "Build a PE32+ DLL image from SPEC.
+(defun nelisp-pe--build-generic-image (spec dll)
+  "Build a PE32+ image from SPEC, a DLL when DLL is non-nil and else an EXE.
 SPEC keys:
-  :text :rodata :data :imports  as for the generic EXE plist.
+  :text          required unibyte .text bytes
+  :rodata :data  optional .rdata and .data bytes
+  :imports       import list accepted by `nelisp-pe--normalize-imports'
+  :subsystem     `console' (default) or `gui'
+  :resources     resources for `nelisp-pe-resource-section'
+  :aslr          non-nil lets Windows move an EXE; a DLL always allows it
+  :stack-reserve / :stack-commit / :heap-reserve / :heap-commit sizes
   :exports       list of (NAME . TARGET), TARGET = offset into :text or
                  (:rva N).
   :abs64-relocs  list of RVAs of 8-byte absolute addresses (each gets a
                  DIR64 base relocation).
-  :entry-rva     DllMain RVA; default appends `mov eax,1; ret' to .text.
+  :entry-rva     entry point RVA; the default is .text for an EXE, while a
+                 DLL gets `mov eax,1; ret' appended to .text.
   :unwind        sorted (BEGIN END UNWIND-INFO) triples relative to .text.
   :dll-name      export directory name (default \"nelisp.dll\").
-  :image-base    preferred base (default #x180000000).
+  :image-base    preferred base (default #x180000000 for a DLL and
+                 #x140000000 for an EXE).
   :no-reloc      non-nil omits .reloc entirely (negative-control hook).
   :relocs-stripped non-nil also sets IMAGE_FILE_RELOCS_STRIPPED."
   (let* ((text0 (or (plist-get spec :text)
-                    (error "nelisp-pe: DLL :text is required")))
+                    (error "nelisp-pe: image :text is required")))
          (entry-rva (plist-get spec :entry-rva))
-         (stub-off (and (null entry-rva) (nelisp-pe--align-up (length text0) 16)))
+         (stub-off (and dll (null entry-rva) (nelisp-pe--align-up (length text0) 16)))
          (text (if stub-off
                    (concat text0 (apply (function unibyte-string) (make-list (- stub-off (length text0)) #xcc))
                            nelisp-pe--default-dllmain-stub)
@@ -5086,9 +4932,12 @@ SPEC keys:
          (imports (nelisp-pe--normalize-imports (plist-get spec :imports)))
          (exports (plist-get spec :exports))
          (dll-name (or (plist-get spec :dll-name) "nelisp.dll"))
-         (image-base (or (plist-get spec :image-base) nelisp-pe-write-dll-image-base))
+         (image-base (or (plist-get spec :image-base)
+                         (if dll nelisp-pe-write-dll-image-base nelisp-pe--image-base)))
+         (movable (or dll (plist-get spec :aslr)))
+         (resources (plist-get spec :resources))
          (relocs (plist-get spec :abs64-relocs))
-         (want-reloc (and (not (plist-get spec :no-reloc)) relocs))
+         (want-reloc (and movable (not (plist-get spec :no-reloc)) relocs))
          (text-rva nelisp-pe--section-alignment)
          (rva text-rva)
          (secs nil))
@@ -5119,6 +4968,13 @@ SPEC keys:
             (setq spec (plist-put (copy-sequence spec) :--exception-rva rva))
             (setq spec (plist-put spec :--exception-size (length (car tables))))
             (add ".pdata" (car tables) flags))))
+      (when resources
+        (require 'nelisp-pe-resource)
+        (let ((bytes (nelisp-pe-resource-section resources rva)))
+          (setq spec (plist-put (copy-sequence spec) :--resource-rva rva))
+          (setq spec (plist-put spec :--resource-size (length bytes)))
+          (add ".rsrc" bytes
+               (logior nelisp-pe--scn-cnt-init-data nelisp-pe--scn-mem-read))))
       (when want-reloc
         (let ((rb (nelisp-pe--build-reloc-section relocs)))
           (setq spec (plist-put (copy-sequence spec) :--reloc-rva rva))
@@ -5157,12 +5013,12 @@ SPEC keys:
              :characteristics
              (logior nelisp-pe--characteristic-executable
                      nelisp-pe--characteristic-large-address-aware
-                     nelisp-pe--characteristic-dll
+                     (if dll nelisp-pe--characteristic-dll 0)
                      (if (plist-get spec :relocs-stripped)
                          nelisp-pe--characteristic-relocs-stripped 0))))
       (nelisp-pe--write-optional-header64
        cbuf
-       (list :entry-rva (or entry-rva (+ text-rva stub-off))
+       (list :entry-rva (or entry-rva (+ text-rva (or stub-off 0)))
              :text-rva text-rva
              :image-base image-base
              :size-of-code (nth 1 (car rows))
@@ -5179,10 +5035,19 @@ SPEC keys:
              :exception-size (plist-get spec :--exception-size)
              :reloc-rva (plist-get spec :--reloc-rva)
              :reloc-size (plist-get spec :--reloc-size)
+             :resource-rva (plist-get spec :--resource-rva)
+             :resource-size (plist-get spec :--resource-size)
+             :subsystem
+             (pcase (plist-get spec :subsystem)
+               ((or 'nil 'console) nelisp-pe--subsystem-windows-cui)
+               ('gui nelisp-pe--subsystem-windows-gui)
+               (other (error "nelisp-pe: invalid subsystem %S" other)))
              :dll-characteristics
              (logior nelisp-pe--dll-characteristics-nx-compat
-                     nelisp-pe--dll-characteristics-dynamic-base
-                     nelisp-pe--dll-characteristics-high-entropy-va)
+                     (if movable
+                         (logior nelisp-pe--dll-characteristics-dynamic-base
+                                 nelisp-pe--dll-characteristics-high-entropy-va)
+                       0))
              :stack-reserve (plist-get spec :stack-reserve)
              :stack-commit (plist-get spec :stack-commit)
              :heap-reserve (plist-get spec :heap-reserve)
@@ -5209,9 +5074,9 @@ SPEC keys:
 ;;;###autoload
 (defun nelisp-pe-write-dll-binary (file-path spec)
   "Emit a PE32+ DLL to FILE-PATH from generic plist SPEC.
-See `nelisp-pe--build-generic-dll' for the keys.  Writes raw bytes with
+See `nelisp-pe--build-generic-image' for the keys.  Writes raw bytes with
 `no-conversion' and returns FILE-PATH."
-  (let ((bytes (nelisp-pe--build-generic-dll spec))
+  (let ((bytes (nelisp-pe--build-generic-image spec t))
         (coding-system-for-write 'no-conversion))
     (write-region bytes nil file-path nil 'silent)
     file-path))
@@ -5265,7 +5130,7 @@ SPEC is currently `minimal-exit-42', `virtualalloc-exit-42',
 `winsock-socket-exit-42',
 `commandlinetoargv-exit-42', `createprocess-wait-exit-42',
 `createthread-wait-exit-42', a plist with :exit-code, or a generic plist with
-:text/:rodata/:data/:entry-rva/:imports/:stack-reserve/:stack-commit.
+:text and the other keys of `nelisp-pe--build-generic-image'.
 The output imports DLL functions
 through a real PE import directory and writes raw bytes with `no-conversion'.
 Returns FILE-PATH."
@@ -5298,7 +5163,7 @@ Returns FILE-PATH."
            (t (error "nelisp-pe-write-exe-binary: invalid SPEC %S" spec))))
          (bytes (cond
                  ((and (listp spec) (plist-member spec :text))
-                  (nelisp-pe--build-generic-exe spec))
+                  (nelisp-pe--build-generic-image spec nil))
                  ((eq spec 'virtualalloc-exit-42)
                   (nelisp-pe--build-virtualalloc-exitprocess-exe))
                  ((eq spec 'virtualprotect-free-exit-42)

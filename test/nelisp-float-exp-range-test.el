@@ -178,6 +178,9 @@ fail the test, not block the ERT run."
               (accept-process-output
                process
                (max 0.01 (min 0.1 (- deadline (float-time))))))
+            ;; An exited process may have output left in its pipe.
+            (unless (process-live-p process)
+              (while (accept-process-output process 0.1)))
             (if (process-live-p process)
                 (progn
                   (delete-process process)
@@ -252,7 +255,7 @@ used to produce."
     ("(expt -2.0 1442696)"   . "1.0e+INF")   ; huge even exponent, negative base
     ("(expt -1.0 1442695)"   . "-1.0")       ; |base|=1, odd
     ("(expt -1.0 1442696)"   . "1.0")        ; |base|=1, even
-    ("(expt 2.0 0)"          . "1")
+    ("(expt 2.0 0)"          . "1.0")
     ("(expt 2.0 5)"          . "32.0")
     ("(expt -2.0 5)"         . "-32.0")
     ("(expt -2.0 4)"         . "16.0")
@@ -261,11 +264,7 @@ used to produce."
     ("(expt 2.0 -3)"         . "0.125")
     ("(expt -1.5 7)"         . "-17.0859375"))
   "Expressions and NeLisp's expected printed value for each.
-`(expt 2.0 0)' prints as the integer `1' in both Emacs and NeLisp's ORIGINAL
-(pre-this-fix) code for e=0 -- a separate, pre-existing float/integer
-return-type quirk this fix deliberately leaves alone (Emacs itself answers
-the float `1.0'); it is pinned here only so this fix does not accidentally
-change it, not as a claim that it is correct.")
+`(expt 2.0 0)' is the float 1.0, as GNU Emacs 31.1 answers.")
 
 (ert-deftest nelisp-float-exp-range/expt-no-longer-hangs ()
   "The exact `expt' calls that hung before this fix now answer fast and
@@ -289,7 +288,7 @@ given, had it been able to finish."
     ("(log -1.0)"      . :nan)
     ("(sqrt 1.0e300)"  . "1e+150")
     ("(sqrt 1.0e-300)" . "1e-150")
-    ("(sqrt 1.7976931348623157e+308)" . "1.3407807929942597e+154")
+    ("(sqrt 1.7976931348623157e+308)" . "1.3407807929942596e+154")
     ("(sqrt 4.9e-324)" . "2.2227587494850775e-162")
     ("(sqrt -1.0)"     . :nan))
   "`log'/`sqrt' at the same extremes; unaffected by this change.")

@@ -82,6 +82,12 @@
          (should (= (nl_directcall_id 41006 1 0) 114))
          (should (= (nl_directcall_id 41006 1 255) 114))
          (should (= (nl_directcall_id 41006 1 256) 0))
+         ;; The token table preserves both negative and regexp IDs.
+         (dolist (entry '(("length" 1 -16) ("nelisp--string-match-p-words" 2 390)
+                          ("nelisp--re-search-backward-words" 1 395)))
+           (let ((desc (nelisp-standalone--subr-desc (nth 0 entry))))
+             (puthash 43000 (+ 20 (ash desc 8)) mem)
+             (should (= (nl_directcall_id 43006 1 (nth 1 entry)) (nth 2 entry)))))
          ;; another object kind declines.
          (should (= (nl_directcall_id 42006 1 1) 0))
          ;; the descriptor is never read for a negative count.
@@ -214,7 +220,8 @@
       (should (= (funcall cached 8 0) 7002)))))
 
 (ert-deftest w2s-windows-forms-still-carry-no-data-blob ()
-  (dolist (target '(windows-x86_64 macos-aarch64 linux-aarch64))
+  ;; linux-aarch64 reads the blob like x86-64 since the arm64 lane (631b2941f).
+  (dolist (target '(windows-x86_64 macos-aarch64))
     (let* ((nelisp-standalone--target target)
            (forms (nelisp-standalone--directcall-defuns)))
       (should-not (cl-find-if (lambda (f) (eq (car f) 'data-blob)) forms))

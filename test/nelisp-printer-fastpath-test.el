@@ -9,6 +9,8 @@
 ;;; Code:
 
 (require 'ert)
+(require 'cl-lib)
+(require 'nelisp-bytecode-stackset-fast-test)
 
 (defconst nelisp-printer-fastpath-test--dir
   (file-name-directory (or load-file-name buffer-file-name default-directory)))
@@ -32,20 +34,63 @@
   (let ((text (nelisp-printer-fastpath-test--defun name)))
     (and text (string-match-p regexp text))))
 
+(defun nelisp-printer-fastpath-test--vars-ok (changed)
+  "Run the production `bf_pf_vars_ok' with the variables CHANGED non-default.
+Return (ANSWER . MODE), MODE being what it caches in ST slot 1."
+  (let ((mem (make-hash-table)) (names (make-hash-table))
+        (saved nil) (settings 1000) (st 2000))
+    ;; The slot of each variable, as the production cache filler records it.
+    (let ((todo (list (read (nelisp-printer-fastpath-test--defun
+                             "bf_pf_fill_symbols")))))
+      (while todo
+        (pcase (pop todo)
+          (`(ptr-write-u64 settings ,slot (nl_word_canon ',name))
+           (puthash slot name names))
+          ((and (pred consp) node)
+           (push (car node) todo) (push (cdr node) todo)))))
+    (dolist (v changed) (should (memq v (hash-table-values names))))
+    (cl-letf (((symbol-function 'ptr-read-u64)
+               (lambda (p o) (gethash (+ p o) mem 0)))
+              ((symbol-function 'ptr-write-u64)
+               (lambda (p o v) (puthash (+ p o) v mem) 0))
+              ((symbol-function 'bf_pf_symbol_cache) (lambda (_) settings))
+              ((symbol-function 'bf_pf_defaults_p) (lambda (&rest _) 0))
+              ((symbol-function 'bf_pf_locals_differ_p) (lambda (&rest _) 0))
+              ;; WORD 3 is nil, 7 is t; only `print-quoted' defaults to t.
+              ((symbol-function 'bf_pf_setting_w)
+               (lambda (_ _ slot)
+                 (let ((name (gethash slot names)))
+                   (if (eq (not (memq name changed)) (eq name 'print-quoted))
+                       7 3)))))
+      (unwind-protect
+          (progn
+            (dolist (n '("bf_pf_nv" "bf_pf_vars_ok"))
+              (let ((form (read (nelisp-printer-fastpath-test--defun n)))
+                    (sym (intern n)))
+                (push (cons sym (and (fboundp sym) (symbol-function sym))) saved)
+                (fset sym (eval (cons 'lambda (cddr (sst--host-form form))) t))))
+            (cons (bf_pf_vars_ok 0 st) (gethash (+ st 8) mem)))
+        (dolist (s saved)
+          (if (cdr s) (fset (car s) (cdr s)) (fmakunbound (car s))))))))
+
 (ert-deftest nelisp-printer-fastpath-escape-vars-do-not-decline ()
   "escape-nonascii, escape-multibyte and gensym no longer force a decline."
-  (let ((text (nelisp-printer-fastpath-test--defun "bf_pf_vars_ok")))
-    (should text)
-    (should (string-match-p "print-escape-nonascii" text))
-    (should (string-match-p "print-escape-multibyte" text))
-    (should (string-match-p "print-gensym" text))
-    ;; They feed flags, not the decline chain: no "0 0" decline arm for them.
-    (dolist (v '("print-escape-nonascii" "print-escape-multibyte" "print-gensym"))
-      (should-not (string-match-p
-                   (concat (regexp-quote v) " env 0)) 0) 0 (if") text)))
-    ;; 6f61bfa3c added the newline bit (8), moving the cache offset to 16.
-    (should (string-match-p (regexp-quote "(flags (+ (+ asc gen) (+ noquote newlines)))") text))
-    (should (string-match-p (regexp-quote "(+ 16 flags)") text))))
+  ;; They feed mode flags (16 + F); they are not in the decline chain.
+  (should (equal (nelisp-printer-fastpath-test--vars-ok nil) '(1 . 1)))
+  (pcase-dolist (`(,vars ,flags)
+                 '(((print-escape-nonascii) 1)
+                   ((print-escape-multibyte) 1)
+                   ((print-gensym) 2)
+                   ((print-quoted) 4)
+                   ((print-escape-newlines) 8)
+                   ((print-escape-nonascii print-gensym print-quoted
+                                           print-escape-newlines)
+                    15)))
+    (should (equal (cons vars (nelisp-printer-fastpath-test--vars-ok vars))
+                   (cons vars (cons 1 (+ 16 flags))))))
+  ;; A variable the native printer cannot honour still declines.
+  (should (equal (nelisp-printer-fastpath-test--vars-ok '(print-length))
+                 '(0 . 2))))
 
 (ert-deftest nelisp-printer-fastpath-strings-ascii-only-in-escape-mode ()
   (should (nelisp-printer-fastpath-test--defun "bf_pf_strict_ascii_p"))

@@ -91,9 +91,12 @@
               ((symbol-function 'nl_word_tag64) (lambda (_) 1))
               ((symbol-function 'm5_fx_primitive_run)
                (eval (cons 'lambda (cddr (wip--adapt
-                      (sst--find nelisp-cc-fx-call-primitives--source
+                      ;; Search the top-level definitions only: a tree
+                      ;; search of this source exceeds the host's Lisp depth.
+                      (cl-find-if
                        (lambda (f) (and (eq (car-safe f) 'defun)
-                                        (eq (cadr f) 'm5_fx_primitive_run))))))) t))
+                                        (eq (cadr f) 'm5_fx_primitive_run)))
+                       (cdr nelisp-cc-fx-call-primitives--source))))) t))
               ((symbol-function 'nl_directcall_run)
                (eval (cons 'lambda (cddr (wip--adapt
                                         (cdr (wip--function 'nl_directcall_run))))) t)))

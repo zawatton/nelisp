@@ -1,0 +1,41 @@
+;;; nelisp-rxentry-buffer-entry-test.el --- Buffer regexp entry checks -*- lexical-binding: t; -*-
+
+(defun nlre-test--expect-buffer-search (expected actual)
+  (unless (equal expected actual)
+    (error "Expected %S from the buffer regexp entry, got %S" expected actual)))
+
+(with-temp-buffer
+  (insert "foo-bar there\n😀あ x-\n")
+  (goto-char 2)
+  (insert "x")
+  (delete-region 2 3)
+  (let ((forward (byte-compile '(lambda (re) (re-search-forward re nil t))))
+        (backward (byte-compile '(lambda (fn re) (funcall fn re nil t)))))
+    (dotimes (_ 2)
+      (goto-char 1)
+      (nlre-test--expect-buffer-search 4 (funcall forward "[a-z]+"))
+      (nlre-test--expect-buffer-search '(4 1 4) (list (point) (match-beginning 0) (match-end 0)))
+      (goto-char (point-max))
+      (nlre-test--expect-buffer-search 18 (funcall backward #'re-search-backward "[a-z]+-"))
+      (nlre-test--expect-buffer-search '(18 18 20) (list (point) (match-beginning 0) (match-end 0))))
+    (goto-char 1)
+    (nlre-test--expect-buffer-search 8 (funcall forward "\\_<[a-z-]+\\_>"))
+    (goto-char 15)
+    (nlre-test--expect-buffer-search 17 (funcall forward "\\w+"))
+    (nlre-test--expect-buffer-search '(15 17) (list (match-beginning 0) (match-end 0)))
+    (let ((registers (match-data t)))
+      (goto-char 1)
+      (nlre-test--expect-buffer-search nil (re-search-forward "zzzz" 12 'move))
+      (nlre-test--expect-buffer-search 12 (point))
+      (nlre-test--expect-buffer-search registers (match-data t)))
+    (narrow-to-region 2 8)
+    (goto-char 2)
+    (nlre-test--expect-buffer-search 4 (funcall forward "[a-z]+"))))
+
+(with-temp-buffer
+  (insert "  かなカナ 日本語\n")
+  (dotimes (_ 2)
+    (goto-char 1)
+    (nlre-test--expect-buffer-search 5 (re-search-forward "[かな]+" nil t))))
+
+(princ "RXENTRY-BUFFER-PASS\n")

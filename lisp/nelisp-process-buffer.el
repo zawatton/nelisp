@@ -178,6 +178,24 @@ NAME is the owning process name; GNU calls a stderr buffer's channel
                           "nelisp-stderr" spool) command)
             channel spool))))
 
+(defun nelisp-process-buffer-deliver (channel text)
+  "Hand TEXT, read for CHANNEL, to its filter or its buffer."
+  (let ((filter (process-get channel :filter)))
+    (if filter (funcall filter channel text)
+      (nelisp-process-buffer-insert channel text))))
+
+(defun nelisp-process-buffer-finish (channel)
+  "Close the open CHANNEL at end of input and run its sentinel."
+  (when (eq (aref channel 2) 'open)
+    (nelisp-process-buffer-delete channel)
+    ;; GNU notifies a pipe's sentinel (default: inserts a message) when
+    ;; the child's output ends.
+    (let ((sentinel (process-get channel :sentinel)))
+      (if (functionp sentinel)
+          (funcall sentinel channel "finished\n")
+        (nelisp-process-buffer-insert
+         channel (format "\nProcess %s finished\n" (aref channel 1)))))))
+
 (defun nelisp-process-buffer-drain-stderr (process)
   "Deliver newly spooled stderr before PROCESS's completion sentinel."
   (let ((path (process-get process :stderr-spool))
@@ -189,9 +207,7 @@ NAME is the owning process name; GNU calls a stderr buffer's channel
           (process-put process :stderr-offset (length text))
           (let ((chunk (substring text offset)))
             ;; Direct dispatch avoids recursive owner polling on this channel.
-            (let ((filter (process-get channel :filter)))
-              (if filter (funcall filter channel chunk)
-                (nelisp-process-buffer-insert channel chunk)))
+            (nelisp-process-buffer-deliver channel chunk)
             t))))))
 
 (defun nelisp-process-buffer-close-stderr (process)
@@ -202,16 +218,9 @@ NAME is the owning process name; GNU calls a stderr buffer's channel
       (when (file-exists-p path) (delete-file path))
       (process-put process :stderr-spool nil))
     (when channel
-      (let ((was-open (eq (aref channel 2) 'open)))
-        (nelisp-process-buffer-delete channel)
-        ;; GNU notifies a pipe's sentinel (default: inserts a message) when
-        ;; the child's output ends.
-        (when was-open
-          (let ((sentinel (process-get channel :sentinel)))
-            (if (functionp sentinel)
-                (funcall sentinel channel "finished\n")
-              (nelisp-process-buffer-insert
-               channel (format "\nProcess %s finished\n" (aref channel 1))))))))))
+      (if (eq (aref channel 2) 'open)
+          (nelisp-process-buffer-finish channel)
+        (nelisp-process-buffer-delete channel)))))
 
 (when (fboundp 'nl-ffi-call)
   ;; Channel markers use the runtime's marker API and follow ordinary edits.

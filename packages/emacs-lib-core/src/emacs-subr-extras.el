@@ -128,20 +128,35 @@ NOERROR permits falling back to raw text for an invalid coding system."
                     ((eq coding 'raw-text) (string-as-unibyte text))
                     (t (encode-coding-string text coding)))))))
 
-(unless (fboundp 'user-uid)
+(defun emacs-subr-extras--process-id-syscall (x86-64 aarch64)
+  "Return the id from syscall number X86-64 or Linux AARCH64, else 1000.
+macOS takes the numbers of Linux x86-64."
+  (if (and (memq system-type '(gnu/linux darwin)) (fboundp 'syscall-direct)
+           (boundp 'system-configuration))
+      (let ((id (syscall-direct (if (and (eq system-type 'gnu/linux)
+                                         (string-prefix-p "aarch64"
+                                                          system-configuration))
+                                    aarch64
+                                  x86-64)
+                                0 0 0 0 0 0)))
+        (if (>= id 0) id 1000))
+    1000))
+
+;; On the standalone runtime these replace any earlier placeholder.
+(when (or (fboundp 'nelisp--repr) (not (fboundp 'user-uid)))
   (defun user-uid ()
-    "Return the standalone user's numeric uid."
-    1000))
+    "Return the effective uid, as `geteuid' answers."
+    (emacs-subr-extras--process-id-syscall 107 175)))
 
-(unless (fboundp 'user-real-uid)
+(when (or (fboundp 'nelisp--repr) (not (fboundp 'user-real-uid)))
   (defun user-real-uid ()
-    "Return the standalone user's real numeric uid."
-    (user-uid)))
+    "Return the real uid, as `getuid' answers."
+    (emacs-subr-extras--process-id-syscall 102 174)))
 
-(unless (fboundp 'group-gid)
+(when (or (fboundp 'nelisp--repr) (not (fboundp 'group-gid)))
   (defun group-gid ()
-    "Return the standalone user's numeric gid."
-    1000))
+    "Return the effective gid."
+    (emacs-subr-extras--process-id-syscall 108 177)))
 
 (defun emacs-subr-extras--uid (uid)
   "Convert UID to an unsigned 32-bit user ID, or signal GNU's error."
@@ -170,6 +185,8 @@ NOERROR permits falling back to raw text for an invalid coding system."
   "Look up KEY in the operating system's user database.
 Return the colon-separated account fields, or nil for an unknown account."
   (with-temp-buffer
+    ;; GNU asks the C library: the caller's directory does not matter.
+    (setq default-directory "/")
     (when (eq (call-process "getent" nil t nil "passwd"
                             (if (stringp key) key (number-to-string key)))
               0)

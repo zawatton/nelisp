@@ -269,7 +269,6 @@ An explicit nonempty environment list returns t for a negative entry."
   (defun write-file (&rest _ignored) nil)
   (defun save-some-buffers (&rest _ignored) nil)
   (defun save-buffers-kill-emacs (&rest _ignored) nil)
-  (defun verify-visited-file-modtime (&optional _buf) t)
   (defun switch-to-buffer-preserve-window-point (&rest _ignored) nil)
   (defun file-name-history--add (_file) nil)
   (unless (fboundp 'process-contact)

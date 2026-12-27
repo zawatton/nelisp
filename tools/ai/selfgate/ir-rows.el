@@ -3,6 +3,11 @@
 ;; default, which would turn every loop variable into a dynamic one.
 (setq-default lexical-binding t)
 
+;; Since r189 *scratch* starts in `lisp-interaction-mode', as in GNU.  Its
+;; syntax table makes the same word and symbol searches cost up to 34 % less or
+;; 27 % more (r188 in both modes), so the rows keep the mode of their baseline.
+(when (eq major-mode 'lisp-interaction-mode) (fundamental-mode))
+
 ;; Each row is a function `selfgate-ROW' taking an iteration count N.
 ;; lane-selfgate.sh runs every row twice under callgrind, with N = 0 and
 ;; N = the row's count, and reports (Ir(N) - Ir(0)) / N as Ir per call.
@@ -410,6 +415,12 @@ load evaluates them.")
       (setq font-lock-fontified nil)
       (syntax-ppss-flush-cache (point-min))
       (font-lock-ensure))))
+
+(let ((row (getenv "SELFGATE_ROW")))
+  (when (and row (>= (length row) 4)
+             (member (substring row 0 4) '("jp1-" "jb1-" "js1-" "ji1-")))
+    (load (expand-file-name "ir-json1-rows.el" (file-name-directory load-file-name))
+          nil t t)))
 
 (defun selfgate-jp (n)
   "Parse a JSON array of 2,000 small objects."
@@ -1281,6 +1292,58 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
                           (file-name-directory load-file-name))
         nil t t))
 
+(when (string-prefix-p "fmt2-" (or (getenv "SELFGATE_ROW") ""))
+  (defun selfgate-fmt2-three-loop (n)
+    (let ((i 0))
+      (while (< i n)
+        (setq selfgate-sink (format "%d-%s-%05d" i "abc" i)
+              i (1+ i)))))
+
+  (defun selfgate-fmt2-plain-loop (n)
+    (let ((i 0))
+      (while (< i n)
+        (setq selfgate-sink (format "%s-%d" "abc" i)
+              i (1+ i)))))
+
+  (defun selfgate-fmt2-run (n loop expected)
+    (funcall loop n)
+    (when (> n 0)
+      (unless (equal selfgate-sink expected)
+        (error "Unexpected format result %S" selfgate-sink)))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-fmt2-three (n)
+    (let ((digits (number-to-string (1- n))))
+      (selfgate-fmt2-run n #'selfgate-fmt2-three-loop
+                         (concat digits "-abc-"
+                                 (make-string (max 0 (- 5 (length digits))) ?0)
+                                 digits))))
+
+  (defun selfgate-fmt2-plain (n)
+    (selfgate-fmt2-run n #'selfgate-fmt2-plain-loop (concat "abc-" (number-to-string (1- n)))))
+
+  (defun selfgate-fmt2-byte (n)
+    (let ((loop (byte-compile (symbol-function 'selfgate-fmt2-plain-loop))))
+      (unless (byte-code-function-p loop) (error "Expected a byte-code caller"))
+      (selfgate-fmt2-run n loop (concat "abc-" (number-to-string (1- n)))))))
+
+(defvar selfgate-pipe-reply-text "")
+
+(defun selfgate-pipe-reply (n)
+  "Send eight bytes through `cat' and wait for them, N times."
+  (let ((p (make-process :name "selfgate-cat" :command (list "cat")
+                         :coding 'binary :connection-type 'pipe :noquery t
+                         :filter (lambda (_ s)
+                                   (setq selfgate-pipe-reply-text
+                                         (concat selfgate-pipe-reply-text s))))))
+    (dotimes (_ n)
+      (setq selfgate-pipe-reply-text "")
+      (process-send-string p "abcdefgh")
+      (while (< (length selfgate-pipe-reply-text) 8)
+        (accept-process-output p 10)))
+    (delete-process p)
+    (princ "IR-ROW-COMPLETE\n")))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
@@ -1291,6 +1354,101 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
           (fmt1-run (intern row) n)
           (princ "IR-ROW-COMPLETE\n"))
       (funcall (intern (concat "selfgate-" row)) n))))
+
+(when (member (getenv "SELFGATE_ROW")
+              '("fill-region-el" "rx-sentence-end" "rx-ja-class"
+                "str-mb-aref-walk" "fill-paragraph-ja" "forward-sentence"))
+  (defvar selfgate-fill1-subr
+    (expand-file-name "../../../vendor/emacs-lisp/subr.el"
+                      (file-name-directory load-file-name)))
+  (defvar selfgate-fill1-sentence
+    (concat (make-string 59 ?a) ".  Next sentence."))
+  (defvar selfgate-fill1-japanese
+    "日本語の文章を編集するとき、行の途中で改行します。括弧（日本語）や句読点の位置を調べます。")
+
+  (defun selfgate-fill-region-el (n)
+    (let ((sample (with-temp-buffer
+                    (insert-file-contents selfgate-fill1-subr)
+                    (forward-line 200)
+                    (buffer-substring-no-properties (point-min) (point))))
+          (fill-column 70))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (dotimes (_ n)
+          (erase-buffer)
+          (insert sample)
+          (goto-char (point-min))
+          (fill-region (point-min) (point-max))
+          (when (equal sample (buffer-string))
+            (error "fill-region did not edit subr.el")))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rx-sentence-end (n)
+    (let ((regexp (sentence-end))
+          (search (byte-compile
+                   (lambda (regexp bound count)
+                     (dotimes (_ count)
+                       (goto-char (point-min))
+                       (setq selfgate-sink (re-search-forward regexp bound)))))))
+      (with-temp-buffer
+        (insert selfgate-fill1-sentence)
+        (let ((bound (copy-marker (point-max) t)))
+          (funcall search regexp bound 1)
+          (funcall search regexp bound n)
+          (unless (= selfgate-sink 63)
+            (error "Unexpected sentence-end match")))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rx-ja-class (n)
+    (let ((search (byte-compile
+                   (lambda (count)
+                     (dotimes (_ count)
+                       (goto-char (point-min))
+                       (setq selfgate-sink (re-search-forward "[ぁ-ん]+")))))))
+      (with-temp-buffer
+        (insert "日本語あいうえお混在")
+        (goto-char 6)
+        (insert "隙")
+        (delete-char -1)
+        (funcall search 1)
+        (funcall search n)
+        (unless (= selfgate-sink 9)
+          (error "Unexpected hiragana match"))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-str-mb-aref-walk (n)
+    (let ((text (make-string 1000 ?あ))
+          (walk (byte-compile
+                 (lambda (text count)
+                   (let ((i 0) (ch ?あ))
+                     (dotimes (_ count)
+                       (setq ch (aref text i) i (1+ i))
+                       (when (= i 1000) (setq i 0)))
+                     ch)))))
+      (unless (= (funcall walk text n) ?あ)
+        (error "Unexpected multibyte character")))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-fill-paragraph-ja (n)
+    (let ((fill-column 30))
+      (dotimes (_ n)
+        (with-temp-buffer
+          (insert selfgate-fill1-japanese selfgate-fill1-japanese)
+          (goto-char (point-min))
+          (fill-paragraph)
+          (unless (> (count-lines (point-min) (point-max)) 1)
+            (error "fill-paragraph did not wrap Japanese text")))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-forward-sentence (n)
+    (with-temp-buffer
+      (insert selfgate-fill1-sentence)
+      (dotimes (_ n)
+        (goto-char (point-min))
+        (forward-sentence))
+      (when (and (> n 0) (/= (point) 61))
+        (error "Unexpected forward-sentence destination")))
+    (princ "IR-ROW-COMPLETE\n")))
 
 (defun selfgate-tadd (n)
   "Add a list4 timestamp and a one-second list4 timestamp."
@@ -1408,6 +1566,33 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
 (defun selfgate-rxscan-backward-bol (n)
   (selfgate-rxscan n 'backward "^(def" 474))
 
+(defun selfgate-rxscan-backward-hyphen (n)
+  (selfgate-rxscan n 'backward "[a-z]+-" 7335))
+
+(defun selfgate-rxscan-negated-line (n)
+  "Measure the bytes consumed by the negated-class looking-at benchmark."
+  (with-temp-buffer
+    (insert (make-string 8192 ?x) "\n")
+    (goto-char (point-min))
+    (let ((run (byte-compile (lambda () (looking-at "[^\n]*")))))
+      (unless (and (funcall run) (= (match-end 0) 8193))
+        (error "Unexpected negated repeat warm-up endpoint"))
+      (dotimes (_ n)
+        (unless (and (funcall run) (= (match-end 0) 8193))
+          (error "Unexpected negated repeat endpoint")))))
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-rxscan-string-suffix (n)
+  "Measure a short absolute-end suffix after a long, prepared string."
+  (let* ((subject (concat (make-string 8192 ?!) "/file.el"))
+         (run (byte-compile (lambda () (string-match-p "\\.el\\'" subject)))))
+    (unless (= (funcall run) 8197)
+      (error "Unexpected string suffix warm-up position"))
+    (dotimes (_ n)
+      (unless (= (funcall run) 8197)
+        (error "Unexpected string suffix position"))))
+  (princ "IR-ROW-COMPLETE\n"))
+
 (defun selfgate-rxscan-range (n)
   (selfgate-rxscan n 'forward "[a-z]+" 47441))
 ;; Keep these definitions out of the registration state of other rows.
@@ -1486,7 +1671,78 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
      n (byte-compile (lambda (count)
                        (dotimes (_ count)
                          (setq selfgate-sink (string-match-p "\\.el\\'" "/usr/share/emacs/foo.el")))))
-     20)))
+     20))
+
+  (defun selfgate-rxcall-string-p-miss (n)
+    "Miss a short regexp without recording match data."
+    (selfgate-rxcall-string
+     n (byte-compile (lambda (count)
+                       (dotimes (_ count)
+                         (setq selfgate-sink (string-match-p "\\.el\\'" "/usr/share/emacs/foo.ec")))))
+     nil))
+
+  (defun selfgate-rxcall-matched-buffer (n start text form expected)
+    "Run FORM at START against 40 copies of TEXT in either engine."
+    (selfgate-rxcall-buffer
+     n (apply #'concat (make-list 40 text)) start
+     (byte-compile `(lambda (count _start)
+                      (dotimes (_ count)
+                        (goto-char ,start)
+                        (setq selfgate-sink ,form))))
+     expected))
+
+  (defun selfgate-rxcall-forward-matched (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "some words here and foo-bar there\n"
+     '(re-search-forward "[a-z]+" nil t) 5))
+
+  (defun selfgate-rxcall-backward-matched (n)
+    (selfgate-rxcall-matched-buffer
+     n 60 "some words here and foo-bar there\n"
+     '(re-search-backward "[a-z]+-" nil t) 57))
+
+  (defun selfgate-rxcall-forward-symbol (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "some words here and foo-bar there\n"
+     '(re-search-forward "\\_<[a-z-]+\\_>" nil t) 5))
+
+  (defun selfgate-rxcall-forward-word (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "some words here and foo-bar there\n"
+     '(re-search-forward "\\<\\w+\\>" nil t) 5))
+
+  (defun selfgate-rxcall-looking-at-p (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "some words here and foo-bar there\n"
+     '(looking-at-p "[a-z]+") t))
+
+  (defun selfgate-rxcall-forward-kana (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "  かなカナ 日本語\n" '(re-search-forward "[かな]+" nil t) 5))
+
+  (defun selfgate-rxcall-forward-japanese-word (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "  かなカナ 日本語\n" '(re-search-forward "\\w+" nil t) 7))
+
+  (defun selfgate-rxcall-forward-emoji-ascii (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "😀abc 日本語\n" '(re-search-forward "[a-z]+" nil t) 5))
+
+  (defun selfgate-rxcall-forward-emoji-word (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "😀abc 日本語\n" '(re-search-forward "\\w+" nil t) 5))
+
+  (defun selfgate-rxcall-replace (n)
+    "Replace one match per trip, restoring the original text for the next trip."
+    (selfgate-rxcall-buffer
+     n "some words here and foo-bar there\n" 1
+     (byte-compile (lambda (count start)
+                     (dotimes (_ count)
+                       (goto-char start)
+                       (re-search-forward "\\(some\\)" nil t)
+                       (replace-match "\\1" t)
+                       (setq selfgate-sink (point)))))
+     5)))
 
 (defvar selfgate-native-comp-fixture)
 
@@ -1604,6 +1860,107 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
                      (eq (eval form t) 'ok))
           (error "Unexpected macro expansion result"))))
     (princ "IR-ROW-COMPLETE\n")))
+
+;; These rows evaluate the loop as a top-level lexical form.  A loop in the
+;; runner itself would exercise FX function compilation instead.
+(when (member (getenv "SELFGATE_ROW")
+              '("evaltop-empty" "evaltop-push" "evaltop-while"
+                "evaltop-string" "evaltop-hash" "evaltop-word"))
+  (defun selfgate-evaltop-empty (n)
+    (eval `(let ((count ,n)) (dotimes (i count))) t)
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evaltop-push (n)
+    (eval `(let ((count ,n))
+             (dotimes (i count)
+               (let (l) (push (% (* i 7919) 10007) l))))
+          t)
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evaltop-while (n)
+    (unless (eq (eval `(let ((i 0) (count ,n))
+                        (while (< i count)
+                          (setq i (1+ i)))
+                        i)
+                      t)
+                n)
+      (error "Unexpected while result"))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evaltop-string (n)
+    (eval `(let ((count ,n))
+             (dotimes (i count) (number-to-string i)))
+          t)
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evaltop-hash (n)
+    (unless (eq (eval `(let ((count ,n) (h (make-hash-table :test 'equal)))
+                        (dotimes (i count)
+                          (puthash (number-to-string i) i h))
+                        (hash-table-count h))
+                      t)
+                n)
+      (error "Unexpected hash count"))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evaltop-word (n)
+    (with-temp-buffer
+      (insert (apply #'concat (make-list 10000 "word ")))
+      (goto-char (point-min))
+      (eval `(let ((count ,n)) (dotimes (i count) (forward-word 1))) t)
+      (unless (= (point) (max 1 (* 5 n)))
+        (error "Unexpected word position")))
+    (princ "IR-ROW-COMPLETE\n")))
+
+(when (member (getenv "SELFGATE_ROW")
+              '("evaltop-load-empty" "evaltop-load-push" "evaltop-load-while"
+                "evaltop-load-string" "evaltop-load-hash" "evaltop-load-word"))
+  (defun selfgate-evaltop-load (source n)
+    (let ((file (make-temp-file "selfgate-evaltop-" nil ".el")))
+      (unwind-protect
+          (progn
+            (write-region
+             (concat ";;; -*- lexical-binding: t; -*-\n"
+                     (format source n) "\n")
+             nil file nil 'silent)
+            (load file nil t t))
+        (delete-file file)))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evaltop-load-empty (n)
+    (selfgate-evaltop-load "(let ((count %05d)) (dotimes (i count)))" n))
+
+  (defun selfgate-evaltop-load-push (n)
+    (selfgate-evaltop-load
+     "(let ((count %05d)) (dotimes (i count) (let (l) (push (%% (* i 7919) 10007) l))))"
+     n))
+
+  (defun selfgate-evaltop-load-while (n)
+    (selfgate-evaltop-load
+     "(let ((count %05d) (i 0)) (while (< i count) (setq i (1+ i))))"
+     n))
+
+  (defun selfgate-evaltop-load-string (n)
+    (selfgate-evaltop-load
+     "(let ((count %05d)) (dotimes (i count) (number-to-string i)))"
+     n))
+
+  (defun selfgate-evaltop-load-hash (n)
+    (selfgate-evaltop-load
+     "(let ((count %05d) (h (make-hash-table :test 'equal)))
+        (dotimes (i count) (puthash (number-to-string i) i h))
+        (unless (= (hash-table-count h) count) (error \"Unexpected hash count\")))"
+     n))
+
+  (defun selfgate-evaltop-load-word (n)
+    (with-temp-buffer
+      (insert (apply #'concat (make-list 10000 "word ")))
+      (goto-char (point-min))
+      (selfgate-evaltop-load
+       "(let ((count %05d)) (dotimes (i count) (forward-word 1)))"
+       n)
+      (unless (= (point) (max 1 (* 5 n)))
+        (error "Unexpected word position")))))
 
 (when (equal (getenv "SELFGATE_ROW") "lookup-status")
 
@@ -2035,10 +2392,15 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 ;; rows keep their existing startup and function-registration sequence.
 (when (member (getenv "SELFGATE_ROW")
               '("type1-insert-fundamental" "type1-insert-elisp"
+                "type1-direct-insert-fundamental" "type1-direct-insert-elisp"
                 "type1-kill-yank-fundamental" "type1-kill-yank-elisp"))
+  (setq-default lexical-binding t)
   (load (expand-file-name "type1-probe.el"
                           (file-name-directory load-file-name)) nil t t)
   (fset 'type1-loop (byte-compile (symbol-function 'type1-loop)))
+  (when (member (getenv "SELFGATE_ROW")
+                '("type1-direct-insert-fundamental" "type1-direct-insert-elisp"))
+    (fset 'type1-direct-insert (byte-compile (symbol-function 'type1-direct-insert))))
 
   (defun selfgate-type1-edit (n mode command)
     (type1-sample mode 'command-execute command n t)
@@ -2049,6 +2411,16 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 
   (defun selfgate-type1-insert-elisp (n)
     (selfgate-type1-edit n 'emacs-lisp-mode 'self-insert-command))
+
+  (defun selfgate-type1-direct-insert (n mode)
+    (type1-sample mode #'type1-direct-insert 'self-insert-command n t)
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-type1-direct-insert-fundamental (n)
+    (selfgate-type1-direct-insert n 'fundamental-mode))
+
+  (defun selfgate-type1-direct-insert-elisp (n)
+    (selfgate-type1-direct-insert n 'emacs-lisp-mode))
 
   (defun selfgate-type1-kill-yank-fundamental (n)
     (selfgate-type1-edit n 'fundamental-mode 'kill-yank))
@@ -2265,3 +2637,141 @@ and syntax invalidation then run on each edit."
   (defun selfgate-undo2-font-lock (n)
     "Check N insert/delete pairs in a fontified Emacs Lisp buffer with undo."
     (selfgate--undo2 n t nil nil t)))
+
+(when (member (getenv "SELFGATE_ROW")
+              '("replm-literal" "replm-regexp" "replm-case" "bufmodp"
+                "flush-lines-el"))
+  (defun selfgate-replm--elisp-hooks ()
+    (emacs-lisp-mode)
+    ;; Batch mode skips the normal Font Lock initialization.
+    (require 'font-lock)
+    (setq-local font-lock-mode t)
+    (font-lock-mode-internal t)
+    (syntax-ppss (point-max))
+    (unless (and (memq 'syntax-ppss-flush-cache before-change-functions)
+                 (memq 'jit-lock-after-change after-change-functions))
+      (error "Emacs Lisp change hooks are missing")))
+
+  (defun selfgate-replm--subr (n operation size end)
+    (with-temp-buffer
+      (insert-file-contents "vendor/emacs-lisp/subr.el")
+      (selfgate-replm--elisp-hooks)
+      (buffer-enable-undo)
+      (goto-char (point-min))
+      (when (> n 0)
+        (funcall operation)
+        (unless (and (= (buffer-size) size) (= (point) end))
+          (error "Unexpected replacement result in subr.el"))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-replm-literal (n)
+    (selfgate-replm--subr
+     n (byte-compile (lambda ()
+                       (while (search-forward "the" nil t)
+                         (replace-match "THE" t t))))
+     338195 337575))
+
+  (defun selfgate-replm-case (n)
+    (selfgate-replm--subr
+     n (byte-compile (lambda ()
+                       (while (search-forward "the" nil t)
+                         (replace-match "a" nil t))))
+     334171 333551))
+
+  (defun selfgate-replm-regexp (n)
+    (with-temp-buffer
+      (fundamental-mode)
+      (insert (mapconcat #'identity (make-list 1000 "cat dog ") ""))
+      (buffer-enable-undo)
+      (goto-char (point-min))
+      (funcall
+       (byte-compile (lambda (count)
+                       (dotimes (_ count)
+                         (re-search-forward "cat\\|dog")
+                         (replace-match "pet" t t))))
+       n)
+      (when (> n 0)
+        (unless (and (= (point) 8000)
+                     (equal (buffer-substring-no-properties 1 9) "pet pet "))
+          (error "Unexpected regexp replacement result"))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-bufmodp (n)
+    (with-temp-buffer
+      (insert "modified")
+      (selfgate-replm--elisp-hooks)
+      (buffer-enable-undo)
+      (let ((modified
+             (funcall
+              (byte-compile (lambda (count)
+                              (let (result)
+                                (dotimes (_ count)
+                                  (setq result (buffer-modified-p)))
+                                result)))
+              n)))
+        (when (and (> n 0) (not modified))
+          (error "Modified buffer reported as unmodified"))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-flush-lines-el (n)
+    (selfgate-replm--subr
+     n (lambda () (flush-lines "^;;" (point-min) (point-max)))
+     329211 1)))
+
+(when (member (getenv "SELFGATE_ROW") '("gbpos-jump" "sort-lines-el"))
+  (defun selfgate-gbpos--text ()
+    "Many ASCII lines and one multibyte character near the end."
+    (dotimes (i 6000)
+      (insert (format "%05d a line of plain text, number %d\n" (% (* i 7919) 6007) i)))
+    (goto-char (- (point-max) 4000))
+    (insert (string 12354))
+    (goto-char (point-min)))
+
+  (defun selfgate-gbpos-jump (n)
+    "Read a short substring at N scattered places before the character."
+    (with-temp-buffer
+      (selfgate-gbpos--text)
+      (let ((p 1))
+        (dotimes (_ n)
+          (setq p (1+ (% (+ p 87011) 200000)))
+          (buffer-substring-no-properties p (+ p 8)))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-sort-lines-el (n)
+    "Sort N lines in a buffer that holds one multibyte character."
+    (with-temp-buffer
+      (selfgate-gbpos--text)
+      (when (> n 0)
+        (forward-line n)
+        (sort-lines nil (point-min) (point))
+        (goto-char (point-min))
+        (unless (looking-at-p "00000 ") (error "Not sorted"))))
+    (princ "IR-ROW-COMPLETE\n")))
+
+;; replrange: replace-match in a buffer with an undo list and no hooks.
+(when (equal (getenv "SELFGATE_ROW") "replace-range")
+  (defun selfgate-replace-range (n)
+    "Search and replace \"the\" on N lines."
+    (with-temp-buffer
+      (buffer-enable-undo)
+      (dotimes (_ 3000) (insert "over the hill and far away\n"))
+      (goto-char (point-min))
+      (let ((case-fold-search nil))
+        (while (and (> n 0) (search-forward "the" nil t))
+          (replace-match "THE" t t)
+          (setq n (1- n))))
+      (unless (= n 0) (error "Too few matches")))
+    (princ "IR-ROW-COMPLETE\n")))
+
+(when (equal (getenv "SELFGATE_ROW") "fill-paragraphs")
+  (defun selfgate-fill-paragraphs (n)
+    "Fill N paragraphs of six lines; the searches in it are bounded by markers."
+    (with-temp-buffer
+      (text-mode)
+      (dotimes (_ n)
+        (dotimes (_ 6)
+          (insert "over the hill and far away the quick brown fox jumps over it.  Then\n"))
+        (insert "\n"))
+      (fill-region (point-min) (point-max))
+      (unless (= (% (count-lines (point-min) (point-max)) (max n 1)) 0) (error "Not filled")))
+    (princ "IR-ROW-COMPLETE\n")))

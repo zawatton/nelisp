@@ -158,7 +158,7 @@ body form (pre-expansion), so command-ness is preserved."
 
 (defun emacs-eval--autoload-load (function file)
   "Load FILE for autoloaded FUNCTION and return its function cell."
-  (load file)
+  (load file nil t nil t)
   (let* ((thunk (and (symbolp function)
                      (get function 'emacs-eval--autoload-thunk-object)))
          (definition (and (symbolp function) (symbol-function function))))

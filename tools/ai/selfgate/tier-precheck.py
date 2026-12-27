@@ -141,6 +141,45 @@ def evidence_bounds():
     return False
 
 
+def baked_pins():
+    """Baked pins must be functions of the dump; GUI package files load later.
+    2026-12-24: three GUI pins stopped a formal build after ten minutes."""
+    pins = {line.split()[0] for line in open('tools/ai/compall-baked-pin.txt', encoding='utf-8')
+            if line.strip() and not line.startswith('#')}
+    gui, other = set(), set()
+    for path in Path('packages').glob('*/src/*.el'):
+        names = set(re.findall(r'\(def(?:un|subst|alias) \'?([^\s()]+)', path.read_text(encoding='utf-8', errors='replace')))
+        (gui if path.parts[1].startswith('nelisp-gui') else other).update(names)
+    bad = sorted(pins & gui - other)
+    if bad:
+        print(f'tier-precheck: FAIL baked pins defined only in a GUI package: {" ".join(bad)}', file=sys.stderr)
+    return not bad
+
+
+def deleted(base, tiers, allow):
+    """Every function deleted since BASE is declared in tier-allow.txt.
+
+    tier-check.sh reports such a name only after the 13 minute build.
+    2026-12-24: two definitions inside (unless (fboundp ...)) were missed.
+    """
+    d = git('diff', '-U0', base, '--', *GLOBS).stdout
+    gone = set()
+    in_scripts = False
+    for l in d.splitlines():
+        if l.startswith('--- '):
+            in_scripts = l.startswith('--- a/scripts/')
+        m = re.match(r"-\s*\((?:cl-)?(?:defun|defsubst) ([^\s()]+)", l)
+        if m and (in_scripts or m.group(1) in tiers):
+            gone.add(m.group(1))
+    if gone:
+        text = '\n'.join(p.read_text(errors='replace') for g in GLOBS for p in ROOT.glob(g))
+        gone = {n for n in gone if n not in allow and not re.search(
+            r"\((?:(?:cl-)?(?:defun|defsubst|defmacro) |defalias '|fset ')" + re.escape(n) + r'(?![^\s()])', text)}
+    for n in sorted(gone):
+        print(f'{n}\tdeleted since {base}: declare it in tier-allow.txt (and compall-retired-rows.txt if it has a native row)')
+    return not gone
+
+
 def main():
     if len(sys.argv) != 2:
         print('usage: tier-precheck.py BASE_REF', file=sys.stderr)
@@ -235,7 +274,7 @@ def main():
               'called from a native/bytecode/pinned caller (add a pin or fixture cell, or list it in tier-allow.txt with a reason)',
               file=sys.stderr)
         return 1
-    if not evidence_bounds():
+    if not evidence_bounds() or not baked_pins() or not deleted(base, tiers, allow):
         return 1
     print(f'tier-precheck: PASS callees checked={len(callees)} base={base}')
     return 0

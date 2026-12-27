@@ -46,10 +46,12 @@
                  nl-ffi-write-i32 nl-ffi-write-bytes nl-ffi-write-bytes-at))
       (present 0))
   (dolist (name helpers) (when (fboundp name) (setq present (1+ present))))
-  (when (and (eq system-type 'gnu/linux)
+  (when (and (memq system-type '(gnu/linux darwin))
              (boundp 'system-configuration)
              (stringp system-configuration)
-             (string-match-p "\\`\\(x86_64\\|amd64\\)" system-configuration)
+             ;; macOS takes the calls and structures of Linux x86-64.
+             (string-match-p "\\`\\(x86_64\\|amd64\\|.*-darwin\\)"
+                             system-configuration)
              (fboundp 'syscall-direct) (fboundp 'alloc-bytes)
              (fboundp 'ptr-read-u64) (fboundp 'ptr-write-u64)
              (fboundp 'ptr-write-u8)
@@ -61,10 +63,11 @@
     (error "nl-ffi shim: refusing partial buffer-helper ownership set (%d/%d)"
            present (length helpers))))
 
-(when (and (eq system-type 'gnu/linux)
+(when (and (memq system-type '(gnu/linux darwin))
            (boundp 'system-configuration)
            (stringp system-configuration)
-           (string-match-p "\\`\\(x86_64\\|amd64\\)" system-configuration)
+           (string-match-p "\\`\\(x86_64\\|amd64\\|.*-darwin\\)"
+                           system-configuration)
            (fboundp 'syscall-direct)
            (fboundp 'alloc-bytes)
            (fboundp 'ptr-read-u64) (fboundp 'ptr-write-u64)

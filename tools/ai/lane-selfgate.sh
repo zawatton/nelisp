@@ -24,7 +24,8 @@
 #            unless listed with a reason in tools/ai/selfgate/tier-allow.txt)
 #   goldens  every added or changed test/*.gnu (and the .gnu of every changed
 #            test/*.el) reproduces on GNU Emacs 31.1 ($SELFGATE_EMACS),
-#            run from an unrelated cwd with a fresh HOME and TMPDIR
+#            run from an unrelated cwd with a fresh HOME and TMPDIR, in the
+#            locale and time zone of run-par-dump-rows.py
 #   par      every par row runs against the baked runtime dump and matches
 #            its .gnu golden (tools/ai/selfgate/run-par-dump-rows.py); rows
 #            that passed on BASE_REF and fail here are reported as LOST
@@ -116,6 +117,17 @@ else
   cat "$work/tier-static.err" >&2
 fi
 
+# --- word-static: names and addresses spelled as numbers, build-free -------
+for check in check-word-address check-name-words; do
+  [ -f "tools/ai/$check.py" ] || continue
+  if python3 "tools/ai/$check.py" >"$work/$check.out" 2>&1; then
+    note "ok $check"
+  else
+    fail "$check"
+    tail -n 20 "$work/$check.out"
+  fi
+done
+
 # An explicit control is authenticated before any expensive checks. Its row
 # metadata still has to match the canonical table at BASE_REF exactly.
 control=${SELFGATE_IR_CONTROL_TSV:-}
@@ -152,6 +164,10 @@ fi
 
 # --- vendor -----------------------------------------------------------
 v=$(git diff --name-only --diff-filter=MDR "$base"...HEAD -- vendor/)
+# The two ledgers grow with every added file; only a removed or changed line counts.
+for f in vendor/ORIGIN vendor/SHA256SUMS; do
+  [ "$(git diff --numstat "$base"...HEAD -- $f | cut -f2)" = 0 ] && v=$(grep -vx "$f" <<<"$v")
+done
 if [ -n "$v" ]; then fail "vendor: modified: $(echo $v)"; else note "ok vendor"; fi
 
 # --- rust -------------------------------------------------------------
@@ -194,8 +210,23 @@ gbad=""; gn=0
 for g in $gl; do
   [ -f "$g" ] || continue
   el=${g%.gnu}.el; [ -f "$el" ] || continue
+  # Goldens with a runner of their own are recorded again by that runner.
+  n=$(basename "${g%.gnu}"); own=""
+  case $n in
+    tty-*) own=no
+      # GNU's transient messages make the right waiting time depend on the load.
+      for q in 1 1.5 2.5; do LC_ALL=C.UTF-8 TZ=UTC timeout 300 python3 tools/tty-compare.py --quiet $q --gnu "$(command -v "$emacs")" "$n" >/dev/null 2>&1 && { own=yes; break; }; done ;;
+    emacs-module-probe) own=no
+      # GNU writes the golden again; the script's status also covers GNU's own
+      # tests, which depend on the length of TMPDIR.
+      : > "$g"  # an old golden must not pass when nothing ran
+      LC_ALL=C.UTF-8 TZ=UTC WRITE_GNU=1 timeout 300 bash tools/emacs-module-smoke.sh "$emacs" >/dev/null 2>&1
+      cmp -s "$g" <(git show "HEAD:$g") && [ -s "$g" ] && own=yes
+      git checkout -q HEAD -- "$g" ;;
+  esac
+  if [ -n "$own" ]; then gn=$((gn+1)); [ $own = yes ] || gbad="$gbad $(basename "$g")"; continue; fi
   gn=$((gn+1)); d=$work/g/$(basename "${g%.gnu}"); mkdir -p "$d/home" "$d/tmp" "$d/cwd"
-  (cd "$d/cwd" && env -u TZ HOME="$d/home" TMPDIR="$d/tmp" timeout 300 "$emacs" -Q --batch -l "$OLDPWD/$el" > "$d/out" 2> "$d/err")
+  (cd "$d/cwd" && env LC_ALL=C.UTF-8 TZ=UTC HOME="$d/home" TMPDIR="$d/tmp" timeout 300 "$emacs" -Q --batch -l "$OLDPWD/$el" > "$d/out" 2> "$d/err")
   cmp -s "$d/out" "$g" || gbad="$gbad $(basename "$g")"
 done
 if [ -n "$gbad" ]; then fail "goldens: differ from GNU:$gbad"; else note "ok goldens ($gn checked with $("$emacs" --version | head -1))"; fi

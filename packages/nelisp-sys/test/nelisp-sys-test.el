@@ -67,8 +67,9 @@
   "Portable syscall lookup keeps raw target numbers behind nelisp-sys."
   (should (= (nelisp-sys-syscall-number 'fork 'gnu/linux) 57))
   (should (= (nelisp-sys-syscall-number "wait4" 'gnu/linux) 61))
-  (should (= (nelisp-sys-syscall-number 'fork 'darwin) 2))
-  (should (= (nelisp-sys-syscall-number 'wait4 'darwin) 7))
+  ;; The runtime translates the Linux numbers on macOS.
+  (should (= (nelisp-sys-syscall-number 'fork 'darwin) 57))
+  (should (= (nelisp-sys-syscall-number 'wait4 'darwin) 61))
   (should-error (nelisp-sys-syscall-number 'fork 'windows)
                 :type 'nelisp-sys-error))
 
@@ -306,11 +307,7 @@ Skipped on standalone: getcwd is deferred (M0 increment 2)."
   (should (= (nelisp-sys-syscall-number 'symlink 'gnu/linux) 88))
   (should (= (nelisp-sys-syscall-number 'rmdir 'gnu/linux) 84))
   (should (= (nelisp-sys-syscall-number 'getcwd 'gnu/linux) 79))
-  (should (= (nelisp-sys-syscall-number 'chdir 'darwin) 12))
-  (should (= (nelisp-sys-syscall-number 'symlink 'darwin) 57))
-  (should (= (nelisp-sys-syscall-number 'rmdir 'darwin) 137))
-  ;; getcwd is intentionally absent on Darwin.
-  (should-error (nelisp-sys-syscall-number 'getcwd 'darwin)
-                :type 'nelisp-sys-error))
+  (should (= (nelisp-sys-syscall-number 'chdir 'darwin) 80))
+  (should (= (nelisp-sys-syscall-number 'getcwd 'darwin) 79)))
 
 ;;; nelisp-sys-test.el ends here

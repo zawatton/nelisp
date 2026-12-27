@@ -175,9 +175,11 @@ target is entry-named, or a raw ptr/heap write at object offset 24 through
                 forms 'nelisp-standalone--driver-bss-size))
     (let ((tail (memq 2072 (nelisp-function-epoch-test--atoms size))))
       ;; The 464-byte `nl_aot_state' block (16 rows, scripts/nelisp-aot-bytecode.el) sits
-      ;; comes after the function epoch word, followed by the 384-byte
-      ;; `nl_smd_cache' block (962bb75b9).
-      (should (equal (cl-subseq tail 0 9) '(2072 64 if nelisp-standalone--census-p 512 0 8 464 384))))))
+      ;; comes after the function epoch word, followed by the
+      ;; `nl_smd_cache' block (962bb75b9), whose size a312dd5b2 named.
+      (should (equal (cl-subseq tail 0 9)
+                     '(2072 64 if nelisp-standalone--census-p 512 0 8 464
+                       nelisp-standalone--smd-cache-bytes))))))
 
 (ert-deftest nelisp-function-epoch-builtin-registered ()
   (with-temp-buffer

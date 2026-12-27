@@ -617,9 +617,14 @@ With PAGE, AMOUNT stands for that many rows of the default height."
 (when (emacs-window-builtins--install-function-p 'window-buffer)
   (defun window-buffer (&optional window)
     "Return WINDOW's buffer, or nil for an internal or deleted window."
-    (let ((w (emacs-window-builtins--window window t)))
-      (when (window-live-p w)
-        (emacs-window-window-buffer w)))))
+    (let ((w (or window (and emacs-window--root emacs-window--selected))))
+      ;; A live leaf record with a buffer: slot 2 is leaf-p, 3 the buffer,
+      ;; 12 deleted-p.  Everything else takes the accessor path.
+      (or (and (recordp w) (eq (aref w 0) 'emacs-window)
+               (aref w 2) (not (aref w 12)) (aref w 3))
+          (let ((w (emacs-window-builtins--window window t)))
+            (when (window-live-p w)
+              (emacs-window-window-buffer w)))))))
 
 (when (emacs-window-builtins--install-function-p 'one-window-p)
   (defalias 'one-window-p #'emacs-window-one-window-p))
@@ -651,6 +656,13 @@ With PAGE, AMOUNT stands for that many rows of the default height."
   (defalias 'window-width #'emacs-window-window-width))
 
 (when (emacs-window-builtins--install-function-p 'window-body-height)
+  (defun emacs-window-builtins--line-shown-p (window buffer variable)
+    "Non-nil if WINDOW on BUFFER shows the line VARIABLE formats."
+    (let ((parameter (emacs-window-window-parameter window variable)))
+      (and (not (eq parameter 'none))
+           (or parameter (buffer-local-value variable buffer))
+           t)))
+
   (defun window-body-height (&optional window pixelwise)
     "Return live WINDOW's body height in lines or pixels."
     (let* ((w (emacs-window-builtins--window window))
@@ -686,7 +698,17 @@ With PAGE, AMOUNT stands for that many rows of the default height."
                  (pixels (max 1 (- (* (max 1 (- lines mode tab header)) row-height)
                                    extra-tab-pixels))))
             (if pixels-p pixels (max 1 (/ pixels row-height))))
-        (let ((height (max 1 (- lines (if mini 0 1) tab))))
+        ;; A batch window loses its mode and header lines only if it has them.
+        (let* ((buffer (emacs-window-window-buffer w))
+               (mode (if (and (not mini) (> lines 1)
+                              (emacs-window-builtins--line-shown-p
+                               w buffer 'mode-line-format))
+                         1 0))
+               (header (if (and (not mini) (> lines (+ mode tab 1))
+                                (emacs-window-builtins--line-shown-p
+                                 w buffer 'header-line-format))
+                           1 0))
+               (height (max 1 (- lines mode header tab))))
           (if pixels-p (* height (frame-char-height frame)) height))))))
 
 (defvar nelisp-gui-pango-left-fringe)
@@ -714,7 +736,9 @@ graphic window has the text width its painter leaves after the fringes and
 the scroll bar, and a terminal window left of another gives its last column
 to the vertical divider."
   (let ((frame (window-frame w)))
-    (if (not (emacs-window-builtins--beside-p w))
+    (if (not (or (emacs-window-builtins--beside-p w)
+                 (and emacs-window--any-decoration
+                      (not (eql (emacs-window--decoration-excess w) 0)))))
         (let ((cols (emacs-window-window-width w)))
           (cons cols (* cols (frame-char-width frame))))
       (let* ((gui-frame (and (not noninteractive)
@@ -729,8 +753,12 @@ to the vertical divider."
                                      (nelisp-gui-pango--window-geometry
                                       w gui-frame))))
                      (and geometry
+                          ;; The display margins are not part of the body.
                           (- (plist-get geometry :text-right)
-                             (plist-get geometry :text-left)))))))
+                             (plist-get geometry :text-left)
+                             (* (emacs-frame-frame-char-width gui-frame)
+                                (+ (or (car (emacs-window--margins w)) 0)
+                                   (or (cdr (emacs-window--margins w)) 0)))))))))
         (if (and (integerp text-pixels) (> text-pixels 0))
             ;; The painter's own cell width, as its rows wrap by it.
             (cons (max 1 (/ text-pixels
@@ -787,7 +815,9 @@ command."
       ;; A window no split puts beside another has its columns, as
       ;; `emacs-window-builtins--body-width' computes first; only side by side
       ;; windows need the painter's geometry, which the cache keeps.
-      (if (emacs-window-builtins--beside-p w)
+      (if (or (emacs-window-builtins--beside-p w)
+              (and emacs-window--any-decoration
+                      (not (eql (emacs-window--decoration-excess w) 0))))
           (emacs-window-builtins--body-width-cached w pixelwise)
         (let ((cols (emacs-window-window-width w)))
           (if (and pixelwise (not (eq pixelwise 'remap)))
@@ -884,7 +914,9 @@ Batch windows have an initial end distance of zero from the buffer end."
             (setf (emacs-window-buffer w) buffer
                   (emacs-window-point w) (with-current-buffer buffer (point))
                   (emacs-window-start w) (with-current-buffer buffer (point-min)))))
-        (unless keep-margins (emacs-window--apply-buffer-margins w buffer))
+        (unless keep-margins
+          (emacs-window--apply-buffer-margins w buffer)
+          (emacs-window--apply-buffer-decorations w buffer))
         nil))))
 
 (when (emacs-window-builtins--install-function-p 'set-window-point)
@@ -924,34 +956,53 @@ Batch windows have an initial end distance of zero from the buffer end."
     (emacs-window--ensure-root)
     (emacs-window-configuration--make
      :root (emacs-window-builtins--snapshot emacs-window--root nil)
-     :selected (emacs-window-id emacs-window--selected))))
+     :selected (emacs-window-id emacs-window--selected)
+     :current (current-buffer))))
 
 (when (emacs-window-builtins--install-function-p 'set-window-configuration)
   (defun set-window-configuration (configuration &optional _dont-set-frame
-                                                   _dont-set-miniwindow)
+                                                 _dont-set-miniwindow)
     "Restore windows from CONFIGURATION and return t for a live frame."
     (unless (window-configuration-p configuration)
       (signal 'wrong-type-argument (list 'window-configuration-p configuration)))
     (emacs-window--layout-changed)
-    (setq emacs-window--root
-          (emacs-window-builtins--restore
-           (emacs-window-configuration-root configuration) nil))
-    (setq emacs-window--selected
-          (or (emacs-window--find-by-id
-               emacs-window--root
-               (emacs-window-configuration-selected configuration))
-              (car (emacs-window--all-leaves))))
-    ;; Restoring a configuration realizes terminal decorations even when
-    ;; the saved tree is unchanged.  Its text height excludes the menu bar.
-    (let ((frame (selected-frame)))
-      (when (and noninteractive (emacs-frame-p frame)
-                 (emacs-frame-builtins--terminal-p frame))
-        (emacs-frame-builtins-layout-terminal
-         frame (emacs-frame-builtins--frame-pixel-width frame)
-         (- (emacs-frame-builtins--frame-pixel-height frame)
-            (max 0 (or (frame-parameter frame 'menu-bar-lines) 1))))))
-    (emacs-window-select-window emacs-window--selected)
-    t))
+    ;; window.c: the configuration also holds the current buffer, and point
+    ;; in it is not restored (`old_point' in Fset_window_configuration).
+    (let* ((saved (emacs-window-configuration-current configuration))
+           (current (and (buffer-live-p saved) saved))
+           (old-point (and current (with-current-buffer current (point)))))
+      (setq emacs-window--root
+            (emacs-window-builtins--restore
+             (emacs-window-configuration-root configuration) nil))
+      (setq emacs-window--selected
+            (or (emacs-window--find-by-id
+                 emacs-window--root
+                 (emacs-window-configuration-selected configuration))
+                (car (emacs-window--all-leaves))))
+      ;; window.c: a window whose saved buffer was killed shows another one.
+      (dolist (w (emacs-window--all-leaves))
+        (let ((buffer (emacs-window-buffer w)))
+          (when (and (bufferp buffer) (not (buffer-live-p buffer)))
+            (let ((other (other-buffer (current-buffer))))
+              (setf (emacs-window-buffer w) other
+                    (emacs-window-point w) (with-current-buffer other (point-min))
+                    (emacs-window-start w) (with-current-buffer other (point-min)))))))
+      ;; Restoring a configuration realizes terminal decorations even when
+      ;; the saved tree is unchanged.  Its text height excludes the menu bar.
+      (let ((frame (selected-frame)))
+        (when (and noninteractive (emacs-frame-p frame)
+                   (emacs-frame-builtins--terminal-p frame))
+          (emacs-frame-builtins-layout-terminal
+           frame (emacs-frame-builtins--frame-pixel-width frame)
+           (- (emacs-frame-builtins--frame-pixel-height frame)
+              (max 0 (or (frame-parameter frame 'menu-bar-lines) 1))))))
+      (emacs-window-select-window emacs-window--selected)
+      (when current
+        (when (eq (emacs-window-window-buffer emacs-window--selected) current)
+          (set-window-point emacs-window--selected old-point))
+        (set-buffer current)
+        (goto-char old-point))
+      t)))
 
 (when (emacs-window-builtins--install-function-p 'set-window-prev-buffers)
   (defun set-window-prev-buffers (window prev-buffers)
@@ -1259,8 +1310,11 @@ it, or the frame's other selected window."
   (when (and root (emacs-window-window-parameter root 'minibuffer))
     (let ((before (and (fboundp 'minibuffer-selected-window)
                        (minibuffer-selected-window))))
-      (unless (and before (window-live-p before))
-        (setq before (frame-selected-window (window-frame root))))
+      ;; Not `frame-selected-window': that asks for the first window, which
+      ;; comes back here when the selected window is the minibuffer itself.
+      (unless (and before (window-live-p before)
+                   (not (emacs-window-window-parameter before 'minibuffer)))
+        (setq before (car (emacs-window--all-leaves))))
       (when (and before (window-live-p before)
                  (not (emacs-window-window-parameter before 'minibuffer)))
         (setq root before))))

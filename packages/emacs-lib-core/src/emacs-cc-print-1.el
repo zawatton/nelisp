@@ -68,7 +68,8 @@ A `message' in between, or a new command, starts a new echo text."
     (cond
      ((emacs-cc-print-1--echo-stream-p printcharfun)
       (emacs-cc-print-1--echo-append
-       (if (stringp object) object (prin1-to-string object t)))
+       (if (stringp object) object
+         (emacs-cc-print-1--prin1-to-string-current object t)))
       object)
      ((and dest (not (eq dest t)) (nelisp--valid-print-stream-p dest))
       (emacs-cc-print-1--print-to-stream object dest t))
@@ -83,8 +84,7 @@ A `message' in between, or a new command, starts a new echo text."
     (signal 'wrong-number-of-arguments (list 'prin1 (+ 3 (length more)))))
   (if (emacs-cc-print-1--echo-stream-p printcharfun)
       (progn (emacs-cc-print-1--echo-append
-              (if overrides (prin1-to-string object nil overrides)
-                (prin1-to-string object)))
+              (emacs-cc-print-1--prin1-to-string-current object nil overrides))
              object)
     (prog1 (emacs-cc-print-1--native-prin1 object printcharfun overrides)
       (emacs-cc-print-1--note-stdout printcharfun))))
@@ -96,7 +96,8 @@ A `message' in between, or a new command, starts a new echo text."
   (let ((dest (or printcharfun standard-output)))
     (cond
      ((emacs-cc-print-1--echo-stream-p printcharfun)
-      (emacs-cc-print-1--echo-append (concat "\n" (prin1-to-string object) "\n"))
+      (emacs-cc-print-1--echo-append
+       (concat "\n" (emacs-cc-print-1--prin1-to-string-current object) "\n"))
       object)
      ((and dest (not (eq dest t)) (nelisp--valid-print-stream-p dest))
       (emacs-cc-print-1--print-to-stream object dest nil t))
@@ -275,10 +276,50 @@ This can be useful after using `princ' and the like in scripts."
     "Extract sharing info from OBJECT needed to print it.
 Fills `print-number-table' if `print-circle' is non-nil.  Does nothing
 if `print-circle' is nil."
+    ;; As print_preprocess in print.c: an object seen once maps to t, one
+    ;; seen again maps to the negative of its number.  Char-table contents
+    ;; are not traversed.
     (when print-circle
-      ;; The standalone printer owns its sharing table.  Calling it for its
-      ;; side effect also handles circular structures without retaining state.
-      (prin1-to-string object))
+      (let ((stack nil)
+            (index 0)
+            (more t))
+        (while more
+          (when (or (consp object) (stringp object) (vectorp object)
+                    (recordp object) (hash-table-p object)
+                    (char-table-p object) (byte-code-function-p object)
+                    (and print-gensym (symbolp object)
+                         (not (eq (intern-soft object) object))))
+            (unless (hash-table-p print-number-table)
+              (setq print-number-table (make-hash-table :test 'eq)))
+            (let ((num (gethash object print-number-table)))
+              (if (or num
+                      (and print-continuous-numbering (symbolp object)
+                           (not (eq (intern-soft object) object))))
+                  (when (symbolp num)
+                    (setq index (1+ index))
+                    (puthash object (- index) print-number-table))
+                (puthash object t print-number-table)
+                (cond
+                 ((consp object)
+                  (when (cdr object) (push (cdr object) stack))
+                  (push (car object) stack))
+                 ((stringp object)
+                  (let ((pos 0) (end (length object)))
+                    (while (< pos end)
+                      (let ((props (text-properties-at pos object)))
+                        (when props (push props stack)))
+                      (setq pos (next-property-change pos object end)))))
+                 ((hash-table-p object)
+                  (maphash (lambda (k v) (push v stack) (push k stack)) object))
+                 ((or (vectorp object) (recordp object)
+                      (byte-code-function-p object))
+                  (let ((i (length object)))
+                    (while (> i 0)
+                      (setq i (1- i))
+                      (push (aref object i) stack))))))))
+          (if stack
+              (setq object (pop stack))
+            (setq more nil)))))
     nil))
 
 (defun emacs-cc-print-1--collect-strings (object)
@@ -334,7 +375,8 @@ if `print-circle' is nil."
                 (nconc parts
                        (list " " (funcall orig (nth 0 run))
                              " " (funcall orig (nth 1 run)) " "
-                             (prin1-to-string (nth 2 run)))))
+                             (emacs-cc-print-1--prin1-to-string-current
+                              (nth 2 run)))))
         (setq parts (nconc parts (list ")"))))
         (apply #'concat parts)))))
 
@@ -432,7 +474,7 @@ Skip escaped syntax and vertical-bar-quoted symbol names."
       (funcall native object))))
 
 (defun emacs-cc-print-1--prin1-to-string-around
-    (orig object &optional noescape overrides)
+    (orig object &optional noescape overrides native-tried)
   "Preserve managed properties and forward NOESCAPE and OVERRIDES.
 The closure for managed strings lives in
 `emacs-cc-print-1--prin1-to-string-managed': on the standalone VM a
@@ -441,7 +483,7 @@ slower even when it takes the other branch."
   ;; The tagged printer checks the interval marker on each string it emits.
   ;; A successful result also rules out objects needing the sidecar pass,
   ;; so a plain list or vector need only be traversed by the printer.
-  (or (and (not noescape) (not overrides)
+  (or (and (not native-tried) (not noescape) (not overrides)
            (nelisp--native-format "%S" object))
       (emacs-cc-print-1--render-fallback orig object noescape overrides)))
 
@@ -555,7 +597,9 @@ slower even when it takes the other branch."
     (orig object escape &optional depth)
   "Adapt the rendering of dead buffers and unibyte callback text."
   (cond
-   ((and (bufferp object) (not (buffer-live-p object))) "#<killed buffer>")
+   ((and (bufferp object) (not (buffer-live-p object))
+         (not print-unreadable-function))
+    "#<killed buffer>")
    ((and emacs-cc-print-1--function-stream (not escape)
          (stringp object) (unibyte-string-p object))
     ;; GNU passes the numeric value of each unibyte character to a
@@ -563,10 +607,9 @@ slower even when it takes the other branch."
     (mapconcat #'char-to-string object ""))
    (t (funcall orig object escape depth))))
 
-(defun emacs-cc-print-1--prin1-with-overrides (orig object stream overrides)
-  "Print OBJECT to STREAM with call-local OVERRIDES using ORIG.
-Apply settings in order, including resets, before invoking the printer.
-The underlying printer already reads dynamically bound print variables."
+(defun emacs-cc-print-1--call-with-overrides (overrides function)
+  "Call FUNCTION with the printer variables set as OVERRIDES says.
+Apply settings in order, including resets, as GNU print_bind_overrides does."
   (let ((print-length print-length)
         (print-level print-level)
         (print-circle print-circle)
@@ -612,6 +655,14 @@ The underlying printer already reads dynamically bound print variables."
       (setq tail (cdr tail)))
     (when tail
       (signal 'wrong-type-argument (list 'consp overrides)))
+    (funcall function)))
+
+(defun emacs-cc-print-1--prin1-with-overrides (orig object stream overrides)
+  "Print OBJECT to STREAM with call-local OVERRIDES using ORIG.
+The underlying printer already reads dynamically bound print variables."
+  (emacs-cc-print-1--call-with-overrides
+   overrides
+   (lambda ()
     ;; Let ORIG report stream errors before rendering the object.
     (when (and stream (not (nelisp--valid-print-stream-p stream)))
       (funcall orig object stream nil))
@@ -623,9 +674,9 @@ The underlying printer already reads dynamically bound print variables."
         (let ((text (let ((print-length (and (integerp print-length)
                                               (>= print-length 0) print-length))
                           (print-level (and (integerp print-level) print-level)))
-                      (prin1-to-string object))))
+                      (emacs-cc-print-1--prin1-to-string-current object))))
           (princ text stream)
-          object)))))
+          object))))))
 
 (defun emacs-cc-print-1--prin1-around
     (orig object &optional stream overrides)
@@ -649,8 +700,58 @@ The underlying printer already reads dynamically bound print variables."
           (setq strings (cdr strings)))
         (if (not managed)
             (funcall orig object stream overrides)
-          (princ (prin1-to-string object nil overrides) stream)
+          (princ (emacs-cc-print-1--prin1-to-string-current object nil overrides)
+                 stream)
           object))))))
+
+(defconst emacs-cc-print-1--print-variables
+  '(print-length print-level print-circle print-quoted print-gensym
+    print-continuous-numbering print-number-table print-escape-newlines
+    print-escape-control-characters print-escape-nonascii
+    print-escape-multibyte print-charset-text-property
+    print-unreadable-function float-output-format
+    print-integers-as-characters print-symbols-bare)
+  "Variables whose default value string printing reads.")
+
+(defun emacs-cc-print-1--local-print-variables ()
+  "Return the printer variables that are local in the current buffer."
+  (let ((entries (and (boundp 'nelisp-buffer-local--owned)
+                      (gethash (current-buffer) nelisp-buffer-local--owned)))
+        (variables nil))
+    (while entries
+      (when (memq (car (car entries)) emacs-cc-print-1--print-variables)
+        (push (car (car entries)) variables))
+      (setq entries (cdr entries)))
+    variables))
+
+(defun emacs-cc-print-1--prin1-to-string-current (object &optional noescape overrides)
+  "Render OBJECT as `prin1-to-string' with the current printer settings.
+Printing into a stream uses this; string results go through the public name."
+  ;; The tagged printer checks the interval marker on every string it emits.
+  ;; A successful result also rules out a managed-properties traversal.
+  (or (and (not noescape) (not overrides)
+           (nelisp--native-format "%S" object))
+      (emacs-cc-print-1--prin1-to-string-around
+       #'emacs-cc-print-1--native-prin1-to-string object noescape overrides t)))
+
+(defun emacs-cc-print-1--prin1-to-string-default (object noescape overrides)
+  "Render OBJECT for a string result, as GNU does in the buffer \" prin1\".
+Buffer-local printer settings are not visible there.  GNU also writes the
+raw bytes of a string as octal escapes under NOESCAPE."
+  (let* ((variables (emacs-cc-print-1--local-print-variables))
+         (text (if variables
+                   (cl-progv variables (mapcar #'default-value variables)
+                     (emacs-cc-print-1--prin1-to-string-current
+                      object noescape overrides))
+                 (emacs-cc-print-1--prin1-to-string-current
+                  object noescape overrides))))
+    ;; A multibyte result has at least one byte per character, so only the
+    ;; unibyte case can be tested without walking the string in Lisp.
+    (if (and noescape (stringp object)
+             (not (multibyte-string-p text))
+             (/= (string-bytes (string-to-multibyte text)) (length text)))
+        (emacs-cc-print-1--escape-byte8 text)
+      text)))
 
 (defun emacs-cc-print-1--prin1-to-string
     (object &optional noescape overrides &rest more)
@@ -658,8 +759,19 @@ The underlying printer already reads dynamically bound print variables."
   (when more
     (signal 'wrong-number-of-arguments
             (list 'prin1-to-string (+ 3 (length more)))))
-  (emacs-cc-print-1--prin1-to-string-around
-   #'emacs-cc-print-1--native-prin1-to-string object noescape overrides))
+  ;; The native printer declines a buffer-local setting that would differ.
+  (or (and (not noescape) (not overrides)
+           (nelisp--native-format "%S" object))
+      (if overrides
+          (emacs-cc-print-1--prin1-to-string-overridden object noescape overrides)
+        (emacs-cc-print-1--prin1-to-string-default object noescape nil))))
+
+(defun emacs-cc-print-1--prin1-to-string-overridden (object noescape overrides)
+  "Render OBJECT for a string result under the print OVERRIDES."
+  (emacs-cc-print-1--call-with-overrides
+   overrides
+   (lambda ()
+     (emacs-cc-print-1--prin1-to-string-default object noescape nil))))
 
 (defun emacs-cc-print-1--prn-to-string (object escape &optional depth)
   "Native `nelisp--prn-to-string' that prints dead buffers as GNU does."

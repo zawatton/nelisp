@@ -100,23 +100,27 @@ Return the buffer text before the edit and the bytes after it."
 (ert-deftest files-coding-test-detection ()
   ;; GNU Emacs takes the order of the candidates from the language environment.
   (skip-unless (fboundp 'files--detect-coding))
-  (cl-letf (((symbol-function 'files--japanese-p) (lambda () t)))
-    (dolist (row '((cp932-dos "これは日本語の文章です。\n" japanese-cp932)
-                   (euc-jp-unix "これは日本語の文章です。\n" japanese-iso-8bit)
-                   (iso-2022-jp-unix "日本語\n" iso-2022-jp)
-                   (utf-8-unix "日本語\n" utf-8)
-                   (latin-1-unix "café au lait\n" iso-latin-1)))
-      (should (eq (files--detect-coding
-                   (encode-coding-string (nth 1 row) (car row)) "x.txt")
-                  (nth 2 row)))))
-  (cl-letf (((symbol-function 'files--japanese-p) #'ignore))
-    (should (eq (files--detect-coding (unibyte-string #x93 #xfa 10) "x.txt")
-                'iso-latin-1))))
+  (let ((environment current-language-environment))
+    (unwind-protect
+        (progn
+          (set-language-environment "Japanese")
+          (dolist (row '((cp932-dos "これは日本語の文章です。\n" japanese-shift-jis)
+                         (euc-jp-unix "これは日本語の文章です。\n" japanese-iso-8bit)
+                         (iso-2022-jp-unix "日本語\n" iso-2022-jp)
+                         (utf-8-unix "日本語\n" utf-8)
+                         (latin-1-unix "café au lait\n" iso-latin-1)))
+            (should (eq (coding-system-base
+                         (files--detect-coding
+                          (encode-coding-string (nth 1 row) (car row)) nil))
+                        (coding-system-base (nth 2 row))))))
+      (set-language-environment environment))))
 
 (ert-deftest files-coding-test-unknown-bytes-are-kept ()
   (skip-unless (fboundp 'files--detect-coding))
+  ;; Without a selection function no other coding system is asked for.
   (files-coding-test--with-file file
-    (dolist (bytes (list (unibyte-string 146 10)
+    (let ((select-safe-coding-system-function nil))
+     (dolist (bytes (list (unibyte-string 146 10)
                          (unibyte-string #xc0 #xf2 10)
                          (unibyte-string #xc1 #xa9 #xec 10)
                          (unibyte-string #xff #xfe #x41 10 10)
@@ -124,8 +128,11 @@ Return the buffer text before the edit and the bytes after it."
                          (unibyte-string #xe3 #x81 #x82 #xff 10)
                          (unibyte-string #xf8 #x88 #x80 #x80 #x80 10)))
       (dolist (coding '(nil utf-8-unix cp932-unix latin-1-unix raw-text-unix))
-        (should (equal (nth 1 (files-coding-test--edit file bytes coding))
-                       (concat bytes "z\n")))))))
+        ;; GNU Emacs takes the byte order mark for UTF-16 and writes the
+        ;; added text in that.
+        (unless (and (null coding) (string-prefix-p "\377\376" bytes))
+          (should (equal (nth 1 (files-coding-test--edit file bytes coding))
+                         (concat bytes "z\n")))))))))
 
 ;; Saving text the coding system lacks: test/par-file-unencodable.el (GNU batch
 ;; saves it as UTF-8).

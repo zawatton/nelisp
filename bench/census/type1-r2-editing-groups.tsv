@@ -1,0 +1,433 @@
+engine	mode	entry	command	iterations	group	self_ir	self_pct
+gnu	emacs-lisp-mode	command-execute	delete-backward-char	200	total	29472.62	100
+gnu	emacs-lisp-mode	command-execute	delete-backward-char	200	variable access	7953.87	26.99
+gnu	emacs-lisp-mode	command-execute	delete-backward-char	200	post-self-insert hook	5405.44	18.34
+gnu	emacs-lisp-mode	command-execute	delete-backward-char	200	text properties and markers	4768.76	16.18
+gnu	emacs-lisp-mode	command-execute	delete-backward-char	200	VM, allocation and other unclassified work	4648.23	15.77
+gnu	emacs-lisp-mode	command-execute	delete-backward-char	200	command dispatch and interactive spec	3678.47	12.48
+gnu	emacs-lisp-mode	command-execute	delete-backward-char	200	text insertion and deletion	1393.07	4.73
+gnu	emacs-lisp-mode	command-execute	delete-backward-char	200	change hooks	971.33	3.30
+gnu	emacs-lisp-mode	command-execute	delete-backward-char	200	syntax-ppss and font-lock	523.37	1.78
+gnu	emacs-lisp-mode	command-execute	delete-backward-char	200	undo record	130.10	0.44
+gnu	emacs-lisp-mode	command-execute	kill-yank	200	total	112641.66	100
+gnu	emacs-lisp-mode	command-execute	kill-yank	200	text properties and markers	31638.08	28.09
+gnu	emacs-lisp-mode	command-execute	kill-yank	200	command dispatch and interactive spec	28574.78	25.37
+gnu	emacs-lisp-mode	command-execute	kill-yank	200	variable access	22616.58	20.08
+gnu	emacs-lisp-mode	command-execute	kill-yank	200	VM, allocation and other unclassified work	14295.83	12.69
+gnu	emacs-lisp-mode	command-execute	kill-yank	200	post-self-insert hook	10739.01	9.53
+gnu	emacs-lisp-mode	command-execute	kill-yank	200	change hooks	2098.45	1.86
+gnu	emacs-lisp-mode	command-execute	kill-yank	200	undo record	1630.71	1.45
+gnu	emacs-lisp-mode	command-execute	kill-yank	200	text insertion and deletion	1048.23	0.93
+gnu	emacs-lisp-mode	command-execute	kill-yank	200	syntax-ppss and font-lock	0.00	0.00
+gnu	emacs-lisp-mode	command-execute	newline	200	total	144232.81	100
+gnu	emacs-lisp-mode	command-execute	newline	200	post-self-insert hook	32140.99	22.28
+gnu	emacs-lisp-mode	command-execute	newline	200	VM, allocation and other unclassified work	31144.96	21.59
+gnu	emacs-lisp-mode	command-execute	newline	200	variable access	27429.62	19.02
+gnu	emacs-lisp-mode	command-execute	newline	200	syntax-ppss and font-lock	26823.83	18.60
+gnu	emacs-lisp-mode	command-execute	newline	200	text properties and markers	15873.31	11.01
+gnu	emacs-lisp-mode	command-execute	newline	200	command dispatch and interactive spec	7987.98	5.54
+gnu	emacs-lisp-mode	command-execute	newline	200	text insertion and deletion	1053.05	0.73
+gnu	emacs-lisp-mode	command-execute	newline	200	change hooks	951.75	0.66
+gnu	emacs-lisp-mode	command-execute	newline	200	command body and other work	761.02	0.53
+gnu	emacs-lisp-mode	command-execute	newline	200	undo record	66.31	0.05
+gnu	emacs-lisp-mode	command-execute	undo	200	total	128895.13	100
+gnu	emacs-lisp-mode	command-execute	undo	200	text properties and markers	62146.65	48.21
+gnu	emacs-lisp-mode	command-execute	undo	200	command dispatch and interactive spec	29511.53	22.90
+gnu	emacs-lisp-mode	command-execute	undo	200	variable access	16326.30	12.67
+gnu	emacs-lisp-mode	command-execute	undo	200	VM, allocation and other unclassified work	10668.18	8.28
+gnu	emacs-lisp-mode	command-execute	undo	200	post-self-insert hook	7137.26	5.54
+gnu	emacs-lisp-mode	command-execute	undo	200	change hooks	1856.20	1.44
+gnu	emacs-lisp-mode	command-execute	undo	200	text insertion and deletion	861.21	0.67
+gnu	emacs-lisp-mode	command-execute	undo	200	undo record	277.35	0.22
+gnu	emacs-lisp-mode	command-execute	undo	200	undo amalgamation and boundaries	110.46	0.09
+gnu	emacs-lisp-mode	direct	delete-backward-char	200	total	23951.56	100
+gnu	emacs-lisp-mode	direct	delete-backward-char	200	variable access	7046.87	29.42
+gnu	emacs-lisp-mode	direct	delete-backward-char	200	post-self-insert hook	5405.44	22.57
+gnu	emacs-lisp-mode	direct	delete-backward-char	200	text properties and markers	4724.73	19.73
+gnu	emacs-lisp-mode	direct	delete-backward-char	200	VM, allocation and other unclassified work	3756.99	15.69
+gnu	emacs-lisp-mode	direct	delete-backward-char	200	text insertion and deletion	1392.88	5.82
+gnu	emacs-lisp-mode	direct	delete-backward-char	200	change hooks	971.19	4.05
+gnu	emacs-lisp-mode	direct	delete-backward-char	200	syntax-ppss and font-lock	523.37	2.19
+gnu	emacs-lisp-mode	direct	delete-backward-char	200	undo record	130.10	0.54
+gnu	emacs-lisp-mode	direct	delete-backward-char	200	command dispatch and interactive spec	0.00	0.00
+gnu	emacs-lisp-mode	direct	kill-yank	200	total	103331.26	100
+gnu	emacs-lisp-mode	direct	kill-yank	200	VM, allocation and other unclassified work	35421.00	34.28
+gnu	emacs-lisp-mode	direct	kill-yank	200	text properties and markers	31593.83	30.58
+gnu	emacs-lisp-mode	direct	kill-yank	200	variable access	20802.58	20.13
+gnu	emacs-lisp-mode	direct	kill-yank	200	post-self-insert hook	10739.01	10.39
+gnu	emacs-lisp-mode	direct	kill-yank	200	change hooks	2098.30	2.03
+gnu	emacs-lisp-mode	direct	kill-yank	200	undo record	1628.47	1.58
+gnu	emacs-lisp-mode	direct	kill-yank	200	text insertion and deletion	1048.06	1.01
+gnu	emacs-lisp-mode	direct	kill-yank	200	syntax-ppss and font-lock	0.00	0.00
+gnu	emacs-lisp-mode	direct	kill-yank	200	command dispatch and interactive spec	0.00	0.00
+gnu	emacs-lisp-mode	direct	newline	200	total	57386.15	100
+gnu	emacs-lisp-mode	direct	newline	200	variable access	18516.50	32.27
+gnu	emacs-lisp-mode	direct	newline	200	VM, allocation and other unclassified work	13706.56	23.88
+gnu	emacs-lisp-mode	direct	newline	200	text properties and markers	12294.05	21.42
+gnu	emacs-lisp-mode	direct	newline	200	post-self-insert hook	10123.81	17.64
+gnu	emacs-lisp-mode	direct	newline	200	text insertion and deletion	966.38	1.68
+gnu	emacs-lisp-mode	direct	newline	200	change hooks	951.53	1.66
+gnu	emacs-lisp-mode	direct	newline	200	command body and other work	761.02	1.33
+gnu	emacs-lisp-mode	direct	newline	200	undo record	66.31	0.12
+gnu	emacs-lisp-mode	direct	newline	200	command dispatch and interactive spec	0.00	0.00
+gnu	emacs-lisp-mode	direct	undo	200	total	123704.12	100
+gnu	emacs-lisp-mode	direct	undo	200	text properties and markers	62119.86	50.22
+gnu	emacs-lisp-mode	direct	undo	200	VM, allocation and other unclassified work	35922.36	29.04
+gnu	emacs-lisp-mode	direct	undo	200	variable access	15419.30	12.46
+gnu	emacs-lisp-mode	direct	undo	200	post-self-insert hook	7137.07	5.77
+gnu	emacs-lisp-mode	direct	undo	200	change hooks	1856.20	1.50
+gnu	emacs-lisp-mode	direct	undo	200	text insertion and deletion	861.51	0.70
+gnu	emacs-lisp-mode	direct	undo	200	undo record	277.35	0.22
+gnu	emacs-lisp-mode	direct	undo	200	undo amalgamation and boundaries	110.46	0.09
+gnu	emacs-lisp-mode	direct	undo	200	command dispatch and interactive spec	0.00	0.00
+gnu	fundamental-mode	command-execute	delete-backward-char	200	total	10528.19	100
+gnu	fundamental-mode	command-execute	delete-backward-char	200	command dispatch and interactive spec	3677.80	34.93
+gnu	fundamental-mode	command-execute	delete-backward-char	200	VM, allocation and other unclassified work	2334.18	22.17
+gnu	fundamental-mode	command-execute	delete-backward-char	200	variable access	1916.29	18.20
+gnu	fundamental-mode	command-execute	delete-backward-char	200	text insertion and deletion	1220.61	11.59
+gnu	fundamental-mode	command-execute	delete-backward-char	200	change hooks	845.07	8.03
+gnu	fundamental-mode	command-execute	delete-backward-char	200	text properties and markers	404.15	3.84
+gnu	fundamental-mode	command-execute	delete-backward-char	200	undo record	130.10	1.24
+gnu	fundamental-mode	command-execute	delete-backward-char	200	post-self-insert hook	0.00	0.00
+gnu	fundamental-mode	command-execute	kill-yank	200	total	57585.09	100
+gnu	fundamental-mode	command-execute	kill-yank	200	command dispatch and interactive spec	28214.71	49.00
+gnu	fundamental-mode	command-execute	kill-yank	200	VM, allocation and other unclassified work	9916.90	17.22
+gnu	fundamental-mode	command-execute	kill-yank	200	variable access	8647.05	15.02
+gnu	fundamental-mode	command-execute	kill-yank	200	text properties and markers	6639.90	11.53
+gnu	fundamental-mode	command-execute	kill-yank	200	change hooks	1719.57	2.99
+gnu	fundamental-mode	command-execute	kill-yank	200	undo record	1630.59	2.83
+gnu	fundamental-mode	command-execute	kill-yank	200	text insertion and deletion	723.38	1.26
+gnu	fundamental-mode	command-execute	kill-yank	200	post-self-insert hook	93.00	0.16
+gnu	fundamental-mode	command-execute	newline	200	total	48507.86	100
+gnu	fundamental-mode	command-execute	newline	200	VM, allocation and other unclassified work	14654.66	30.21
+gnu	fundamental-mode	command-execute	newline	200	post-self-insert hook	12684.25	26.15
+gnu	fundamental-mode	command-execute	newline	200	command dispatch and interactive spec	7988.38	16.47
+gnu	fundamental-mode	command-execute	newline	200	variable access	7058.34	14.55
+gnu	fundamental-mode	command-execute	newline	200	text properties and markers	3791.18	7.82
+gnu	fundamental-mode	command-execute	newline	200	change hooks	848.01	1.75
+gnu	fundamental-mode	command-execute	newline	200	command body and other work	744.00	1.53
+gnu	fundamental-mode	command-execute	newline	200	text insertion and deletion	672.75	1.39
+gnu	fundamental-mode	command-execute	newline	200	undo record	66.31	0.14
+gnu	fundamental-mode	command-execute	undo	200	total	44592.72	100
+gnu	fundamental-mode	command-execute	undo	200	command dispatch and interactive spec	29512.83	66.18
+gnu	fundamental-mode	command-execute	undo	200	VM, allocation and other unclassified work	6760.65	15.16
+gnu	fundamental-mode	command-execute	undo	200	variable access	4741.85	10.63
+gnu	fundamental-mode	command-execute	undo	200	change hooks	1685.56	3.78
+gnu	fundamental-mode	command-execute	undo	200	text properties and markers	828.82	1.86
+gnu	fundamental-mode	command-execute	undo	200	text insertion and deletion	681.97	1.53
+gnu	fundamental-mode	command-execute	undo	200	undo record	275.27	0.62
+gnu	fundamental-mode	command-execute	undo	200	undo amalgamation and boundaries	105.77	0.24
+gnu	fundamental-mode	command-execute	undo	200	post-self-insert hook	0.00	0.00
+gnu	fundamental-mode	direct	delete-backward-char	200	total	5009.64	100
+gnu	fundamental-mode	direct	delete-backward-char	200	VM, allocation and other unclassified work	1445.92	28.86
+gnu	fundamental-mode	direct	delete-backward-char	200	text insertion and deletion	1221.25	24.38
+gnu	fundamental-mode	direct	delete-backward-char	200	variable access	1009.29	20.15
+gnu	fundamental-mode	direct	delete-backward-char	200	change hooks	844.92	16.87
+gnu	fundamental-mode	direct	delete-backward-char	200	text properties and markers	358.15	7.15
+gnu	fundamental-mode	direct	delete-backward-char	200	undo record	130.10	2.60
+gnu	fundamental-mode	direct	delete-backward-char	200	post-self-insert hook	0.00	0.00
+gnu	fundamental-mode	direct	delete-backward-char	200	command dispatch and interactive spec	0.00	0.00
+gnu	fundamental-mode	direct	kill-yank	200	total	48277.14	100
+gnu	fundamental-mode	direct	kill-yank	200	VM, allocation and other unclassified work	30685.47	63.56
+gnu	fundamental-mode	direct	kill-yank	200	variable access	6833.05	14.15
+gnu	fundamental-mode	direct	kill-yank	200	text properties and markers	6591.80	13.65
+gnu	fundamental-mode	direct	kill-yank	200	change hooks	1719.42	3.56
+gnu	fundamental-mode	direct	kill-yank	200	undo record	1630.67	3.38
+gnu	fundamental-mode	direct	kill-yank	200	text insertion and deletion	723.72	1.50
+gnu	fundamental-mode	direct	kill-yank	200	post-self-insert hook	93.00	0.19
+gnu	fundamental-mode	direct	kill-yank	200	command dispatch and interactive spec	0.00	0.00
+gnu	fundamental-mode	direct	newline	200	total	17230.10	100
+gnu	fundamental-mode	direct	newline	200	VM, allocation and other unclassified work	6430.30	37.32
+gnu	fundamental-mode	direct	newline	200	post-self-insert hook	4058.00	23.55
+gnu	fundamental-mode	direct	newline	200	variable access	3542.31	20.56
+gnu	fundamental-mode	direct	newline	200	text properties and markers	955.25	5.54
+gnu	fundamental-mode	direct	newline	200	change hooks	847.80	4.92
+gnu	fundamental-mode	direct	newline	200	command body and other work	744.00	4.32
+gnu	fundamental-mode	direct	newline	200	text insertion and deletion	586.12	3.40
+gnu	fundamental-mode	direct	newline	200	undo record	66.31	0.38
+gnu	fundamental-mode	direct	newline	200	command dispatch and interactive spec	0.00	0.00
+gnu	fundamental-mode	direct	undo	200	total	39401.79	100
+gnu	fundamental-mode	direct	undo	200	VM, allocation and other unclassified work	32013.74	81.25
+gnu	fundamental-mode	direct	undo	200	variable access	3834.86	9.73
+gnu	fundamental-mode	direct	undo	200	change hooks	1685.56	4.28
+gnu	fundamental-mode	direct	undo	200	text properties and markers	804.82	2.04
+gnu	fundamental-mode	direct	undo	200	text insertion and deletion	681.79	1.73
+gnu	fundamental-mode	direct	undo	200	undo record	275.27	0.70
+gnu	fundamental-mode	direct	undo	200	undo amalgamation and boundaries	105.77	0.27
+gnu	fundamental-mode	direct	undo	200	post-self-insert hook	0.00	0.00
+gnu	fundamental-mode	direct	undo	200	command dispatch and interactive spec	0.00	0.00
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	200	total	678019.52	100
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	200	VM, allocation and other unclassified work	381325.46	56.24
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	200	variable access	159768.21	23.56
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	200	text properties and markers	52024.33	7.67
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	200	text insertion and deletion	41476.21	6.12
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	200	change hooks	29005.12	4.28
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	200	post-self-insert hook	8240.68	1.22
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	200	command dispatch and interactive spec	4771.30	0.70
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	200	undo amalgamation and boundaries	1408.21	0.21
+nelisp	emacs-lisp-mode	command-execute	kill-yank	200	total	2071066.64	100
+nelisp	emacs-lisp-mode	command-execute	kill-yank	200	VM, allocation and other unclassified work	799880.56	38.62
+nelisp	emacs-lisp-mode	command-execute	kill-yank	200	text properties and markers	615071.16	29.70
+nelisp	emacs-lisp-mode	command-execute	kill-yank	200	variable access	361904.15	17.47
+nelisp	emacs-lisp-mode	command-execute	kill-yank	200	text insertion and deletion	136246.05	6.58
+nelisp	emacs-lisp-mode	command-execute	kill-yank	200	change hooks	110933.18	5.36
+nelisp	emacs-lisp-mode	command-execute	kill-yank	200	post-self-insert hook	20957.94	1.01
+nelisp	emacs-lisp-mode	command-execute	kill-yank	200	command body and other work	17476.35	0.84
+nelisp	emacs-lisp-mode	command-execute	kill-yank	200	command dispatch and interactive spec	8597.26	0.42
+nelisp	emacs-lisp-mode	command-execute	newline	200	total	2673746.16	100
+nelisp	emacs-lisp-mode	command-execute	newline	200	VM, allocation and other unclassified work	1204405.02	45.05
+nelisp	emacs-lisp-mode	command-execute	newline	200	variable access	821238.02	30.71
+nelisp	emacs-lisp-mode	command-execute	newline	200	text properties and markers	424641.65	15.88
+nelisp	emacs-lisp-mode	command-execute	newline	200	change hooks	56659.75	2.12
+nelisp	emacs-lisp-mode	command-execute	newline	200	text insertion and deletion	56564.18	2.12
+nelisp	emacs-lisp-mode	command-execute	newline	200	syntax-ppss and font-lock	44405.26	1.66
+nelisp	emacs-lisp-mode	command-execute	newline	200	post-self-insert hook	23767.44	0.89
+nelisp	emacs-lisp-mode	command-execute	newline	200	command body and other work	18494.74	0.69
+nelisp	emacs-lisp-mode	command-execute	newline	200	undo record	17540.42	0.66
+nelisp	emacs-lisp-mode	command-execute	newline	200	command dispatch and interactive spec	4606.20	0.17
+nelisp	emacs-lisp-mode	command-execute	newline	200	undo amalgamation and boundaries	1423.49	0.05
+nelisp	emacs-lisp-mode	command-execute	undo	200	total	1119392.39	100
+nelisp	emacs-lisp-mode	command-execute	undo	200	VM, allocation and other unclassified work	692644.96	61.88
+nelisp	emacs-lisp-mode	command-execute	undo	200	variable access	230204.60	20.57
+nelisp	emacs-lisp-mode	command-execute	undo	200	text properties and markers	116063.48	10.37
+nelisp	emacs-lisp-mode	command-execute	undo	200	text insertion and deletion	30828.13	2.75
+nelisp	emacs-lisp-mode	command-execute	undo	200	change hooks	29155.97	2.60
+nelisp	emacs-lisp-mode	command-execute	undo	200	post-self-insert hook	16244.00	1.45
+nelisp	emacs-lisp-mode	command-execute	undo	200	command dispatch and interactive spec	4251.24	0.38
+nelisp	emacs-lisp-mode	direct	delete-backward-char	200	total	621675.53	100
+nelisp	emacs-lisp-mode	direct	delete-backward-char	200	VM, allocation and other unclassified work	365220.99	58.75
+nelisp	emacs-lisp-mode	direct	delete-backward-char	200	variable access	124093.68	19.96
+nelisp	emacs-lisp-mode	direct	delete-backward-char	200	text properties and markers	51848.28	8.34
+nelisp	emacs-lisp-mode	direct	delete-backward-char	200	text insertion and deletion	41368.26	6.65
+nelisp	emacs-lisp-mode	direct	delete-backward-char	200	change hooks	28961.12	4.66
+nelisp	emacs-lisp-mode	direct	delete-backward-char	200	post-self-insert hook	8240.68	1.33
+nelisp	emacs-lisp-mode	direct	delete-backward-char	200	undo amalgamation and boundaries	1400.21	0.23
+nelisp	emacs-lisp-mode	direct	delete-backward-char	200	command dispatch and interactive spec	542.30	0.09
+nelisp	emacs-lisp-mode	direct	kill-yank	200	total	1972568.64	100
+nelisp	emacs-lisp-mode	direct	kill-yank	200	VM, allocation and other unclassified work	775115.35	39.29
+nelisp	emacs-lisp-mode	direct	kill-yank	200	text properties and markers	614523.81	31.15
+nelisp	emacs-lisp-mode	direct	kill-yank	200	variable access	297345.93	15.07
+nelisp	emacs-lisp-mode	direct	kill-yank	200	text insertion and deletion	136143.40	6.90
+nelisp	emacs-lisp-mode	direct	kill-yank	200	change hooks	110877.18	5.62
+nelisp	emacs-lisp-mode	direct	kill-yank	200	post-self-insert hook	20947.36	1.06
+nelisp	emacs-lisp-mode	direct	kill-yank	200	command body and other work	17476.35	0.89
+nelisp	emacs-lisp-mode	direct	kill-yank	200	command dispatch and interactive spec	139.26	0.01
+nelisp	emacs-lisp-mode	direct	newline	200	total	1158668.16	100
+nelisp	emacs-lisp-mode	direct	newline	200	VM, allocation and other unclassified work	536291.19	46.29
+nelisp	emacs-lisp-mode	direct	newline	200	variable access	309609.17	26.72
+nelisp	emacs-lisp-mode	direct	newline	200	text properties and markers	128796.20	11.12
+nelisp	emacs-lisp-mode	direct	newline	200	change hooks	56652.65	4.89
+nelisp	emacs-lisp-mode	direct	newline	200	syntax-ppss and font-lock	44405.26	3.83
+nelisp	emacs-lisp-mode	direct	newline	200	text insertion and deletion	28387.08	2.45
+nelisp	emacs-lisp-mode	direct	newline	200	command body and other work	18022.38	1.56
+nelisp	emacs-lisp-mode	direct	newline	200	undo record	17540.42	1.51
+nelisp	emacs-lisp-mode	direct	newline	200	post-self-insert hook	17204.69	1.48
+nelisp	emacs-lisp-mode	direct	newline	200	undo amalgamation and boundaries	1423.49	0.12
+nelisp	emacs-lisp-mode	direct	newline	200	command dispatch and interactive spec	335.60	0.03
+nelisp	emacs-lisp-mode	direct	undo	200	total	1069645.44	100
+nelisp	emacs-lisp-mode	direct	undo	200	VM, allocation and other unclassified work	680103.09	63.58
+nelisp	emacs-lisp-mode	direct	undo	200	variable access	197350.89	18.45
+nelisp	emacs-lisp-mode	direct	undo	200	text properties and markers	115963.35	10.84
+nelisp	emacs-lisp-mode	direct	undo	200	text insertion and deletion	30828.13	2.88
+nelisp	emacs-lisp-mode	direct	undo	200	change hooks	29155.97	2.73
+nelisp	emacs-lisp-mode	direct	undo	200	post-self-insert hook	16244.00	1.52
+nelisp	emacs-lisp-mode	direct	undo	200	command dispatch and interactive spec	0.00	0.00
+nelisp	fundamental-mode	command-execute	delete-backward-char	200	total	125835.43	100
+nelisp	fundamental-mode	command-execute	delete-backward-char	200	VM, allocation and other unclassified work	55292.69	43.94
+nelisp	fundamental-mode	command-execute	delete-backward-char	200	variable access	50975.14	40.51
+nelisp	fundamental-mode	command-execute	delete-backward-char	200	text insertion and deletion	13886.14	11.04
+nelisp	fundamental-mode	command-execute	delete-backward-char	200	command dispatch and interactive spec	4267.24	3.39
+nelisp	fundamental-mode	command-execute	delete-backward-char	200	undo amalgamation and boundaries	1408.21	1.12
+nelisp	fundamental-mode	command-execute	delete-backward-char	200	text properties and markers	6.01	0.00
+nelisp	fundamental-mode	command-execute	delete-backward-char	200	post-self-insert hook	0.00	0.00
+nelisp	fundamental-mode	command-execute	kill-yank	200	total	896703.45	100
+nelisp	fundamental-mode	command-execute	kill-yank	200	VM, allocation and other unclassified work	389656.88	43.45
+nelisp	fundamental-mode	command-execute	kill-yank	200	variable access	204331.32	22.79
+nelisp	fundamental-mode	command-execute	kill-yank	200	text properties and markers	201386.92	22.46
+nelisp	fundamental-mode	command-execute	kill-yank	200	text insertion and deletion	61974.45	6.91
+nelisp	fundamental-mode	command-execute	kill-yank	200	command body and other work	17473.81	1.95
+nelisp	fundamental-mode	command-execute	kill-yank	200	command dispatch and interactive spec	8651.50	0.96
+nelisp	fundamental-mode	command-execute	kill-yank	200	change hooks	8541.14	0.95
+nelisp	fundamental-mode	command-execute	kill-yank	200	post-self-insert hook	4687.43	0.52
+nelisp	fundamental-mode	command-execute	newline	200	total	1061072.40	100
+nelisp	fundamental-mode	command-execute	newline	200	VM, allocation and other unclassified work	515845.47	48.62
+nelisp	fundamental-mode	command-execute	newline	200	variable access	352511.34	33.22
+nelisp	fundamental-mode	command-execute	newline	200	text properties and markers	95121.29	8.96
+nelisp	fundamental-mode	command-execute	newline	200	text insertion and deletion	36619.80	3.45
+nelisp	fundamental-mode	command-execute	newline	200	command body and other work	18488.48	1.74
+nelisp	fundamental-mode	command-execute	newline	200	undo record	18021.92	1.70
+nelisp	fundamental-mode	command-execute	newline	200	post-self-insert hook	9779.56	0.92
+nelisp	fundamental-mode	command-execute	newline	200	change hooks	8655.35	0.82
+nelisp	fundamental-mode	command-execute	newline	200	command dispatch and interactive spec	4607.20	0.43
+nelisp	fundamental-mode	command-execute	newline	200	undo amalgamation and boundaries	1421.99	0.13
+nelisp	fundamental-mode	command-execute	undo	200	total	364828.52	100
+nelisp	fundamental-mode	command-execute	undo	200	VM, allocation and other unclassified work	216338.45	59.30
+nelisp	fundamental-mode	command-execute	undo	200	variable access	134780.58	36.94
+nelisp	fundamental-mode	command-execute	undo	200	text insertion and deletion	9352.22	2.56
+nelisp	fundamental-mode	command-execute	undo	200	command dispatch and interactive spec	4267.24	1.17
+nelisp	fundamental-mode	command-execute	undo	200	text properties and markers	90.02	0.02
+nelisp	fundamental-mode	command-execute	undo	200	post-self-insert hook	0.00	0.00
+nelisp	fundamental-mode	direct	delete-backward-char	200	total	72964.69	100
+nelisp	fundamental-mode	direct	delete-backward-char	200	VM, allocation and other unclassified work	42355.36	58.05
+nelisp	fundamental-mode	direct	delete-backward-char	200	variable access	15308.98	20.98
+nelisp	fundamental-mode	direct	delete-backward-char	200	text insertion and deletion	13886.14	19.03
+nelisp	fundamental-mode	direct	delete-backward-char	200	undo amalgamation and boundaries	1408.21	1.93
+nelisp	fundamental-mode	direct	delete-backward-char	200	text properties and markers	6.01	0.01
+nelisp	fundamental-mode	direct	delete-backward-char	200	post-self-insert hook	0.00	0.00
+nelisp	fundamental-mode	direct	delete-backward-char	200	command dispatch and interactive spec	0.00	0.00
+nelisp	fundamental-mode	direct	kill-yank	200	total	805131.79	100
+nelisp	fundamental-mode	direct	kill-yank	200	VM, allocation and other unclassified work	371227.23	46.11
+nelisp	fundamental-mode	direct	kill-yank	200	text properties and markers	201413.39	25.02
+nelisp	fundamental-mode	direct	kill-yank	200	variable access	139672.51	17.35
+nelisp	fundamental-mode	direct	kill-yank	200	text insertion and deletion	61974.28	7.70
+nelisp	fundamental-mode	direct	kill-yank	200	command body and other work	17473.81	2.17
+nelisp	fundamental-mode	direct	kill-yank	200	change hooks	8541.14	1.06
+nelisp	fundamental-mode	direct	kill-yank	200	post-self-insert hook	4688.72	0.58
+nelisp	fundamental-mode	direct	kill-yank	200	command dispatch and interactive spec	140.71	0.02
+nelisp	fundamental-mode	direct	newline	200	total	455937.77	100
+nelisp	fundamental-mode	direct	newline	200	VM, allocation and other unclassified work	245938.52	53.94
+nelisp	fundamental-mode	direct	newline	200	variable access	116898.06	25.64
+nelisp	fundamental-mode	direct	newline	200	text insertion and deletion	21832.95	4.79
+nelisp	fundamental-mode	direct	newline	200	text properties and markers	21620.08	4.74
+nelisp	fundamental-mode	direct	newline	200	undo record	18021.92	3.95
+nelisp	fundamental-mode	direct	newline	200	command body and other work	18016.35	3.95
+nelisp	fundamental-mode	direct	newline	200	change hooks	8655.35	1.90
+nelisp	fundamental-mode	direct	newline	200	post-self-insert hook	3196.96	0.70
+nelisp	fundamental-mode	direct	newline	200	undo amalgamation and boundaries	1421.99	0.31
+nelisp	fundamental-mode	direct	newline	200	command dispatch and interactive spec	335.60	0.07
+nelisp	fundamental-mode	direct	undo	200	total	318158.73	100
+nelisp	fundamental-mode	direct	undo	200	VM, allocation and other unclassified work	206810.65	65.00
+nelisp	fundamental-mode	direct	undo	200	variable access	101905.85	32.03
+nelisp	fundamental-mode	direct	undo	200	text insertion and deletion	9352.22	2.94
+nelisp	fundamental-mode	direct	undo	200	text properties and markers	90.02	0.03
+nelisp	fundamental-mode	direct	undo	200	post-self-insert hook	0.00	0.00
+nelisp	fundamental-mode	direct	undo	200	command dispatch and interactive spec	0.00	0.00
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	1	total	497384.00	100
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	1	VM, allocation and other unclassified work	268076.00	53.90
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	1	variable access	112841.00	22.69
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	1	text insertion and deletion	41120.00	8.27
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	1	text properties and markers	32722.00	6.58
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	1	change hooks	28912.00	5.81
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	1	post-self-insert hook	8114.00	1.63
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	1	command dispatch and interactive spec	4229.00	0.85
+nelisp	emacs-lisp-mode	command-execute	delete-backward-char	1	undo amalgamation and boundaries	1370.00	0.28
+nelisp	emacs-lisp-mode	command-execute	kill-yank	1	total	1949619.00	100
+nelisp	emacs-lisp-mode	command-execute	kill-yank	1	VM, allocation and other unclassified work	991312.00	50.85
+nelisp	emacs-lisp-mode	command-execute	kill-yank	1	variable access	398085.00	20.42
+nelisp	emacs-lisp-mode	command-execute	kill-yank	1	text properties and markers	325106.00	16.68
+nelisp	emacs-lisp-mode	command-execute	kill-yank	1	text insertion and deletion	104546.00	5.36
+nelisp	emacs-lisp-mode	command-execute	kill-yank	1	change hooks	85157.00	4.37
+nelisp	emacs-lisp-mode	command-execute	kill-yank	1	post-self-insert hook	20892.00	1.07
+nelisp	emacs-lisp-mode	command-execute	kill-yank	1	command body and other work	16063.00	0.82
+nelisp	emacs-lisp-mode	command-execute	kill-yank	1	command dispatch and interactive spec	8458.00	0.43
+nelisp	emacs-lisp-mode	command-execute	newline	1	total	4861516.00	100
+nelisp	emacs-lisp-mode	command-execute	newline	1	VM, allocation and other unclassified work	2513160.00	51.69
+nelisp	emacs-lisp-mode	command-execute	newline	1	variable access	2001437.00	41.17
+nelisp	emacs-lisp-mode	command-execute	newline	1	text properties and markers	143875.00	2.96
+nelisp	emacs-lisp-mode	command-execute	newline	1	syntax-ppss and font-lock	49543.00	1.02
+nelisp	emacs-lisp-mode	command-execute	newline	1	text insertion and deletion	43617.00	0.90
+nelisp	emacs-lisp-mode	command-execute	newline	1	change hooks	39359.00	0.81
+nelisp	emacs-lisp-mode	command-execute	newline	1	post-self-insert hook	23656.00	0.49
+nelisp	emacs-lisp-mode	command-execute	newline	1	undo record	22088.00	0.45
+nelisp	emacs-lisp-mode	command-execute	newline	1	command body and other work	19182.00	0.39
+nelisp	emacs-lisp-mode	command-execute	newline	1	command dispatch and interactive spec	4229.00	0.09
+nelisp	emacs-lisp-mode	command-execute	newline	1	undo amalgamation and boundaries	1370.00	0.03
+nelisp	emacs-lisp-mode	command-execute	undo	1	total	744803.00	100
+nelisp	emacs-lisp-mode	command-execute	undo	1	VM, allocation and other unclassified work	432704.00	58.10
+nelisp	emacs-lisp-mode	command-execute	undo	1	variable access	180298.00	24.21
+nelisp	emacs-lisp-mode	command-execute	undo	1	text insertion and deletion	47640.00	6.40
+nelisp	emacs-lisp-mode	command-execute	undo	1	text properties and markers	47258.00	6.35
+nelisp	emacs-lisp-mode	command-execute	undo	1	change hooks	24560.00	3.30
+nelisp	emacs-lisp-mode	command-execute	undo	1	post-self-insert hook	8114.00	1.09
+nelisp	emacs-lisp-mode	command-execute	undo	1	command dispatch and interactive spec	4229.00	0.57
+nelisp	emacs-lisp-mode	direct	delete-backward-char	1	total	464666.00	100
+nelisp	emacs-lisp-mode	direct	delete-backward-char	1	VM, allocation and other unclassified work	267354.00	57.54
+nelisp	emacs-lisp-mode	direct	delete-backward-char	1	variable access	78827.00	16.96
+nelisp	emacs-lisp-mode	direct	delete-backward-char	1	text insertion and deletion	46745.00	10.06
+nelisp	emacs-lisp-mode	direct	delete-backward-char	1	text properties and markers	33396.00	7.19
+nelisp	emacs-lisp-mode	direct	delete-backward-char	1	change hooks	28868.00	6.21
+nelisp	emacs-lisp-mode	direct	delete-backward-char	1	post-self-insert hook	8114.00	1.75
+nelisp	emacs-lisp-mode	direct	delete-backward-char	1	undo amalgamation and boundaries	1362.00	0.29
+nelisp	emacs-lisp-mode	direct	kill-yank	1	total	2066217.00	100
+nelisp	emacs-lisp-mode	direct	kill-yank	1	VM, allocation and other unclassified work	1104662.00	53.46
+nelisp	emacs-lisp-mode	direct	kill-yank	1	text properties and markers	355870.00	17.22
+nelisp	emacs-lisp-mode	direct	kill-yank	1	variable access	344293.00	16.66
+nelisp	emacs-lisp-mode	direct	kill-yank	1	text insertion and deletion	117529.00	5.69
+nelisp	emacs-lisp-mode	direct	kill-yank	1	change hooks	102807.00	4.98
+nelisp	emacs-lisp-mode	direct	kill-yank	1	post-self-insert hook	24616.00	1.19
+nelisp	emacs-lisp-mode	direct	kill-yank	1	command body and other work	16440.00	0.80
+nelisp	emacs-lisp-mode	direct	newline	1	total	1441043.00	100
+nelisp	emacs-lisp-mode	direct	newline	1	VM, allocation and other unclassified work	1023925.00	71.05
+nelisp	emacs-lisp-mode	direct	newline	1	variable access	236673.00	16.42
+nelisp	emacs-lisp-mode	direct	newline	1	text properties and markers	56737.00	3.94
+nelisp	emacs-lisp-mode	direct	newline	1	change hooks	41389.00	2.87
+nelisp	emacs-lisp-mode	direct	newline	1	text insertion and deletion	23845.00	1.65
+nelisp	emacs-lisp-mode	direct	newline	1	undo record	22944.00	1.59
+nelisp	emacs-lisp-mode	direct	newline	1	command body and other work	19690.00	1.37
+nelisp	emacs-lisp-mode	direct	newline	1	post-self-insert hook	11758.00	0.82
+nelisp	emacs-lisp-mode	direct	newline	1	undo amalgamation and boundaries	4082.00	0.28
+nelisp	emacs-lisp-mode	direct	undo	1	total	584441.00	100
+nelisp	emacs-lisp-mode	direct	undo	1	VM, allocation and other unclassified work	355928.00	60.90
+nelisp	emacs-lisp-mode	direct	undo	1	variable access	138888.00	23.76
+nelisp	emacs-lisp-mode	direct	undo	1	text properties and markers	34024.00	5.82
+nelisp	emacs-lisp-mode	direct	undo	1	text insertion and deletion	28704.00	4.91
+nelisp	emacs-lisp-mode	direct	undo	1	change hooks	18783.00	3.21
+nelisp	emacs-lisp-mode	direct	undo	1	post-self-insert hook	8114.00	1.39
+nelisp	fundamental-mode	command-execute	delete-backward-char	1	total	182484.00	100
+nelisp	fundamental-mode	command-execute	delete-backward-char	1	VM, allocation and other unclassified work	86979.00	47.66
+nelisp	fundamental-mode	command-execute	delete-backward-char	1	variable access	65662.00	35.98
+nelisp	fundamental-mode	command-execute	delete-backward-char	1	text insertion and deletion	20068.00	11.00
+nelisp	fundamental-mode	command-execute	delete-backward-char	1	command dispatch and interactive spec	8405.00	4.61
+nelisp	fundamental-mode	command-execute	delete-backward-char	1	undo amalgamation and boundaries	1370.00	0.75
+nelisp	fundamental-mode	command-execute	kill-yank	1	total	1115273.00	100
+nelisp	fundamental-mode	command-execute	kill-yank	1	VM, allocation and other unclassified work	604601.00	54.21
+nelisp	fundamental-mode	command-execute	kill-yank	1	variable access	319791.00	28.67
+nelisp	fundamental-mode	command-execute	kill-yank	1	text properties and markers	85235.00	7.64
+nelisp	fundamental-mode	command-execute	kill-yank	1	text insertion and deletion	63383.00	5.68
+nelisp	fundamental-mode	command-execute	kill-yank	1	command body and other work	16479.00	1.48
+nelisp	fundamental-mode	command-execute	kill-yank	1	command dispatch and interactive spec	12650.00	1.13
+nelisp	fundamental-mode	command-execute	kill-yank	1	change hooks	8470.00	0.76
+nelisp	fundamental-mode	command-execute	kill-yank	1	post-self-insert hook	4664.00	0.42
+nelisp	fundamental-mode	command-execute	newline	1	total	1716700.00	100
+nelisp	fundamental-mode	command-execute	newline	1	VM, allocation and other unclassified work	1006099.00	58.61
+nelisp	fundamental-mode	command-execute	newline	1	variable access	545530.00	31.78
+nelisp	fundamental-mode	command-execute	newline	1	text properties and markers	53391.00	3.11
+nelisp	fundamental-mode	command-execute	newline	1	text insertion and deletion	39962.00	2.33
+nelisp	fundamental-mode	command-execute	newline	1	command body and other work	25789.00	1.50
+nelisp	fundamental-mode	command-execute	newline	1	undo record	22541.00	1.31
+nelisp	fundamental-mode	command-execute	newline	1	post-self-insert hook	15053.00	0.88
+nelisp	fundamental-mode	command-execute	newline	1	command dispatch and interactive spec	4245.00	0.25
+nelisp	fundamental-mode	command-execute	newline	1	undo amalgamation and boundaries	4090.00	0.24
+nelisp	fundamental-mode	command-execute	undo	1	total	356702.00	100
+nelisp	fundamental-mode	command-execute	undo	1	VM, allocation and other unclassified work	213461.00	59.84
+nelisp	fundamental-mode	command-execute	undo	1	variable access	130370.00	36.55
+nelisp	fundamental-mode	command-execute	undo	1	text insertion and deletion	8542.00	2.39
+nelisp	fundamental-mode	command-execute	undo	1	command dispatch and interactive spec	4245.00	1.19
+nelisp	fundamental-mode	command-execute	undo	1	text properties and markers	84.00	0.02
+nelisp	fundamental-mode	direct	delete-backward-char	1	total	105572.00	100
+nelisp	fundamental-mode	direct	delete-backward-char	1	VM, allocation and other unclassified work	61365.00	58.13
+nelisp	fundamental-mode	direct	delete-backward-char	1	variable access	22409.00	21.23
+nelisp	fundamental-mode	direct	delete-backward-char	1	text insertion and deletion	17184.00	16.28
+nelisp	fundamental-mode	direct	delete-backward-char	1	undo amalgamation and boundaries	4614.00	4.37
+nelisp	fundamental-mode	direct	kill-yank	1	total	1564060.00	100
+nelisp	fundamental-mode	direct	kill-yank	1	VM, allocation and other unclassified work	995712.00	63.66
+nelisp	fundamental-mode	direct	kill-yank	1	variable access	310532.00	19.85
+nelisp	fundamental-mode	direct	kill-yank	1	text properties and markers	131586.00	8.41
+nelisp	fundamental-mode	direct	kill-yank	1	text insertion and deletion	83833.00	5.36
+nelisp	fundamental-mode	direct	kill-yank	1	change hooks	16921.00	1.08
+nelisp	fundamental-mode	direct	kill-yank	1	command body and other work	16154.00	1.03
+nelisp	fundamental-mode	direct	kill-yank	1	post-self-insert hook	9322.00	0.60
+nelisp	fundamental-mode	direct	newline	1	total	1292360.00	100
+nelisp	fundamental-mode	direct	newline	1	VM, allocation and other unclassified work	843884.00	65.30
+nelisp	fundamental-mode	direct	newline	1	variable access	347199.00	26.87
+nelisp	fundamental-mode	direct	newline	1	text insertion and deletion	26481.00	2.05
+nelisp	fundamental-mode	direct	newline	1	command body and other work	25923.00	2.01
+nelisp	fundamental-mode	direct	newline	1	undo record	21858.00	1.69
+nelisp	fundamental-mode	direct	newline	1	text properties and markers	18029.00	1.40
+nelisp	fundamental-mode	direct	newline	1	undo amalgamation and boundaries	5804.00	0.45
+nelisp	fundamental-mode	direct	newline	1	post-self-insert hook	3182.00	0.25
+nelisp	fundamental-mode	direct	undo	1	total	409575.00	100
+nelisp	fundamental-mode	direct	undo	1	VM, allocation and other unclassified work	265934.00	64.93
+nelisp	fundamental-mode	direct	undo	1	variable access	135015.00	32.96
+nelisp	fundamental-mode	direct	undo	1	text insertion and deletion	8542.00	2.09
+nelisp	fundamental-mode	direct	undo	1	text properties and markers	84.00	0.02

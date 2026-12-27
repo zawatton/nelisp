@@ -199,11 +199,15 @@ identity or introducing a call wrapper."
   (defun emacs-cc-search-1--beginning-of-line (&optional n)
     "Move to the beginning of the Nth line, counting from the current one."
     (emacs-cc-search-1--with-line-cache
-     (emacs-cc-search-1--beginning-of-line-scan n)))
+     (if (nelisp--gb-motion nelisp--current-buffer 3 n nil)
+      nil
+    (emacs-cc-search-1--beginning-of-line-scan n))))
   (defun emacs-cc-search-1--end-of-line (&optional n)
     "Move to the end of the Nth line, counting from the current one."
     (emacs-cc-search-1--with-line-cache
-     (emacs-cc-search-1--end-of-line-scan n)))
+     (if (nelisp--gb-motion nelisp--current-buffer 4 n nil)
+      nil
+    (emacs-cc-search-1--end-of-line-scan n))))
   (dolist (entry '((forward-line . emacs-cc-search-1--forward-line)
                    (line-beginning-position . emacs-cc-search-1--line-beginning-position)
                    (line-end-position . emacs-cc-search-1--line-end-position)
@@ -281,6 +285,9 @@ or `cache-long-scans' is nil.  Line motion creates the cache lazily."
     "Return index of start of first match for Posix REGEXP in STRING, or nil."
     (unless (stringp regexp) (signal 'wrong-type-argument (list 'stringp regexp)))
     (unless (stringp string) (signal 'wrong-type-argument (list 'stringp string)))
+    ;; GNU's compiled pattern buffer is 64K.
+    (when (> (length regexp) 65536)
+      (signal 'invalid-regexp (list "Regular expression too big")))
     (emacs-cc-search-1--string-match regexp string start inhibit-modify)))
 
 (unless (fboundp 're--describe-compiled)

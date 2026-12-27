@@ -122,9 +122,15 @@
     ;; match cache (0d99728c2), cons filter (00b5520b0), FX table and
     ;; dependencies (601a06932), then ac126faaa, 36a30f08d and the profiler
     ;; words (9a868a251).  All follow the 64 bytes, then the domain's 16 and 8.
-    (should (equal (cl-subseq (memq 2072 (nelisp-restore-alloc-test--atoms size)) 0 20)
+    ;; a312dd5b2 and 661de576f made the match cache size a constant and added
+    ;; the split state block; bd794e1b0 added 160 bytes of printer symbols.
+    ;; The editing leaves added `nl_ed_words'.
+    (should (equal (cl-subseq (memq 2072 (nelisp-restore-alloc-test--atoms size)) 0 23)
                    '(2072 64 if nelisp-standalone--census-p 512 0 8 464
-                     384 ash 1 nelisp-standalone--fx-cons-filter-bits 16
+                     nelisp-standalone--smd-cache-bytes
+                     nelisp-standalone--split-state-bytes 160
+                     nelisp-standalone--ed-words-bytes
+                     ash 1 nelisp-standalone--fx-cons-filter-bits 16
                      nelisp-standalone--fx-dependency-bytes 8 32768 65536
                      32 16 8)))))
 

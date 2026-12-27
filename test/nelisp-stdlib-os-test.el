@@ -7577,9 +7577,20 @@
                           (list #xabcdef 3000 9)))))
     (should (equal freed '(3000)))))
 
+(defun nelisp-stdlib-os-test--short-temp-dir ()
+  "Make a temporary directory short enough to hold a socket path.
+The tests below check the mapping, not the length of the caller's TMPDIR,
+which alone can use up the `sun_path' limit."
+  (let ((temporary-file-directory
+         (if (and (> (string-bytes temporary-file-directory) 40)
+                  (not (eq system-type 'windows-nt)))
+             "/tmp/"
+           temporary-file-directory)))
+    (make-temp-file "nelisp-afunix-abstract-" t)))
+
 (ert-deftest nelisp-stdlib-os-bind-unix-abstract-windows-maps-to-temp-path ()
   "Windows abstract AF_UNIX bind maps the name to a temporary filesystem path."
-  (let* ((tmpdir (make-temp-file "nelisp-afunix-abstract-" t))
+  (let* ((tmpdir (nelisp-stdlib-os-test--short-temp-dir))
          (called nil)
          (bound nil)
          (nelisp-os--windows-abstract-unix-dir tmpdir)
@@ -7606,7 +7617,7 @@
 
 (ert-deftest nelisp-stdlib-os-unix-abstract-windows-path-fits-temp-dir ()
   "Windows abstract AF_UNIX paths stay within the sockaddr_un sun_path limit."
-  (let* ((tmpdir (make-temp-file "nelisp-afunix-abstract-" t))
+  (let* ((tmpdir (nelisp-stdlib-os-test--short-temp-dir))
          (nelisp-os--windows-abstract-unix-dir tmpdir)
          (path (nelisp-os--windows-abstract-unix-path "svc")))
     (unwind-protect

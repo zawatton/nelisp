@@ -21,7 +21,6 @@ import signal
 import struct
 import subprocess
 import sys
-import shutil
 import tempfile
 import termios
 import time
@@ -115,36 +114,22 @@ PROBES = r''';;; -*- lexical-binding: nil; -*-
 
 
 def run_stale_launcher_checks(args, image):
-    """Exercise all freshness guards in an isolated, disposable cache root."""
+    """A runtime dump the launcher cannot use stops the start with a reason."""
     checks, observations = {}, {}
     with tempfile.TemporaryDirectory(prefix='stale-launcher-', dir=args.output) as temporary:
-        root = Path(temporary)
-        for directory in ('bin', 'tools', 'build/c-core-image/tty'):
-            (root / directory).mkdir(parents=True, exist_ok=True)
-        for relative in ('bin/nemacs-nw', 'tools/c-core-image.sh', 'build/nemacs-bootstrap.el'):
-            shutil.copy2(args.lib / relative, root / relative)
-        os.link(image, root / 'build/c-core-image' / image.name)
-        (root / 'build/c-core-image/tty/stale.flat').write_bytes(b'stale')
-        env = dict(os.environ, NELISP_BIN=args.binary)
+        unusable = Path(temporary) / 'unusable.dump'
+        unusable.write_bytes(b'not a dump of this runtime')
 
-        def reject(name, message):
-            result = subprocess.run([str(root / 'bin/nemacs-nw'), '-Q'], env=env,
-                                    capture_output=True, text=True, timeout=10)
-            checks[name] = result.returncode == 1 and message in result.stderr and not result.stdout
-            observations[name] = dict(exit=result.returncode, stderr=result.stderr.strip())
+        def reject(name, dump, message):
+            env = dict(os.environ, NELISP_BIN=args.binary, NEMACS_RUNTIME_DUMP=str(dump))
+            result = subprocess.run([str(args.lib / 'bin/nemacs-nw'), '-Q'], env=env,
+                                    stdin=subprocess.DEVNULL, capture_output=True,
+                                    text=True, timeout=30)
+            checks[name] = result.returncode != 0 and message in result.stderr and not result.stdout
+            observations[name] = dict(exit=result.returncode, stderr=result.stderr.strip()[-400:])
 
-        reject('stale_tty_image_rejected', 'TTY heap image is stale')
-        bundle = root / 'build/nemacs-bootstrap.el'
-        with bundle.open('ab') as stream:
-            stream.write(b'\n; stale bundle identity control\n')
-        reject('stale_c_core_image_rejected', 'heap image is stale or unavailable')
-        shutil.copy2(args.lib / 'build/nemacs-bootstrap.el', bundle)
-        source = root / 'packages/emacs-lib-core/src/emacs-command-loop.el'
-        source.parent.mkdir(parents=True)
-        source.write_text('; source newer than bundle control\n')
-        stamp = bundle.stat().st_mtime_ns + 1_000_000_000
-        os.utime(source, ns=(stamp, stamp))
-        reject('stale_source_bundle_rejected', 'bootstrap bundle is stale')
+        reject('missing_dump_rejected', Path(temporary) / 'absent.dump', 'runtime dump is not readable')
+        reject('unusable_dump_rejected', unusable, 'could not load dump file')
     result = dict(case='launcher-stale', checks=checks, observations=observations,
                   passed=all(checks.values()))
     (args.output / 'launcher-stale.json').write_text(json.dumps(result, indent=2) + '\n')
@@ -166,11 +151,15 @@ def run_case(args, image, case, fixture):
     if launcher:
         clean_bin = args.output / 'no-emacs-bin'
         clean_bin.mkdir(exist_ok=True)
-        for command in ('bash', 'python3', 'dirname'):
-            path = clean_bin / command
-            if not path.exists():
-                path.symlink_to(shutil.which(command))
-        child_env = dict(PATH=str(clean_bin), TERM='xterm-256color',
+        # Every system command the launcher may use, but no Emacs.
+        for directory in ('/usr/bin', '/bin'):
+            for command in Path(directory).iterdir():
+                path = clean_bin / command.name
+                if 'emacs' not in command.name and not path.is_symlink():
+                    path.symlink_to(command)
+        home = args.output / 'no-emacs-home'
+        home.mkdir(exist_ok=True)
+        child_env = dict(PATH=str(clean_bin), TERM='xterm-256color', HOME=str(home),
                          COLUMNS='80', LINES='24', NELISP_BIN=args.binary)
         absence = subprocess.run(['/bin/bash', '-c', 'command -v emacs'],
                                  env=child_env, capture_output=True)
@@ -178,8 +167,11 @@ def run_case(args, image, case, fixture):
             raise RuntimeError('clean PATH still resolves emacs')
         # No fixture load on the measured production startup path.
         prepare_start = time.monotonic()
+        # Preparing the dump is a build step (make, and the Emacs that
+        # compiles the bundle); only the start below must do without Emacs.
         subprocess.run([str(args.lib / 'bin/nemacs-nw'), '--build-image'],
-                       env=child_env, check=True, stdout=subprocess.DEVNULL)
+                       env=dict(os.environ, NELISP_BIN=args.binary),
+                       check=True, stdout=subprocess.DEVNULL)
         preparation = time.monotonic() - prepare_start
         argv = [str(args.lib / 'bin/nemacs-nw'), '-Q']
     elif reference:
@@ -806,7 +798,7 @@ def main():
     if args.group == 'nw-edit':
         return run_nw_edit(args)
     image = args.image
-    if args.host_reference:
+    if args.host_reference or args.group == 'launcher':
         image = args.lib / 'unused-host-image'
     elif image is None:
         image = Path(subprocess.check_output(

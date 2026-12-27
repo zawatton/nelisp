@@ -291,9 +291,8 @@
     (aset re 0 ?a) (aset re 1 ?b) (aset re 2 ?-)
     (sl-say 'mutate-3 (sl-q 1 re))))
 
-;; Without overlays such a question is answered natively; with them it goes
-;; to the Lisp definition.  No answer depends on that (overlays give no
-;; syntax), so the route itself is looked at; (t t) where there is one route.
+;; Such a question is answered natively, with overlays or without (they give
+;; no syntax), so the route itself is looked at.
 (defvar sl-lisp-calls 0)
 
 (defun sl-asks-lisp (overlay)
@@ -325,7 +324,7 @@
               (lambda (&rest args)
                 (setq sl-lisp-calls (1+ sl-lisp-calls))
                 (apply noting args)))
-            (list (= (sl-asks-lisp nil) 0) (= (sl-asks-lisp t) 2)))
+            (list (= (sl-asks-lisp nil) 0) (= (sl-asks-lisp t) 0)))
         (defalias 'nelisp--looking-at-reference reference)
         (defalias 'nlre--la-call noting)))))
 

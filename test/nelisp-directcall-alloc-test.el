@@ -241,7 +241,8 @@
              (should (eq (and fast t) (nth 3 c))))))))))
 
 (ert-deftest nda-per-target-forms-keep-the-blob-on-linux-only ()
-  ;; The descriptor data blob exists only in Linux x86-64 objects; every other
+  ;; The descriptor data blob exists only in Linux objects (x86-64 and, since
+  ;; the arm64 lane 631b2941f, aarch64); every other
   ;; target reads the same descriptors from an inline chain over the static ids,
   ;; which now also covers the six allocating primitives.
   (dolist (target '(linux-x86_64 windows-x86_64 macos-aarch64 linux-aarch64))
@@ -250,7 +251,7 @@
            (blob (cl-find-if (lambda (f) (eq (car f) 'data-blob)) forms))
            (id (ndc--find 'nl_directcall_id forms)))
       (should id)
-      (if (eq target 'linux-x86_64)
+      (if (memq target '(linux-x86_64 linux-aarch64))
           (progn (should blob) (should (ndc--contains 'data-addr id)))
         (should-not blob)
         (should-not (ndc--contains 'data-addr id))

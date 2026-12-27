@@ -125,14 +125,57 @@
       (should (<= (* words 8) 64))
       (should (string-match-p (format "(< group %d)" words)
                               (nelisp-alloc-classes-test--defun "nl_freelist_large_next")))
+      ;; 0322769c0 added a summary word after the occupancy words; it must
+      ;; fit the slot and be cleared with them.
+      (should (<= (* (1+ words) 8) 64))
       (let ((clr (nelisp-alloc-classes-test--defun "nl_freelist_large_mask_clear_all")))
-        (should (= (nelisp-alloc-classes-test--count-in clr "ptr-write-u64") words))
-        (should (string-match-p (format "mask) %d 0" (* 8 (1- words))) clr))))
+        (should (= (nelisp-alloc-classes-test--count-in clr "ptr-write-u64") (1+ words)))
+        (dotimes (i (1+ words))
+          (should (string-match-p (format "mask) %d 0)" (* 8 i)) clr)))))
     ;; Every class-range loop uses the new bound; no stale 203/204.
     (should (= (nelisp-alloc-classes-test--count "(> n 350)") 4))
     (should (= (nelisp-alloc-classes-test--count "(> n 203)") 0))
     (should (= (nelisp-alloc-classes-test--count "(< index 351)") 1))
     (should (= (nelisp-alloc-classes-test--count "(< index 204)") 0))))
+
+(ert-deftest nelisp-alloc-classes-summary-word-follows-occupancy ()
+  "Bit G of the word at +56 is set exactly while occupancy word G is nonzero.
+The bump allocator proves every large bin empty from that one word."
+  (let ((mem (make-hash-table))
+        (form (car (read-from-string
+                    (nelisp-alloc-classes-test--defun
+                     "nl_freelist_large_mask_sync"))))
+        (mask 1000) (head 2000))
+    (cl-letf (((symbol-function 'data-addr) (lambda (_) mask))
+              ((symbol-function 'shl) (lambda (v n) (ash v n)))
+              ((symbol-function 'seq) (lambda (&rest v) (car (last v))))
+              ((symbol-function 'heap-read-u64)
+               (lambda (p o) (gethash (+ p o) mem 0)))
+              ((symbol-function 'ptr-write-u64)
+               (lambda (p o v) (puthash (+ p o) v mem) 0)))
+      (let ((sync (eval `(lambda ,(nth 2 form)
+                           (cl-macrolet ((data-addr (_) ,mask))
+                             ,@(nthcdr 3 form)))
+                        t))
+            (live nil))
+        ;; Fill two bins of one word and one of the last, then empty them.
+        (dolist (step '((3 . t) (4 . t) (350 . t) (3 . nil) (350 . nil) (4 . nil)
+                        (4 . nil) (102 . t) (102 . nil)))
+          (setq live (if (cdr step) (cons (car step) live)
+                       (remq (car step) live)))
+          (puthash head (if (cdr step) 1 0) mem)
+          (funcall sync (car step) head)
+          (let ((summary 0))
+            (dotimes (g 7)
+              (let ((word (gethash (+ mask (* g 8)) mem 0)))
+                (should (= word (cl-reduce
+                                 #'logior
+                                 (mapcar (lambda (b) (if (= (/ b 51) g)
+                                                         (ash 1 (% b 51)) 0))
+                                         live)
+                                 :initial-value 0)))
+                (unless (= word 0) (setq summary (logior summary (ash 1 g))))))
+            (should (= (gethash (+ mask 56) mem 0) summary))))))))
 
 (defun nelisp-alloc-classes-test--count-in (text needle)
   (let ((n 0) (pos 0))

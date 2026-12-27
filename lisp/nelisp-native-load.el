@@ -185,7 +185,9 @@ equality test and the port-count test both check it.")
    '("nl_native_unit_call_v2" "nl_native_limple_poll_due_v2"
      "nl_native_limple_subr_v2" "nl_subr_argv_call")
    ;; LIMPLE borrows the evaluator's existing catch chain and EQ service.
-   '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"))
+   '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"
+     ;; C code of a dynamic module enters Lisp here.
+     "nelisp_module_callback_entry"))
   "Runtime symbols a stub can be pointed at, in `nelisp--native-symbol-addr' order.
 
 The index is the contract: the builtin selects from a chain of
@@ -777,7 +779,7 @@ so a new switch cannot be forgotten.")
   (nelisp-aot-compiler-buffer-leaves)
   (nelisp-aot-compiler-buffer-leaves-inline))
  :compiler-sha256
- "c790d61952030ee0b04bf68edc6a25281fee378efda7b58ab445296830bc97ec")
+ "7bc3a0baa452732835f68ce687f17a6dbf31608d5c4db6e792562bb942c8b85f")
   "Codegen settings and source hash that a compilerless loader enforces.
 Generated from the default session of `nelisp-aot-compiler'.  A host test fails
 when this drifts from the compiler (regenerate with
@@ -1953,8 +1955,8 @@ instruction byte is included in the digest rather than silently truncated."
     "nl_gc_conserv_state" "nl_runtime_reload_state"
     "nl_freelist_large_mask" "nl_symbol_name_t" "nl_symbol_name_nil" "nl_symbol_name_state" "nl_fx_tbl_cache" "nl_boot_hole_map" "nl_native_subr_state" "nl_gc_typed_state" "nl_cold_chunk0_domain"
     "nl_float_state" "nl_typed_alloc" "nl_vm_poll_force" "nl_symcells_root" "nl_gc_regs_calls" "nl_gc_weak_head" "nl_stackmap_state" "nl_gc_regs_trace" "nl_gc_conserv_seen" "nl_strings_state" "nl_gc_until" "nl_gc_until_base" "nl_oor_diag" "nl_empty_vector" "nl_thread_registry" "nl_function_epoch"
-    "nl_gc_extent_state" "nl_fx_mutation_epoch"
-    "nl_vmproto_mode")
+    "nl_gc_extent_state" "nl_fx_mutation_epoch" "nl_smd_cache"
+    "nl_vmproto_mode" "nl_ed_words")
   "Known shared writable exports used by a full GC/arena unit.
 
 The final import list still comes from the compiled unit.  This list only

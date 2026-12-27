@@ -194,7 +194,8 @@ integer in host byte order.  Returns nil on malformed input.  Calls
 `inet_pton' via FFI to handle the conversion (= avoids hand-rolling
 the dot-quad parser and matches the semantics emacsclient uses)."
   (cond
-   ((eq host 'local) emacs-network-ffi-INADDR_LOOPBACK)
+   ((or (eq host 'local) (equal host "localhost"))
+    emacs-network-ffi-INADDR_LOOPBACK)
    ((or (null host) (eq host t) (eq host 'any)) emacs-network-ffi-INADDR_ANY)
    ((stringp host)
     ;; inet_pton(AF_INET, "a.b.c.d", &out) → 1 on success, 0 on bad input.
@@ -591,6 +592,21 @@ Fd is left in non-blocking mode (= consumer poll-driven)."
 
 
 ;;;; --- Phase 7b TCP wrappers -------------------------------------------
+
+(defun emacs-network-ffi-local-port (fd)
+  "Return the port the TCP socket FD is bound to, or nil."
+  (let ((buf (nl-ffi-malloc emacs-network-ffi--sockaddr-in-size))
+        (len (nl-ffi-malloc 4)))
+    (nl-ffi-write-i32 len 0 emacs-network-ffi--sockaddr-in-size)
+    (let* ((rc (emacs-network-ffi--call
+                "getsockname" [:sint32 :sint32 :pointer :pointer] fd buf len))
+           ;; sin_port is in network byte order.
+           (port (and (integerp rc) (= rc 0)
+                      (emacs-network-ffi--htons
+                       (logand 65535 (nl-ffi-read-i16 buf 2))))))
+      (nl-ffi-free buf)
+      (nl-ffi-free len)
+      port)))
 
 (defun emacs-network-ffi-server-tcp (host port &optional backlog)
   "Open + bind + listen on TCP HOST:PORT.

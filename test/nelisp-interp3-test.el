@@ -110,9 +110,20 @@
       (setq calls nil)
       (puthash 40000 24582 i3--memory)
       (puthash 112 1048576 i3--memory)                     ; watchers enabled
+      ;; 136d66d63: with watchers, only a symbol object which is itself
+      ;; ordinary (no redirect, trap or special declaration) is stored in line.
+      (dolist (bit '(8 9 10 11 14))
+        (setq calls nil)
+        (puthash 24576 (logior 4 (ash 1 bit)) i3--memory)
+        (should (= (nl_eic_setq_store_w 40002 0 45) 45))
+        (should (equal calls '((0 24582 45))))
+        (should (= (i3--read 28680 0) 29)))
+      (setq calls nil)
+      (puthash 24576 4 i3--memory)                         ; untrapped: no watcher to tell
       (should (= (nl_eic_setq_store_w 40002 0 45) 45))
-      (should (equal calls '((0 24582 45))))
-      (should (= (i3--read 28680 0) 29))
+      (should-not calls)
+      (should (= (i3--read 28680 0) 45))
+      (puthash 28680 29 i3--memory)
       (setq calls nil)
       (puthash 112 0 i3--memory)
       (puthash 28672 267 i3--memory)                       ; pair-backed Cell
@@ -191,10 +202,10 @@
 
 (ert-deftest i3-let-scope-walk-stops-at-declarations-and-boundaries ()
   (i3--setup) (i3--install 'nl_eic_let_scope_clean)
-  (should (= (nl_eic_let_scope_clean 0) 1))                 ; three slots, none declared
+  (should (= (nl_eic_let_scope_clean 0 0) 1))               ; three slots, none declared
   (puthash 12288 1036 i3--memory)                           ; four slots
   (puthash 12328 3 i3--memory)                              ; nil declarations
-  (should (= (nl_eic_let_scope_clean 0) 1))
+  (should (= (nl_eic_let_scope_clean 0 0) 1))
   (cl-letf (((symbol-function 'nl_val_tag)
              (lambda (w) (if (= (logand w 7) 2) 7 0)))
             ((symbol-function 'nl_cons_car_word)
@@ -202,31 +213,47 @@
             ((symbol-function 'nl_cons_cdr_word)
              (lambda (w) (gethash (+ w 6) i3--memory 0))))
     (puthash 12328 16386 i3--memory)                        ; a declaration is present
-    (should (= (nl_eic_let_scope_clean 0) 0))
+    (should (= (nl_eic_let_scope_clean 0 0) 0))
     ;; b665d7f30: slot 3 holding only the closure env-view sentinel declares nothing.
     (puthash 16392 3 i3--memory)
-    (should (= (nl_eic_let_scope_clean 0) 1))
+    (should (= (nl_eic_let_scope_clean 0 0) 1))
     (puthash 16392 16418 i3--memory))
   (puthash 12328 3 i3--memory)
   (puthash 12288 780 i3--memory)
   (puthash 12320 5 i3--memory)                              ; a scope boundary: stop
-  (should (= (nl_eic_let_scope_clean 0) 1))
+  (should (= (nl_eic_let_scope_clean 0 0) 1))
   (puthash 12288 77 i3--memory)                             ; not a frame record
-  (should (= (nl_eic_let_scope_clean 0) 0))
+  (should (= (nl_eic_let_scope_clean 0 0) 0))
   (puthash 12288 780 i3--memory)
   (puthash 4112 5 i3--memory)                               ; backing is no vector
-  (should (= (nl_eic_let_scope_clean 0) 0)))
+  (should (= (nl_eic_let_scope_clean 0 0) 0)))
+
+(ert-deftest i3-let-scope-walk-that-runs-out-of-budget-is-not-clean ()
+  ;; 136d66d63: the opportunistic walk looks at four frames while watchers are
+  ;; active.  A longer chain it has not finished must not be reported clean.
+  (i3--setup) (i3--install 'nl_eic_let_scope_clean)
+  (puthash 4120 21 i3--memory)                              ; five frames
+  (dotimes (i 5) (puthash (+ 8200 (* i 8)) 12294 i3--memory))
+  (should (= (nl_eic_let_scope_clean 0 1) 1))               ; no watchers: all walked
+  (puthash 112 1048576 i3--memory)
+  (should (= (nl_eic_let_scope_clean 0 1) 0))
+  (should (= (nl_eic_let_scope_clean 0 0) 1))               ; a required walk is complete
+  (puthash 4120 17 i3--memory)                              ; four frames fit
+  (should (= (nl_eic_let_scope_clean 0 1) 1)))
 
 (ert-deftest i3-let-plain-variable-test-reads-the-header ()
   (i3--setup) (i3--install 'nl_eic_let_plain_p)
-  (cl-letf (((symbol-function 'bf_keyword_raw) (lambda (_) 0)))
-    (puthash 28672 4 i3--memory)
-    (should (= (nl_eic_let_plain_p 28678) 1))
+  (cl-letf (((symbol-function 'nl_sym_object_keyword_p) (lambda (_) 0)))
+    (dolist (header '(4 16))                                ; interned, uninterned
+      (puthash 28672 header i3--memory)
+      (should (= (nl_eic_let_plain_p 28678) 1)))
+    (puthash 28672 12 i3--memory)                           ; a record, not a symbol
+    (should (= (nl_eic_let_plain_p 28678) 0))
     (dolist (bit '(8 9 10 11 14))                           ; redirect, trapped_write, declared_special
       (puthash 28672 (logior 4 (ash 1 bit)) i3--memory)
       (should (= (nl_eic_let_plain_p 28678) 0))))
   (puthash 28672 4 i3--memory)
-  (cl-letf (((symbol-function 'bf_keyword_raw) (lambda (_) 1)))
+  (cl-letf (((symbol-function 'nl_sym_object_keyword_p) (lambda (_) 1)))
     (should (= (nl_eic_let_plain_p 28678) 0))))
 
 (ert-deftest i3-let-binds-plain-variables-directly-and-others-generically ()
@@ -237,14 +264,14 @@
   (i3--cons 50034 24614 50050) (i3--cons 50050 99 3)
   (puthash 70000 5 i3--memory) (puthash 70008 70010 i3--memory)
   (let (events (clean 1) (plain 1) (kw nil))
-    (cl-letf (((symbol-function 'nl_eic_let_scope_clean) (lambda (_) clean))
+    (cl-letf (((symbol-function 'nl_eic_let_scope_clean) (lambda (_ _) clean))
               ((symbol-function 'nl_eic_let_plain_p) (lambda (v) (if (eq plain t) 1 (if (eql v plain) 1 0))))
               ((symbol-function 'nl_sexp_clone_into) (lambda (w to) (push (list 'clone w to) events) 0))
               ((symbol-function 'nl_eic_bind_pair_w) (lambda (&rest _) 0))
               ((symbol-function 'nl_bind_frame_param) (lambda (frames name val) (push (list 'fast frames name val) events) 1))
               ((symbol-function 'nl_let_bind_one) (lambda (env var w) (push (list 'generic env var w) events) 1)))
       (setq plain t)
-      (should (= (nl_eic_let_bind_w 50002 0 70000) 0))
+      (should (= (nl_eic_let_bind_w 50002 0 70000 0) 0))
       (setq events (reverse events))
       ;; interp4: a plain variable is bound as a function parameter is, by its word and the
       ;; value word as they are (no legacy view of either).
@@ -253,21 +280,35 @@
       (should-not (cl-find 'generic events :key #'car))
       ;; A frame with local declarations, or a special variable, takes the generic binder.
       (setq events nil clean 0)
-      (should (= (nl_eic_let_bind_w 50002 0 70000) 0))
+      (should (= (nl_eic_let_bind_w 50002 0 70000 0) 0))
       (should (equal (reverse events) '((generic 0 24582 5) (generic 0 24614 70010))))
       (setq events nil clean 1 plain 24582)
-      (should (= (nl_eic_let_bind_w 50002 0 70000) 0))
+      (should (= (nl_eic_let_bind_w 50002 0 70000 0) 0))
       (should (equal (cl-remove-if-not (lambda (e) (eq (car e) 'generic)) events)
                      '((generic 0 24614 70010))))
-      ;; Watchers and the dynamic mode take the generic binder for every variable.
+      ;; 136d66d63: a generic binding may run a watcher, so the scope decision is
+      ;; discarded: the plain variable after it is bound generically too.
+      (setq events nil plain 24614)
+      (should (= (nl_eic_let_bind_w 50002 0 70000 0) 0))
+      (should (equal (reverse events) '((generic 0 24582 5) (generic 0 24614 70010))))
+      ;; A caller which already found the scope unclean (2) gets no direct binding.
       (setq events nil plain t)
+      (should (= (nl_eic_let_bind_w 50002 0 70000 2) 0))
+      (should (equal (reverse events) '((generic 0 24582 5) (generic 0 24614 70010))))
+      ;; Watchers elsewhere leave plain variables direct; a trapped one is not plain.
+      (setq events nil)
+      (puthash 112 1048576 i3--memory)
+      (should (= (nl_eic_let_bind_w 50002 0 70000 0) 0))
+      (should-not (cl-find 'generic events :key #'car))
+      ;; The dynamic mode takes the generic binder for every variable.
+      (setq events nil)
       (puthash 112 2097152 i3--memory)
-      (should (= (nl_eic_let_bind_w 50002 0 70000) 0))
+      (should (= (nl_eic_let_bind_w 50002 0 70000 0) 0))
       (should (= (length (cl-remove-if-not (lambda (e) (eq (car e) 'generic)) events)) 2))
       ;; A failing generic binder stops the loop and answers 1.
       (setq events nil)
       (cl-letf (((symbol-function 'nl_let_bind_one) (lambda (&rest a) (push (cons 'generic a) events) 0)))
-        (should (= (nl_eic_let_bind_w 50002 0 70000) 1))
+        (should (= (nl_eic_let_bind_w 50002 0 70000 0) 1))
         (should (= (length events) 1))))))
 
 (ert-deftest i3-let-values-are-published-in-order-and-stop-at-a-signal ()
@@ -299,14 +340,16 @@
 (ert-deftest i3-let-run-sequence-matches-the-generic-let ()
   (i3--setup) (i3--install 'nl_eic_let_run_w 'nl_eic_let_finish_w)
   (i3--cons 40002 49000 41000)                              ; tail: (BINDINGS . BODY)
-  (let (log (bind-rc 0) (eval-rc 0) (progn-w 55) (pop-rc 0))
+  (let (log (bind-rc 0) (eval-rc 0) (progn-w 55) (pop-rc 0) (seed 0))
     (cl-letf (((symbol-function 'nl_root_mark) (lambda (_) (push 'mark log) 9))
               ((symbol-function 'nl_root_frame) (lambda (_ n) (push (list 'frame n) log) 70000))
               ((symbol-function 'nl_eic_let_values_w) (lambda (&rest _) (push 'eval log) eval-rc))
               ((symbol-function 'nelisp_frame_push_direct) (lambda (&rest _) (push 'push log) 1))
               ((symbol-function 'nl_frame_push_sym0_ptr) (lambda () 0))
               ((symbol-function 'nl_frame_push_sym1_ptr) (lambda () 0))
-              ((symbol-function 'nl_eic_let_bind_w) (lambda (&rest _) (push 'bind log) bind-rc))
+              ((symbol-function 'nl_eic_let_push_pair_w) (lambda (&rest _) seed))
+              ((symbol-function 'nl_eic_let_bind_w)
+               (lambda (_ _ _ seeded) (push (if (= seeded 2) 'bind-unclean 'bind) log) bind-rc))
               ((symbol-function 'nl_root_release) (lambda (_ m) (push (list 'release m) log) 0))
               ((symbol-function 'nl_cons_root_finish) (lambda (_ m s) (push (list 'finish m s) log) s))
               ((symbol-function 'nl_eic_body_w) (lambda (body &rest _) (push (list 'progn body) log) progn-w))
@@ -328,6 +371,18 @@
       (setq log nil bind-rc 0 progn-w 0)
       (should (= (nl_eic_let_run_w 40002 0 1) 0))
       (should (member 'pop log))
+      ;; 136d66d63: a single binding may be seeded into the frame as it is pushed.
+      (setq log nil progn-w 55 seed 1)
+      (should (= (nl_eic_let_run_w 40002 0 1) 55))
+      (should (equal (reverse log)
+                     '(mark (frame 2) eval (release 9) (progn 41000) pop)))
+      (setq log nil seed -1)                                ; the push failed: no frame to pop
+      (should (= (nl_eic_let_run_w 40002 0 1) 0))
+      (should (equal (reverse log) '(mark (frame 2) eval fail (finish 9 0))))
+      (setq log nil seed 2)                                 ; scope unclean: passed to the binder
+      (should (= (nl_eic_let_run_w 40002 0 1) 55))
+      (should (equal (reverse log)
+                     '(mark (frame 2) eval push bind-unclean (release 9) (progn 41000) pop)))
       ;; A failed pop fails the form.
       (setq log nil progn-w 55 pop-rc -1)
       (should (= (nl_eic_let_run_w 40002 0 1) 0))

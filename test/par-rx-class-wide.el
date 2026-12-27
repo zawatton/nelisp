@@ -1,0 +1,21 @@
+;;; -*- lexical-binding: t -*-
+;; Every class under case tables with wide images, in unibyte and multibyte text.
+(defun al-table (pair) (let ((table (copy-case-table (standard-case-table)))) (set-case-syntax-pair (car pair) (cdr pair) table) table))
+(dolist (pair '((?X . ?か) (?B . #xe9) (?I . ?ı) (?İ . ?i) (?1 . ?か) (?\s . ?日) (?É . ?e) (?あ . ?q)))
+  (let ((table (al-table pair)))
+   (dolist (kind '(ub ubm mb))
+    (with-temp-buffer
+     (when (eq kind 'ub) (set-buffer-multibyte nil)) (set-case-table table)
+     (let* ((lo (cdr pair)) (a (if (< (car pair) 128) (car pair) lo)) (b (if (< (car pair) 128) (if (<= ?A a ?Z) (+ a 32) a) lo))
+            (chars (delete-dups (list a b ?k ?K ?5 ?_ ?\s ?\n))) (case-fold-search t))
+      (when (eq kind 'mb) (setq chars (append chars (list (car pair) lo ?é ?日 ?ア))))
+      (dolist (neg '("" "^"))
+       (dolist (body (append (mapcar (lambda (n) (format "[:%s:]" n)) '(alpha alnum digit xdigit lower upper space punct word blank cntrl graph print ascii unibyte)) (list "k" "a-z" "A-Z" "0-9" (string a) (string a b) (concat "[:upper:]" (string a)) (concat "[:digit:]" (string a)) "k[:lower:]" "é[:upper:]" "日[:digit:]" "あ-ん")))
+        (dolist (post '("" "+k" "*k" "\\|k"))
+         (dotimes (i 25) (string-match (format "fl-%d" i) ""))
+         (let ((re (concat "[" neg body "]" post)) r)
+          (dolist (c chars)
+           (let ((s (if (eq kind 'mb) (string-to-multibyte (string c ?k)) (string c ?k))))
+            (push (condition-case e (string-match re s) (error (car e))) r)
+            (erase-buffer) (insert s) (goto-char 1) (push (looking-at re) r)))
+          (prin1 (list pair kind re (nreverse r))) (terpri))))))))))

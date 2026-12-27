@@ -129,3 +129,105 @@
          (hit (re-search-backward "^語" nil t)))
     (prin1 (list 'wide-backward-bol hit (point) (match-beginning 0) (match-end 0)))
     (terpri)))
+
+(with-temp-buffer
+  (insert "ééa-xyz\n" (make-string 83 ?!) "ab-- é- abc- 🙂- A-!")
+  (dolist (gap '(3 6 83 94 98))
+    (goto-char gap)
+    (insert "!")
+    (delete-char -1)
+    (dolist (pattern '("[a-z]+-" "[a-z]+--" "[a-z]\\{2,4\\}-"
+                       "\\([a-z]+\\)-" "[a-z]*-" "[a-z]+-xyz"))
+      (dolist (bounds (list (cons (point-max) 1) (cons 7 5)))
+        (goto-char (car bounds))
+        (set-match-data '(1 1))
+        (prin1 (list 'backward-repeat gap pattern bounds
+                     (re-search-backward pattern (cdr bounds) t)
+                     (point) (match-data t)))
+        (terpri)))))
+
+(dolist (fold '(nil t))
+  (let ((case-fold-search fold))
+    (dolist (text (list (concat (make-string 70 ?!) ".el.EL")
+                        (concat (make-string 70 ?!) ".el")
+                        (concat "é" (make-string 70 ?!) ".el") "!!!.el\n"))
+      (dolist (pattern '("\\.el\\'" "\\(\\.el\\)\\'" "x+\\.el\\'" "!?\\.el\\'"
+                         "\\.el?\\'" "\\.e\\'"))
+        (set-match-data '(1 1))
+        (prin1 (list 'suffix fold (length text) pattern
+                     (string-match pattern text 1) (match-data t)))
+        (terpri)
+        (with-temp-buffer
+          (insert text)
+          (goto-char (point-min))
+          (set-match-data '(1 1))
+          (prin1 (list 'anchored-suffix fold (length text) pattern
+                       (looking-at pattern) (point) (match-data t)))
+          (terpri))))))
+
+(let ((case-fold-search nil))
+  (with-temp-buffer
+    (insert (make-string 70 ?!) "éxab\n" (make-string 73 ?z) "byxx\n")
+    (dolist (gap '(1 64 73 150))
+      (goto-char gap)
+      (insert "!")
+      (delete-char -1)
+      (dolist (pattern '("[^x]*" "[^x]*x" "[^x]*a" "[^xy]*x" "[^xy]*" "[^\n]*"
+                         "\\([^x]*\\)x" "^.*$" "^.*a"))
+        (dolist (limit (list 69 (point-max)))
+          (goto-char (point-min))
+          (set-match-data '(1 1))
+          (let ((hit (re-search-forward pattern limit t)))
+            (prin1 (list 'terminal-repeat gap pattern limit hit (point) (match-data t)))
+            (terpri)))))))
+
+(with-temp-buffer
+  (let ((case-fold-search nil))
+    (insert (make-string 72 ?!) "yabx ~|")
+    (dolist (pattern '("[^xy]*x" "[^|~]*"))
+      (goto-char (point-min))
+      (set-match-data '(1 1))
+      (let ((hit (re-search-forward pattern nil t)))
+        (prin1 (list 'negated-exclusions pattern hit (point) (match-data t)))
+        (terpri)))))
+
+(with-temp-buffer
+  (insert (make-string 65 ?!) "abc-d" (make-string 8 ?!) "éKſx ! 19-4")
+  (dolist (gap '(64 67 74 81))
+    (goto-char gap)
+    (insert "!")
+    (delete-char -1)
+    (dolist (fold '(nil t))
+      (let ((case-fold-search fold))
+        (dolist (pattern '("[a-z]+" "[a-z]*" "[A-Z]\\{1,2\\}" "[a-z]\\{2,4\\}"
+                           "[a-z]+a" "\\([a-z]+\\)" "[a-zé]+" "[0-9-]+"))
+          (goto-char 1)
+          (set-match-data '(1 1))
+          (let ((hit (re-search-forward pattern nil t)))
+            (prin1 (list 'terminal-range gap fold pattern hit (point) (match-data t)))
+            (terpri)))))))
+
+(dolist (fold '(nil t))
+  (let ((case-fold-search fold))
+    (dolist (pattern '("\\(foo\\|when\\|unless\\)" "\\(.a\\|when\\|unless\\)"
+                       "\\(foo\\|語\\|unless\\)" "\\(foo\\|when\\|\\)"))
+      (dolist (padding '(63 64 65))
+        (par-rxscan-search pattern
+                           (concat "é" (make-string padding ?!) "a語!!!unless") 0)))))
+
+(with-temp-buffer
+  (insert "あ" (make-string 68 ?!) " whEN unless foo")
+  (dolist (gap '(2 64 71 74 81))
+    (goto-char gap)
+    (insert "!")
+    (delete-char -1)
+    (dolist (fold '(nil t))
+      (let ((case-fold-search fold))
+        (dolist (pattern '("\\(foo\\|when\\|unless\\)" "when\\|unless"
+                           "\\(.h\\|unless\\)" "\\(when\\|\\)"
+                           "\\(あ\\|when\\|unless\\)"))
+          (goto-char 1)
+          (set-match-data '(1 1))
+          (let ((hit (re-search-forward pattern nil t)))
+            (prin1 (list 'block-alternation-gap gap fold pattern hit (point) (match-data t)))
+            (terpri)))))))

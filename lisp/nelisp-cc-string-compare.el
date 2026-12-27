@@ -11,10 +11,22 @@
     (defun m5_string_order_words (a b)
       ;; Public native entry for sort: checked string WORDs, negative/zero/
       ;; positive order, GNU string-lessp semantics (no raw-byte promotion).
-      (let* ((pa (nl_bi_strptr a)) (pb (nl_bi_strptr b))
-             (la (m5_strlen a)) (lb (m5_strlen b))
-             (end (if (< la lb) la lb)) (i 0) (ca 0) (cb 0))
+      (let* ((da (= (logand a 7) 4)) (db (= (logand b 7) 4))
+             (pa (if da (ptr-read-u64 (- a 4) 24) (nl_bi_strptr a)))
+             (pb (if db (ptr-read-u64 (- b 4) 24) (nl_bi_strptr b)))
+             (la (if da (if (>= (ptr-read-u64 (- a 4) 8) 0) (ptr-read-u64 (- a 4) 8)
+                       (logand (ptr-read-u64 (- a 4) 0) 9223372036854775807)) (m5_strlen a)))
+             (lb (if db (if (>= (ptr-read-u64 (- b 4) 8) 0) (ptr-read-u64 (- b 4) 8)
+                       (logand (ptr-read-u64 (- b 4) 0) 9223372036854775807)) (m5_strlen b)))
+             (end (if (< la lb) la lb)) (i 0) (ca 0) (cb 0) (last (- end 8)) (word 0))
         (seq
+         ;; Skip a common ASCII prefix by words: equal bytes from 128 up are
+         ;; equal characters only when both strings have the same encoding.
+         (while (<= i last)
+           (seq (setq word (ptr-read-u64 pa i))
+                (if (and (= word (ptr-read-u64 pb i)) (= (logand word -9187201950435737472) 0))
+                    (setq i (+ i 8))
+                  (setq last -1))))
          (while (and (< i end) (= ca cb) (< ca 128))
            (seq
             (setq ca (ptr-read-u8 pa i))
@@ -37,8 +49,8 @@
       (let* ((ua (m5_unibyte_tag_p (heap-read-u64 a 0)))
              (ub (m5_unibyte_tag_p (heap-read-u64 b 0)))
              (pa (nl_bi_strptr a)) (pb (nl_bi_strptr b))
-             (ia (if (= ua 1) sa (nl_u8_cidx_byte a 0 (m5_strlen a) 0 sa)))
-             (ib (if (= ub 1) sb (nl_u8_cidx_byte b 0 (m5_strlen b) 0 sb)))
+             (ia (if (= ua 1) sa (nl_str_sub_byte_off a (m5_strlen a) sa)))
+             (ib (if (= ub 1) sb (nl_str_sub_byte_off b (m5_strlen b) sb)))
              (na (- ea sa)) (nb (- eb sb)) (i 0) (r 0) (ca 0) (cb 0)
              (upcase-table (if (> context 1) (nl_cons_car_word context) 0))
              (unibyte-buffer (if (> context 1)
