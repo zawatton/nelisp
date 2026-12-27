@@ -72,10 +72,10 @@
     (should (eq (cadar table) :word))
     ;; r190: eaaf9f142 added reverse and delq, 8d6e7246b added string, 45ba669d8
     ;; added six text-property writers: 275.  Changed rows: mod (eaaf9f142,
-    ;; 232979727) and nelisp--lisp-primitive-name (3180e8d92).
+    ;; 232979727); 3180e8d92 is not in r190a.
     (should (= (length table) 275))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "62c11b8edbc7f4ef2fde1586ce9046b600afbd3816c3be73a19fadadd409e49a"))))
+                   "cb88959ba90565b8259f6630ff88263de22314884afbf499804e645dddaa540d"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)
