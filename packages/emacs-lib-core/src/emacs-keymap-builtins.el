@@ -938,7 +938,8 @@ to its legacy spelling.  This handoff is idempotent."
 (defun emacs-keymap-builtins--where-is-menu-event-p (event)
   "Return non-nil for menu and mouse prefixes excluded from shortcuts."
   (when (symbolp event)
-    (let ((base (event-basic-type event)))
+    ;; `event-basic-type' knows only symbols parsed before; this parses.
+    (let ((base (car (internal-event-symbol-parse-modifiers event))))
       (memq base '(menu-bar tab-bar tool-bar tab-line header-line mode-line
                    mouse-1 mouse-2 mouse-3 mouse-4 mouse-5)))))
 
