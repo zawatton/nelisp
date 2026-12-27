@@ -715,3 +715,6 @@ Added `cl-rassoc-if-not` parity from GNU `cl-seq.el`; twelve guarded calls cover
 
 
 Added `cl-delete-if-not` parity after reading GNU `cl-seq.el`. Thirteen guarded cases cover destructive lists, vector/string, count/from-end/key/ranges and malformed/wrong-type inputs. Golden is stable and runtime matches 13/13. Focused tally: 1419 compared, 1409 equal, 10 left in the shared evaluator arity group, seven owner fixes. Next: cover the remaining `cl-seq` predicate/substitution variants.
+
+
+Added `cl-substitute-if-not` parity after reading GNU `cl-seq.el`. Twelve guarded calls cover list/vector/string, no-match, count/from-end/ranges/key, preserved input and bad types/keywords. Golden is stable; runtime matches 12/12. Focused tally: 1431 compared, 1421 equal, 10 left in evaluator wrong-arity data, seven owner fixes. Next: cover `cl-nsubstitute-if-not` and remaining tree variants.
