@@ -4055,3 +4055,16 @@ Host Emacs keeps its own commands.  Editor semantics remain in this module."
       (interactive "P")
       (save-match-data
         (funcall emacs-edit--size-indication-mode-original arg)))))
+
+(defun cua-selection-mode (arg)
+  "Enable CUA selection mode without the C-z/C-x/C-c/C-v bindings."
+  (interactive "P")
+  (setq-default cua-enable-cua-keys nil)
+  (if (not (called-interactively-p 'any))
+      (cua-mode arg)
+    (let ((old-message (current-message)))
+      (call-interactively 'cua-mode)
+      (unless (and (current-message)
+                   (not (equal old-message (current-message))))
+        (message "Cua mode %sabled" (if cua-mode "en" "dis"))))
+    (customize-mark-as-set 'cua-enable-cua-keys)))
