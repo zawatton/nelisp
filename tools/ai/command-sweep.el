@@ -334,7 +334,7 @@
                 (command-sweep--prepare-character-string-input sym)
                 (command-sweep--prepare-region-input sym)
                 (command-sweep--prepare-timer-input sym)
-                (command-sweep--prepare-numeric-prefix-input sym)
+                nil
                 (command-sweep--prepare-cancel-function-timers sym)
                 (when (eq sym 'self-insert-command)
                   (setq last-command-event ?a))
