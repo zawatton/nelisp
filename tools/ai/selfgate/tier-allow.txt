@@ -334,3 +334,4 @@ cdl-put-region	deleted; emacs -Q of GNU 31.1 does not define it (obsolete/cdl.el
 pcase--get-macroexpander	r190a: GNU's byte code inside a wrapper (277affeec), so that a file can use the pcase macro it defines; runs at macro expansion only
 nemacs-main--watch-hangup	r190a: called once when a terminal session starts (4608e5ab8)
 emacs-cc-inotify-1--drain	deleted; replaced by the merged file notification lane; its parts (--parse, --event) are native
+emacs-cc-editfns-2--validate-region	r191: argument check of the region primitives (09a2d836a); once per command, as GNU validate_region
