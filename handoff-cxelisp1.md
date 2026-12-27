@@ -544,3 +544,6 @@ JSON continuation: read GNU `src/json.c` `Fjson_parse_string` and ran all 12 `te
 
 
 XML/DOM/URL continuation: ran 15 selected rows with `xargs -P4` and isolated evidence dirs (`par-nxml-mode-load`, `par-url-vendor`, `par-url-expand`, `par-url-expand-owners`, and all matching cxelisp1 XML/DOM/URL rows). Result: 131 compared, 131 equal, 0 fixed, 0 left. Together with the JSON sweep, the additional library checks in this pass add 21,482 calls, all equal. No new cause was found in these rows. Next sweep: base64, color, format-spec, ansi-color/osc, then comint/tabulated-list/ewoc/wid-edit. Existing open decisions remain seq-mapn error-object representation and closure capture; closure work is parked per coordinator direction.
+
+
+Text/color continuation: swept 13 rows for base64, color, format-spec, ansi-color and ansi-osc with unique evidence dirs and `xargs -P4`. Result 230 compared, 230 equal, 0 fixed, 0 left. JSON (21,351 calls) and XML/DOM/URL (131 calls) also match. Next sweep: comint helpers, tabulated-list, ewoc, wid-edit and button. No new owner mismatch surfaced; the outstanding decisions remain seq-mapn wrong-arity object representation and the parked eval-closure capture group.

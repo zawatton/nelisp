@@ -268,3 +268,6 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 
 
 | XML / DOM / URL parse and utility sweep | 15 rows across `xml.el`, `dom`, `url-parse`, `url-util`, `url-expand`, port handling and nxml loading | 131 | 131 | 0 | Current paired runtime matches the selected public parser, DOM traversal, URL component/port and expansion cases across all fifteen existing rows. |
+
+
+| base64 / color / format-spec / ANSI color and OSC sweep | 13 existing parity rows across encoding, color parsing/arithmetic, format substitutions, ANSI state/sequences and OSC handlers | 230 | 230 | 0 | All selected inputs, malformed strings, state transitions and handler cases match the GNU goldens. |
