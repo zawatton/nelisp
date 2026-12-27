@@ -432,3 +432,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | string-trim | 15 default/custom left/right patterns, empty, whitespace, Unicode, unibyte, no-match and wrong-type/regexp cases | 15 | 15 | 0 | GNU independent left/right trimming rules and errors match. |
 
 | seq-keep | 12 nil/list/vector/Unicode/unibyte, dotted/invalid sequence, callback and result filtering cases | 12 | 12 | 1 | Added the missing guarded seq prelude fallback as `delq nil` over `seq-map`, matching GNU. |
+
+| seq-count | 12 nil/list/vector/multibyte/unibyte, dotted/invalid sequence and callback cases | 12 | 12 | 0 | GNU counts matching values in sequence order; selected inputs and errors match. |
