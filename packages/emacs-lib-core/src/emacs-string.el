@@ -383,12 +383,51 @@ Falls back to `string-equal'; IGNORE-CASE folds with `downcase'."
 (unless (fboundp 'string-glyph-split)
   (defun string-glyph-split (string)
     "Split STRING into a list of one-glyph strings.
-Standalone substrate: splits per character (no grapheme-cluster composition),
-which matches `string-glyph-split' for non-composed text."
-    (let ((out nil) (i 0) (n (length string)))
+    Standalone segmentation keeps combining marks, emoji modifiers,
+    regional-indicator pairs and ZWJ-linked glyphs together."
+    (let ((out nil) (i 0) (n (length string)) (previous nil)
+          (join-next nil) (ri-run 0))
       (while (< i n)
-        (push (substring string i (1+ i)) out)
-        (setq i (1+ i)))
+        (let* ((ch (aref string i))
+               (category (get-char-code-property ch 'general-category))
+               (mark (memq category '(Mn Mc Me)))
+               (modifier (and (<= #x1f3fb ch) (<= ch #x1f3ff)))
+               (ri (and (<= #x1f1e6 ch) (<= ch #x1f1ff)))
+               (hangul-prev
+                (and previous
+                 (cond ((or (and (<= #x1100 previous) (<= previous #x115f))
+                           (and (<= #xa960 previous) (<= previous #xa97c))) 'L)
+                      ((or (and (<= #x1160 previous) (<= previous #x11a7))
+                           (and (<= #xd7b0 previous) (<= previous #xd7c6))) 'V)
+                      ((or (and (<= #x11a8 previous) (<= previous #x11ff))
+                           (and (<= #xd7cb previous) (<= previous #xd7fb))) 'T)
+                      ((and (<= #xac00 previous) (<= previous #xd7a3))
+                       (if (= (% (- previous #xac00) 28) 0) 'LV 'LVT)))))
+               (hangul-cur
+                (cond ((or (and (<= #x1100 ch) (<= ch #x115f))
+                           (and (<= #xa960 ch) (<= ch #xa97c))) 'L)
+                      ((or (and (<= #x1160 ch) (<= ch #x11a7))
+                           (and (<= #xd7b0 ch) (<= ch #xd7c6))) 'V)
+                      ((or (and (<= #x11a8 ch) (<= ch #x11ff))
+                           (and (<= #xd7cb ch) (<= ch #xd7fb))) 'T)
+                      ((and (<= #xac00 ch) (<= ch #xd7a3))
+                       (if (= (% (- ch #xac00) 28) 0) 'LV 'LVT))))
+               (hangul-join
+                (or (and (eq hangul-prev 'L) (memq hangul-cur '(L V LV LVT)))
+                    (and (memq hangul-prev '(LV V)) (memq hangul-cur '(V T)))
+                    (and (memq hangul-prev '(LVT T)) (eq hangul-cur 'T))))
+               (ri-join (and ri previous (<= #x1f1e6 previous) (<= previous #x1f1ff) (= (% ri-run 2) 1)))
+               (join (and out (or mark modifier join-next (= ch #x200d)
+                                  
+                                  ri-join hangul-join)))
+               (part (substring string i (1+ i))))
+          (if join
+              (setcar out (concat (car out) part))
+            (push part out))
+          (setq join-next (= ch #x200d)
+                ri-run (if ri (1+ ri-run) 0)
+                previous ch
+                i (1+ i))))
       (nreverse out))))
 
 (provide 'emacs-string)
