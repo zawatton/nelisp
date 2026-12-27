@@ -1,7 +1,8 @@
 ;;; par-native-eq-symbol.el --- Native eq against an ordinary symbol -*- lexical-binding: t; -*-
 
 (when (fboundp 'nelisp-nc-select)
-  (unless (nelisp-nc-select 'delq 'native)
+  ;; `delq' is a builtin since eaaf9f142, and native as such.
+  (unless (or (nelisp-nc-select 'delq 'native) (subrp (symbol-function 'delq)))
     (error "Missing delq native row")))
 
 (let* ((exclude (make-symbol "exclude"))
