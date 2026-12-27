@@ -832,6 +832,32 @@ to the Lisp loop."
             (and (< k (length runs))
                  (< (aref runs k) hi)))))))
 
+(defun emacs-syntax-table--pps-property (i buffer native limit)
+  "Return (PROPERTY . END) of the `syntax-table' text property at I.
+BUFFER, NATIVE and LIMIT are those of `emacs-syntax-table-parse-partial-sexp'.
+A function of its own: inside the caller, the native row nests deeper than
+the standalone build can emit."
+  (let ((runs (and parse-sexp-lookup-properties native
+                   (fboundp 'nelisp--cc03-scan-runs)
+                   (nelisp--cc03-scan-runs i limit))))
+    (if (vectorp runs)
+        ;; The runs give the next boundary without walking the
+        ;; intervals of other properties.
+        (let* ((k (* 4 (emacs-syntax-table--run-after runs i)))
+               (start (if (< k (length runs)) (aref runs k) limit))
+               (inside (and (< k (length runs)) (<= start i))))
+          (cons (and inside (get-text-property i 'syntax-table))
+                (min (if inside (aref runs (1+ k)) start) limit)))
+      (cons (and parse-sexp-lookup-properties
+                 (if buffer
+                     (emacs-buffer-get-text-property i 'syntax-table buffer)
+                   (get-text-property i 'syntax-table)))
+            (if parse-sexp-lookup-properties
+                (if buffer
+                    (emacs-buffer-next-property-change i buffer limit)
+                  (next-single-property-change i 'syntax-table nil limit))
+              limit)))))
+
 (defun emacs-syntax-table-parse-partial-sexp
     (from to &optional buffer table state targetdepth stopbefore commentstop)
   "Scan BUFFER from FROM to TO and return an Emacs parse-partial-sexp state.
@@ -932,29 +958,10 @@ nesting, escapes and continuation states use the raw syntax flag bits."
                     (min n nelisp--syntax-propertize-limit)
                   n)))
         ;; The propertizer can change the effective property at the next boundary.
-        (let ((runs (and parse-sexp-lookup-properties native
-                         (fboundp 'nelisp--cc03-scan-runs)
-                         (nelisp--cc03-scan-runs i propertize-end))))
-          (if (vectorp runs)
-              ;; The runs give the next boundary without walking the
-              ;; intervals of other properties.
-              (let* ((k (* 4 (emacs-syntax-table--run-after runs i)))
-                     (start (if (< k (length runs)) (aref runs k) propertize-end))
-                     (inside (and (< k (length runs)) (<= start i))))
-                (setq syntax-property (and inside (get-text-property i 'syntax-table))
-                      property-end (min (if inside (aref runs (1+ k)) start)
-                                        propertize-end)))
-            (setq syntax-property
-                  (and parse-sexp-lookup-properties
-                       (if buffer
-                           (emacs-buffer-get-text-property i 'syntax-table buffer)
-                         (get-text-property i 'syntax-table)))
-                  property-end
-                  (if parse-sexp-lookup-properties
-                      (if buffer
-                          (emacs-buffer-next-property-change i buffer propertize-end)
-                        (next-single-property-change i 'syntax-table nil propertize-end))
-                    propertize-end)))))
+        (let ((next (emacs-syntax-table--pps-property
+                     i buffer native propertize-end)))
+          (setq syntax-property (car next)
+                property-end (cdr next))))
       (when (>= i region-end)
         (if native
             (setq view (emacs-syntax-table--parse-subject native i n)
