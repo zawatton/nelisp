@@ -401,3 +401,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | thunk-let macro | 12 empty, unused, dependent, side-effect, duplicate, invalid, nested and failing bindings; normalized expansion, interpreted and byte-compiled behavior | 12 | 12 | 0 | GNU expansion and lazy/eager scope behavior match in the selected cases. |
 
 | thunk-let* macro | 12 sequential, unused, side-effect, nested, invalid and failing bindings; normalized expansion, interpreted and byte-compiled behavior | 12 | 12 | 0 | GNU sequential binding expansion, lazy evaluation, errors and byte-compiled results match. |
+
+| iter-lambda macro | 12 generators: scalar/nil/Unicode/vector/dotted yields, sequences, local bindings, empty body; normalized expansion, interpreted and byte-compiled output | 12 | 12 | 0 | GNU generator expansion and both execution modes match for selected yield sequences. |
