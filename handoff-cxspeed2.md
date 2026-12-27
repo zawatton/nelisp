@@ -284,3 +284,5 @@
 
 - The 8-byte mask version from `1b02d0c44` failed `par-line-motion` (30? output rows mismatched); it skipped newline-bearing words in the runtime's gap representation. The safe `nl_gb_fscan` skip passed all four comparison rows but measured 3,572.9 dense and 42,902.6 sparse instructions/op.
 - Reworked the one-byte native path to use the existing ffind scanner on long gaps and switch to a direct batch scan when the next newline is within one word. Pins regenerated. Forced build and comparison/profile validation are next; no performance claim yet.
+
+Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in `par-line-motion`.
