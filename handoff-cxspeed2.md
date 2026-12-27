@@ -356,3 +356,10 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - `nested-defun-read` and `nested-defun-replace` were used for the reader owner, and `nested-parens-check` passed. `anvil-affected` numeric-ID limitations and the `--include` patch are documented above. No new Anvil issue or patch arose in this item.
+
+## Character reader bounds-check reduction WIP
+
+- GNU `src/editfns.c` `char-after`/`char-before` uses the explicit argument position against accessible bounds; current point is not part of that query. Anvil read the source and the runtime helper. The accepted leaf still decoded and validated current point even though this route is entered only for a one-integer argument.
+- Removed that unrelated point decode/check from `nl_gb_char_leaf`, retaining argument validation, BEGV/ZV checks, character read, and fallback for non-integer calls. This is a measured-cost hypothesis based on the owner profile (`nl_gb_char_leaf` 182 instructions/op), not yet a performance claim.
+- Next: regenerate pins, force build, bake dump, run the char row and related regression rows, then compare six shapes against the previous leaf. Revert if any shape regresses by more than 0.3% or any comparison changes.
+- Totals remain 49 rows / 555 cases compared; 48 full-equal rows / 545 equal cases plus `subst-char-in-region` at 9/10; 11 operations fixed, 25 open.
