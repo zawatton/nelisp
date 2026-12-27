@@ -1177,3 +1177,9 @@ gamma delta
 - GNU `calc.el`'s `full-calc` delegates to `calc`, whose startup message calls `substitute-command-keys`. The remaining full-calc match-data sample still differed after loading only the current keymap owner into the old runtime. Added `par-cxcmd1-full-calc-match-data`, which loads the current GNU `calc` and `full-calc` definitions (plus the current keymap formatter owner) into the prebuilt runtime before sweeping; it passes 12/12. This confirms the prebuilt calculator definitions were behind the base.
 - The four-row subset that remained after current keymap-owner loading is now closed: three allout names use their fitting outline fixture and `full-calc` uses current GNU definitions. Focused suite is 295 comparisons, 295 equal, 0 left; full-suite rerun pending this new row.
 - anvil: `nested-defun-read` read GNU `calc` and `full-calc`; `file-create`, `anvil-golden`, and the row runner helped. No tool defect or patch.
+
+## Bounded directory fixture for file cache (2026-12-27)
+
+- GNU `file-cache-add-directory-using-find` calls external `find` for the interactive directory. The sweep's default `/tmp/` made the runtime exceed its limit. Updated `command-sweep--child` to create a fresh empty temporary directory for this command, feed it as the `D` answer, and remove it after execution. This isolates the command in a fitting, bounded directory and resolved the timeout.
+- Added `par-cxcmd1-file-cache-find-empty-dir`; its GNU golden and runtime compare 12/12. The 637-command current-source replay before this fixture had 288 equal, 345 differing, and 4 timeouts; refresh it after the harness change. Focused row count is now 296, with the two most recent rows passing individually; full recheck pending.
+- anvil: `nested-defun-read` read GNU `file-cache-add-directory-using-find`; `file-replace-string`, `file-create`, `anvil-golden`, and the row runner helped. No tool failure or patch.

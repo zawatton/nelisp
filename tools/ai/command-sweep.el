@@ -87,6 +87,7 @@
          (command-sweep--deferred-prompts nil)
          (messages nil)
          (err nil)
+         (directory-fixture nil)
          (buf (get-buffer-create "*command-sweep*"))
          (target (get-buffer-create "*command-sweep-target*"))
          (mode (getenv "COMMAND_SWEEP_MODE")))
@@ -112,6 +113,9 @@
       (setq command-sweep-mode 'text-mode
             command-sweep-minibuffer-answers
             '("*command-sweep-target*" "" "a")))
+    (when (equal name "file-cache-add-directory-using-find")
+      (setq directory-fixture (make-temp-file "cxcmd1-filecache-" t)
+            command-sweep-minibuffer-answers (list directory-fixture)))
     (when (member name '("outlineify-sticky" "outlinify-sticky"
                          "allout-outlinify-sticky"))
       (setq command-sweep-text "* Topic\n"))
@@ -357,6 +361,8 @@
                                 messages))))))))
           (quit (setq err (error-message-string e)))
           (error (setq err (error-message-string e)))))
+      (when (and directory-fixture (file-directory-p directory-fixture))
+        (delete-directory directory-fixture t))
       (dolist (prompt (nreverse command-sweep--deferred-prompts))
         (princ prompt))
       (princ (format "NAME %s\nTEXT %S\nPOINT %S\nMARK %S\nKILL %S\nMESSAGES %S\nMATCH %S\nMODE %S\nVARS %S\nERROR %S\n"
