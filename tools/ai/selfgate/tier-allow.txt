@@ -329,3 +329,8 @@ zlib-decompress-region	r190: callee from the robust1/gnutest3 merges (argument c
 nelisp--tp-cut-end	r191a: new helper of the text-property END-cut repair (2a8a493f6); byte code by default.
 nelisp--insert-file-contents-check	r191a: runs once per file read, before the read; same check as the prelude caller of 424d7bd48.
 nelisp--cc03-collect-runs	deleted; r189 never had it (43bde707a undone by e254f9ed9, rows ind3k and indreg2x)
+cdl-get-file	deleted; emacs -Q of GNU 31.1 does not define it (obsolete/cdl.el is not preloaded)
+cdl-put-region	deleted; emacs -Q of GNU 31.1 does not define it (obsolete/cdl.el is not preloaded)
+pcase--get-macroexpander	r190a: GNU's byte code inside a wrapper (277affeec), so that a file can use the pcase macro it defines; runs at macro expansion only
+nemacs-main--watch-hangup	r190a: called once when a terminal session starts (4608e5ab8)
+emacs-cc-inotify-1--drain	deleted; replaced by the merged file notification lane; its parts (--parse, --event) are native
