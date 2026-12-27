@@ -1,0 +1,10 @@
+;;; par-cxman2-pcase-iteration.el --- pcase iteration calls -*- lexical-binding: t; -*-
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'ERR (car err) (cdr err)))))
+(prin1 (list 'pcase-dolist-normal (let ((out nil)) (pcase-dolist (`(,x . ,_rest) '((1 . a) (2 . b))) (push x out)) (nreverse out)))) (terpri)
+(prin1 (list 'pcase-dolist-edge (let ((out nil)) (pcase-dolist (x nil) (push x out)) out))) (terpri)
+(prin1 (list 'pcase-dolist-wrong (cxman2-capture (lambda () (pcase-dolist (x 17) x))))) (terpri)
+(prin1 (list 'pcase-setq-normal (let (a b) (pcase-setq `(,a ,b) '(1 2)) (list a b)))) (terpri)
+(prin1 (list 'pcase-setq-edge (let (x) (pcase-setq x nil)))) (terpri)
+(prin1 (list 'pcase-setq-wrong (cxman2-capture (lambda () (eval '(pcase-setq x)))))) (terpri)

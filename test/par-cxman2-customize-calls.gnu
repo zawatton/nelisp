@@ -1,0 +1,6 @@
+(custom-variable-normal t)
+(custom-variable-edge nil)
+(custom-variable-wrong nil)
+(customize-set-normal 2)
+(customize-set-edge nil)
+(customize-set-wrong (ERR wrong-type-argument (symbolp 17)))

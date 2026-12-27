@@ -1,0 +1,10 @@
+;;; par-cxman2-if-or.el --- if and or calls -*- lexical-binding: t; -*-
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'ERR (car err) (cdr err)))))
+(prin1 (list 'if-normal (if t 'yes 'no))) (terpri)
+(prin1 (list 'if-edge (if nil 'yes))) (terpri)
+(prin1 (list 'if-wrong (cxman2-capture (lambda () (eval '(if))))) ) (terpri)
+(prin1 (list 'or-normal (or nil 'yes))) (terpri)
+(prin1 (list 'or-edge (or))) (terpri)
+(prin1 (list 'or-value (or nil 0))) (terpri)

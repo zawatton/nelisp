@@ -1,0 +1,12 @@
+(require 'bytecomp)
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk) (error (list 'ERR (car err) (cdr err)))))
+(defun cxman2-compile-defun (form &optional arg)
+  (with-temp-buffer
+    (insert form) (goto-char (point-min))
+    (let ((message-log-max nil))
+      (let ((v (cxman2-capture (lambda () (compile-defun arg)))))
+        (list v (buffer-string))))))
+(prin1 (list 'compile-normal (cxman2-compile-defun "(defun cxman2-cd (x) (+ x 2))"))) (terpri)
+(prin1 (list 'compile-edge (cxman2-compile-defun "nil" t))) (terpri)
+(prin1 (list 'compile-wrong (cxman2-capture (lambda () (compile-defun nil nil))))) (terpri)

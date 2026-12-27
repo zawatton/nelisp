@@ -1,0 +1,6 @@
+(defgroup-normal cxman2-group-one)
+(defgroup-edge cxman2-group-two)
+(defgroup-wrong (ERR error ("Unknown keyword :unknown")))
+(defcustom-normal cxman2-custom-one)
+(defcustom-edge cxman2-custom-two)
+(defcustom-wrong cxman2-custom-bad)

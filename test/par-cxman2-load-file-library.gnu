@@ -1,0 +1,6 @@
+(load-file-normal t)
+(load-file-edge t)
+(load-file-wrong (ERR wrong-type-argument (stringp 17)))
+(load-library-normal t)
+(load-library-edge t)
+(load-library-wrong (ERR wrong-type-argument (stringp 17)))
