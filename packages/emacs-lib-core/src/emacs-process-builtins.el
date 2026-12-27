@@ -458,6 +458,16 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
                       'call-shell-region))))
   (advice-add 'call-shell-region :around
               #'emacs-process-builtins--call-shell-region-arity-advice))
+(defvar emacs-process-builtins--original-start-process-shell-command
+  (and (fboundp 'start-process-shell-command)
+       (symbol-function 'start-process-shell-command)))
+(defun start-process-shell-command (&rest arguments)
+  "Start a program in a subprocess.  Return the process object for it."
+  (unless (= (length arguments) 3)
+    (signal 'wrong-number-of-arguments
+            (list '(3 . 3) (length arguments))))
+  (apply emacs-process-builtins--original-start-process-shell-command arguments))
+
 (provide 'emacs-process-builtins)
 
 
