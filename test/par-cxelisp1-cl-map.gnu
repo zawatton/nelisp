@@ -1,0 +1,10 @@
+(cl-map 'list #'1+ '(1 2 3)) => (2 3 4)
+(cl-map 'vector #'+ '(1 2 3) [10 20]) => [11 22]
+(cl-map 'string #'identity "abc") => "abc"
+(cl-map 'list #'list '(a b c) '(1 2)) => ((a 1) (b 2))
+(cl-map nil #'1+ '(1 2 3)) => nil
+(cl-map 'list #'car '((a . 1) (b . 2))) => (a b)
+(cl-map 'vector #'identity []) => []
+(cl-map 'list #'1+ nil) => nil
+(cl-map 'bad #'identity '(a b)) => (error (error "Unknown type bad"))
+(cl-map 'list #'identity '(a . b)) => (error (wrong-type-argument listp b))
