@@ -112,7 +112,9 @@ message line to stderr, whatever the text is."
 (unless (fboundp 'translate-region-internal)
   (defun translate-region-internal (start end table)
     "Translate characters between START and END according to TABLE; return count changed."
-    ;; editfns.c validate_region accepts the bounds in either order.
+    ;; editfns.c validate_region takes markers, and either order.
+    (when (markerp start) (setq start (marker-position start)))
+    (when (markerp end) (setq end (marker-position end)))
     (when (and (integerp start) (integerp end) (> start end))
       (setq start (prog1 end (setq end start))))
     (unless (and (integerp start) (integerp end)
@@ -147,16 +149,20 @@ message line to stderr, whatever the text is."
                 (setq checked t))
               (let ((props (text-properties-at pos)) (inhibit-read-only t)
                     (inhibit-modification-hooks t))
-                (goto-char pos) (delete-char 1)
+                ;; Insert first, then delete, so that a marker after the
+                ;; old character stays after the new one.
+                (goto-char pos)
                 (if (vectorp new)
                     (let ((added (1- (length new))))
                       (insert (concat new))
+                      (delete-char 1)
                       (set-text-properties pos (point) props)
                       (when (> saved pos) (setq saved (+ saved added)))
                       ;; The count is of the characters put in.
                       (setq end (+ end added) pos (+ pos added)
                             count (+ count added)))
                   (insert new)
+                  (delete-char 1)
                   (set-text-properties pos (1+ pos) props)))
               (when (fboundp 'emacs-buffer-builtins--run-change-hook)
                 (emacs-buffer-builtins--run-change-hook

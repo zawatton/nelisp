@@ -523,3 +523,4 @@ nelisp-casetab--modify-syntax-entry
 nelisp-unicode-syntax
 nlre--provider-char-syntax
 syntax-class
+nelisp--lock-attacker

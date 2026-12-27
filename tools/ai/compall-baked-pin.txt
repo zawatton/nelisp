@@ -842,7 +842,7 @@ emacs-redisplay--line-end-cut-p
 emacs-cc-inotify-1--add-watch
 emacs-cc-inotify-1--close
 emacs-cc-inotify-1--descriptor-p
-emacs-cc-inotify-1--drain
+emacs-cc-inotify-1-drain
 emacs-cc-inotify-1--errstr
 emacs-cc-inotify-1--event
 emacs-cc-inotify-1--mask
@@ -1033,3 +1033,9 @@ set-syntax-table
 standard-syntax-table
 emacs-keymap--may-remap-p
 emacs-keymap--remapped
+files--inserted-chars
+files--decode-inserted
+emacs-command-loop--auto-save-idle-delay
+emacs-command-loop-auto-save-interval-check
+emacs-command-loop--auto-save-ready-p
+emacs-command-loop-builtins--shut-down

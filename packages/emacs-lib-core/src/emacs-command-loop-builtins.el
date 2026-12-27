@@ -63,6 +63,26 @@
       (get symbol 'emacs-stub-bulk)
       (not (fboundp symbol))))
 
+(defun emacs-command-loop-builtins--shut-down ()
+  "Auto-save, unlock the files and forget the session list, as emacs.c does.
+This is a deliberate exit, so no later session has anything to recover
+from the list."
+  (unless noninteractive
+    (condition-case nil
+        (progn
+          (when (fboundp 'do-auto-save)
+            (do-auto-save t))
+          (when (fboundp 'unlock-buffer)
+            (dolist (buffer (buffer-list))
+              (with-current-buffer buffer
+                (when (and (buffer-file-name) (buffer-modified-p))
+                  (unlock-buffer)))))
+          (when (stringp (bound-and-true-p auto-save-list-file-name))
+            (let ((list-file (expand-file-name auto-save-list-file-name)))
+              (when (file-exists-p list-file)
+                (delete-file list-file)))))
+      (error nil))))
+
 (defun emacs-command-loop-kill-emacs (&optional exit-code restart)
   "Restore terminal input and terminate standalone NeLisp.
 EXIT-CODE and RESTART follow GNU's (kill-emacs &optional ARG RESTART)
@@ -87,6 +107,7 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
                ((error quit)
                 (message "Error in kill-emacs-hook (%S): %S" function err)))
              nil)))
+      (emacs-command-loop-builtins--shut-down)
       (when (fboundp 'terminal-raw-mode-leave) (terminal-raw-mode-leave)))
     (if (fboundp 'nelisp--exit-process)
         (nelisp--exit-process code)

@@ -158,14 +158,14 @@ A non-nil CURRENT-ONLY argument means save only current buffer."
                   (when (emacs-cc-fileio-1--auto-save-buffer
                          no-message (not saved))
                     (setq saved t))))))))
-      (setq emacs-cc-fileio-1--last-auto-save num-nonmacro-input-events)
+      (setq emacs-cc-fileio-1-last-auto-save num-nonmacro-input-events)
       (when (and saved (not no-message))
         (if old-message
             (progn (sit-for 1) (message "%s" old-message))
           (message "Auto-saving...done"))))
     nil))
 
-(defvar emacs-cc-fileio-1--last-auto-save 0
+(defvar emacs-cc-fileio-1-last-auto-save 0
   "`num-nonmacro-input-events' at the last auto-save.")
 
 (unless (fboundp 'file-acl)
