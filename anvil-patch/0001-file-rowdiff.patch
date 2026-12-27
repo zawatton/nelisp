@@ -1,0 +1,107 @@
+diff --git a/anvil-file.el b/anvil-file.el
+index 86a7479..c1e768b 100644
+--- a/anvil-file.el
++++ b/anvil-file.el
+@@ -429,6 +429,49 @@ out CR-only decoding.  Reject as soon as every possible page exceeds CAP."
+ 
+ ;;;; --- file: read ---------------------------------------------------------
+ 
++(defun anvil-file-rowdiff (left right &optional max-diffs)
++  "Compare line-oriented LEFT and RIGHT files and return only differing rows.
++MAX-DIFFS bounds returned rows (default 20).  Missing lines use :missing.
++The result is a plist with :equal, :left-lines, :right-lines, :different,
++:diffs and :omitted fields."
++  (let* ((limit (if max-diffs
++                   (max 1 (truncate (if (numberp max-diffs) max-diffs
++                                    (string-to-number max-diffs))))
++                 20))
++         (left-path (anvil--prepare-path left))
++         (right-path (anvil--prepare-path right))
++         (left-lines (with-temp-buffer
++                       (anvil--insert-file left-path)
++                       (let ((lines (split-string (buffer-string) "\n" nil)))
++                         (if (and lines (equal (car (last lines)) ""))
++                             (butlast lines) lines))))
++         (right-lines (with-temp-buffer
++                        (anvil--insert-file right-path)
++                        (let ((lines (split-string (buffer-string) "\n" nil)))
++                          (if (and lines (equal (car (last lines)) ""))
++                              (butlast lines) lines))))
++         (length-max (max (length left-lines) (length right-lines)))
++         (different 0) (diffs nil) (index 0))
++    (while (< index length-max)
++      (let* ((left-present (< index (length left-lines)))
++             (right-present (< index (length right-lines)))
++             (left-line (and left-present (nth index left-lines)))
++             (right-line (and right-present (nth index right-lines))))
++        (unless (and left-present right-present (equal left-line right-line))
++          (setq different (1+ different))
++          (when (< (length diffs) limit)
++            (push (list :line (1+ index)
++                        :left (if left-present left-line :missing)
++                        :right (if right-present right-line :missing))
++                  diffs)))
++        (setq index (1+ index))))
++    (list :equal (= different 0)
++          :left-lines (length left-lines)
++          :right-lines (length right-lines)
++          :different different
++          :diffs (nreverse diffs)
++          :omitted (max 0 (- different limit)))))
++
+ (defun anvil-file-read (path &optional offset limit)
+   "Read file PATH and return its content as a string.
+ OFFSET is the 0-based line offset to start from (default 0).
+@@ -2864,6 +2907,16 @@ positive integer limit to read a specific page."
+    :read-only t
+    :server-id anvil-file--server-id)
+ 
++  (anvil-server-register-tool
++   #'anvil-file-rowdiff
++   :id "file-rowdiff"
++   :intent '(file-read diff)
++   :layer 'dev
++   :description
++   "Compare two line-oriented output files. Returns only differing 1-based rows, with a bounded diff list and counts; missing lines are marked :missing. Useful for comparing batch/runtime parity output."
++   :read-only t
++   :server-id anvil-file--server-id)
++
+   (anvil-server-register-tool
+    #'anvil-file--tool-read-delta
+    :id "file-read-delta"
+@@ -3039,6 +3092,7 @@ restricts edits to substrings matching the pattern.  Returns plist with
+   (anvil-server-unregister-tool "file-delete-lines" anvil-file--server-id)
+   (anvil-server-unregister-tool "file-read" anvil-file--server-id)
+   (anvil-server-unregister-tool "file-read-delta" anvil-file--server-id)
++  (anvil-server-unregister-tool "file-rowdiff" anvil-file--server-id)
+   (anvil-server-unregister-tool "file-outline" anvil-file--server-id)
+   (anvil-server-unregister-tool "file-append" anvil-file--server-id)
+   (anvil-server-unregister-tool "file-batch" anvil-file--server-id)
+diff --git a/tests/anvil-file-test.el b/tests/anvil-file-test.el
+index d7d2cad..3b8b69b 100644
+--- a/tests/anvil-file-test.el
++++ b/tests/anvil-file-test.el
+@@ -79,6 +79,23 @@ BINDINGS is a `let' binding list for delta-cache defcustoms."
+ 
+ ;;;; --- json-object-add ------------------------------------------------------
+ 
++(ert-deftest anvil-file-test-rowdiff-bounds-output-and-marks-missing-lines ()
++  "Row diffs report only changed positions and bound returned detail."
++  (let ((left (make-temp-file "anvil-rowdiff-left-" nil ".txt"))
++        (right (make-temp-file "anvil-rowdiff-right-" nil ".txt")))
++    (unwind-protect
++        (progn
++          (with-temp-file left (insert "same\nold\nlast\n"))
++          (with-temp-file right (insert "same\nnew\nlast\nextra\n"))
++          (let ((result (anvil-file-rowdiff left right "1")))
++            (should-not (plist-get result :equal))
++            (should (= 2 (plist-get result :different)))
++            (should (= 1 (plist-get result :omitted)))
++            (should (equal '((:line 2 :left "old" :right "new"))
++                           (plist-get result :diffs)))))
++      (delete-file left)
++      (delete-file right))))
++
+ (ert-deftest anvil-file-test-json-add-empty-object ()
+   "Add pairs to an empty JSON object."
+   (anvil-file-test--with-tmp
