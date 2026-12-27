@@ -634,3 +634,6 @@ Dotted-form stress follow-up: changed `nl_stash_invalid_function` to place the o
 
 
 Current continuation count update: the 10-case dotted-call row is now 10/10 on the successfully rebuilt dynamic binary, adding 10 comparisons, 10 equal, and one owner fix to the prior 1086/1085/1 continuation tally. Updated tally is 1096 compared, 1095 equal, 1 left, 5 owner fixes (row groups overlap and this remains a focused continuation tally, not the full API census). A second source change preserves the original form pointer in error data; it did not change the finite row outputs. The first next actionable independent area is the remaining requested public-name coverage, since the current focused sweep has no additional requested-library mismatches beyond `seq-mapn` and the closure design group.
+
+
+Anvil hang diagnostic on the cyclic designator: `/tmp/anvil-dev/bin/anvil-hang --method proc` produced no readable frames in all three samples; `--method gdb` could not run because gdb is not installed. The CLI is present in the Anvil checkout but not on setup PATH, so I invoked it by absolute path. This did not locate the runtime loop. No patch was written: the missing gdb executable is an environment capability, and proc sampling already reports its limitation.
