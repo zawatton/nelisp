@@ -968,3 +968,6 @@ Added `par-cxelisp1-gv-get` with 12 guarded calls for symbol, `car`/`cdr`, `aref
 
 
 Added `par-cxelisp1-gv-deref` with 12 guarded forms covering references to symbols, list cells, vectors, and strings; setter updates; repeated dereferences; and malformed references. Each form compares macroexpansion, interpreted behavior, and byte-compiled behavior. Read GNU `gv-deref`; stable golden, direct rowdiff 12/12, and selfgate 12/12. Focused tally: 2631 compared, 2599 equal, 32 left, 20 owner fixes. Next: continue the public `gv` and other requested-library names.
+
+
+Added `par-cxelisp1-gv-define-expander` with 10 forms comparing normalized expansion and interpreted/byte-compiled behavior of a custom `gv-define-expander` for `setf`, `cl-incf`, `cl-callf`, `gv-ref`, `gv-deref`, and `cl-shiftf`. Cases include once-only index evaluation and invalid bounds. Removed an invalid-arity probe whose diagnostic printed source-dependent byte-code metadata. Stable golden, direct rowdiff and selfgate pass 10/10. Focused tally: 2641 compared, 2609 equal, 32 left, 20 owner fixes. Next: continue the remaining `gv` and requested-library names.
