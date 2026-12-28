@@ -3877,11 +3877,8 @@ records every character on its own (undo.c record_change), unless NOUNDO."
       (fboundp 'nelisp--write-stdout-bytes)))
 
 (when (emacs-buffer-builtins--install-subst-char-in-region-p)
-  (defun subst-char-in-region (&rest args)
-    (unless (and (<= 4 (length args)) (<= (length args) 5))
-      (signal 'wrong-number-of-arguments
-              (list 'subst-char-in-region (length args))))
-    (apply #'emacs-buffer-builtins-subst-char-in-region args)))
+  (defalias 'subst-char-in-region
+    #'emacs-buffer-builtins-subst-char-in-region))
 
 (when (emacs-buffer-builtins--install-function-p 'delete-char)
   (defun delete-char (n &optional killflag)
@@ -4859,31 +4856,6 @@ do: not at all under `inhibit-modification-hooks', which they bind to t."
                  (funcall orig start end fromchar tochar noundo))
           (emacs-buffer-builtins--run-change-hook
            'after-change-functions first (1+ last) (- (1+ last) first)))))))
-
-(defun emacs-buffer-builtins--checked-char-motion (native &rest args)
-  "Call NATIVE after applying GNU's fixnum check to its optional count."
-  (let ((n (car args)))
-    (when (and args n (not (fixnump n)))
-      (signal 'wrong-type-argument (list 'fixnump n))))
-  (apply native args))
-(defun emacs-buffer-builtins--checked-subr-arity (name native &rest args)
-  "Call NATIVE and report GNU's symbol-based arity error for NAME."
-  (condition-case nil
-      (apply native args)
-    (wrong-number-of-arguments
-     (signal 'wrong-number-of-arguments (list name (length args))))))
-
-(when (emacs-buffer-builtins--standalone-p)
-  (defun emacs-buffer-builtins--checked-function-arity (native &rest args)
-  (condition-case nil
-      (apply native args)
-    (wrong-number-of-arguments
-     (signal 'wrong-number-of-arguments (list (func-arity native) (length args))))))
-
-  (when (and (emacs-buffer-builtins--standalone-p) (fboundp 'string-replace))
-  (fset 'string-replace
-        (apply-partially #'emacs-buffer-builtins--checked-function-arity
-                         (symbol-function 'string-replace)))))
 
 (unless (fboundp 'clone-indirect-buffer)
 (defun clone-indirect-buffer (newname display-flag &optional norecord)
