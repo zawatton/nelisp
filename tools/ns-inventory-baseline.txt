@@ -1784,7 +1784,7 @@ pinned-collision ns-collision-divergent	bolp	packages/emacs-lib-core/src/emacs-l
 pinned-collision ns-collision-divergent	boundp	packages/emacs-lib-core/src/emacs-cc-variable-alias-1.el packages/emacs-lib-core/src/emacs-parity-makunbound.el	8d72022953e0
 pinned-collision ns-collision-divergent	buffer-list	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	b5797341aa7f
 pinned-collision ns-collision-divergent	buffer-local-value	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	6e41b38f8e9e
-pinned-collision ns-collision-divergent	buffer-local-variables	packages/emacs-lib-core/src/emacs-cc-census-buffer-w101.el scripts/nelisp-stdlib-prelude.el	295a5959f03a
+pinned-collision ns-collision-divergent	buffer-local-variables	packages/emacs-lib-core/src/emacs-cc-census-buffer-w101.el scripts/nelisp-stdlib-prelude.el	f79dec270d79
 pinned-collision ns-collision-divergent	buffer-modified-p	packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	bf1c75daf665
 pinned-collision ns-collision-divergent	buffer-modified-tick	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	640492e086c5
 pinned-collision ns-collision-divergent	buffer-name	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	fc2248bdd071
@@ -1907,7 +1907,7 @@ pinned-collision ns-collision-divergent	get-advertised-calling-convention	packag
 pinned-collision ns-collision-divergent	get-buffer-process	lisp/nelisp-process-buffer.el packages/emacs-lib-core/src/emacs-cc-census-process-w401.el	29e308a48861
 pinned-collision ns-collision-divergent	get-buffer-window	packages/emacs-lib-core/src/emacs-server-client-polyfills.el packages/emacs-lib-core/src/emacs-window-builtins.el	33ac45ebfc4f
 pinned-collision ns-collision-divergent	get-char-property-and-overlay	packages/emacs-lib-core/src/emacs-cc-char-boundaries-1.el scripts/nelisp-stdlib-prelude.el	9f0afc21b65d
-pinned-collision ns-collision-divergent	get-pos-property	packages/emacs-lib-core/src/emacs-cc-editfns-1.el scripts/nelisp-stdlib-prelude.el	52a146b1821b
+pinned-collision ns-collision-divergent	get-pos-property	packages/emacs-lib-core/src/emacs-cc-editfns-1.el scripts/nelisp-stdlib-prelude.el	18c7d0f1a257
 pinned-collision ns-collision-divergent	get-scratch-buffer-create	packages/emacs-lib-core/src/emacs-server-client-polyfills.el packages/emacs-lib-core/src/emacs-special-buffers.el	1308097824b0
 pinned-collision ns-collision-divergent	goto-char	packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	21e3e270c151
 pinned-collision ns-collision-divergent	help-function-arglist	packages/emacs-lib-core/src/emacs-help.el packages/emacs-lib-core/src/emacs-stub.el	25b12426f1a6
@@ -2078,7 +2078,7 @@ pinned-collision ns-collision-divergent	string-search	lisp/nelisp-stdlib-plist-s
 pinned-collision ns-collision-divergent	string-split	packages/emacs-lib-core/src/emacs-string.el scripts/nelisp-stdlib-prelude.el	09e6a42eb2b1
 pinned-collision ns-collision-divergent	string-to-number	lisp/nelisp-stdlib-plist-str.el scripts/nelisp-stdlib-prelude.el	757ff57c3af0
 pinned-collision ns-collision-divergent	string-to-syntax	packages/emacs-lib-core/src/emacs-syntax-table.el scripts/nelisp-stdlib-prelude.el	ba327ca575b8
-pinned-collision ns-collision-divergent	subst-char-in-region	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	f40f87d7ddad
+pinned-collision ns-collision-divergent	subst-char-in-region	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	97afc6b1e06c
 pinned-collision ns-collision-divergent	substitute-command-keys	lisp/nelisp-substitute-command-keys.el packages/emacs-lib-core/src/emacs-mode-builtins.el	f6ede595dee6
 pinned-collision ns-collision-divergent	switch-to-buffer-preserve-window-point	packages/emacs-lib-core/src/emacs-fileio.el packages/emacs-lib-core/src/emacs-server-client-polyfills.el	8ce9a7133666
 pinned-collision ns-collision-divergent	sxhash	lisp/nelisp-stdlib.el packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	367685e5d090
@@ -2433,7 +2433,7 @@ pinned-collision ns-collision-divergent	after-init-time	packages/emacs-lib-core/
 pinned-collision ns-collision-divergent	all-completions	packages/emacs-lib-core/src/emacs-minibuffer-builtins.el scripts/nelisp-stdlib-prelude.el	fda29cf061ab
 pinned-collision ns-collision-divergent	auto-save-timeout	packages/emacs-lib-core/src/emacs-c-vars-gnu.el scripts/nelisp-stdlib-prelude.el	555787825a1b
 pinned-collision ns-collision-divergent	backward-char	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub-bulk.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	871acce121ae
-pinned-collision ns-collision-divergent	backward-prefix-chars	packages/emacs-lib-core/src/emacs-cc-syntax-1.el scripts/nelisp-stdlib-prelude.el	c3920d097b8c
+pinned-collision ns-collision-divergent	backward-prefix-chars	packages/emacs-lib-core/src/emacs-cc-syntax-1.el scripts/nelisp-stdlib-prelude.el	aa81a3fa40e0
 pinned-collision ns-collision-divergent	bound-and-true-p	packages/emacs-lib-core/src/emacs-bindings-gnu.el packages/emacs-lib-core/src/emacs-stub.el	a2f94bb575fd
 pinned-collision ns-collision-divergent	buffer-base-buffer	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el	acdca5b50e45
 pinned-collision ns-collision-divergent	buffer-chars-modified-tick	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	0499e8210052
@@ -2544,7 +2544,7 @@ pinned-collision ns-collision-divergent	frame-scroll-bar-width	packages/emacs-li
 pinned-collision ns-collision-divergent	fringe-indicator-alist	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-parity-vars3.el	4b1d07581055
 pinned-collision ns-collision-divergent	gc-cons-threshold	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-vars.el	3dd7c124b832
 pinned-collision ns-collision-divergent	generate-new-buffer	packages/emacs-lib-core/src/emacs-server-client-polyfills.el scripts/nelisp-stdlib-prelude.el	2a2e27a30bf3
-pinned-collision ns-collision-divergent	get-buffer	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	f3ceb08a0df9
+pinned-collision ns-collision-divergent	get-buffer	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	af88fc9f37f1
 pinned-collision ns-collision-divergent	get-buffer-create	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	32c60f7034ac
 pinned-collision ns-collision-divergent	get-char-property	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	7c460e4ee140
 pinned-collision ns-collision-divergent	get-text-property	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	2e2de26b91bf
