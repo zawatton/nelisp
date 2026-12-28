@@ -3013,18 +3013,19 @@ Return an edit plist.  A zero-width range returns a no-op plist with
   "Return whether POSITION has word syntax, reusing CHAR when supplied."
   (when (and emacs-edit--word-pending (>= position emacs-edit--word-pending))
     (setq emacs-edit--word-pending (nelisp--syntax-propertize-step position)))
-  (let* ((entry (and (fboundp 'syntax-after)
-                     ;; Without syntax-table text properties the entry is the
-                     ;; table's, which `char-syntax' reads more cheaply.
-                     (or (not (boundp 'parse-sexp-lookup-properties))
-                         parse-sexp-lookup-properties)
-                     (syntax-after position)))
-         (syntax (if (consp entry)
-                     (aref " .w_()'\"$\\/<>@!|" (logand (car entry) 255))
-                   (char-syntax (or char (char-after position))))))
-    (or (eq syntax ?w)
-        (and (boundp 'words-include-escapes) words-include-escapes
-             (memq syntax '(?\\ ?/))))))
+  (if (and (not enable-multibyte-characters)
+           (>= (or char (char-after position)) 128))
+      nil
+    (let* ((entry (and (fboundp 'syntax-after)
+                       (or (not (boundp 'parse-sexp-lookup-properties))
+                           parse-sexp-lookup-properties)
+                       (syntax-after position)))
+           (syntax (if (consp entry)
+                       (aref " .w_()'\"$\\/<>@!|" (logand (car entry) 255))
+                     (char-syntax (or char (char-after position))))))
+      (or (eq syntax ?w)
+          (and (boundp 'words-include-escapes) words-include-escapes
+               (memq syntax '(?\\ ?/)))))))
 
 (defvar word-combining-categories
   '((nil . ?^) (?^) (?C . ?H) (?C . ?K))

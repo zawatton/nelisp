@@ -1,6 +1,6 @@
 # cxdef1 handoff
 
-Compared: 9/11 numbered items. Equal: 3. Fixed: 4 runtime behaviors. Left: 4.
+Compared: 10/11 numbered items. Equal: 3. Fixed: 5 runtime behaviors. Left: 3.
 
 Items 1–2 and 6 matched the refreshed prebuilt runtime; items 3–5 and 7 have focused GNU goldens and runtime fixes. Item 4 is fixed in `nlre--compile-pattern` and `nlre--posix-class-p`: custom-table upper/lower classes retain a case image in the 20-pattern recency window, and custom-table native class programs decline to the Lisp matcher. The new row checks reuse, eviction after 20 patterns, adjacent class cases, and an invalid-regexp error.
 
@@ -25,3 +25,6 @@ Anvil notes: the first broad ERT run after item 7 exposed 37/58 failures from an
 Item 8, regexp-size-limit: reproduced GNU's `Regular expression too big` on 32,505 repeated ASCII literals (32,504 succeeds). Added `par-cxdef1-regexp-size-limit` and a boundary guard for plain ASCII literals, so the entry example and adjacent limits now match. The full item still needs the design above: patterns with escapes, repetitions, and multibyte text can expand differently in GNU's 32,768-byte compiled buffer.
 
 Next: item 9, `forward-word-unibyte-high-byte`.
+Item 9, forward-word-unibyte-high-byte: GNU `src/syntax.c:scan_words` fetches unibyte bytes through its multibyte classifier; high bytes do not become word constituents from the syntax table. NeLisp's Lisp fallback now treats bytes >=128 as nonword only in unibyte buffers. Added `par-cxdef1-forward-word-unibyte-high-byte` for a high-byte separator, backward boundary, ASCII and multibyte neighbors, and an argument type error. Parity passes; forward-word ERT 6/6 passes. Callgrind rows after change: rxsb 2,708,955; rxla 3,231; rmj 7,773,863; rxscan-lines 39,357,501; fbcf 902.
+
+Next: item 10, `regexp-nonascii-class-wide-image`.

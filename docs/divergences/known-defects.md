@@ -101,11 +101,6 @@ In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, Ne
 
 `insert-file-contents` of a byte range that cuts a multibyte character detects a coding system for the fragment in GNU Emacs; NeLisp decodes it as UTF-8.
 
-### forward-word-unibyte-high-byte
-
-Cause: the NeLisp word scanner classifies unibyte high bytes through character syntax; GNU 31.1 `src/character.c`/`src/syntax.c` scans raw bytes as nonword in unibyte buffers.
-Function: `emacs-edit--forward-word-native` and its Lisp fallback in `packages/emacs-lib-core/src/emacs-edit-builtins.el`.
-Redesign: add byte-aware classification only for unibyte scans and validate forward/backward boundaries; benchmark native word movement to keep ASCII hot-path instruction counts unchanged.
 ### libxml-parsing-missing
 
 `(libxml-parse-html-region (point-min) (point-max))` and `libxml-parse-xml-region` are not defined: the runtime links no libxml2. Tests of eww that render HTML are skipped.
