@@ -3,7 +3,9 @@
 
 ### GNU-CL-METHOD-QUALIFIERS
 
-`cl-defmethod` will retain custom qualifiers at expansion and let `cl-generic-combine-methods` determine their meaning. [GNU Emacs 31.1 cl-generic.el:567–574,595–598](https://github.com/emacs-mirror/emacs/blob/emacs-31.1/lisp/emacs-lisp/cl-generic.el#L567-L598)
+GNU `cl-generic.el` collects qualifier forms and passes them to `cl-generic-define-method`; `cl-generic-combine-methods` decides their meaning. NeLisp `cl-defmethod` in `lisp/nelisp-cl-macros.el` rejects unknown qualifiers and stores only one `:combinator`.
+
+Proposed design: retain the full qualifier list in method metadata and pass it to an extensible combination step during dispatch, so custom `cl-generic-combine-methods` methods can define behavior.
 
 ### GNU-NETWORK-PEER-METADATA
 
