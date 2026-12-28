@@ -76,6 +76,10 @@ Proposed design: in that failure branch only, canonicalize a subr callable to it
 
 `(make-byte-code "zz" "a" [1 2] 1)` signals `Invalid byte-code object` in GNU. NeLisp returns an object.
 
+Cause: the exposed make-byte-code primitive accepts malformed fields; GNU src/alloc.c:Fmake_byte_code rejects non-unibyte code strings, non-vectors, and non-natural stack depth before constructing the object.
+Function: the primitive make-byte-code; there is no editable primitive implementation in this repository.
+Proposed design: put GNU's argument predicate in the primitive constructor. A Lisp guard would wrap a primitive and miss direct native calls, so this needs an owner decision about the native primitive owner/source.
+
 ### watcher-where-after-let-of-automatic-local
 
 Unwinding a `let` of the default value of a watched, automatically buffer-local variable passes the current buffer as WHERE. GNU passes nil.
