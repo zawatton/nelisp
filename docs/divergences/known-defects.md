@@ -89,9 +89,9 @@ The native `insert` accepts an integer past the last character: `(insert 4194304
 
 ### insert-read-only-between-arguments
 
-`(insert (propertize "ab" 'read-only t) "cd")` returns normally. GNU Emacs checks before each argument and signals `text-read-only` for `"cd"`; NeLisp checks once before the first.
+GNU `insdel.c` calls `prepare_to_modify_buffer_1` for every inserted argument; that verifies read-only intervals including the preceding character at an insertion boundary. `lisp/nelisp-stdlib-misc.el` loops over arguments and calls the single-string `nelisp-insert`, whose native path misses that interval check.
 
-
+A fix that rechecks each argument in Lisp adds work to the hot insertion path and will not match GNU interval semantics (overlays, boundaries, and hooks). Proposed design: add a native multi-argument insert operation using the same per-argument interval validation and change notification path, then route `insert` through it.
 ### labeled-restriction-widen
 
 In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, NeLisp's `widen` removes the labeled restriction and answers `(1 7)` for a buffer of six characters; GNU Emacs answers `(2 4)`.
