@@ -77,7 +77,7 @@ Unwinding a `let` of the default value of a watched, automatically buffer-local 
 GNU `print.c` dispatches on `PVEC_CHAR_TABLE` and emits `#^[...]`. NeLisp's `nelisp--prn-to-string` dispatches through `emacs-char-table-p`, then generic `vectorp`; the current value representation classifies the table as a vector. Fixing this requires the planned distinct char-table value tag and printer dispatch. Leave until that representation change. Example: `(format "%s" (make-char-table 'x))`.
 ### insert-bad-character
 
-The native `insert` accepts an integer past the last character: `(insert 4194304)` inserts a raw byte where GNU Emacs signals `(wrong-type-argument char-or-string-p 4194304)`, and `(insert -1)` signals `characterp` instead of `char-or-string-p`. With change hooks set, the wrapper signals GNU's error.
+GNU `editfns.c`'s `general_insert_function` checks `CHARACTERP` or `STRINGP` and signals `char-or-string-p`; NeLisp's direct native `insert` path exposes `characterp` for invalid integers. The relevant NeLisp entry is `files--insert-strings` calling the retained primitive. Proposed design: fix the primitive's invalid-integer error path without adding a Lisp `&rest` wrapper or changing valid-character insertion. Defer until that native path can be changed and measured. Example: `(insert 4194304)`.
 
 ### insert-read-only-between-arguments
 
