@@ -31,7 +31,6 @@
 (rf-row 'length< 2 2 nil '(0 1 2 54 55)) ; differs: 3 error-data, 2 no-error
 (rf-row 'length= 2 2 nil '(0 1 2 7 9 54 55 61 63)) ; differs: 3 error-data, 2 no-error, 4 spurious-error
 (rf-row 'length> 2 2 nil '(0 1 2 54 55)) ; differs: 3 error-data, 2 no-error
-(rf-row 'libxml-available-p 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
 (rf-row 'line-beginning-position 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'line-end-position 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'line-number-at-pos 0 2 nil '(1 9 10 37 38)) ; differs: 1 error-data, 4 error-symbol

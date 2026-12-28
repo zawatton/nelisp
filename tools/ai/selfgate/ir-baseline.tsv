@@ -573,3 +573,4 @@ replace-range	3000	26053	verify
 fill-paragraphs	40	2699415	verify
 # pipereply: one eight-byte reply of cat, per round trip
 pipe-reply	1000	401666	verify
+first-odd-write	1	5270658	verify

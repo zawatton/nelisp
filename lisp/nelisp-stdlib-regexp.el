@@ -8491,8 +8491,12 @@ positions of the match.  Returns nil, leaving the caps unspecified, if none."
 	   (nlre--last-buffer nlre--last-buffer))
 	(nlre--re-search-backward regexp bound noerror count))
     (setq count (or count 1))
-    (unless (integerp count)
-      (signal 'wrong-type-argument (list 'integerp count)))
+    ;; GNU `search_command': COUNT, then REGEXP, then BOUND.  The native
+    ;; word builtin falls back here for anything which is not a string.
+    (unless (fixnump count)
+      (signal 'wrong-type-argument (list 'fixnump count)))
+    (unless (stringp regexp)
+      (signal 'wrong-type-argument (list 'stringp regexp)))
     (if (= count 0) (nlre--re-search-forward-lisp regexp bound noerror 0)
       (when (and bound (markerp bound))
 	(setq bound (nlre--marker-bound bound)))

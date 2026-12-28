@@ -989,8 +989,12 @@ This is GNU buffer.c's `restore_buffer_modified_p'."
 Read only that part where the system allows it: a part of a large file
 must not cost as much as the file."
   (let* ((mode (files--stat-field filename files--stat-off-mode))
-         (size (and mode (= (logand mode #o170000) #o100000)
-                    (nelisp--syscall-stat-field filename files--stat-off-size)))
+         ;; A device or a pipe has no size: with TO read only that much,
+         ;; since /dev/zero has no end at all.
+         (size (cond ((null mode) nil)
+                     ((= (logand mode #o170000) #o100000)
+                      (nelisp--syscall-stat-field filename files--stat-off-size))
+                     ((/= (logand mode #o170000) #o040000) to)))
          (reader (cond ((not (and size (fboundp 'ptr-read-bytes))) nil)
                        ((eq system-type 'windows-nt)
                         (and (fboundp 'nelisp-native-windows-wide) #'files--read-range-windows))
@@ -1318,15 +1322,22 @@ renaming, local-variable resets and hooks), which callers such as
   "Return the line-end type of TEXT as GNU's `detect_eol' sees it.
 The value is `dos', `mac', `unix' (LF seen, or LF mixed with other kinds)
 or nil when TEXT has no line end at all.  When the first LF is a bare one,
-the normal case, only the first line is read.  Otherwise a CR in TEXT costs
-at most three more scans; nothing loops per line.  Like GNU the answer depends only on
-which kinds of line end occur: a bare LF together with CR or CRLF gives
-`unix', CR together with CRLF gives `dos' (stray CRs are tolerated)."
+the normal case, only the first line is read.  Otherwise scan later LF
+positions directly, avoiding a regexp scan of all-CRLF files."
   (let ((lf (string-search "\n" text)))
     (cond
      ((and lf (or (= lf 0) (/= (aref text (1- lf)) ?\r))) 'unix)
      ((and (null lf) (not (string-search "\r" text))) nil)
-     ((string-match-p "[^\r]\n" text) 'unix)
+     ((and lf
+           (let ((pos (string-search "\n" text (1+ lf)))
+                 bare)
+             (while (and pos (not bare))
+               (unless (= (aref text (1- pos)) ?\r)
+                 (setq bare t))
+               (unless bare
+                 (setq pos (string-search "\n" text (1+ pos)))))
+             bare))
+      'unix)
      (lf 'dos)
      (t 'mac))))
 
@@ -1456,6 +1467,10 @@ the whole accessible buffer is decoded.  Return the new count."
 
 (defun files--insert-file-contents-1 (filename visit beg end replace)
   "Insert FILENAME for `insert-file-contents' when no handler applies."
+  ;; insert-fileio.c: readability, the offsets, and a start position in
+  ;; something other than a regular file.  A visit keeps its own order.
+  (when (and (not visit) (fboundp 'nelisp--insert-file-contents-check))
+    (nelisp--insert-file-contents-check filename beg end))
   (dolist (offset (list beg end))
     (when (and offset
                (not (and (numberp offset) (>= offset 0)
@@ -1852,7 +1867,10 @@ are those of `write-region'."
                               coding (files--coding-eol other))))
             (setq coding (save-restriction
                            (unless start (widen))
-                           (funcall safe from to coding nil filename))))
+                           (if (fboundp 'emacs-cc-coding-6-select-safe)
+                               (emacs-cc-coding-6-select-safe
+                                safe from to coding filename)
+                             (funcall safe from to coding nil filename)))))
           (when coding (check-coding-system coding)))
         (unless default
           (setq coding (files--coding-with-eol
@@ -2090,8 +2108,22 @@ that buffer's.  A nil START, the whole buffer, reaches them as nil:
         (if handler
             (funcall handler 'write-region
                      start end filename append visit lockname mustbenew)
-          (files--write-region-1 start end filename append visit lockname
-                                 mustbenew))))))
+          (if (and files--native-write-region
+                   (null start)
+                   (null end)
+                   (null visit)
+                   (not (integerp append))
+                   ;; The native writer converts nothing: UTF-8 with LF only.
+                   (memq (or coding-system-for-write buffer-file-coding-system)
+                         '(nil utf-8 utf-8-unix prefer-utf-8 prefer-utf-8-unix))
+                   (not (and (boundp 'write-region-annotate-functions)
+                             write-region-annotate-functions))
+                   (not (and (boundp 'write-region-post-annotation-function)
+                             write-region-post-annotation-function)))
+              (funcall files--native-write-region
+                       start end filename append visit lockname mustbenew)
+            (files--write-region-1 start end filename append visit lockname
+                                   mustbenew)))))))
 
 
 (defun files--current-buffer-if-available ()

@@ -1,0 +1,284 @@
+# Primitive speed census, part 2
+
+All rows below use the branch-built runtime dump. Timings are byte-compiled CPU-bound loops with an empty-loop subtraction, repeated five times; pair rows contain two calls per iteration. These are local timing estimates, not instruction counts. `perf` and Callgrind are unavailable, direct `perf_event_open` is denied, and the runtime CPU profiler entry point is absent.
+
+## Census before the native leaf change
+
+| Function | Shape | Calls/row | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---:|---|
+| `forward-char` | short ASCII | 2M | 0.0258 | 0.1253 | 4.9x | Polyfill point/bounds reads and goto helper. |
+| `forward-char` | long ASCII | 2M | 0.0258 | 0.1224 | 4.7x | Same path. |
+| `forward-char` | multibyte | 2M | 0.0332 | 0.1233 | 3.7x | Same path. |
+| `forward-line` | short ASCII | 200K | 0.0091 | 0.0251 | 2.8x | Lisp point/EOL/goto helper calls. |
+| `forward-line` | long ASCII | 200K | 0.6271 | 0.5036 | 0.8x | Newline scan. |
+| `forward-line` | multibyte | 200K | 1.0513 | 0.9987 | 0.9x | Newline scan. |
+| `beginning-of-line` | short ASCII | 100K | 0.0277 | 0.0641 | 2.3x | `line-beginning-position` and goto helper. |
+| `beginning-of-line` | long ASCII | 100K | 0.0272 | 0.0808 | 3.0x | Same path. |
+| `beginning-of-line` | multibyte | 100K | 0.0293 | 0.0949 | 3.2x | Same path. |
+| `line-number-at-pos` | short ASCII | 200K | 0.0107 | 0.2668 | 24.9x | No Lisp definition in repo index; profile unavailable. |
+| `line-number-at-pos` | long ASCII | 200K | 2.0323 | 1.0544 | 0.5x | Runtime faster on repeated long-position query. |
+| `line-number-at-pos` | multibyte | 200K | 2.6737 | 0.9700 | 0.4x | Runtime faster on repeated long-position query. |
+| `count-lines` | short ASCII | 20K | 0.0295 | 0.1058 | 3.6x | Runtime scans buffer text. |
+| `count-lines` | long ASCII | 100K | 0.2418 | 0.2192 | 0.9x | Runtime scans buffer text. |
+| `count-lines` | multibyte | 100K | 0.2427 | 0.2057 | 0.8x | Runtime scans buffer text. |
+| `char-after` | short ASCII | 1M | 0.0069 | 0.0392 | 5.7x | Existing `nl_gb_fast` leaf plus text reader. |
+| `char-after` | long ASCII | 1M | 0.0088 | 0.0402 | 4.6x | Same path. |
+| `char-after` | multibyte | 1M | 0.0132 | 0.0512 | 3.9x | Same path; multibyte character/byte mapping. |
+
+## Change and after measurements
+
+The `nl_gb_fast` leaf handled `char-after` and `char-before` with an explicit integer position by decoding and validating current point as well. The new branch checks the supplied position against accessible bounds and reads the character without that unrelated point work. Marker, nil, invalid type, and other leaf IDs keep the old path.
+
+| Function | Shape | GNU before/after seconds | Runtime before/after seconds | Ratio after | Where time goes |
+|---|---|---:|---:|---:|---|
+| `char-after` | short ASCII | 0.0069 / 0.0054 | 0.0392 / 0.0303 | 5.6x | Leaf bounds check and `nl_gb_at`. |
+| `char-after` | long ASCII | 0.0088 / 0.0033 | 0.0402 / 0.0300 | 9.1x | Same path; GNU timing varied between runs. |
+| `char-after` | multibyte | 0.0132 / 0.0067 | 0.0512 / 0.0474 | 7.1x | `nl_gb_at` maps char position to byte position. |
+| `char-before` | short ASCII | not sampled / 0.0069 | not sampled / 0.0330 | 4.8x | Same leaf path. |
+| `char-before` | long ASCII | not sampled / 0.0075 | not sampled / 0.0298 | 4.0x | Same leaf path. |
+| `char-before` | multibyte | not sampled / 0.0107 | not sampled / 0.0492 | 4.6x | Same leaf path. |
+
+`par-char-after-before-speed2` matched GNU on all 7 output rows, including ASCII/multibyte, markers, out-of-range positions, and type errors. Five related selfgate rows also matched after the change. A runtime instruction profile is still unavailable.
+
+## Designs left
+
+- `forward-char`: add a leaf for nil/fixnum N; read PT and bounds, add/compare, write PT and return nil. Decline invalid types and boundary crossings to preserve the polyfill’s clamping and errors.
+- `forward-line`: a leaf would scan newline bytes while tracking character and byte positions, update point, and return remaining lines; decline unsupported buffer states.
+- `beginning-of-line`: a leaf would scan to the requested line start and set PT; field-motion compatibility needs design work.
+- `line-number-at-pos`: a direct nil/fixnum path could clamp/validate, map to byte position and scan from accessible start; marker/absolute/narrowing cases need explicit rules.
+
+## Boundary predicate census
+
+Byte-compiled loops, 10M calls per sample, three repetitions, empty-loop subtraction, GNU Emacs 31.1 and the current branch dump. Approximate wall times vary by process scheduling; ratios are local evidence only.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `bolp` | short ASCII | 0.0292 | 0.0491 | 1.7x | Runtime buffer-point predicate dispatch. |
+| `bolp` | long ASCII | 0.0133 | 0.4584 | 34.5x | Same dispatch; unexpectedly shape sensitive. |
+| `bolp` | multibyte | 0.0145 | 0.8290 | 57.2x | Same dispatch; unexpectedly shape sensitive. |
+| `eolp` | short ASCII | 0.0279 | 0.8207 | 29.4x | Runtime EOL/buffer-boundary path. |
+| `eolp` | long ASCII | 0.0369 | 1.5750 | 42.7x | Runtime EOL/buffer-boundary path. |
+| `eolp` | multibyte | 0.0445 | 1.1737 | 26.4x | Runtime EOL/buffer-boundary path. |
+
+`par-bolp-eolp-speed2` matched GNU on 4/4 shapes, including accessible-bound clamping. The very large, shape-sensitive predicate timings need instruction profiles before editing. No code change is justified from wall time alone.
+
+## `looking-at-p` census
+
+Byte-compiled predicate loops, 100K calls per sample, three samples, empty-loop subtraction. GNU source `src/search.c` routes `looking-at` through `looking_at_1`; the runtime wrapper in `packages/emacs-lib-core/src/emacs-search-builtins.el` calls `looking-at` under `save-match-data` for native buffers.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `looking-at-p` | short ASCII | 0.0182 | 0.0579 | 3.2x | Runtime regex dispatch and match-data save/restore. |
+| `looking-at-p` | long ASCII | 3.6079 | 1.2350 | 0.3x | Greedy regexp scan; runtime faster in this local run. |
+| `looking-at-p` | multibyte | 0.0114 | 0.0862 | 7.6x | Runtime regex dispatch plus multibyte matching. |
+
+`par-looking-at-p-speed2` matched GNU on 5/5 rows including invalid regexp data. Existing profile restrictions leave this as a census result; no speculative matcher change was made.
+
+## Insertion and substitution census
+
+Byte-compiled loops, 2K calls/sample, three samples, empty-loop subtraction. Insertions are performed at point-max so each call extends the buffer; `subst-char-in-region` alternates the replacement character each pass so every call changes the region. Times are total adjusted seconds per 2K calls.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `insert-and-inherit` | short ASCII | 0.0005 | 0.0104 | 20.8x | Runtime Lisp loop over inserted chars and inherited properties. |
+| `insert-and-inherit` | long ASCII | 0.0009 | 0.0175 | 19.4x | Same property inheritance loop. |
+| `insert-and-inherit` | multibyte | 0.0009 | 0.0186 | 20.7x | Same loop plus multibyte insertion. |
+| `insert-char` | short ASCII | 0.0004 | 0.0258 | 64.5x | Runtime builds a repeated string then calls `nelisp-insert`. |
+| `insert-char` | long ASCII | 0.0008 | 0.0189 | 23.6x | Same string construction and insertion. |
+| `insert-char` | multibyte | 0.0008 | 0.0142 | 17.8x | Character conversion plus insertion. |
+| `subst-char-in-region` | short ASCII | 0.0228 | 0.1774 | 7.8x | Region scan and character replacement. |
+| `subst-char-in-region` | long ASCII | 5.3152 | 20.1782 | 3.8x | Long region scan. |
+| `subst-char-in-region` | multibyte | 2.9524 | 35.4316 | 12.0x | Multibyte region traversal and replacement. |
+
+`par-insert-speed2` matched GNU on 7/7 semantic and error rows. The runtime `insert-char` implementation builds a string on every call; a direct repeated-character insertion design may reduce allocation, but requires instruction-profile evidence and full buffer/undo/property/error semantics before changing it.
+
+## Substring census status
+
+The semantic comparison passes 5/5 rows. The GNU implementation is `Fbuffer_substring` / `Fbuffer_substring_no_properties` in `src/editfns.c`; the runtime routes `buffer-substring` through its stub/native boundary and has a Lisp definition for `buffer-substring-no-properties`. The byte-compiled timing driver failed twice with EOF during parsing (`bs-run-one` did not close before `bs-run`, then `bs-run` did not close before EOF); the measurement is left for a corrected harness rather than guessed.
+
+## Marker census
+
+Byte-compiled loops, 10K calls per sample, three samples, empty-loop subtraction. `make-marker` allocates markers; `set-marker` and `copy-marker` use a midpoint position in the selected buffer.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `make-marker` | short ASCII | 0.0001 | 0.0009 | 9.0x | Runtime marker allocation and object setup. |
+| `make-marker` | long ASCII | 0.0005 | 0.0077 | 15.4x | Same allocation plus buffer position bookkeeping. |
+| `make-marker` | multibyte | 0.0006 | 0.0075 | 12.5x | Same allocation and char/byte position bookkeeping. |
+| `set-marker` | short ASCII | 0.0002 | 0.0248 | 124.0x | Runtime marker validation and buffer position update. |
+| `set-marker` | long ASCII | 0.0008 | 0.0481 | 60.1x | Same update path. |
+| `set-marker` | multibyte | 0.0008 | 0.0352 | 44.0x | Same update plus char/byte mapping. |
+| `copy-marker` | short ASCII | 0.0006 | 0.0217 | 36.2x | Marker allocation and source marker/position conversion. |
+| `copy-marker` | long ASCII | 0.0116 | 0.0189 | 1.6x | Allocation and buffer bookkeeping. |
+| `copy-marker` | multibyte | 0.0116 | 0.0296 | 2.6x | Allocation and char/byte mapping. |
+
+GNU source is `src/marker.c` (`Fset_marker`, `Fcopy_marker`; `make-marker` is in the same marker subsystem). `par-markers-speed2` matched GNU on 5/5 semantic/error rows. The very shape-sensitive local timings need instruction profiles before a marker change.
+
+## Overlay census
+
+Byte-compiled loops, 5K calls/sample, three samples, empty-loop subtraction. `make-overlay` immediately deletes the created overlay; movement and queries reuse one overlay over the selected buffer.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `make-overlay` | short ASCII | 0.0047 | 0.0831 | 17.7x | Runtime overlay allocation and buffer registration. |
+| `make-overlay` | long ASCII | 0.0017 | 0.0925 | 54.4x | Allocation and registration. |
+| `make-overlay` | multibyte | 0.0011 | 0.0724 | 65.8x | Allocation and char/byte position mapping. |
+| `move-overlay` | short ASCII | 0.0004 | 0.0210 | 52.5x | Remove/reinsert overlay in buffer interval structure. |
+| `move-overlay` | long ASCII | 0.0014 | 0.0262 | 18.7x | Same interval update. |
+| `move-overlay` | multibyte | 0.0009 | 0.0262 | 29.1x | Interval update and char/byte mapping. |
+| `overlays-at` | short ASCII | 0.0005 | 0.0034 | 6.8x | Runtime interval lookup and result list construction. |
+| `overlays-at` | long ASCII | 0.0017 | 0.0095 | 5.6x | Same lookup. |
+| `overlays-at` | multibyte | 0.0012 | 0.0123 | 10.3x | Lookup with position mapping. |
+| `overlays-in` | short ASCII | 0.0002 | 0.0037 | 18.5x | Interval scan and list construction. |
+| `overlays-in` | long ASCII | 0.0008 | 0.0126 | 15.8x | Same scan. |
+| `overlays-in` | multibyte | 0.0028 | 0.0141 | 5.0x | Scan and position mapping. |
+| `next-overlay-change` | short ASCII | 0.0002 | 0.0044 | 22.0x | Runtime next-boundary search. |
+| `next-overlay-change` | long ASCII | 0.0009 | 0.0114 | 12.7x | Same search. |
+| `next-overlay-change` | multibyte | 0.0011 | 0.0128 | 11.6x | Search with position mapping. |
+| `overlay-put` | short ASCII | 0.0004 | 0.0090 | 22.5x | Property update and modification notification. |
+| `overlay-put` | long ASCII | 0.0006 | 0.0159 | 26.5x | Same update. |
+| `overlay-put` | multibyte | 0.0008 | 0.0210 | 26.3x | Update with position bookkeeping. |
+
+`par-overlays-speed2` matched GNU on 5/5 semantic/error rows. The measurements are local timing evidence; profile tools remain unavailable.
+
+## Text property and buffer comparison census
+
+Byte-compiled loops, 1K calls/sample, three samples, empty-loop subtraction. Long buffer comparison processes 1K-character prefixes; multibyte comparison uses a short multibyte buffer. The shorter GNU samples are at timer resolution after subtraction, so their ratios are not meaningful.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `next-single-property-change` | short ASCII | 0.0000 | 0.0032 | below timer resolution | Property boundary lookup. |
+| `next-single-property-change` | long ASCII | 0.0006 | 0.0094 | 15.7x | Property boundary lookup. |
+| `next-single-property-change` | multibyte | 0.0006 | 0.0093 | 15.5x | Boundary lookup and position mapping. |
+| `text-property-any` | short ASCII | 0.0000 | 0.0060 | below timer resolution | Runtime property scan. |
+| `text-property-any` | long ASCII | 0.0006 | 0.0118 | 19.7x | Property scan. |
+| `text-property-any` | multibyte | 0.0012 | 0.0111 | 9.3x | Scan and position mapping. |
+| `get-text-property` | short ASCII | 0.0000 | 0.0013 | below timer resolution | Point property lookup. |
+| `get-text-property` | long ASCII | 0.0005 | 0.0061 | 12.2x | Property lookup and buffer access. |
+| `get-text-property` | multibyte | 0.0006 | 0.0060 | 10.0x | Lookup and position mapping. |
+| `compare-buffer-substrings` | short ASCII | 0.0002 | 0.0038 | 19.0x | Runtime compare dispatch and substring traversal. |
+| `compare-buffer-substrings` | long ASCII | 0.0707 | 0.4227 | 6.0x | Character-by-character comparison. |
+| `compare-buffer-substrings` | multibyte | 0.0641 | 19.4555 | 303.5x | Runtime multibyte compare path; strong shape anomaly. |
+
+`par-text-query-speed2` matched GNU on 5/5 semantic/error rows. The runtime multibyte compare anomaly needs instruction evidence before a fix; no profile facility is available in this environment.
+
+## Save and narrowing census
+
+Byte-compiled loops, 10K calls/sample, three samples, empty-loop subtraction. Restriction calls use `narrow-to-region` around a fixed midpoint and restore or widen after each iteration.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `save-excursion` | short ASCII | 0.0108 | 0.0084 | 0.8x | Point/buffer save and restore. |
+| `save-excursion` | long ASCII | 0.0103 | 0.0147 | 1.4x | Same save/restore path. |
+| `save-excursion` | multibyte | 0.0121 | 0.0145 | 1.2x | Same path plus position mapping. |
+| `save-restriction` | short ASCII | 0.0008 | 0.0110 | 13.8x | Runtime restriction save, narrow, and restore. |
+| `save-restriction` | long ASCII | 0.0013 | 0.0181 | 13.9x | Same restriction bookkeeping. |
+| `save-restriction` | multibyte | 0.0112 | 0.0158 | 1.4x | Restriction and char/byte mapping. |
+| `narrow-to-region` | short ASCII | 0.0004 | 0.0021 | 5.3x | Boundary validation and restriction update. |
+| `narrow-to-region` | long ASCII | 0.0008 | 0.0087 | 10.9x | Same update path. |
+| `narrow-to-region` | multibyte | 0.0008 | 0.0088 | 11.0x | Update and position mapping. |
+
+GNU source is `src/editfns.c` (`Fsave_excursion`, `Fsave_restriction`, `Fnarrow_to_region`). `par-restriction-speed2` matched GNU on 5/5 semantic/error rows.
+
+## `goto-char` census
+
+A byte-compiled direct loop measured 20M calls per sample, with an empty loop subtracted. The explicit target is point-max in short ASCII, long ASCII, and multibyte buffers.
+
+| Function | Shape | GNU µs/call | Runtime µs/call | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `goto-char` | short ASCII | 0.012 | 0.038 | 3.2x | Runtime clips position and updates buffer point. |
+| `goto-char` | long ASCII | 0.009 | 0.060 | 6.7x | Same clip and point update path. |
+| `goto-char` | multibyte | 0.008 | 0.071 | 8.9x | Clip plus character/byte mapping. |
+
+GNU source is `src/editfns.c` (`Fgoto_char`). The runtime fallback is `files-standalone-buffer.el` (`goto-char` calls `files--clip-point` then `files--set-buffer-point-value`). `par-goto-char-speed2` matched GNU on 7/7 rows. No instruction profile is available to justify changing the point update path.
+
+## Buffer lifecycle census
+
+Byte-compiled loops, 1K calls/sample, three samples, empty-loop subtraction. Each `get-buffer` and `set-buffer` uses the current shape's live buffer; `with-temp-buffer` creates and exits a temporary buffer each call; `generate-new-buffer` creates and kills a uniquely named buffer.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `set-buffer` | short ASCII | 0.0000 | 0.0041 | below timer resolution | Runtime current-buffer assignment. |
+| `set-buffer` | long ASCII | 0.0008 | 0.0148 | 18.5x | Same assignment and buffer validation. |
+| `set-buffer` | multibyte | 0.0006 | 0.0090 | 15.0x | Same assignment. |
+| `get-buffer` | short ASCII | 0.0000 | 0.0020 | below timer resolution | Runtime buffer registry lookup. |
+| `get-buffer` | long ASCII | 0.0007 | 0.0108 | 15.4x | Registry lookup. |
+| `get-buffer` | multibyte | 0.0007 | 0.0117 | 16.7x | Registry lookup. |
+| `with-temp-buffer` | short ASCII | 0.0242 | 0.3758 | 15.5x | Temporary buffer creation and cleanup. |
+| `with-temp-buffer` | long ASCII | 0.0284 | 0.3963 | 14.0x | Same lifecycle path. |
+| `with-temp-buffer` | multibyte | 0.0262 | 0.4160 | 15.9x | Lifecycle plus multibyte buffer setup. |
+| `generate-new-buffer` | short ASCII | 0.0237 | 0.4047 | 17.1x | Name resolution, creation, and cleanup. |
+| `generate-new-buffer` | long ASCII | 0.0149 | 0.3892 | 26.1x | Same path with long buffer context. |
+| `generate-new-buffer` | multibyte | 0.0195 | 0.4071 | 20.9x | Name resolution and buffer lifecycle. |
+
+`par-buffer-life2-speed2` matched GNU on 5/5 semantic rows. These are timing estimates only; no runtime instruction profile is available.
+
+## Final substring census
+
+Byte-compiled loops, 1K calls/sample, three samples, empty-loop subtraction. The property preserving version has a `face` property on the copied range; no-properties uses the same range without property copying.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `buffer-substring` | short ASCII | 0.0001 | 0.0038 | 38.0x | Runtime range extraction and string allocation. |
+| `buffer-substring` | long ASCII | 0.0809 | 0.1167 | 1.4x | Range copy and property preservation. |
+| `buffer-substring` | multibyte | 0.0634 | 0.0902 | 1.4x | Range copy plus character/byte mapping. |
+| `buffer-substring-no-properties` | short ASCII | 0.0000 | 0.0010 | below timer resolution | Runtime range extraction and wrapper call. |
+| `buffer-substring-no-properties` | long ASCII | 0.2753 | 0.0630 | 0.2x | Runtime faster on this large property-free copy. |
+| `buffer-substring-no-properties` | multibyte | 0.2232 | 0.0722 | 0.3x | Runtime faster on this multibyte copy. |
+
+The split driver succeeded after the grouped driver failed twice. `par-buffer-substring-speed2` remains a 5/5 semantic/error match.
+
+## Designs for measured outliers
+
+The measured ratios above identify candidates, but no instruction profile can be collected here: `perf` and Callgrind are absent, `perf_event_open` returns `EPERM`, and the runtime profiler entry point is missing. The next owner-side designs, ranked by measured ratio, are:
+
+1. `compare-buffer-substrings` multibyte: current Lisp copies both ranges with `buffer-substring-no-properties` and compares them character by character. A native direct range comparator should map each range once, compare in order, handle case folding, and compute the same signed mismatch position. Expected cost: O(n) character comparisons and O(1) extra memory, removing two O(n) allocations. Preserve nil buffer, narrowing, argument errors, and multibyte semantics.
+2. `set-marker` short buffer: the native marker operation should use an O(1) fixnum position update after marker validation, while declining markers, nil buffer, or invalid positions to the current correct path. Preserve marker insertion type and buffer attachment.
+3. `make-overlay` multibyte: an allocation/registration path that computes character and byte positions once and inserts into the existing overlay interval registry should cost O(log m) registry insertion plus allocation, where m is overlay count. Preserve argument validation, zero width, front/rear advance flags, and modification hooks.
+
+These designs are recorded for future instruction-profile-guided work; none is a timing-only special case.
+
+## Before and after interpretation and remaining designs
+
+The initial section is the census before the char leaf edit. The paired char-after/char-before section is the only before/after change table; every other measured operation is unchanged, so its before value equals the corresponding census value above. No claim is made that the table is instruction-count evidence. No top-three call profile is available; the highest local ratios are `compare-buffer-substrings` multibyte, `set-marker` short, and `make-overlay` multibyte.
+
+Other measured groups that remain over GNU need these owner-level designs before implementation:
+
+- Point and line motion: extend existing buffer leaves for fixnum point updates and boundary predicates at O(1); line count/motion remains O(distance or lines scanned), with one char/byte mapping and no repeated Lisp helper dispatch.
+- Insertions and substitutions: make repeated character insertion write directly through the existing gap insertion path with O(1) scratch plus output bytes, rather than constructing a repeated temporary string; substitute directly over the selected region in O(n), without copying the region.
+- Text-property queries: use the existing property span/run representation, starting from the requested position and stopping at the first change/match; expected O(log spans + scanned spans), with no full substring materialization.
+- Buffer lifecycle: keep current-buffer selection and registry lookup O(1); create/kill temporary buffers with one registry insertion/removal and only required buffer initialization.
+- Save/restriction: snapshot point/bounds in O(1) and restore those values directly; retain marker adjustment and narrowing validation semantics.
+- Substrings: property-free copy should allocate only the result and copy the requested range once; property-preserving copy adds one property-span pass, both O(n) time and O(n) result storage.
+
+These are design decisions, not timing-only special cases. They remain pending instruction-level evidence and owner review; no further runtime edits were made.
+
+## Instruction-profile implementation progress
+
+Callgrind counts below use `tools/ai/native-profile.py`, 1K iterations, same setup and form before/after. This is the 4K equal ASCII case for `compare-buffer-substrings`.
+
+| Operation | Before instructions/op | After instructions/op | Change | Neighbor rows checked |
+|---|---:|---:|---:|---|
+| `compare-buffer-substrings` | 982,490.5 | 228,586.4 | -76.7% | `buffer-substring`: 18,021.8 → 18,020.7 (-0.006%); no-properties: 9,300.2 → 9,304.2 (+0.043%). |
+
+At the owner `compare-buffer-substrings`, both extracted ranges still use `buffer-substring-no-properties`; the loop now delegates comparison to the existing `compare-strings` path. It maps an equal `t` result to GNU’s `0` and normalizes range errors. `par-compare-buffer-substrings-speed3` matched GNU on 6/6 rows: equal with properties, both mismatch directions, both prefix directions, case folding, multibyte mismatch, and range error. (The row includes six grouped outcomes.)
+
+## `nl_gb_count` scanner revision: Callgrind
+
+| Operation | Shape | Before instructions/op | After instructions/op | Ratio | Top functions after |
+|---|---|---:|---:|---:|---|
+| `count-lines` | short ASCII (7 bytes) | 32,598 | 18,383 | 0.56x | `m5_fx_run_body` 1,617; `wf_bytecode_execute_frame` 1,351; `wf_vmproto_run` 918. |
+| `count-lines` | long ASCII (4,096 newlines) | 57,037 | 32,716 | 0.57x | `nl_gb_count` 14,477; `m5_fx_run_body` 1,617; `wf_bytecode_execute_frame` 1,351. |
+| `count-lines` | multibyte (4,096 U+00E9) | 81,889 | 47,270 | 0.58x | `nl_gb_count` 28,920; `m5_fx_run_body` 1,617; `wf_bytecode_execute_frame` 1,351. |
+| `line-number-at-pos` | long ASCII (4,096 newlines) | 33,103 | 22,999 | 0.69x | `nl_gb_count` 14,477; `m5_fx_run_body` 1,617; `wf_bytecode_execute_frame` 1,351. |
+| `line-number-at-pos` | multibyte (4,096 U+00E9) | 57,903 | 37,403 | 0.65x | `nl_gb_count` 28,923; `m5_fx_run_body` 1,617; `wf_bytecode_execute_frame` 1,351. |
+
+Counts used 100 byte-compiled calls, 10 warmups, an empty-loop subtraction, and Callgrind. The `before` run used the saved prebuilt `target/nelisp` and original dump; `after` used the rebuilt `target/nelisp-dynamic` and new dump. The runtimes differ, so these totals are local evidence, not a strict same-binary A/B. The prior intermediate scanner build on the same dynamic toolchain measured `nl_gb_count` at 24,719 instructions/op for long ASCII; the 64-bit detector is 14,477 (0.586x, -41.4%).
+
+The runtime implementation uses a 64-bit lane detector and one count reduction for complete 8-byte words, then the original 4-byte and byte tails. `par-count-lines-speed3` matched GNU 8/8. The five line-motion and gap-count comparison rows passed too. The exact row command outputs are in `/tmp/cxspeed2-related-rows.txt`.
+
+## `make-overlay` design gate
+
+The 100-call long-buffer Callgrind row measured 86,023 instructions/op. Its top rows were `m5_fx_run_body` 24,801, `m5_fx_call_subr_resolved` 6,683, and `nelisp-itree--insert-node` 6,272; `m5_fx_primitive_run` added 3,125 and `nelisp-itree--insert-fix` 2,943. The current public path pays generic subr dispatch and then interval-tree insertion.
+
+A native integer-endpoint entry should check a live buffer, normalize and clip integer bounds, create the same overlay record, and call the existing interval-tree insertion path. It must decline markers and invalid inputs to the existing Lisp path. The first cost target is removing most of the 9,808 instructions/op in generic subr resolution plus the primitive trampoline, for an expected upper bound near 76,200 instructions/op in this same repeated-insert profile; the tree insertion remains. Do not special-case a position or buffer size. Comparison row `par-make-overlay-speed3` passes 8/8 with reverse/clipped bounds, markers, foreign-buffer marker, dead buffer, and type error.

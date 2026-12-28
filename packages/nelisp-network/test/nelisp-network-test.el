@@ -249,6 +249,8 @@ backend is present (actual TLS loopback is a §3.4 demo)."
      (setq nelisp-network-test--server srv)
      (let ((first (nelisp-http-get url :cache-ttl 60)))
        (should (null (plist-get first :cached)))
+       ;; Only a 200 answer is cached; name the status when it is not one.
+       (should (equal 200 (plist-get first :status)))
        (should (= 1 (nelisp-http-cache-size))))
      (let ((second (nelisp-http-get url :cache-ttl 60)))
        (should (eq t (plist-get second :cached)))

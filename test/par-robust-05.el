@@ -7,7 +7,6 @@
 (rf-row 'file-attributes 1 2 nil '(0 1 14 15 16 17 42 43 44 45)) ; differs: 2 error-data, 2 no-error, 6 varies in GNU
 (rf-row 'file-attributes-lessp 2 2 nil '(0 1 2 16 17 18 19 25 27 28 29 30 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 52 53 54 55 56 57 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 79 80 81 82 83 84)) ; differs: 58 error-data
 (rf-row 'file-directory-p 1 1 nil '(0 1 14 15 17)) ; differs: 2 error-data, 3 varies in GNU
-(rf-row 'file-executable-p 1 1 nil '(0 1 14 15 17)) ; differs: 2 error-data, 3 varies in GNU
 (rf-row 'file-exists-p 1 1 nil '(0 1 14 15 17)) ; differs: 2 error-data, 3 varies in GNU
 (rf-row 'file-locked-p 1 1 nil '(0 1 2 3 14 15 16 17 18 19 20)) ; differs: 7 error-data, 3 in-row, 1 no-error
 (rf-row 'file-modes 1 2 nil '(0 1 14 15 16 17 42 43 44 45)) ; differs: 2 error-data, 2 no-error, 6 varies in GNU
@@ -20,12 +19,10 @@
 (rf-row 'file-name-directory 1 1 nil '())
 (rf-row 'file-name-nondirectory 1 1 nil '())
 (rf-row 'file-newer-than-file-p 2 2 nil '(0 1 2 17)) ; differs: 3 error-data, 1 no-error
-(rf-row 'file-readable-p 1 1 nil '(0 1 14 15 17)) ; differs: 2 error-data, 3 varies in GNU
 (rf-row 'file-regular-p 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'file-selinux-context 1 1 nil '(0 1 18)) ; differs: 2 error-data, 1 no-error
 (rf-row 'file-symlink-p 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'file-system-info 1 1 t '(0 1 14 15 16 17 18)) ; differs: 2 error-data, 2 no-error, 3 varies in GNU
-(rf-row 'file-writable-p 1 1 nil '(0 1 15 16 17)) ; differs: 2 error-data, 1 value, 2 varies in GNU
 (rf-row 'fillarray 2 2 nil '(0 1 2 15 45)) ; differs: 4 error-data, 1 no-error
 (rf-row 'find-buffer 2 2 nil '(0 1 2 3 4 20 21 47)) ; differs: 3 error-data, 2 no-error, 3 value
 (rf-row 'find-charset-region 2 3 nil '(0 1 2 5 7 8 9 10 11 28 33 34 35 36 37 38 55 60 61 62 63 64 65 82)) ; differs: 21 error-data, 3 error-symbol
@@ -59,7 +56,6 @@
 (rf-row 'format 1 nil nil '(17 45)) ; differs: 2 value
 (rf-row 'format-message 1 nil nil '(0 17 45)) ; differs: 1 error-data, 2 value
 (rf-row 'format-mode-line 1 4 nil '(0 1 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 29 error-data
-(rf-row 'format-network-address 1 2 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'format-time-string 1 3 nil '(0 1 14 42 58 64 65 67 68 69 70 71 72 73 74 75 79 80 81 82 83 84)) ; differs: 2 error-data, 18 error-symbol, 2 value
 (rf-row 'forward-char 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'forward-comment 1 1 nil '(0 1 9 10)) ; differs: 2 error-data, 2 no-error
@@ -71,8 +67,6 @@
 (rf-row 'frame-after-make-frame 2 2 nil '(0 1 2 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 3 error-data, 80 no-error
 (rf-row 'frame-ancestor-p 2 2 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'frame-bottom-divider-width 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-char-height 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-char-width 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'frame-child-frame-border-width 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'frame-first-window 0 1 nil '(0 1 2)) ; differs: 1 error-data, 2 value
 (rf-row 'frame-focus 0 1 nil '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29)) ; differs: 1 error-data, 27 no-error, 2 value

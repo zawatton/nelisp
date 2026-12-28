@@ -166,7 +166,8 @@ reach, which is how the macOS stage-d leg overflowed."
         (setq address (if (= (logand w #xFFC00000) #xD1400000) (- address step) (+ address step)))))))
 
 (ert-deftest nelisp-arm64-adr-far-reaches-past-one-mebibyte ()
-  (dolist (distance '(0 12 4092 4096 1048576 1671980 16773120 16777216 30000000))
+  (dolist (distance '(0 12 4092 4096 1048576 1671980 16773120 16777216 30000000
+                      33546239 33546240 33584592 34000000))
     (dolist (disp (list distance (- distance)))
       ;; ADR x3 with an empty immediate, then the two words to fill in.
       (let ((vec (vector 3 0 0 #x10 0 0 0 0 0 0 0 0)))

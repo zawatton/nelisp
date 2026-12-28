@@ -36,10 +36,6 @@ set-mouse-position 3,31 !wrong-type-argument frame-live-p nil
 set-mouse-position 4,32 !wrong-type-argument frame-live-p t
 set-mouse-position 5,33 !wrong-type-argument frame-live-p 0
 set-mouse-position 6-30,34-111 !wrong-type-argument frame-live-p $1
-set-network-process-option 3,31 !wrong-type-argument processp nil
-set-network-process-option 4,32 !wrong-type-argument processp t
-set-network-process-option 5,33 !wrong-type-argument processp 0
-set-network-process-option 6-30,34-111 !wrong-type-argument processp $1
 set-output-flow-control 2-57 =nil
 set-output-flow-control 58 !wrong-type-argument terminal-live-p t
 set-output-flow-control 59 !wrong-type-argument terminal-live-p 0

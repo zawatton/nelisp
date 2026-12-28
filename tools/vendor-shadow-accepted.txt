@@ -63,6 +63,7 @@ open-tls-stream|packages/emacs-lib-core/src/tls.el|the port of GNU obsolete/tls.
 regexp-opt|scripts/nelisp-stdlib-prelude.el|Core bootstrap regexp compiler primitive is available before regex consumers; GNU regexp-opt.el remains explicitly require-able.
 regexp-opt-charset|scripts/nelisp-stdlib-prelude.el|Core regexp compiler helper is used by the bootstrap regexp-opt implementation; GNU regexp-opt.el remains explicitly require-able.
 regexp-opt-group|scripts/nelisp-stdlib-prelude.el|Core regexp compiler helper is used by the bootstrap regexp-opt implementation; GNU regexp-opt.el remains explicitly require-able.
+replace-string-in-region|packages/emacs-lib-core/src/emacs-replace.el|native literal search instead of subr.el's loop (1fab0e39b); probed against GNU Emacs 31.1 on 2026-12-27: 4 calls, all equal
 setf|lisp/nelisp-cl-macros.el|Core generalized-variable macro expansion is required while loading core/compiler forms; GNU cl-macs.el remains explicitly require-able.
 time-to-seconds|scripts/nelisp-stdlib-prelude.el|GNU has the same alias of float-time; probed against GNU Emacs 31.1 on 2026-12-27: 3 calls, all equal
 tls-certificate-information|packages/emacs-lib-core/src/tls.el|the port of GNU obsolete/tls.el on live network processes (50ac820a1); par-net3-tls equals GNU

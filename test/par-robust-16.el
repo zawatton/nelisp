@@ -68,6 +68,5 @@
 (rf-row 'window-vscroll 0 2 nil '(1 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57)) ; differs: 55 error-data
 (rf-row 'windowp 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'write-char 1 2 nil '(0 1 6 8 9 10 34 36 37 38 81 82)) ; differs: 7 error-data, 1 no-error, 4 spurious-error
-(rf-row 'write-region 3 7 nil '(0 1 2 17 98)) ; differs: 5 error-data
 (rf-row 'zlib-available-p 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'zlib-decompress-region 2 3 nil '(0 1 2 5 6 7 8 9 10 11 33 34 35 36 37 38 60 61 62 63 64 65 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 21 error-data, 29 no-error

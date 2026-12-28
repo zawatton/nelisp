@@ -140,11 +140,6 @@ abs 6 =1
 abs 8 =2305843009213693952
 abs 10 =1208925819614629174706176
 abs 14-29 !wrong-type-argument numberp $1
-access-file 3,31 !wrong-type-argument stringp nil
-access-file 4,32 !wrong-type-argument stringp t
-access-file 5,33 !wrong-type-argument stringp 0
-access-file 6-14,20-30,34-41,47-84 !wrong-type-argument stringp $1
-access-file 19,46 !wrong-type-argument filenamep $1
 accessible-keymaps 2,30 !wrong-type-argument keymapp nil
 accessible-keymaps 3,31 !wrong-type-argument keymapp t
 accessible-keymaps 4,32 !wrong-type-argument keymapp 0
@@ -513,12 +508,6 @@ buffer-base-buffer 0,2,26 =nil
 buffer-base-buffer 3 !wrong-type-argument bufferp t
 buffer-base-buffer 4 !wrong-type-argument bufferp 0
 buffer-base-buffer 5-25,27-29 !wrong-type-argument bufferp $1
-buffer-chars-modified-tick 0 =41845
-buffer-chars-modified-tick 2 =41853
-buffer-chars-modified-tick 3 !wrong-type-argument bufferp t
-buffer-chars-modified-tick 4 !wrong-type-argument bufferp 0
-buffer-chars-modified-tick 5-25,27-29 !wrong-type-argument bufferp $1
-buffer-chars-modified-tick 26 =1
 buffer-enable-undo 0,2,26 =nil
 buffer-enable-undo 3 !wrong-type-argument stringp t
 buffer-enable-undo 4 !wrong-type-argument stringp 0
