@@ -529,3 +529,6 @@ syntax-class
 nelisp--string-to-number-multibyte-integer-prefix
 nelisp--string-to-number-walk-core
 nelisp--checked-insert-buffer-no-properties-arity
+nlre--category-regexp-p
+nlre--check-regexp-size
+nlre--class-table-snapshot

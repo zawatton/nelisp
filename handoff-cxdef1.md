@@ -32,3 +32,4 @@ Item 10 reproduced: with case-folding and a custom case table mapping `x` to `„Å
 
 Item 11 reproduced: under the same wide image, backward regexp search of unibyte `x` returned GNU nil at point 2 and runtime 1. GNU's C fastmap index is out of bounds, so the proposal keeps the native map bounded and uses the Lisp matcher.
 
+Gate follow-up: final gate initially caught the mirrored `set-case-table` in `scripts/nelisp-stdlib-prelude.el` out of sync and three tier callees without pins. Synced the installed canon/eqv snapshots into the prelude and pinned `nlre--category-regexp-p`, `nlre--check-regexp-size`, and `nlre--class-table-snapshot`. After that, ns-gate passed (11,241 checked, 0 findings) and tier-precheck passed (21 checked). The seven cxdef1 comparison rows pass; ERT 64/64 passes. The final aggregate gates are running next.

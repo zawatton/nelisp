@@ -38078,6 +38078,8 @@ Unlike `set-char-table-range', this never accepts a range or default key."
 31.1's Unicode data, before any change.  Its mapping is exactly the
 built-in fold the regexp matcher applies without a translate table
 \(`nlre--translate-char'), so a search through it needs no table.")
+(defvar-local nelisp-casetab--installed-canon nil "Canonical table selected when the current buffer case table was installed.")
+(defvar-local nelisp-casetab--installed-eqv nil "Equivalence table selected when the current buffer case table was installed.")
 (defvar nelisp-casetab--current nil "The current buffer's downcase char-table.")
 (make-variable-buffer-local 'nelisp-casetab--current)
 (defvar nelisp--case-table nil "Compatibility name for the installed case table.")
@@ -38146,15 +38148,20 @@ alone.  An untouched bootstrap stays lazy until its first API call."
 
 (defun set-case-table (table)
   "Select TABLE as the case table of the current buffer.
-TABLE is a `case-table' char-table with upcase, canonicalization and
+TABLE is a `case-table` char-table with upcase, canonicalization and
 equivalence tables in extra slots 0, 1 and 2.  Missing tables are derived."
   (nelisp-casetab--check-table table)
   (nelisp-casetab--ensure-extra-slots table)
   (setq nelisp-casetab--epoch (1+ nelisp-casetab--epoch))
   (puthash (current-buffer) table nelisp-casetab--buffer-tables)
   (make-local-variable 'nelisp-casetab--current)
+  (make-local-variable 'nelisp-casetab--installed-canon)
+  (make-local-variable 'nelisp-casetab--installed-eqv)
   (make-local-variable 'nelisp--case-table)
-  (setq nelisp-casetab--current table nelisp--case-table table)
+  (setq nelisp-casetab--current table
+        nelisp-casetab--installed-canon (nelisp-casetab--get-extra-slot table 1)
+        nelisp-casetab--installed-eqv (nelisp-casetab--get-extra-slot table 2)
+        nelisp--case-table table)
   table)
 
 (defun set-standard-case-table (table)
