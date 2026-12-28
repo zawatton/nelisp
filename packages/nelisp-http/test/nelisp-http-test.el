@@ -543,7 +543,7 @@ so the http cache + robots namespaces start empty for each test."
       (insert nelisp-http-test--cxnet1-body))
     buffer))
 
-(ert-deftest nelisp-http-test-get-binary-uses-url-transport-loopback ()
+(ert-deftest nelisp-http-test-get-binary-uses-url-transport ()
   "Binary response uses GNU URL without looking up an external program."
   (let* ((body (apply #'unibyte-string (number-sequence 0 255)))
          (nelisp-http-test--cxnet1-body body)
