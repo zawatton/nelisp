@@ -42,8 +42,9 @@ Function: case-table installation and search folding in `lisp/nelisp-stdlib-rege
 Redesign: store the canonical table snapshot at `set-case-table` and make all folding routes consume it; measure the native matcher rows before changing shared case-table state.
 ### regexp-wide-image-fastmap
 
-Under a case table whose image of an ASCII character is wide, GNU Emacs reads outside its 256-byte first-character map in a backward search of unibyte text, so the answer depends on unrelated memory; and a backward search for a literal whose image is Latin-1 refuses the literal itself. NeLisp finds the match. The same holds for `\=` as the first element.
-
+Cause: GNU 31.1 `src/regex-emacs.c` indexes a 256-byte first-character map with a wide case image during backward search; the reported result depends on out-of-bounds memory and cannot be specified portably.
+Function: backward regexp fastmap dispatch in `lisp/nelisp-cc-jit-regex.el`.
+Decision: keep the native map bounded and decline wide-image cases to a Lisp fallback. This requires a defined safe result for the GNU-undefined case and native row measurements before implementation.
 ### regexp-nonascii-class-wide-image
 
 Cause: class predicates inspect the original byte while GNU 31.1’s `regex-emacs.c` class execution uses the wide case image; its search fastmap still indexes the byte domain.
