@@ -271,34 +271,41 @@ A list of these forms is also accepted."
 (defun nelisp-http--request (method url extra-headers timeout &optional body)
   "Issue one METHOD request to URL with EXTRA-HEADERS and TIMEOUT (seconds).
 BODY is an optional request body string for POST / PUT / PATCH.
-Returns (:status :headers :body :final-url) or signals an error."
+Returns (:status :headers :body :final-url) or signals a redacted error."
+  (dolist (header extra-headers)
+    (unless (and (consp header) (stringp (car header))
+                 (or (null (cdr header)) (stringp (cdr header))))
+      (error "nelisp-http: invalid request header"))
+    (when (or (string-match-p "[\r\n]" (car header))
+              (and (stringp (cdr header))
+                   (string-match-p "[\r\n]" (cdr header))))
+      (error "nelisp-http: invalid request header")))
   (let* ((url-request-method method)
          (url-request-data body)
          (url-request-extra-headers
           (append
-           (unless (assoc "User-Agent" extra-headers)
+           (unless (assoc-string "User-Agent" extra-headers t)
              (list (cons "User-Agent" nelisp-http-user-agent)))
-           (unless (assoc "Accept-Encoding" extra-headers)
+           (unless (assoc-string "Accept-Encoding" extra-headers t)
              (list (cons "Accept-Encoding" "gzip")))
            extra-headers))
          (url-show-status nil)
          (url-automatic-caching nil)
          (url-max-redirections nelisp-http-max-redirections)
          (buf nil))
-    (condition-case err
+    (condition-case nil
         (setq buf (url-retrieve-synchronously url t t timeout))
-      (error
-       (error "nelisp-http: network error on %s: %s"
-              url (error-message-string err))))
+      (error (error "nelisp-http: request failed")))
     (unless (buffer-live-p buf)
-      (error "nelisp-http: no response (timeout %ds?) for %s"
-             timeout url))
+      (error "nelisp-http: request timed out or returned no response"))
     (unwind-protect
-        (with-current-buffer buf
-          (let ((resp (nelisp-http--parse-response url)))
-            (unless (plist-get resp :status)
-              (error "nelisp-http: malformed response from %s" url))
-            resp))
+        (condition-case nil
+            (with-current-buffer buf
+              (let ((resp (nelisp-http--parse-response url)))
+                (unless (plist-get resp :status)
+                  (error "nelisp-http: malformed response"))
+                resp))
+          (error (error "nelisp-http: invalid HTTP response")))
       (when (buffer-live-p buf) (kill-buffer buf)))))
 
 (defun nelisp-http--build-request-headers (headers cached if-newer-than)
@@ -966,51 +973,6 @@ upstream may freshen validators we'd otherwise miss)."
 
 ;;; Curl-backed Doc 44 process/HTTP substrate ------------------------
 
-(defun nelisp-http--curl-binary-read-file (file)
-  "Return FILE contents as a literal byte string."
-  (with-temp-buffer
-    (set-buffer-multibyte nil)
-    (insert-file-contents-literally file)
-    (buffer-string)))
-
-(defun nelisp-http--curl-text-read-file (file)
-  "Return FILE contents decoded as UTF-8 text with fallback."
-  (decode-coding-string
-   (nelisp-http--curl-binary-read-file file)
-   'utf-8 t))
-
-(defun nelisp-http--curl-header-args (headers)
-  "Return curl -H arguments for HEADERS alist."
-  (cl-loop for (name . value) in headers
-           unless (stringp name)
-           do (signal 'wrong-type-argument (list 'stringp name))
-           append (list "-H" (format "%s: %s" name (or value "")))))
-
-(defun nelisp-http--curl-parse-header-block (block)
-  "Parse one curl dump-header BLOCK into a response plist fragment."
-  (let ((lines (split-string block "\r?\n" t))
-        status headers)
-    (when (and lines
-               (string-match "\\`HTTP/[0-9.]+[ \t]+\\([0-9]+\\)"
-                             (car lines)))
-      (setq status (string-to-number (match-string 1 (car lines))))
-      (dolist (line (cdr lines))
-        (when (string-match "\\`\\([^:\r\n]+\\):[ \t]*\\(.*\\)\\'" line)
-          (push (cons (downcase (string-trim (match-string 1 line)))
-                      (string-trim (match-string 2 line)))
-                headers)))
-      (list :status status :headers (nreverse headers)))))
-
-(defun nelisp-http--curl-parse-headers (text)
-  "Parse curl --dump-header TEXT and return the final HTTP response block."
-  (let ((blocks (split-string text "\r?\n\r?\n" t))
-        last)
-    (dolist (block blocks)
-      (let ((parsed (nelisp-http--curl-parse-header-block block)))
-        (when (plist-get parsed :status)
-          (setq last parsed))))
-    (or last (list :status nil :headers nil))))
-
 (defun nelisp-http--content-length (headers body)
   "Return content length from HEADERS or BODY byte length."
   (let ((header (cdr (assoc "content-length" headers))))
@@ -1020,29 +982,10 @@ upstream may freshen validators we'd otherwise miss)."
      ((stringp body) (string-bytes body))
      (t nil))))
 
-(defun nelisp-http--curl-cache-entry (response)
-  "Convert curl RESPONSE to the shared nelisp-http cache entry shape."
-  (nelisp-http--cache-entry
-   (plist-get response :status)
-   (plist-get response :headers)
-   (plist-get response :body)
-   (truncate (float-time))
-   (plist-get response :final-url)))
-
-(defun nelisp-http--curl-cache-response (entry cached)
-  "Convert cache ENTRY into a Doc 44 `nelisp-http-get' response."
-  (list :status (plist-get entry :status)
-        :headers (plist-get entry :headers)
-        :body (plist-get entry :body)
-        :cached cached))
-
 (cl-defun nelisp-http-get-binary (url &key headers timeout cache-ttl auth)
-  "Fetch URL through curl and return a Doc 44 binary response plist.
+  "Fetch URL through GNU URL and return a binary response plist.
 
-The transport is intentionally implemented above `nelisp-call-process':
-curl is located through `nelisp-sys-executable-find', headers and body
-are written to separate temp files, redirects use -L, and the final HTTP
-status block is parsed after redirects."
+Returns (:status INT :headers ALIST :body STRING :cached BOOL)."
   (nelisp-http--check-url url)
   (let* ((norm (nelisp-http--normalize-url url))
          (ttl (or cache-ttl 0))
@@ -1053,67 +996,47 @@ status block is parsed after redirects."
     (if (and cached
              (numberp (plist-get cached :fetched-at))
              (< (- now (plist-get cached :fetched-at)) ttl))
-        (let* ((resp (nelisp-http--curl-cache-response cached t))
-               (body (plist-get resp :body))
-               (hdrs (plist-get resp :headers)))
-          (plist-put resp :content-length
-                     (nelisp-http--content-length hdrs body)))
-      (let ((curl (nelisp-sys-executable-find "curl")))
-        (unless curl
-          (error "nelisp-http: curl executable not found"))
-        (let* ((tmpdir (make-temp-file "nelisp-http-curl-" t))
-               (header-file (expand-file-name "headers" tmpdir))
-               (body-file (expand-file-name "body" tmpdir))
-               (stderr-file (expand-file-name "stderr" tmpdir)))
-          (unwind-protect
-              (let* ((curl-args
-                      (append
-                       (list "--silent" "--show-error" "-L"
-                             "--dump-header" header-file
-                             "--output" body-file)
-                       (when timeout
-                         (list "--max-time" (number-to-string timeout)))
-                       (nelisp-http--curl-header-args request-headers)
-                       (list url)))
-                     (rc (apply #'nelisp-call-process
-                                curl nil (list nil stderr-file) nil
-                                curl-args)))
-                (unless (and (integerp rc) (zerop rc))
-                  (error "nelisp-http: curl exited %S for %s: %s"
-                         rc url
-                         (if (file-readable-p stderr-file)
-                             (string-trim
-                              (nelisp-http--curl-text-read-file stderr-file))
-                           "")))
-                (let* ((header-text
-                        (if (file-readable-p header-file)
-                            (nelisp-http--curl-text-read-file header-file)
-                          ""))
-                       (parsed (nelisp-http--curl-parse-headers header-text))
-                       (body (if (file-readable-p body-file)
-                                 (nelisp-http--curl-binary-read-file body-file)
-                               ""))
-                       (status (plist-get parsed :status))
-                       (response
-                        (list :status status
-                              :headers (plist-get parsed :headers)
-                              :body body
-                              :cached nil
-                              :content-length
-                              (nelisp-http--content-length
-                               (plist-get parsed :headers) body)
-                              :final-url url)))
-                  (unless (integerp status)
-                    (error "nelisp-http: malformed curl headers for %s" url))
-                  (when (and (numberp ttl) (> ttl 0))
-                    (nelisp-http--cache-put
-                     norm (nelisp-http--curl-cache-entry response) ttl))
-                  response))
-            (when (file-directory-p tmpdir)
-              (delete-directory tmpdir t))))))))
+        (let* ((body (plist-get cached :body))
+               (response-headers (plist-get cached :headers)))
+          (list :status (plist-get cached :status)
+                :headers response-headers
+                :body body
+                :cached t
+                :content-length
+                (nelisp-http--content-length response-headers body)
+                :final-url (plist-get cached :final-url)))
+      (let* ((parsed (nelisp-http--request
+                      "GET" url request-headers
+                      (or timeout nelisp-http-timeout-sec)))
+             (header-plist (plist-get parsed :headers))
+             (response-headers nil))
+        (while header-plist
+          (let ((name (pop header-plist))
+                (value (pop header-plist)))
+            (push (cons (substring (symbol-name name) 1) value)
+                  response-headers)))
+        (setq response-headers (nreverse response-headers))
+        (let* ((body (plist-get parsed :body))
+               (response
+                (list :status (plist-get parsed :status)
+                      :headers response-headers
+                      :body body
+                      :cached nil
+                      :content-length
+                      (nelisp-http--content-length response-headers body)
+                      :final-url (plist-get parsed :final-url))))
+          (when (and (numberp ttl) (> ttl 0))
+            (nelisp-http--cache-put
+             norm (nelisp-http--cache-entry
+                   (plist-get response :status)
+                   (plist-get response :headers)
+                   (plist-get response :body)
+                   (truncate (float-time))
+                   (plist-get response :final-url)) ttl))
+          response)))))
 
 (cl-defun nelisp-http-get (url &key headers timeout cache-ttl auth)
-  "Fetch URL through the Doc 44 curl bridge and return text body.
+  "Fetch URL through GNU URL and return a UTF-8 text body.
 
 Returns (:status INT :headers ALIST :body STRING :cached BOOL)."
   (let* ((resp (nelisp-http-get-binary

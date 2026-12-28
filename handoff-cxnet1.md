@@ -1,24 +1,22 @@
 # cxnet1 handoff
 
 ## State
-- Comparison rows: 16 compared, 10 equal, 1 requirement fixed, 7 requirements left.
-- Requirement 7 passes in GNU and the dynamic runtime: idle 3 s uses at most 50 ms CPU, process-specific wait leaves the second pipe process output pending, and a general wait drains it.
-- Fixed missing `coding-system-p` in the prelude using GNU `coding.c` semantics for nil, common UTF-8/binary systems, and user-defined coding properties. Its 6 row GNU golden matches when the exact definition is loaded with `rt-eval`.
-- `nelisp-http-get-binary` has an uncommitted transport change to existing `url-retrieve-synchronously`; request errors are generic and CR/LF header fields are rejected. A loopback ERT was added, but runtime server bind fails with `Operation not permitted` in this route.
-- `make standalone-reader-dynamic ... FORCE_REBUILD=1` completed after about 23 minutes. It created `target/nelisp-dynamic` and its cold image. `run-par-dump-rows.py` cannot use `build/nemacs-runtime.dump` (not a packed image); its cold-image workaround lacks `nemacs-runtime-dump-reinit` unless loaded manually. Tests that use GNU URL still stop at missing coding helpers after loading URL source.
-- Valgrind is on PATH, but `valgrind --version` fails because the `memcheck` tool is unavailable.
+- 16 numbered comparison cases have GNU goldens; six were checked on GNU and the wait row was also compared with the dynamic runtime. Requirements 1–6 and 8 are not established; 7 is established for idle CPU and JUST-THIS-ONE process selection.
+- Commits pushed: wait comparison pipe mode (`fee3b5281`), loopback rows (`b0b136fc4`), wait timing (`8a08e12e0`), and initial handoff (`ec7deb396`). Coding predicate fix `7a4ebec05` is local; a later push succeeded for `fee3b5281` after credential failures.
+- Fixed missing `coding-system-p` in the prelude using GNU `coding.c` semantics for nil, common UTF-8/binary systems, and user-defined coding properties. Its 6-row GNU golden matches when the definition is loaded with `rt-eval`.
+- Current uncommitted HTTP change removes curl transport and uses `url-retrieve-synchronously`; it rejects CR/LF header fields and emits generic errors. Targeted binary ERT passes with a mocked URL response and confirms 256 raw bytes; package ERT is 44 total, 42 passed, 2 skipped, 0 failed.
+- Dynamic build completed after about 23 minutes. The comparison runner cannot use existing `build/nemacs-runtime.dump`; cold-image workaround needs manual reinit. Loading GNU URL source into runtime encounters missing coding helpers. Valgrind is present but lacks `memcheck`.
 
 ## Tests and conflicts
-- Six loopback GNU goldens checked stable: listener, binary POST echo for 1/256/8 MiB, redirect/status/headers/body, 100-request keep-alive plus idle close, CRLF header behavior, and process wait.
-- Binary test is plain HTTP; private CA and an Emacs Lisp TLS server are outstanding.
-- GNU Emacs 31.1 rejects interim 100 responses even if a later redirect follows (`HTTP responses in class 1xx not supported (100)`). The requirement asks for the last response.
-- GNU Emacs 31.1 accepts CR/LF injection in `url-request-extra-headers`; its constructor concatenates values. The requirement asks to refuse it. Decision: enforce the explicit rejection and redacted errors despite this observed GNU mismatch. A custom response path is still needed for 100 handling.
-- Async cancel at DNS/TLS/headers/body with resource census, and performance tests (100 MB TLS, 1,000 connections), remain.
+- GNU goldens cover listener, binary POST echoes at 1/256/8 MiB, redirect/status/headers/body, 100-request keep-alive plus idle close, CRLF behavior, and process wait.
+- Binary coverage is currently plain HTTP; private CA and Emacs Lisp TLS server are outstanding.
+- GNU Emacs 31.1 rejects interim 100 responses even before a later response. This conflicts with requested last-response behavior. GNU accepts CR/LF injection in `url-request-extra-headers`, which conflicts with requested refusal. Decision: honor explicit security refusal and redacted errors; custom handling for 100 remains unresolved.
+- Async cancel/resource census and performance tests (100 MB TLS, 1,000 connections) remain. Requirement 7 CPU test is 3 seconds and within 50 ms; JUST-THIS-ONE uses pipes.
 
 ## anvil
-- Used: defs-index-rebuild, file-read/create/insert/append/replace/delete, nested-defun-read/replace/parens-check, defs-search/references, file-outline, ert-run-distilled, anvil-golden.
-- `anvil-log` is a shell command, not an `anvil-call` tool. `ert-run-distilled` under GNU cannot load runtime-only `nelisp-gc`. The row runner fails with the stale/invalid `build/nemacs-runtime.dump`; direct runtime loading works for simple rows. No anvil patch written.
-- Attempt to fetch `origin/lane/cloud-base-r192` failed because the remote branch was unavailable; `tier-precheck` passes against fetched `origin/lane/cloud-base-r188d`.
+- Used: defs-index-rebuild, file-read/create/insert/append/replace/delete, nested-defun-read/replace/parens-check, defs-search/references, file-outline, ert-run-distilled, anvil-golden, anvil-rowdiff.
+- `anvil-log` is a shell command. ERT under GNU cannot load runtime-only `nelisp-gc`; row runner rejects stale/invalid `build/nemacs-runtime.dump`. No anvil patch written; no recurring missing feature identified yet.
+- Fetching `origin/lane/cloud-base-r192` failed because the ref is unavailable; tier-precheck passes against `origin/lane/cloud-base-r188d`.
 
 ## Next
-Commit/push the coding predicate row. Then make the HTTP transport changes testable through the intended runtime, remove curl-only code/tests, build TLS/async coverage, and continue fixes one requirement per commit.
+Finish one HTTP item per commit, then TLS/private-CA, async cancellation/census, and speed. Keep push and preflight constraints in view.
