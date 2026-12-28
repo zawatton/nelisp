@@ -560,3 +560,23 @@ so the http cache + robots namespaces start empty for each test."
         (should (= (plist-get response :status) 200))
         (should (equal (plist-get response :body) body))
         (should (= (plist-get response :content-length) 256))))))
+(ert-deftest nelisp-http-test-request-errors-redact-auth-and-cookie ()
+  "Transport failures do not disclose request credentials."
+  (let* ((secret "cxnet1-auth-cookie-sentinel")
+         (url (concat "http://fixture.invalid/" secret))
+         (err nil))
+    (cl-letf (((symbol-function 'url-retrieve-synchronously)
+               (lambda (_url &optional _silent _inhibit-cookies _timeout)
+                 (error "transport failed: %s" secret))))
+      (setq err
+            (condition-case caught
+                (nelisp-http--request
+                 "GET" url
+                 (list (cons "Authorization" (concat "Bearer " secret))
+                       (cons "Cookie" (concat "session=" secret)))
+                 1)
+              (error caught))))
+    (should (consp err))
+    (should-not (string-match-p secret (prin1-to-string err)))
+    (should-not (string-match-p "Authorization" (prin1-to-string err)))
+    (should-not (string-match-p "Cookie" (prin1-to-string err)))))

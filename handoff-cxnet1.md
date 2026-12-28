@@ -4,7 +4,7 @@
 - 16 numbered comparison cases have GNU goldens; six were checked on GNU and the wait row was also compared with the dynamic runtime. Requirements 1–6 and 8 are not established; 7 is established for idle CPU and JUST-THIS-ONE process selection.
 - Commits pushed: wait comparison pipe mode (`fee3b5281`), loopback rows (`b0b136fc4`), wait timing (`8a08e12e0`), and initial handoff (`ec7deb396`). Coding predicate fix `7a4ebec05` is local; a later push succeeded for `fee3b5281` after credential failures.
 - Fixed missing `coding-system-p` in the prelude using GNU `coding.c` semantics for nil, common UTF-8/binary systems, and user-defined coding properties. Its 6-row GNU golden matches when the definition is loaded with `rt-eval`.
-- Current uncommitted HTTP change removes curl transport and uses `url-retrieve-synchronously`; it rejects CR/LF header fields and emits generic errors. Targeted binary ERT passes with a mocked URL response and confirms 256 raw bytes; package ERT is 44 total, 42 passed, 2 skipped, 0 failed.
+- Committed HTTP URL transport (`7ff10a167`) removes curl, uses `url-retrieve-synchronously`, rejects CR/LF request fields, and emits generic errors. Targeted binary ERT passes with a mocked URL response and confirms 256 raw bytes. A redaction ERT verifies transport errors disclose neither Authorization/Cookie names nor a secret in the URL. Package ERT is now 45 total, 43 passed, 2 skipped, 0 failed.
 - Dynamic build completed after about 23 minutes. The comparison runner cannot use existing `build/nemacs-runtime.dump`; cold-image workaround needs manual reinit. Loading GNU URL source into runtime encounters missing coding helpers. Valgrind is present but lacks `memcheck`.
 
 ## Tests and conflicts
@@ -19,4 +19,4 @@
 - Fetching `origin/lane/cloud-base-r192` failed because the ref is unavailable; tier-precheck passes against `origin/lane/cloud-base-r188d`.
 
 ## Next
-Finish one HTTP item per commit, then TLS/private-CA, async cancellation/census, and speed. Keep push and preflight constraints in view.
+Commit the item 3 redaction proof, then TLS/private-CA, async cancellation/census, and speed. Keep push and preflight constraints in view.
