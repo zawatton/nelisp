@@ -869,7 +869,9 @@ pinned-kernel-call scripts/nelisp-standalone-profiler.el 109
 # 2026-12-26 files2: 23 -> 27, copy-file's PRESERVE-UID-GID calls chown(2)
 # (mmap, path bytes, chown, munmap), which has no other Lisp form.
 # 2026-12-26 integration: 27 -> 28, one call each from the branch and cloud/macos2-s.
-pinned-kernel-call scripts/nelisp-stdlib-prelude.el 28
+# 32: nelisp--insert-file-contents-range reads BEG..END with mmap, pread, munmap and
+# ptr-read-bytes, as files--read-range-linux does, for a program without its image.
+pinned-kernel-call scripts/nelisp-stdlib-prelude.el 32
 pinned-kernel-call scripts/nemacs-runtime-process-preload.el 27
 
 # 2026-12-24, merge of the r181 line into main: catch-up, conceded, not reviewed

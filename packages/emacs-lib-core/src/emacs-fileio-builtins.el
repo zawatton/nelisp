@@ -1475,8 +1475,13 @@ NO-QUERY and ALONG-WITH-FILE are accepted for API parity."
      filename no-query along-with-file)))
 
 (when (emacs-fileio-builtins--install-function-p 'get-file-buffer)
-  (defun get-file-buffer (filename)
-    "Return a live buffer already visiting FILENAME, or nil."
+  (defun get-file-buffer (&rest arguments)
+    "Return a live buffer already visiting FILENAME, or nil.
+ARGUMENTS is (FILENAME); the arity error names the function, as GNU's does."
+    (unless (= (length arguments) 1)
+      (signal 'wrong-number-of-arguments
+              (list 'get-file-buffer (length arguments))))
+    (let ((filename (car arguments)))
     (unless (stringp filename)
       (signal 'wrong-type-argument (list 'stringp filename)))
     (let ((abs (and (stringp filename)
@@ -1497,7 +1502,8 @@ NO-QUERY and ALONG-WITH-FILE are accepted for API parity."
                                 abs))
                 (setq found buffer)
                 (throw 'done found))))))
-      found)))
+      found))))
+
 
 ;;;; --- find-file / save-buffer / write-file / revert-buffer ----------
 

@@ -1,0 +1,13 @@
+;;; par-cxman2-control-errors.el --- Error control calls -*- lexical-binding: t; -*-
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'ERR (car err) (cdr err)))))
+(prin1 (list 'ccud-normal (condition-case-unless-debug err (+ 1 2) (error nil)))) (terpri)
+(prin1 (list 'ccud-edge (condition-case-unless-debug err (error "x") (error 'caught)))) (terpri)
+(prin1 (list 'ccud-wrong (cxman2-capture (lambda () (macroexpand '(condition-case-unless-debug err (error "x") (17 nil))))))) (terpri)
+(prin1 (list 'demoted-normal (with-demoted-errors "bad: %S" (+ 1 2)))) (terpri)
+(prin1 (list 'demoted-edge (with-demoted-errors "bad: %S" nil))) (terpri)
+(prin1 (list 'demoted-wrong (with-demoted-errors 17 3))) (terpri)
+(prin1 (list 'user-error-normal (cxman2-capture (lambda () (user-error "hello"))))) (terpri)
+(prin1 (list 'user-error-edge (cxman2-capture (lambda () (user-error "%s" "λ"))))) (terpri)
+(prin1 (list 'user-error-wrong (cxman2-capture (lambda () (user-error 17))))) (terpri)

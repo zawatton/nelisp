@@ -210,6 +210,7 @@ call time, so it is safe for FN to mutate TABLE during the walk
   (nelisp--make-record 'obarray nelisp--obarray-marker
                        (make-hash-table :test 'equal)))
 
+
 (defun nelisp--obarray-table (obarray)
   (unless (obarrayp obarray)
     (signal 'wrong-type-argument (list 'obarrayp obarray)))
@@ -265,6 +266,10 @@ obarray returned by `obarray-make' for supported iteration."
   (maphash (lambda (_name symbol) (funcall function symbol))
            (nelisp--obarray-table obarray))
   nil)
+
+
+
+
 
 ;; Rust-min batch 6m (2026-05-06): `error' migrated from Rust to
 ;; elisp.  The previous `bi_error' was a 3-step pipeline:
@@ -735,7 +740,7 @@ or signals otherwise.  Replaces the deleted Rust `bi_require'."
 ;; loaded -- not a general byte-run.el/lread.c reimplementation.  Each is
 ;; guarded so a runtime that already has the real thing keeps it.
 (unless (fboundp 'make-obsolete)
-  (defun make-obsolete (obsolete-name current-name &optional when)
+  (defun make-obsolete (obsolete-name current-name when)
     "NeLisp standalone stub for Emacs's `make-obsolete'.
 Records CURRENT-NAME/WHEN on OBSOLETE-NAME's `byte-obsolete-info'
 property, matching real Emacs bookkeeping, but installs no compile-time
@@ -758,6 +763,8 @@ Defines OBSOLETE-NAME as a real `defalias' for CURRENT-NAME so callers
 of the old name keep working, and records obsolescence via
 `make-obsolete'; installs no compile-time warning."
     `(prog1 (defalias ,obsolete-name ,current-name ,docstring)
+       (when ,docstring
+         (put ,obsolete-name 'function-documentation ,docstring))
        (make-obsolete ,obsolete-name ,current-name ,when))))
 
 (unless (fboundp 'define-obsolete-variable-alias)
@@ -2694,3 +2701,12 @@ this definition)."
 ;; gains `vendor/emacs-lisp') so every existing unconditional call site
 ;; keeps working without a `(require 'rx)' of its own -- matching real
 ;; Emacs, where `rx' is preloaded.  See vendor/README.md.
+
+
+(defvar nelisp-stdlib-misc--provided-mode-derived-implementation
+  (symbol-function 'provided-mode-derived-p))
+(defun provided-mode-derived-p (&rest arguments)
+  "Non-nil if MODE is derived from a member of MODES."
+  (unless arguments
+    (signal 'wrong-number-of-arguments (list '(1 . 2) 0)))
+  (apply nelisp-stdlib-misc--provided-mode-derived-implementation arguments))

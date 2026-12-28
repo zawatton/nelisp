@@ -1,0 +1,11 @@
+;;; par-cxman2-theme-load.el --- load theme calls -*- lexical-binding: t; -*-
+(require 'custom)
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk) (error (list 'ERR (car err) (cdr err)))))
+(let ((custom-theme-load-path (cons (file-name-directory load-file-name) custom-theme-load-path)))
+  (prin1 (list 'load-theme-normal (load-theme 'cxman2-theme-case t t))) (terpri)
+  (prin1 (list 'load-theme-edge (load-theme 'cxman2-theme-case t t))) (terpri)
+  (prin1 (list 'load-theme-wrong (cxman2-capture (lambda () (load-theme 17 t t))))) (terpri)
+  (prin1 (list 'require-theme-normal (require-theme 'cxman2-theme-case-theme))) (terpri)
+  (prin1 (list 'require-theme-edge (require-theme 'cxman2-theme-case-theme))) (terpri)
+  (prin1 (list 'require-theme-wrong (cxman2-capture (lambda () (require-theme 'cxman2-missing-theme t))))) (terpri))

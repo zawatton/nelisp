@@ -1,0 +1,16 @@
+;;; -*- lexical-binding: t; -*-
+(defun cxman3-vfm-capture (thunk)
+  (condition-case e (funcall thunk) (error (cons 'error (if (and (eq (car e) 'wrong-number-of-arguments) (functionp (nth 1 e)) (or (not (symbolp (nth 1 e))) (let ((f (indirect-function (nth 1 e)))) (or (and (fboundp 'native-comp-function-p) (native-comp-function-p f)) (and (fboundp 'subr-native-elisp-p) (subr-native-elisp-p f)))))) (list (car e) (func-arity (nth 1 e)) (nth 2 e)) e)))))
+(with-temp-buffer
+  (prin1 (list (visited-file-modtime)
+               (verify-visited-file-modtime)
+               (cxman3-vfm-capture (lambda () (set-visited-file-modtime)))
+               (cxman3-vfm-capture (lambda () (verify-visited-file-modtime 1)))
+               (cxman3-vfm-capture (lambda () (set-visited-file-modtime 'bad)))
+               (cxman3-vfm-capture (lambda () (set-visited-file-modtime nil 1)))
+               (set-visited-file-modtime -1)
+               (visited-file-modtime)
+               (clear-visited-file-modtime)
+               (visited-file-modtime)
+               (cxman3-vfm-capture (lambda () (clear-visited-file-modtime 1)))))
+  (terpri))

@@ -1,0 +1,1 @@
+(65 (error error "Not an ASCII nor an 8-bit character: 955") (error error "Not an ASCII nor an 8-bit character: 955") (error wrong-type-argument wholenump "bad") (error wrong-type-argument stringp 2))

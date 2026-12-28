@@ -1,0 +1,1 @@
+(0 t (error wrong-type-argument stringp nil) (error wrong-type-argument bufferp 1) (error error "Invalid time specification") (error wrong-number-of-arguments set-visited-file-modtime 2) nil -1 nil 0 (error wrong-number-of-arguments (0 . 0) 1))

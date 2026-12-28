@@ -1,0 +1,15 @@
+(defun cxman3-buffer-rename-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (rename-buffer "cxman3-renamed-buffer")
+  (prin1 (list
+          (buffer-name)
+          (buffer-name nil)
+          (buffer-name (current-buffer))
+          (buffer-name (get-buffer "cxman3-absent-buffer"))
+          (cxman3-buffer-rename-capture (lambda () (buffer-name 9)))
+          (cxman3-buffer-rename-capture (lambda () (buffer-name (current-buffer) t)))
+          (cxman3-buffer-rename-capture (lambda () (rename-buffer 9)))
+          (cxman3-buffer-rename-capture (lambda () (rename-buffer)))))
+  (terpri))

@@ -1,0 +1,50 @@
+("eval:142:1" (VALUE 123 ""))
+("eval:142:2" (VALUE 123 ""))
+("eval:142:3" (VALUE 123 ""))
+("eval:142:4" (VALUE 123 ""))
+("eval:174:1" (VALUE (print #<buffer *scratch*>) ""))
+("eval:174:2" (VALUE #<buffer *scratch*> "
+#<buffer *scratch*>
+"))
+("eval:203:1" (VALUE 123 ""))
+("eval:203:2" (VALUE 123 ""))
+("eval:203:3" (VALUE 123 ""))
+("eval:272:1" (VALUE #<subr car> ""))
+("eval:272:2" (VALUE car ""))
+("eval:272:3" (VALUE first ""))
+("eval:272:4" (VALUE 1 ""))
+("eval:301:1" (VALUE 1 ""))
+("eval:577:1" (VALUE (+ 1 2) ""))
+("eval:577:2" (VALUE foo ""))
+("eval:577:3" (VALUE foo ""))
+("eval:577:4" (VALUE 'foo ""))
+("eval:577:5" (VALUE 'foo ""))
+("eval:577:6" (VALUE ['foo] ""))
+("eval:634:1" (VALUE (a list of (+ 2 3) elements) ""))
+("eval:634:2" (VALUE (a list of (+ 2 3) elements) ""))
+("eval:651:1" (VALUE (a list of 5 elements) ""))
+("eval:662:1" (VALUE (1 2 (3 9)) ""))
+("eval:677:1" (VALUE (2 3) ""))
+("eval:677:2" (VALUE (1 2 3 4 2 3) ""))
+("eval:677:3" (VALUE (1 2 3 4 2 3) ""))
+("eval:677:4" (VALUE (hack foo bar) ""))
+("eval:677:5" (VALUE (use the words foo bar as elements) ""))
+("eval:677:6" (VALUE (use the words foo bar as elements) ""))
+("eval:759:1" (VALUE bar ""))
+("eval:759:2" (VALUE baz ""))
+("eval:878:1" (VALUE 1 ""))
+("eval:878:2" (VALUE (A 3 t) ""))
+("eval:878:3" (VALUE nil ""))
+("eval:898:1" (VALUE nil ""))
+("eval:898:2" (VALUE nil ""))
+("eval:898:3" (VALUE nil ""))
+("eval:961:1" (VALUE 5 ""))
+("eval:961:2" (VALUE 25 "Calculating 1 plus 2 times 12
+"))
+("eval:995:1" (VALUE 8 "Calculating z...
+Calculating y...
+Calculating x...
+Finished calculating x
+Finished calculating y
+Finished calculating z
+"))

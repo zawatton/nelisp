@@ -1,0 +1,17 @@
+;;; -*- lexical-binding: t; -*-
+(defun cxman3-gbc-capture (fn)
+  (condition-case err (funcall fn)
+    (error (list 'error (car err) (cdr err)))))
+(let ((b (get-buffer-create "*cxman3-gbc-existing*")))
+  (unwind-protect
+      (prin1 (list (buffer-name (get-buffer-create "*cxman3-gbc-new*"))
+                   (eq b (get-buffer-create b))))
+    (when (buffer-live-p b) (kill-buffer b))
+    (when (get-buffer "*cxman3-gbc-new*") (kill-buffer "*cxman3-gbc-new*"))))
+(terpri)
+(prin1 (cxman3-gbc-capture (lambda () (get-buffer-create nil))))
+(terpri)
+(prin1 (cxman3-gbc-capture (lambda () (get-buffer-create ""))))
+(terpri)
+(prin1 (cxman3-gbc-capture (lambda () (get-buffer-create))))
+(terpri)

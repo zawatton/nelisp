@@ -1,0 +1,6 @@
+(eval-and-compile-normal 3)
+(eval-and-compile-edge nil)
+(eval-and-compile-wrong (ERR wrong-type-argument (listp 17)))
+(eval-when-compile-normal 5)
+(eval-when-compile-edge nil)
+(eval-when-compile-wrong (ERR wrong-type-argument (listp 17)))

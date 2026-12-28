@@ -1,0 +1,10 @@
+;;; -*- lexical-binding: t; -*-
+(prin1 (list (base64url-encode-string "hello")
+             (base64url-encode-string (unibyte-string #xfb #xff))
+             (condition-case e (base64url-encode-string "λ")
+               (error (cons 'error e)))
+             (condition-case e (base64url-encode-string 1)
+               (error (cons 'error e)))
+             (condition-case e (base64url-encode-string)
+               (error (cons 'error e)))))
+(terpri)

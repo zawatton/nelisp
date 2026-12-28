@@ -1,0 +1,18 @@
+(defun cxman3-skip-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "123aλb")
+  (goto-char (point-min))
+  (let ((forward (list (skip-chars-forward "0-9") (point))))
+    (goto-char (point-max))
+    (prin1 (list forward (skip-chars-backward "a-z") (point)
+                 (cxman3-skip-capture (lambda () (skip-chars-forward 7)))))
+    (terpri)))
+(with-temp-buffer
+  (insert "xxaλbxx")
+  (narrow-to-region 3 6)
+  (goto-char (point-min))
+  (prin1 (list (skip-chars-forward "a-z") (point)
+               (skip-chars-backward "x")))
+  (terpri))

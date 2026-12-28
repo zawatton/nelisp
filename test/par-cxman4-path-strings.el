@@ -1,0 +1,17 @@
+;;; par-cxman4-path-strings.el --- Path string parity -*- lexical-binding: t; -*-
+
+(prin1 (list (parse-colon-path ":alpha::beta:")
+             (parse-colon-path "")
+             (condition-case err (parse-colon-path)
+               (error (list (car err) (let ((d (cdr err))) (if (and (eq (car err) 'wrong-number-of-arguments) (consp d) (functionp (car d)) (or (not (symbolp (car d))) (let ((f (indirect-function (car d)))) (or (and (fboundp 'native-comp-function-p) (native-comp-function-p f)) (and (fboundp 'subr-native-elisp-p) (subr-native-elisp-p f)))))) (cons (func-arity (car d)) (cdr d)) d)))))))
+(terpri)
+(prin1 (list (file-name-as-directory "alpha/beta")
+             (file-name-as-directory "é")
+             (condition-case err (file-name-as-directory)
+               (error (list (car err) (let ((d (cdr err))) (if (and (eq (car err) 'wrong-number-of-arguments) (consp d) (functionp (car d)) (or (not (symbolp (car d))) (let ((f (indirect-function (car d)))) (or (and (fboundp 'native-comp-function-p) (native-comp-function-p f)) (and (fboundp 'subr-native-elisp-p) (subr-native-elisp-p f)))))) (cons (func-arity (car d)) (cdr d)) d)))))))
+(terpri)
+(prin1 (list (directory-file-name "alpha/beta/")
+             (directory-file-name "/")
+             (condition-case err (directory-file-name)
+               (error (list (car err) (let ((d (cdr err))) (if (and (eq (car err) 'wrong-number-of-arguments) (consp d) (functionp (car d)) (or (not (symbolp (car d))) (let ((f (indirect-function (car d)))) (or (and (fboundp 'native-comp-function-p) (native-comp-function-p f)) (and (fboundp 'subr-native-elisp-p) (subr-native-elisp-p f)))))) (cons (func-arity (car d)) (cdr d)) d)))))))
+(terpri)

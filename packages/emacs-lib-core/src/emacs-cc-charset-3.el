@@ -407,12 +407,18 @@ FUNCTION is called with two arguments: RANGE (FROM . TO) and ARG."
   (setq emacs-cc-charset--work nil)
   nil)
 
-(defun charset-priority-list (&optional highestp)
+(defun charset-priority-list (&rest args)
   "Return the list of charsets ordered by priority."
-  (if highestp
-      (emacs-cc-charset--name (emacs-cc-charset--from-id (car emacs-cc-charset--ordered)))
-    (mapcar (lambda (id) (emacs-cc-charset--name (emacs-cc-charset--from-id id)))
-            emacs-cc-charset--ordered)))
+  (when (> (length args) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'charset-priority-list (length args))))
+  (let ((highestp (car args)))
+    (if highestp
+        (emacs-cc-charset--name
+         (emacs-cc-charset--from-id (car emacs-cc-charset--ordered)))
+      (mapcar (lambda (id)
+                (emacs-cc-charset--name (emacs-cc-charset--from-id id)))
+              emacs-cc-charset--ordered))))
 
 (defvar emacs-cc-charset--priority-charset-count nil
   "Number of registered charsets when the filtered priority lists were ordered.")
@@ -426,10 +432,11 @@ FUNCTION is called with two arguments: RANGE (FROM . TO) and ARG."
         (push id head)))
     (nconc head tail)))
 
-(defun set-charset-priority (charset &rest charsets)
+(defun set-charset-priority (charset &rest others)
   "Assign higher priority to the charsets given as arguments.
 usage: (set-charset-priority &rest charsets)"
-  (let* ((requested (cons charset charsets))
+  (let* ((charsets (cons charset others))
+         (requested charsets)
          (key (list requested emacs-cc-charset--ordered
                     emacs-cc-charset--priority-charset-count))
          (saved (cdr (assoc key emacs-cc-charset--priority-cache))))
@@ -450,8 +457,8 @@ usage: (set-charset-priority &rest charsets)"
                              emacs-cc-charset--id-unibyte))
             emacs-cc-charset--priority-cache)
       (let ((last (nthcdr 3 emacs-cc-charset--priority-cache)))
-        (when last (setcdr last nil)))))
-  nil)
+        (when last (setcdr last nil))))
+    nil))
 
 (defun emacs-cc-charset--set-priority (requested)
   "Apply REQUESTED charset priorities for a transition absent from the cache."

@@ -1,0 +1,15 @@
+;;; -*- lexical-binding: t; -*-
+(defun cxman3-yank-capture (fn)
+  (condition-case err (funcall fn)
+    (error (list 'error (car err) (let ((d (cdr err))) (if (and (eq (car err) 'wrong-number-of-arguments) (consp d) (functionp (car d)) (or (not (symbolp (car d))) (let ((f (indirect-function (car d)))) (or (and (fboundp 'native-comp-function-p) (native-comp-function-p f)) (and (fboundp 'subr-native-elisp-p) (subr-native-elisp-p f)))))) (cons (func-arity (car d)) (cdr d)) d))))))
+(prin1 (let* ((kill-ring '("alpha" "beta"))
+              (kill-ring-yank-pointer kill-ring))
+         (with-temp-buffer (list (yank) (buffer-string) (point) (mark t)))))
+(terpri)
+(prin1 (let* ((kill-ring '("alpha" "beta"))
+              (kill-ring-yank-pointer kill-ring))
+         (with-temp-buffer (list (yank -1) (buffer-string) (point) (mark t)))))
+(terpri)
+(prin1 (cxman3-yank-capture (lambda () (yank nil t))))
+(terpri)
+
