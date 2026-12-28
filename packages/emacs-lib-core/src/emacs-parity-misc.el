@@ -74,8 +74,6 @@
                    ("s" . 2C-split)))
     (unless (lookup-key 2C-mode-map (kbd (car entry)))
       (define-key 2C-mode-map (kbd (car entry)) (cdr entry))))
-  (unless (fboundp '2C-command)
-    (fset '2C-command 2C-mode-map))
   (when (and (boundp 'ctl-x-map) (keymapp ctl-x-map)
              (null (lookup-key ctl-x-map "6")))
     (define-key ctl-x-map "6" '2C-command))

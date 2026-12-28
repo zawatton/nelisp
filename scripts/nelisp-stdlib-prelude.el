@@ -32192,11 +32192,7 @@ any other -- to find the final function binding and return it."
   "Fixed argument counts shared by introspection and native reader dispatch.
 The build driver reads this literal as data without evaluating the prelude.")
 
-(unless (and (fboundp 'func-arity)
-             (condition-case err
-                 (func-arity nil)
-               (void-function (equal err '(void-function nil)))
-               (error nil)))
+(unless (fboundp 'func-arity)
   (defun nelisp--func-arity-formals (formals)
     "Return the (MIN . MAX) arity range described by FORMALS."
     (let ((cur formals) (min 0) (max 0) (mode 'required))
