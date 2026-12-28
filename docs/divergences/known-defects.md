@@ -8,10 +8,6 @@
 
 `cl-defmethod` will retain custom qualifiers at expansion and let `cl-generic-combine-methods` determine their meaning. [GNU Emacs 31.1 cl-generic.el:567–574,595–598](https://github.com/emacs-mirror/emacs/blob/emacs-31.1/lisp/emacs-lisp/cl-generic.el#L567-L598)
 
-### GNU-NETWORK-PEER-METADATA
-
-`make-network-process` will obtain the accepted peer's host and port from the socket, include both in the child name returned by `process-name`, and include the host in the GNU acceptance and open callback text. [GNU Emacs 31.1 process.c:5019–5042,5172–5180](https://github.com/emacs-mirror/emacs/blob/emacs-31.1/src/process.c#L5019-L5180)
-
 ### bare-reader-buffer-forms
 
 Buffer forms of the substrate corpus that the bare reader (no editor library) answers differently. `eval-elisp-source` without its artifact cache lacks the prelude's buffer functions. In bare `target/nelisp`, `insert` runs no change hooks, `text-properties-at` checks neither the narrowing nor a dead buffer, and `combine-after-change-execute` is missing. The editor runtime (`bin/nemacs --batch`) gives GNU's answer for forms 81, 84 and 85 (checked 2026-12-24).
@@ -110,9 +106,6 @@ In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, Ne
 
 `max-lisp-eval-depth` counts differently: with the default 1600, `(defun rec (n) (if (= n 0) 0 (1+ (rec (1- n)))))` signals `excessive-lisp-nesting` at `(rec 700)` in GNU Emacs and returns in NeLisp, and `(eval f t)` of 1700 nested `progn` forms signals only in GNU Emacs. `(copy-tree x)` of a list nested 5000 deep signals in GNU Emacs and copies in NeLisp.
 
-### call-process-directory-program
-
-`(call-process ".")` signals `(file-error "Searching for program" "Is a directory" ".")` in GNU Emacs and `file-missing` in NeLisp.
 
 ### insert-file-contents-cut-character
 
@@ -126,9 +119,6 @@ In a unibyte buffer `forward-word` treats a byte above 127 as the Latin-1 charac
 
 `(libxml-parse-html-region (point-min) (point-max))` and `libxml-parse-xml-region` are not defined: the runtime links no libxml2. Tests of eww that render HTML are skipped.
 
-### network-process-nowait-and-names
-
-`(process-status (make-network-process :name "c" :host 'local :service PORT :nowait t))` is `connect` in GNU Emacs until the connection completes; NeLisp connects before returning and answers `open`. Host names other than `localhost` are not resolved, and an accepted connection has no `:remote` address of its own in `process-contact`.
 
 ### public-suffix-list-missing
 
@@ -161,6 +151,8 @@ belongs in the native closure capture (lisp/nelisp-cc-sf-lambda.el).
 ### pty-process-tty-name
 
 `process-tty-name` of a process made with `:connection-type 'pty` is nil; GNU Emacs answers the terminal's name. The spawn primitive does not return it.
+
+Cause: `emacs-process-posix-spawn-pty` stores `:tty-name`, but the active runtime primitive `process-tty-name` does not consult NeLisp process metadata; the Lisp fallback in `emacs-cc-process-2.el` is guarded by `fboundp` and cannot replace it. GNU `Fprocess_tty_name` in `src/process.c` reads the PTY field from its process record. Proposed design: update the runtime primitive bridge to read `:tty-name` for NeLisp process vectors, preserving stream validation and pipe-side behavior; do not wrap the primitive in a Lisp closure.
 
 ### subr-is-a-cons
 

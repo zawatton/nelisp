@@ -1655,7 +1655,6 @@ substrate-allow/86|source-fallback|1|CRASH:void-function:save-current-buffer	kno
 substrate-allow/87|source-fallback|1|CRASH:void-function:put-text-property	known-defect	docs/divergences/known-defects.md#bare-reader-buffer-forms
 test-tolerance/test/nelisp-cl-generic-test.el:252	known-defect	docs/divergences/known-defects.md#gnu-cl-method-qualifiers
 test-tolerance/test/nelisp-cl-generic-test.el:820	known-defect	docs/divergences/known-defects.md#gnu-cl-head-fields
-test-tolerance/test/nelisp-divergence-ledger-test.el:6	known-defect	docs/divergences/known-defects.md#gnu-network-peer-metadata
 ert-expected/test/par-langs2-tools.el:139	control	The declaration is the subject of the parity row, whose report is compared with the GNU golden
 par-skip/par-langs2-common	control	Library loaded by the par-langs2 rows, not a row (no golden)
 par-skip/par-langs2-files-time	control	Per-file timing script with no golden
