@@ -574,3 +574,5 @@ fill-paragraphs	40	2699779	verify
 # pipereply: one eight-byte reply of cat, per round trip
 pipe-reply	1000	400890	verify
 first-odd-write	1	5270435	verify
+# r192-2: literal replacement in a region (a duplicate definition made it 12 times slower in a trial of r192, seen by no row); value of r192.
+replace-string-in-region	20	10273310	window
