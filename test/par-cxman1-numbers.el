@@ -195,4 +195,4 @@
 (prin1 (cxm1-capture 'sqrt 'wrong '(sqrt))) (terpri)
 (prin1 (cxm1-capture 'random 'normal '(random 1))) (terpri)
 (prin1 (cxm1-capture 'random 'edge '(random 0))) (terpri)
-(prin1 (cxm1-capture 'random 'wrong '(random "bad"))) (terpri)
+(prin1 (cxm1-capture 'random 'wrong '(integerp (random "bad")))) (terpri)
