@@ -942,15 +942,25 @@ This is GNU buffer.c's `restore_buffer_modified_p'."
   (put 'restore-buffer-modified-p 'emacs-stub-bulk nil))
 
 (defun files--read-range-linux (path from size)
-  "Return up to SIZE bytes of PATH at offset FROM, or nil on failure."
+  "Return up to SIZE bytes of PATH at offset FROM.
+Return nil when PATH cannot be opened or no buffer can be had; a failed
+read signals GNU's \"Read error\"."
   (let ((fd (nelisp--syscall-path-int 2 path #o2000000)) (buffer -1) (done 0) (got 1))
     (when (>= fd 0)
       (unwind-protect
           (when (> (setq buffer (syscall-direct 9 0 size 3 34 -1 0)) 0)
             (while (and (> got 0) (< done size))
               (setq got (syscall-direct 17 fd (+ buffer done) (- size done) (+ from done) 0 0))
-              (when (> got 0) (setq done (+ done got))))
-            (and (>= got 0) (ptr-read-bytes buffer done)))
+              (cond ((> got 0) (setq done (+ done got)))
+                    ((= got -4) (setq got 1)))) ; EINTR: read again
+            (when (< got 0)
+              (signal (if (= got -13) (quote permission-denied) (quote file-error))
+                      (list "Read error"
+                            (cond ((= got -13) "Permission denied")
+                                  ((= got -21) "Is a directory")
+                                  (t "Input/output error"))
+                            path)))
+            (ptr-read-bytes buffer done))
         (when (> buffer 0) (syscall-direct 11 buffer size 0 0 0 0))
         (syscall-direct 3 fd 0 0 0 0 0)))))
 

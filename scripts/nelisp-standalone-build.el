@@ -49141,8 +49141,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (seq
          (ptr-write-u64 bsym 0 0) (ptr-write-u64 bsym 8 0)
          (ptr-write-u64 268435624 0 0)
-         (nl_bi_read_file args src)
-         (ptr-write-u64 cursor 0 2) (ptr-write-u64 cursor 8 0)
+         (if (/= (nl_bi_read_file args src) 0)
+             0
+           (seq
+            (ptr-write-u64 cursor 0 2) (ptr-write-u64 cursor 8 0)
          ;; Size the parse pool to the source AFTER reading it: a single huge
          ;; form (e.g. emoji-labels.el's `#s(hash-table ...)' with thousands of
          ;; entries) overflows a fixed 32768-slot pool -> reader SIGSEGV.  4x
@@ -49198,7 +49200,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           (ptr-write-u64 268435472 0 0)
                           (wf_dirty)
                           7)
-                       0)))))))))))
+                       0)))))))))))))
     (defun bf_load_readable (args env out)
       ;; Doc 147 Phase 1.5 Group P — the reader parse pool is now a RAW
       ;; 32B-slot buffer (cap*32 bytes) instead of a GC-managed
@@ -49212,8 +49214,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (seq
          (ptr-write-u64 bsym 0 0) (ptr-write-u64 bsym 8 0)
          (ptr-write-u64 268435624 0 0)
-         (nl_bi_read_file args src)
-         (ptr-write-u64 cursor 0 2) (ptr-write-u64 cursor 8 0)
+         (if (/= (nl_bi_read_file args src) 0)
+             1
+           (seq
+            (ptr-write-u64 cursor 0 2) (ptr-write-u64 cursor 8 0)
          ;; Size the parse pool to the source AFTER reading it: a single huge
          ;; form (e.g. emoji-labels.el's `#s(hash-table ...)' with thousands of
          ;; entries) overflows a fixed 32768-slot pool -> reader SIGSEGV.  4x
@@ -49270,7 +49274,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           (wf_dirty)
                           (wf_write_t out)
                           0)
-                       callback-rc)))))))))))
+                       callback-rc)))))))))))))
     (defun bf_eval_source_string (args env out)
   (nl_abi_word_to_rc (bf_eval_source_string_w args env 0) out))
     ;; Doc 215: the producer returns its canonical WORD directly.
@@ -54518,18 +54522,22 @@ the shared implementations preserve all handlers within the metadata bound."
       (let* ((room (- cap pos))
              (n (if (< room 1) 0 (nl_os_read_file_handle fd (+ buf pos) room))))
         (if (< n 1)
-            ;; n = 0 is EOF; n < 0 is an error, and keeping what was already
-            ;; read matches how the single-read form behaved on a late error.
+            ;; n = 0 is EOF.  n < 0 is -errno: it is returned as such, a
+            ;; negative integer which no string word can be; EINTR is retried.
             ;; A full buffer (room < 1) is not EOF yet: see `nl_bi_rf_grow_w'.
             (if (< room 1)
                 (nl_bi_rf_grow_w fd buf pos cap 0)
-              (nl_alloc_str_w buf pos 0))
+              (if (< n 0)
+                  (if (= n -4) (nl_bi_rf_read_loop_w fd buf pos cap 0) n)
+                (nl_alloc_str_w buf pos 0)))
           (nl_bi_rf_read_loop_w fd buf (+ pos n) cap 0))))
     (defun nl_bi_rf_grow_w (fd buf pos cap _pad)
       (let* ((probe (alloc-bytes 8 1))
              (n (nl_os_read_file_handle fd probe 1)))
         (if (< n 1)
-            (nl_alloc_str_w buf pos 0)
+            (if (< n 0)
+                (if (= n -4) (nl_bi_rf_grow_w fd buf pos cap 0) n)
+              (nl_alloc_str_w buf pos 0))
           (let* ((cap2 (* cap 2))
                  (nbuf (alloc-bytes cap2 1)))
             (if (= nbuf 0)
@@ -54553,7 +54561,40 @@ the shared implementations preserve all handlers within the metadata bound."
             (if (= buf 0)
                 (seq (nl_os_close_handle fd) (wf_bytecode_root_exhausted) 0)
               (let ((word (nl_bi_rf_read_loop_w fd buf 0 cap 0)))
-                (seq (nl_os_close_handle fd) word)))))))
+                (seq (nl_os_close_handle fd)
+                     (if (< word 0)
+                         (nl_bi_read_error_w args (- 0 word))
+                       word))))))))
+    ;; Signal what GNU `report_file_errno' signals for a failed read:
+    ;; (file-error "Read error" STRERROR FILENAME).  Result word 0.
+    (defun nl_bi_read_error_w (args code)
+      (let ((head (alloc-bytes 32 8))
+            (text (alloc-bytes 32 8)))
+        (seq
+         (sexp-write-str-lit head "Read error")
+         (if (= code 5) (sexp-write-str-lit text "Input/output error")
+           (if (= code 21) (sexp-write-str-lit text "Is a directory")
+             (if (= code 13) (sexp-write-str-lit text "Permission denied")
+               (if (= code 1) (sexp-write-str-lit text "Operation not permitted")
+                 (if (= code 6) (sexp-write-str-lit text "No such device or address")
+                   (if (= code 9) (sexp-write-str-lit text "Bad file descriptor")
+                     (if (= code 11) (sexp-write-str-lit text "Resource temporarily unavailable")
+                       (if (= code 12) (sexp-write-str-lit text "Cannot allocate memory")
+                         (if (= code 19) (sexp-write-str-lit text "No such device")
+                           (if (= code 22) (sexp-write-str-lit text "Invalid argument")
+                             (if (= code 107) (sexp-write-str-lit text "Transport endpoint is not connected")
+                               (if (= code 116) (sexp-write-str-lit text "Stale file handle")
+                                 (sexp-write-str-lit text "Input/output error")))))))))))))
+         (nl_exit_signal_w
+          (if (= code 13) 'permission-denied 'file-error)
+          (nelisp_cons_construct_w
+           head
+           (nelisp_cons_construct_w
+            text
+            (nelisp_cons_construct_w (wf_arg_word args 0) 3 0)
+            0)
+           0))
+         0)))
     (defun nl_bi_read_file (args out)
       (nl_abi_word_to_rc (nl_bi_read_file_w args 0) out))
     ;; Optional RAW tags the unchanged OS bytes as unibyte.  Both public
@@ -69657,8 +69698,21 @@ SIG_IGN so a caller that handles the failure can continue safely."
              (seq
               (while (= (atomic-compare-exchange lock 0 1) 0) 0)
               (ptr-write-u32 counter 0 0)
+              ;; A failure answers -errno.  GetLastError comes before any
+              ;; other call.  A broken pipe (109) or HANDLE_EOF (38) is end of
+              ;; input; 5, 32 and 33 (lock violation) are EACCES, 6 is EBADF,
+              ;; anything else EIO.
               (let* ((ok (extern-call ReadFile h ptr count counter 0))
-                     (transferred (if (= ok 0) -1 (heap-read-u32 counter 0))))
+                     (err (if (= ok 0) (extern-call GetLastError) 0))
+                     (transferred
+                      (if (= ok 0)
+                          (if (= err 109) 0
+                            (if (= err 38) 0
+                              (if (= err 33) -13
+                                (if (= err 32) -13
+                                  (if (= err 5) -13
+                                    (if (= err 6) -9 -5))))))
+                        (heap-read-u32 counter 0))))
                 (seq (atomic-fetch-add lock -1) transferred))))))
        (defun nl_os_write_file_handle (h ptr len)
          (if (or (< h 0) (< len 0))

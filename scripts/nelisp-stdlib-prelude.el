@@ -14689,7 +14689,9 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
     (if (or (nelisp-buffer-overlays b) (nelisp-buffer-text-properties b)) nil
       (let ((at (1+ (nelisp-buffer-blen b)))
             (n (nelisp--gb-insert-file b path off nbytes literal)))
-        (if (or (null n) (< n 0)) nil
+        (if (or (null n) (< n 0))
+            ;; Below -2^50 the read failed: the caller signals it.
+            (and n (< n -1125899906842623) n)
           (when (nelisp-buffer-narrow-end b)
             (setf (nelisp-buffer-narrow-end b)
                   (+ (nelisp-buffer-narrow-end b) n)))
@@ -21918,6 +21920,12 @@ account for).  The point stays where it was."
              (stop (if end (max off (min end size)) size))
              (pos (nelisp-point nelisp--current-buffer))
              (n (nelisp-insert-file full-name off (- stop off) literal nelisp--current-buffer)))
+        (when (and n (< n 0)) ; -(2^50 + errno): the read failed
+          (let ((denied (= n (- -1125899906842624 13))))
+            (signal (if denied (quote permission-denied) (quote file-error))
+                    (list "Read error"
+                          (if denied "Permission denied" "Input/output error")
+                          full-name))))
         (when n
           (nelisp-goto-char pos nelisp--current-buffer)
           (list full-name n))))))

@@ -2839,9 +2839,14 @@
            (while (if (= stop 0) (< got want) 0)
              (let* ((k (nl_os_read_file_handle fd (+ (+ d gb) got) (- want got))))
                (if (> k 0) (setq got (+ got k))
-                 (seq (setq stop 1) (if (< k 0) (setq got -1) 0)))))
+                 (if (= k -4) 0 ; EINTR: read again
+                   (seq (setq stop 1) (if (< k 0) (setq got k) 0))))))
            (nl_os_close_handle fd)
-           (nl_gb_insert_file_done r d gb off got lit)))))
+           ;; A failed read answers the fixnum -(2^50 + errno), which no other
+           ;; answer reaches; the caller signals it.
+           (if (< got 0)
+               (+ (shl (- got 1125899906842624) 2) 1)
+             (nl_gb_insert_file_done r d gb off got lit))))))
     ;; (nelisp--gb-insert-file B PATH OFF NBYTES LITERAL): the NBYTES bytes of the file PATH from
     ;; byte OFF, read into the gap of B and counted as characters; see `nl_gb_insert_file_done'.  0
     ;; for an argument shape or state the Lisp reference owns.

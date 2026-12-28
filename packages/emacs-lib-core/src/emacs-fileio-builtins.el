@@ -292,10 +292,8 @@ standalone reader; handler dispatch remains in `emacs-fnh-wrap'."
 	(when (or (eq t (car attributes))
 		  (and (stringp (car attributes)) (file-directory-p path)))
 	  (signal 'file-error (list "Read error" "Is a directory" path)))
-	(let* ((raw (condition-case nil (rdf path)
-                      (error
-                       (signal 'file-error
-                               (list "Opening input file" "Input/output error" path))))))
+	;; A read error arrives as GNU's "Read error" `file-error'.
+	(let* ((raw (rdf path)))
 	  (unless (stringp raw)
             (signal 'file-error
                     (list "Opening input file" "Input/output error" path)))
