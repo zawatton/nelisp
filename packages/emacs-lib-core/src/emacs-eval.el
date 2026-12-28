@@ -421,10 +421,7 @@ Install only during image preparation, before user function replacements."
                                 (eq (symbol-function 'macroexpand-1) macroexpand-one))
                            form
                          (macroexp--expand-all form))
-                     (setq skip (1- skip)) form))))))
-      (dolist (name '(macroexpand--all-toplevel macroexpand-all))
-        (when (interpreted-function-p (symbol-function name))
-          (fset name (byte-compile (symbol-function name))))))
+                     (setq skip (1- skip)) form)))))))
     (setq emacs-eval--macroexp-shortcuts-installed t)))
 
 ;; Misc Emacs metadata declarations that are no-ops at run-time.

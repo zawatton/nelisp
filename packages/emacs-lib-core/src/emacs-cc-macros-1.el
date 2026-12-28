@@ -108,30 +108,34 @@ ordinary reader, which may load them while resolving the binding."
         (set-default hook new-value)
       (set hook new-value))))
 
-(defun emacs-cc-macros-1--safe-run-hook-function (hook function defaultp)
-  (condition-case error-data
-      (funcall function)
-    (error
-     (message "Error in %s (%S): %S" hook function error-data)
-     (emacs-cc-macros-1--safe-remove-hook-function hook function defaultp))))
+(defun emacs-cc-macros-1--safe-hook-failed (hook function defaultp error-data)
+  "Report ERROR-DATA of FUNCTION on HOOK and take FUNCTION off it, as keyboard.c does."
+  (message "Error in %s (%S): %S" hook function error-data)
+  (emacs-cc-macros-1--safe-remove-hook-function
+   hook function (or defaultp (not (local-variable-p hook)))))
 
-(defun emacs-cc-macros-1--safe-run-hook-value (hook value defaultp)
-  (if (nelisp--hook-list-p value)
-      (dolist (function value)
+(defun emacs-cc-macros-1--run-safe-hooks (hook)
+  "Run the functions of HOOK; one that signals an error is taken off the hook.
+Runs twice for every key, so an ordinary function costs one handler and one
+call.  IN-DEFAULT is non-nil inside the default value, which t stands for."
+  (let ((functions (symbol-value hook)) (in-default nil) (rest nil) (function nil))
+    (when functions
+      (unless (nelisp--hook-list-p functions) (setq functions (list functions)))
+      (while functions
+        (setq function (car functions) functions (cdr functions))
         (if (eq function t)
-            (unless defaultp
-              (emacs-cc-macros-1--safe-run-hook-value
-               hook (default-value hook) t))
-          (emacs-cc-macros-1--safe-run-hook-function hook function defaultp)))
-    (when value
-      (emacs-cc-macros-1--safe-run-hook-function hook value defaultp))))
-
-(defun emacs-cc-macros-1--run-safe-hooks (&rest hooks)
-  (dolist (hook hooks)
-    (let ((defaultp (not (local-variable-p hook))))
-      (emacs-cc-macros-1--safe-run-hook-value
-       hook (if defaultp (default-value hook) (symbol-value hook)) defaultp)))
+            (unless in-default
+              (setq rest functions in-default t functions (default-value hook))
+              (when (and functions (not (nelisp--hook-list-p functions)))
+                (setq functions (list functions))))
+          (condition-case error-data
+              (funcall function)
+            (error (emacs-cc-macros-1--safe-hook-failed
+                    hook function in-default error-data))))
+        (when (and in-default (null functions))
+          (setq functions rest rest nil in-default nil)))))
   nil)
+
 (defun emacs-cc-macros-1--execute-events (macro)
   "Dispatch MACRO through the shared key reader and command primitives."
   (let* ((executing-kbd-macro-index 0)

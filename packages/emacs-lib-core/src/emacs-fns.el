@@ -341,7 +341,26 @@ branch, `load-file' being a builtin there."
          (if noerror nil
            (signal (car err) (cdr err))))))))
 
-  (defun require (feature &optional filename noerror)
+  (defun emacs-fns--require-load (feature filename noerror)
+    "Load FEATURE for `require' from FILENAME or `load-path' and check it."
+    (let ((base (or filename (symbol-name feature))))
+      (if (fboundp 'emacs-load--resolve-file)
+          (when (load base noerror t nil (not filename))
+            (if (memq feature features)
+                feature
+              (error "Required feature was not provided: %S" feature)))
+        (let ((path (locate-file
+                     base (and (boundp 'load-path) load-path)
+                     (emacs-fns--load-candidate-suffixes base nil (not filename))
+                     #'emacs-fns--regular-file-p)))
+          (cond
+           (path
+            (emacs-fns--load-and-check-required-feature feature path noerror))
+           (noerror nil)
+           (t (error "Cannot open load file: %S" feature)))))))
+
+
+(defun require (feature &optional filename noerror)
     "Load FEATURE through `load-path' unless it is already provided.
 FILENAME and NOERROR follow the common Emacs `require' surface used by
 batch tests and local runtime modules."
@@ -353,24 +372,12 @@ batch tests and local runtime modules."
       (nelisp--lh-req feature))
     ;; Frequire consults the registry directly.  Redefining the public
     ;; `featurep' function does not change how GNU `require' checks it.
-    (save-match-data
-      (if (memq feature features)
-          feature
-        (let ((base (or filename (symbol-name feature))))
-          (if (fboundp 'emacs-load--resolve-file)
-              (when (load base noerror t nil (not filename))
-                (if (memq feature features)
-                    feature
-                  (error "Required feature was not provided: %S" feature)))
-            (let ((path (locate-file
-                         base (and (boundp 'load-path) load-path)
-                         (emacs-fns--load-candidate-suffixes base nil (not filename))
-                         #'emacs-fns--regular-file-p)))
-              (cond
-               (path
-                (emacs-fns--load-and-check-required-feature feature path noerror))
-               (noerror nil)
-               (t (error "Cannot open load file: %S" feature)))))))))
+    ;; Only a load can change the match data; a feature which is there
+    ;; costs one `memq'.
+    (if (memq feature features)
+        feature
+      (save-match-data
+        (emacs-fns--require-load feature filename noerror))))
 
   ;; Self-check (nemacs init loader reconcile, Phase 1): prove the
   ;; `require' just defined above actually shadows reader-native
