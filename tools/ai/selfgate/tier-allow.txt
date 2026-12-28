@@ -319,13 +319,6 @@ nelisp-module-w32--thread-id	Windows-only module path: never runs on this build.
 nelisp-module-w32--unmap	Windows-only module path: never runs on this build.
 nemacs-main--selected-window-buffer	Called once by a top-level startup form, not on a repeated path.
 gnus	r190a: deleted on purpose (ce142b7e6): the facade shadowed GNU gnus.el
-emacs-cc-composite-1--at	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
-emacs-cc-composite-1--details	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
-emacs-cc-decompress-1--check-parse-region	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
-libxml-parse-html-region	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
-libxml-parse-xml-region	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
-nelisp--prelude-after-load	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
-zlib-decompress-region	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
 nelisp--tp-cut-end	r191a: new helper of the text-property END-cut repair (2a8a493f6); byte code by default.
 nelisp--insert-file-contents-check	r191a: runs once per file read, before the read; same check as the prelude caller of 424d7bd48.
 nelisp--cc03-collect-runs	deleted; r189 never had it (43bde707a undone by e254f9ed9, rows ind3k and indreg2x)
@@ -335,15 +328,5 @@ pcase--get-macroexpander	r190a: GNU's byte code inside a wrapper (277affeec), so
 nemacs-main--watch-hangup	r190a: called once when a terminal session starts (4608e5ab8)
 emacs-cc-inotify-1--drain	deleted; replaced by the merged file notification lane; its parts (--parse, --event) are native
 emacs-cc-editfns-2--validate-region	r191: argument check of the region primitives (09a2d836a); once per command, as GNU validate_region
-add-hook	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-buffer-match-p	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-clone-indirect-buffer	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-help--function-arglist-arity-advice	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-process-builtins--call-shell-region-arity-advice	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-process-builtins--partition-arity-advice	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-process-builtins--process-file-shell-command-arity-advice	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-insert-buffer	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-match-buffers	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-remove-hook	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-set-buffer-major-mode	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-substitute-command-keys	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
+nelisp--insert-file-contents-range	called only on the no-image load path; measured 0 calls in the baked image (reinit and two insert-file-contents)
+nelisp--primitive-wrapper	called only while the image is built; measured 0 calls in the baked image (reinit and two insert-file-contents)
