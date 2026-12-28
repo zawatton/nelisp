@@ -1787,6 +1787,34 @@ separators in Emacs key syntax, not key events."
         t)
     (error nil)))
 
+(defun emacs-keymap--standalone-key-valid-description-p (keys)
+  "Return non-nil when KEYS uses GNU `key-valid-p' syntax."
+  (let ((case-fold-search nil))
+    (and (stringp keys)
+         (string-match-p "\\`[^ ]+\\( [^ ]+\\)*\\'" keys)
+         (save-match-data
+           (catch 'invalid
+             (let ((prefixes
+                    "\\(A-\\)?\\(C-\\)?\\(H-\\)?\\(M-\\)?\\(S-\\)?\\(s-\\)?"))
+               (dolist (key (split-string keys " "))
+                 (when (string-match (concat "\\`" prefixes) key)
+                   (setq key (substring key (match-end 0))))
+                 (unless
+                     (or (and (= (length key) 1)
+                              (not (< (aref key 0) ?\s))
+                              (or (multibyte-string-p key)
+                                  (not (<= 127 (aref key 0) 255))))
+                         (and (string-match-p "\\`<[-_A-Za-z0-9]+>\\'" key)
+                              (= (progn
+                                   (string-match (concat "\\`<" prefixes) key)
+                                   (match-end 0))
+                                 1))
+                         (string-match-p
+                          "\\`\\(NUL\\|RET\\|TAB\\|LFD\\|ESC\\|SPC\\|DEL\\)\\'"
+                          key))
+                   (throw 'invalid nil)))
+               t))))))
+
 (defun emacs-keymap--defvar-keymap-build (base parent suppress defs)
   "Build the keymap value for the `defvar-keymap' fallback.
 BASE is the :keymap argument (an existing map to add to) or nil.
@@ -1842,7 +1870,7 @@ delegating through the unprefixed `key-valid-p' symbol."
   (if (or (fboundp 'nl-write-file)
           (fboundp 'nelisp--write-stdout-bytes)
           (not (boundp 'emacs-version)))
-      (emacs-keymap--standalone-key-valid-p keys)
+      (emacs-keymap--standalone-key-valid-description-p keys)
     (key-valid-p keys)))
 
 ;;;###autoload
