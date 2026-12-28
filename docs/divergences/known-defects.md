@@ -163,7 +163,7 @@ belongs in the native closure capture (lisp/nelisp-cc-sf-lambda.el).
 
 `process-tty-name` of a process made with `:connection-type 'pty` is nil; GNU Emacs answers the terminal's name. The spawn primitive does not return it.
 
-The prebuilt runtime may contain an older `emacs-process-posix-spawn-pty` body. Current base source in `packages/emacs-lib-core/src/emacs-process-posix-spawn.el` already stores the PTY slave name as `:tty-name`; `process-tty-name` reads that metadata, matching GNU `Fprocess_tty_name` in `src/process.c`. Load the base definition and prove the behavior in a parity test before removing this entry.
+Cause: `emacs-process-posix-spawn-pty` stores `:tty-name`, but the active runtime primitive `process-tty-name` does not consult NeLisp process metadata; the Lisp fallback in `emacs-cc-process-2.el` is guarded by `fboundp` and cannot replace it. GNU `Fprocess_tty_name` in `src/process.c` reads the PTY field from its process record. Proposed design: update the runtime primitive bridge to read `:tty-name` for NeLisp process vectors, preserving stream validation and pipe-side behavior; do not wrap the primitive in a Lisp closure.
 
 ### subr-is-a-cons
 
