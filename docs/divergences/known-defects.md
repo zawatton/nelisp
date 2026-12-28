@@ -21,11 +21,6 @@ Buffer forms of the substrate corpus that the bare reader (no editor library) an
 Cause: NeLisp’s native compiler accepts patterns beyond GNU’s checked limits; GNU 31.1 enforces buffer and allocation bounds in `src/regex-emacs.c` during compilation.
 Function: native regexp compile entry in `lisp/nelisp-cc-jit-regex.el`.
 Redesign: account for GNU’s exact compiled-buffer and allocation limits before native compilation and return GNU’s `invalid-regexp` data at the boundary; retain an explicit size-limit test matrix.
-### case-table-changed-in-place
-
-Cause: buffer search reads a case table after in-place mutation; GNU 31.1 derives its canonical table in `src/casefiddle.c` `set_case_table` and uses that installed snapshot.
-Function: case-table installation and search folding in `lisp/nelisp-stdlib-regexp.el`.
-Redesign: store the canonical table snapshot at `set-case-table` and make all folding routes consume it; measure the native matcher rows before changing shared case-table state.
 ### regexp-wide-image-fastmap
 
 Cause: GNU 31.1 `src/regex-emacs.c` indexes a 256-byte first-character map with a wide case image during backward search; the reported result depends on out-of-bounds memory and cannot be specified portably.

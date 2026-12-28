@@ -96,6 +96,8 @@
 (declare-function nelisp--looking-at-reference "ext:nelisp-runtime" (regexp &optional inhibit-modify))
 
 (defvar nelisp-casetab--epoch)
+(defvar nelisp-casetab--installed-canon)
+(defvar nelisp-casetab--current)
 
 (defvar nelisp-casetab--epoch-owner)
 
@@ -460,10 +462,14 @@ needs no table.  GNU likewise trusts a translate table's identity
                 accessor))))
          ;; GNU search.c reads the buffer canon once.  NeLisp stores it in
          ;; extra slot 1; prepare an invalidated case table before reading it.
-         (canon (when extra
-                  (or (funcall extra case-table 1)
-                      (progn (set-case-table case-table)
-                             (funcall extra case-table 1)))))
+         (canon (or (and (boundp 'nelisp-casetab--current)
+                     (eq case-table nelisp-casetab--current)
+                     (boundp 'nelisp-casetab--installed-canon)
+                     nelisp-casetab--installed-canon)
+                  (when extra
+                    (or (funcall extra case-table 1)
+                        (progn (set-case-table case-table)
+                               (funcall extra case-table 1))))))
          (standard (and canon (fboundp 'standard-case-table)
                         (eq case-table (standard-case-table)))))
     (unless (and standard (boundp 'nelisp-casetab--builtin-canon)
