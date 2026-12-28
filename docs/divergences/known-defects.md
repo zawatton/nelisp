@@ -190,12 +190,7 @@ The environment a closure captures, read raw, holds names of special variables w
 
 ### native-reader-drops-string-properties
 
-`load` keeps the properties of `#("..." ...)` literals by reading such files
-with the Lisp reader; the native reader (used for `.elc` constants and
-`nelisp--read-all-from-string-native`) drops them:
-
-    (text-properties-at 0 (car (nelisp--read-all-from-string-native
-                                "#(\"a\" 0 1 (face bold))")))   ; => nil
+GNU `lread.c` applies the property list in `#("..." ...)` as string intervals. NeLisp's `nelisp--read-all-from-string-native` parser returns the decoded string without attaching intervals. Proposed design: retain the literal property ranges during native parsing and apply them when constructing the string, without routing ordinary literals through Lisp. This changes the native reader representation; defer for design review. Example: `(text-properties-at 0 (car (nelisp--read-all-from-string-native "#(\"a\" 0 1 (face bold))")))`.
 
 Keeping them natively needs GC-rooted reader state passed to the Lisp
 property table.  Load time does not depend on it (erc-tests.el: 0.32-0.41 s
