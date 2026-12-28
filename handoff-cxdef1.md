@@ -1,6 +1,6 @@
 # cxdef1 handoff
 
-Compared: 10/11 numbered items. Equal: 3. Fixed: 5 runtime behaviors. Left: 3.
+Compared: 11/11 numbered items. Equal: 3. Fixed: 5 runtime behaviors. Left: 3 design items.
 
 Items 1–2 and 6 matched the refreshed prebuilt runtime; items 3–5 and 7 have focused GNU goldens and runtime fixes. Item 4 is fixed in `nlre--compile-pattern` and `nlre--posix-class-p`: custom-table upper/lower classes retain a case image in the 20-pattern recency window, and custom-table native class programs decline to the Lisp matcher. The new row checks reuse, eviction after 20 patterns, adjacent class cases, and an invalid-regexp error.
 
@@ -27,4 +27,8 @@ Item 8, regexp-size-limit: reproduced GNU's `Regular expression too big` on 32,5
 Next: item 9, `forward-word-unibyte-high-byte`.
 Item 9, forward-word-unibyte-high-byte: GNU `src/syntax.c:scan_words` fetches unibyte bytes through its multibyte classifier; high bytes do not become word constituents from the syntax table. NeLisp's Lisp fallback now treats bytes >=128 as nonword only in unibyte buffers. Added `par-cxdef1-forward-word-unibyte-high-byte` for a high-byte separator, backward boundary, ASCII and multibyte neighbors, and an argument type error. Parity passes; forward-word ERT 6/6 passes. Callgrind rows after change: rxsb 2,708,955; rxla 3,231; rmj 7,773,863; rxscan-lines 39,357,501; fbcf 902.
 
-Next: item 10, `regexp-nonascii-class-wide-image`.
+Items 8, 10, and 11 are reproduced and written as design decisions: GNU exact regex bytecode-size preflight, wide class-image semantics, and safe fallback for GNU's undefined wide backward fastmap.
+Item 10 reproduced: with case-folding and a custom case table mapping `x` to `か`, `[x]` against unibyte `x` is GNU 0, runtime nil. GNU `execute_charset` tests the translated character against the compiled range table; the design above is needed to keep class-image work off ordinary byte matching.
+
+Item 11 reproduced: under the same wide image, backward regexp search of unibyte `x` returned GNU nil at point 2 and runtime 1. GNU's C fastmap index is out of bounds, so the proposal keeps the native map bounded and uses the Lisp matcher.
+

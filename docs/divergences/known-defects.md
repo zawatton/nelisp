@@ -23,14 +23,14 @@ Function: `nlre--check-regexp-size`, `nlre--compiled-pattern`, and `nlre--string
 Design still needed: preflight GNU-equivalent opcode bytes and growth for escaped, repeated, and multibyte patterns before quick/native routes; preserve exact `invalid-regexp` data. Test those forms and measure the five native rows.
 ### regexp-wide-image-fastmap
 
-Cause: GNU 31.1 `src/regex-emacs.c` indexes a 256-byte first-character map with a wide case image during backward search; the reported result depends on out-of-bounds memory and cannot be specified portably.
+Cause: `src/regex-emacs.c` backward fastmap indexes a 256-byte map with a wide translation image. Repro: map `x` to `か`, then backward-search `x` in unibyte `x` with folding; this GNU run returns nil at 2 while runtime returns 1, and C indexes out of bounds.
 Function: backward regexp fastmap dispatch in `lisp/nelisp-cc-jit-regex.el`.
-Decision: keep the native map bounded and decline wide-image cases to a Lisp fallback. This requires a defined safe result for the GNU-undefined case and native row measurements before implementation.
+Design needed: decline native wide-image backward fastmaps to the correct Lisp matcher, define portable behavior for GNU's undefined case, and verify the five hot rows before enabling it.
 ### regexp-nonascii-class-wide-image
 
-Cause: class predicates inspect the original byte while GNU 31.1’s `regex-emacs.c` class execution uses the wide case image; its search fastmap still indexes the byte domain.
-Function: native class matching and fastmap construction in `lisp/nelisp-cc-jit-regex.el`.
-Redesign: define one wide-image classification contract for `looking-at` and search dispatch, with safe fastmap fallback when the image exceeds 255; measure all five native rows first.
+Cause: GNU 31.1 `src/regex-emacs.c:execute_charset` tests the translated wide character in the class range table. Repro: map `x` to `か`, match `[x]` against unibyte `x` with folding; GNU returns 0, runtime nil.
+Function: class predicates and fastmap construction in `lisp/nelisp-cc-jit-regex.el`.
+Design needed: precompute translated class images per compiled class and use them for custom wide case tables, while keeping byte fastmaps bounded. Verify class negation, ranges, multibyte subjects, `looking-at`, and both search directions; profile all five rows.
 ### read-no-break-space
 
 GNU's reader treats U+00A0 as white space. The native reader of NeLisp reads it as part of a symbol: `(car (read-from-string "x\u00a0y"))` is `x` in GNU and a three-character symbol in NeLisp. The reader in Lisp, used for the forms the native one declines, skips it.
