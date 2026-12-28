@@ -109,11 +109,37 @@ and EMACSDOC override, as in GNU."
 (defvar nemacs-runtime-dump-reinit--relative-docrefs nil
   "Materialized documentation references awaiting installation-root expansion.")
 
+(defvar nemacs-runtime-dump-reinit--local-path-proof nil)
+
+(defun nemacs-runtime-dump-reinit--prove-local-path (root)
+  "Prove that the active filename handlers cannot change local expansion."
+  (and (fboundp 'nelisp--expand-clean-file-name)
+       (not (eq system-type 'windows-nt))
+       (not (bound-and-true-p search-spaces-regexp))
+       (or (null file-name-handler-alist)
+           (and (fboundp 'nelisp--local-path-misses-remote-handlers-p)
+                (nelisp--local-path-misses-remote-handlers-p root 'expand-file-name)))
+       (cons root file-name-handler-alist)))
+
 (defun nemacs-runtime-dump-reinit--package-path (path root bake memo)
   "Convert PATH once, preserving shared filename identity through MEMO."
   (or (gethash path memo)
       (let ((mapped (if bake (file-relative-name path root)
-                      (expand-file-name path root))))
+                      ;; The restore pass expands many paths against the
+                      ;; same root.  Use the existing clean-path kernel once
+                      ;; the handler proof has been established for this batch.
+                      (or (and (eq (car nemacs-runtime-dump-reinit--local-path-proof) root)
+                               (eq (cdr nemacs-runtime-dump-reinit--local-path-proof)
+                                   file-name-handler-alist)
+                               (not search-spaces-regexp)
+                               (not (file-name-absolute-p path))
+                               (nelisp--expand-clean-file-name path root))
+                          (prog1 (expand-file-name path root)
+                            ;; A fallback can invoke Lisp, including a handler
+                            ;; that changes the registrations.
+                            (when nemacs-runtime-dump-reinit--local-path-proof
+                              (setq nemacs-runtime-dump-reinit--local-path-proof
+                                    (nemacs-runtime-dump-reinit--prove-local-path root))))))))
         (puthash path mapped memo)
         mapped)))
 
@@ -166,8 +192,12 @@ and EMACSDOC override, as in GNU."
   "Prepare lazy package paths at BAKE; finalize provenance when BAKE is final.
 A nil BAKE resolves saved paths against the existing executable-relative ROOT."
   (let ((memo (make-hash-table :test 'eq))
-        (seen (make-hash-table :test 'eq)))
+        (seen (make-hash-table :test 'eq))
+        (nemacs-runtime-dump-reinit--local-path-proof nil))
     (setq root (file-name-as-directory root))
+    (unless bake
+      (setq nemacs-runtime-dump-reinit--local-path-proof
+            (nemacs-runtime-dump-reinit--prove-local-path root)))
     ;; DOC references are materialized before this final pass. Keep their
     ;; cons cells and filename sharing: the documentation cache uses identity.
     (when (eq bake 'final)
@@ -308,7 +338,12 @@ A nil BAKE resolves saved paths against the existing executable-relative ROOT."
                                   path)) paths)))
                         (puthash paths result memo)
                         result))))
-            (when paths (set-default var (if (stringp value) (car mapped) mapped)))))))
+            (when paths
+              (set-default var (if (stringp value) (car mapped) mapped))
+              ;; Variable watchers may change the active handlers.
+              (when nemacs-runtime-dump-reinit--local-path-proof
+                (setq nemacs-runtime-dump-reinit--local-path-proof
+                      (nemacs-runtime-dump-reinit--prove-local-path root))))))))
     (when (bound-and-true-p nelisp-bootstrap-bytecode-directory)
       (when (if bake (file-name-absolute-p nelisp-bootstrap-bytecode-directory)
               (not (file-name-absolute-p nelisp-bootstrap-bytecode-directory)))
@@ -325,6 +360,9 @@ A nil BAKE resolves saved paths against the existing executable-relative ROOT."
                  (setcar (cdr fn) (nemacs-runtime-dump-reinit--package-path
                                   (nth 1 fn) root t memo))
                  (push name nemacs-runtime-dump-reinit--relative-autoloads))))))
+      (when nemacs-runtime-dump-reinit--local-path-proof
+        (setq nemacs-runtime-dump-reinit--local-path-proof
+              (nemacs-runtime-dump-reinit--prove-local-path root)))
       (dolist (name nemacs-runtime-dump-reinit--relative-autoloads)
         (let ((fn (and (fboundp name) (symbol-function name))))
           (when (and (autoloadp fn) (stringp (nth 1 fn))

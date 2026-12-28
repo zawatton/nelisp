@@ -1305,8 +1305,12 @@ incremental and non-transactional."
 (defvar after-load-alist nil)
 
 (defun nelisp--prelude-after-load (feature form)
-  "Register FORM in `after-load-alist' to run once FEATURE is loaded."
-  (let ((function (list 'lambda nil form))
+  "Register advice FORM to run once FEATURE and nadvice are loaded."
+  (let ((function
+         (list 'lambda nil
+               (list 'if '(featurep 'nadvice) form
+                     (list 'nelisp--prelude-after-load ''nadvice
+                           (list 'quote form)))))
         (entry (assq feature after-load-alist)))
     (if entry
         (unless (member function (cdr entry))

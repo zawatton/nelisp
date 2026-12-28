@@ -1008,6 +1008,7 @@ files--scan-bytes
 derived-mode-p
 provided-mode-derived-p
 derived-mode-all-parents
+emacs-font-lock-builtins--flush-elisp-buffers
 nelisp--load-note-local-specials
 emacs-process--native-plain-p
 easy-mmode-define-syntax

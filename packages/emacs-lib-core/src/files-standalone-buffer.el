@@ -197,11 +197,14 @@ placeholder must not be captured as \"native\" here either.")
 
 (defun files--last-extension-dot (name)
   "Return the final extension dot in the versionless basename NAME."
-  (let ((dot (string-search "." name))
-        last)
-    (while dot
-      (setq last dot
-            dot (string-search "." name (1+ dot))))
+  (let ((native (and (stringp name) (fboundp 'nelisp--string-search-chars)))
+        (start 0) dot last)
+    (while (setq dot
+                 (if native
+                     (let ((found (nelisp--string-search-chars "." name start)))
+                       (if (eq found t) (string-search "." name start) found))
+                   (string-search "." name start)))
+      (setq last dot start (1+ dot)))
     (and last (> last 0) last)))
 
 (defun files--file-name-extension-1 (filename period)
@@ -983,6 +986,47 @@ read signals GNU's \"Read error\"."
         (when (> buffer 0) (syscall-direct 11 buffer size 0 0 0 0))
         (syscall-direct 3 fd 0 0 0 0 0)))))
 
+(defun files--read-whole-linux (path size)
+  "Read PATH to EOF as unibyte bytes, using SIZE as an allocation estimate."
+  (let ((fd (nelisp--syscall-path-int 2 path #o2000000))
+        (capacity (if (or (< size 4096) (> size 17179869184)) 4096 (1+ size)))
+        (buffer -1) (done 0) (got 1))
+    (when (>= fd 0)
+      (unwind-protect
+          (when (> (setq buffer (syscall-direct 9 0 (1+ capacity) 3 34 -1 0)) 0)
+            (while (> got 0)
+              ;; Reserve a byte to distinguish EOF at capacity from a
+              ;; growing file before growing its mapping.
+              (setq got (syscall-direct 0 fd (+ buffer done) (max 1 (- capacity done)) 0 0 0))
+              (cond ((> got 0)
+                     (setq done (+ done got))
+                     (when (> done capacity)
+                       (let* ((next (* capacity 2))
+                              (grown (syscall-direct 25 buffer (1+ capacity) (1+ next) 1 0 0)))
+                         (when (< grown 0) (signal 'memory-full nil))
+                         (setq buffer grown capacity next))))
+                    ((= got -4) (setq got 1))))
+            (when (< got 0)
+              ;; Match the read-error mapping of the general RDF reader.
+              (signal (if (= got -13) 'permission-denied 'file-error)
+                      (list "Read error"
+                            (or (cdr (assq got '((-1 . "Operation not permitted")
+                                                 (-6 . "No such device or address")
+                                                 (-9 . "Bad file descriptor")
+                                                 (-11 . "Resource temporarily unavailable")
+                                                 (-12 . "Cannot allocate memory")
+                                                 (-13 . "Permission denied")
+                                                 (-19 . "No such device")
+                                                 (-21 . "Is a directory")
+                                                 (-22 . "Invalid argument")
+                                                 (-107 . "Transport endpoint is not connected")
+                                                 (-116 . "Stale file handle"))))
+                                "Input/output error")
+                            path)))
+            (ptr-read-bytes buffer done))
+        (when (> buffer 0) (syscall-direct 11 buffer (1+ capacity) 0 0 0 0))
+        (syscall-direct 3 fd 0 0 0 0 0)))))
+
 (defun files--read-range-windows (path from size)
   "Return up to SIZE bytes of PATH at offset FROM, or nil on failure."
   (let* ((name (nelisp-native-windows-wide (string-replace "/" "\\" path)))
@@ -1038,6 +1082,18 @@ must not cost as much as the file."
   "Return FILENAME contents, or nil when no reader exists.
 With RAW, return the on-disk bytes as a unibyte string."
   (cond
+   ;; RDF counts UTF-8 characters before coercing its result to bytes.
+   ;; Above the direct reader's measured setup crossover (8 KiB), read
+   ;; raw contents into a canonical unibyte string in one pass.
+   ((and raw (eq system-type 'gnu/linux)
+         (string-prefix-p "x86_64" system-configuration)
+         (fboundp 'syscall-direct)
+         (fboundp 'ptr-read-bytes)
+         (fboundp 'nelisp--syscall-stat-field)
+         (let* ((expanded (files--expand-file-name filename))
+                (size (nelisp--syscall-stat-field expanded files--stat-off-size)))
+           (and (integerp size) (>= size 8192)
+                (files--read-whole-linux expanded size)))))
    ((fboundp 'nelisp--syscall-read-file)
     (nelisp--syscall-read-file filename raw))
    ((and files--native-insert-file-contents files--native-buffer-string)

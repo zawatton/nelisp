@@ -398,7 +398,15 @@ standalone reader; handler dispatch remains in `emacs-fnh-wrap'."
                     2 1))
          found)
     (while (and (< index length) (not found))
-      (setq index (1+ (or (string-search "/" name (1- index)) length)))
+      ;; Slash is ASCII, so the character-indexed kernel needs no byte8
+      ;; needle conversion.  Keep the public search for a declined kernel.
+      (let ((slash (if (and (stringp name) (fboundp 'nelisp--string-search-chars))
+                       (nelisp--string-search-chars "/" name (1- index))
+                     t)))
+        (setq index (1+ (or (if (eq slash t)
+                               (string-search "/" name (1- index))
+                             slash)
+                           length))))
       (when (and (< index length)
                  (emacs-fileio--embedded-absolute-p name index windows-p))
         (setq found index))
