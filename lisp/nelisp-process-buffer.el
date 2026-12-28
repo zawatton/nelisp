@@ -75,7 +75,10 @@
   "Read KEY from PROCESS, preserving native and network metadata."
   (if (nelisp-process-buffer-p process)
       (plist-get (aref process 4) key)
-    (plist-get (process-plist process) key)))
+    ;; The bare reader has no `process-plist': emacs-lib-core brings it.
+    (if (fboundp 'process-plist)
+        (plist-get (process-plist process) key)
+      (funcall nelisp-process-buffer--original-get process key))))
 
 (defun nelisp-process-buffer-user-plist (process)
   "Return the user's part of the property list of channel PROCESS.
@@ -95,7 +98,9 @@ properties, so the result is the live list and not a copy."
                   (cons key (cons value (aref process 4)))
                 (plist-put (aref process 4) key value)))
         (nelisp-process-buffer-user-plist process))
-    (set-process-plist process (plist-put (process-plist process) key value))))
+    (if (fboundp 'set-process-plist)
+        (set-process-plist process (plist-put (process-plist process) key value))
+      (funcall nelisp-process-buffer--original-put process key value))))
 
 (defun nelisp-process-buffer-make (&rest options)
   "Create a buffer pipe channel accepting queued writes and metadata.
