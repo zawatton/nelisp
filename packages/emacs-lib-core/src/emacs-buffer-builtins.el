@@ -3422,6 +3422,7 @@ has one; otherwise fall back to `emacs-buffer-builtins--native-get-buffer'
 (covers native-only buffers such as *Messages*, and host Emacs's own
 buffers when this polyfill is active there)."
       (cond
+       ((null buffer-or-name) nil)
        ((nelisp-ec-buffer-p buffer-or-name)
 	(if (nelisp-ec-buffer-killed-p buffer-or-name)
             nil
@@ -3434,7 +3435,7 @@ buffers when this polyfill is active there)."
               (funcall emacs-buffer-builtins--native-get-buffer buffer-or-name)))))
        (emacs-buffer-builtins--native-get-buffer
 	(funcall emacs-buffer-builtins--native-get-buffer buffer-or-name))
-       (t (signal 'wrong-type-argument (list 'stringp buffer-or-name)))))))
+       (t nil)))))
 
 (when (emacs-buffer-builtins--install-function-p 'get-buffer-create)
   (defun get-buffer-create (buffer-or-name &optional inhibit-buffer-hooks)
@@ -3745,14 +3746,14 @@ buffer is set, so the host `current-buffer' is unrelated to it."
 (defun emacs-buffer-builtins--host-subst-char-in-region
     (start end fromchar tochar &optional noundo)
   "`subst-char-in-region' over the native current buffer."
-  (when (> start end)
-    (let ((saved start)) (setq start end end saved)))
-  (when (or (< start (point-min)) (> end (point-max)))
-    (signal 'args-out-of-range (list (current-buffer) start end)))
   (unless (characterp fromchar)
     (signal 'wrong-type-argument (list 'characterp fromchar)))
   (unless (characterp tochar)
     (signal 'wrong-type-argument (list 'characterp tochar)))
+  (when (> start end)
+    (let ((saved start)) (setq start end end saved)))
+  (when (or (< start (point-min)) (> end (point-max)))
+    (signal 'args-out-of-range (list (current-buffer) start end)))
   (when (and (if (and (fboundp 'nelisp--buffer-multibyte-p)
                        (nelisp-buffer-p (current-buffer)))
                   (nelisp--buffer-multibyte-p (current-buffer))
@@ -3873,11 +3874,8 @@ records every character on its own (undo.c record_change), unless NOUNDO."
       (fboundp 'nelisp--write-stdout-bytes)))
 
 (when (emacs-buffer-builtins--install-subst-char-in-region-p)
-  (defun subst-char-in-region (&rest args)
-    (unless (and (<= 4 (length args)) (<= (length args) 5))
-      (signal 'wrong-number-of-arguments
-              (list 'subst-char-in-region (length args))))
-    (apply #'emacs-buffer-builtins-subst-char-in-region args)))
+  (defalias 'subst-char-in-region
+    #'emacs-buffer-builtins-subst-char-in-region))
 
 (when (emacs-buffer-builtins--install-function-p 'delete-char)
   (defun delete-char (n &optional killflag)
@@ -4822,9 +4820,6 @@ OLD at BEG..END was replaced by text now ending, after OLD, at NEW-END."
 (defun emacs-buffer-builtins--run-change-hook (hook &rest args)
   "Run HOOK with ARGS as insdel.c signal_before_change / signal_after_change
 do: not at all under `inhibit-modification-hooks', which they bind to t."
-  ;; insdel.c prepare_to_modify_buffer sets `deactivate-mark' whatever the hooks.
-  (when (eq hook 'before-change-functions)
-    (setq deactivate-mark t))
   (unless (and (boundp 'inhibit-modification-hooks) inhibit-modification-hooks)
     (cond ((eq hook 'before-change-functions)
            (apply #'emacs-buffer-builtins--run-before-change args))
@@ -4855,20 +4850,6 @@ do: not at all under `inhibit-modification-hooks', which they bind to t."
                  (funcall orig start end fromchar tochar noundo))
           (emacs-buffer-builtins--run-change-hook
            'after-change-functions first (1+ last) (- (1+ last) first)))))))
-
-(defun emacs-buffer-builtins--checked-char-motion (native &rest args)
-  "Call NATIVE after applying GNU's fixnum check to its optional count."
-  (let ((n (car args)))
-    (when (and args n (not (fixnump n)))
-      (signal 'wrong-type-argument (list 'fixnump n))))
-  (apply native args))
-(defun emacs-buffer-builtins--checked-subr-arity (name native &rest args)
-  "Call NATIVE and report GNU's symbol-based arity error for NAME."
-  (condition-case nil
-      (apply native args)
-    (wrong-number-of-arguments
-     (signal 'wrong-number-of-arguments (list name (length args))))))
-
 
 (when (and (emacs-buffer-builtins--standalone-p)
            (fboundp 'emacs-buffer-builtins-subst-char-in-region))
