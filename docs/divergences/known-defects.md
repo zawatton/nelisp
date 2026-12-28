@@ -116,7 +116,7 @@ In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, Ne
 
 ### evaluator-depth-count
 
-`max-lisp-eval-depth` counts differently: with the default 1600, `(defun rec (n) (if (= n 0) 0 (1+ (rec (1- n)))))` signals `excessive-lisp-nesting` at `(rec 700)` in GNU Emacs and returns in NeLisp, and `(eval f t)` of 1700 nested `progn` forms signals only in GNU Emacs. `(copy-tree x)` of a list nested 5000 deep signals in GNU Emacs and copies in NeLisp.
+`max-lisp-eval-depth` counts differently: with the default 1600, recursive calls, nested eval, and copy-tree signal `excessive-lisp-nesting` in GNU where NeLisp returns/copies. Cause: recursion accounting is absent from native evaluator and recursive primitive boundaries. Owners: `nl_eval_inner`, `nl_apply_function`, and copy-tree. GNU `src/eval.c` increments `lisp_eval_depth` at eval_sub entry. Proposed design: a counter at recursive entry boundaries, keeping call/let/condition-case hot paths instruction-neutral, then measure before adopting.
 
 ### call-process-directory-program
 
