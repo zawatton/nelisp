@@ -669,13 +669,22 @@ use.  This holds for any owner's canon, modified or not."
              nlre--compiled-cache)
     (nlre--cache-push e)
     (setq nlre--compiled-cache-count (1+ nlre--compiled-cache-count))
+
     (when (> nlre--compiled-cache-count nlre--compiled-cache-limit)
       (nlre--cache-evict))
     compiled))
 
+(defun nlre--check-regexp-size (regexp)
+  "Reject oversized plain ASCII literals at GNU's compiled-buffer boundary."
+  (when (and (> (length regexp) 32504)
+             (nlre--ascii-text-p regexp)
+             (nlre--sm-plain-p regexp 0))
+    (signal 'invalid-regexp (list "Regular expression too big"))))
+
 (defun nlre--compiled-pattern (pat)
   "Return cached compiled representation for PAT.
 The result is [AST GROUP-COUNT FAST-PLAN]."
+  (nlre--check-regexp-size pat)
   (let ((entry nlre--compiled-cache-last))
     ;; String kind cannot change in place.  Identity avoids the kind query,
     ;; while the private content snapshot still detects ASET on the caller's
@@ -8828,6 +8837,7 @@ The quick paths answer some regexps without compiling them."
   (setq inhibit-modify (or inhibit-modify inhibit-changing-match-data))
   (unless (stringp re) (signal 'wrong-type-argument (list 'stringp re)))
   (unless (stringp s) (signal 'wrong-type-argument (list 'stringp s)))
+  (nlre--check-regexp-size re)
   (let* ((fold (and case-fold-search t))
          (quick (if (or start
                         (and fold

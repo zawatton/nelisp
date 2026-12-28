@@ -18,9 +18,9 @@ Buffer forms of the substrate corpus that the bare reader (no editor library) an
 
 ### regexp-size-limit
 
-Cause: NeLisp’s native compiler accepts patterns beyond GNU’s checked limits; GNU 31.1 enforces buffer and allocation bounds in `src/regex-emacs.c` during compilation.
-Function: native regexp compile entry in `lisp/nelisp-cc-jit-regex.el`.
-Redesign: account for GNU’s exact compiled-buffer and allocation limits before native compilation and return GNU’s `invalid-regexp` data at the boundary; retain an explicit size-limit test matrix.
+Cause: GNU 31.1 `src/regex-emacs.c` rejects when emitted regexp buffer growth exceeds 32768 bytes; source length alone does not predict that growth.
+Function: `nlre--check-regexp-size`, `nlre--compiled-pattern`, and `nlre--string-match-entry` in `lisp/nelisp-stdlib-regexp.el`; the plain ASCII literal boundary is fixed at 32505.
+Design still needed: preflight GNU-equivalent opcode bytes and growth for escaped, repeated, and multibyte patterns before quick/native routes; preserve exact `invalid-regexp` data. Test those forms and measure the five native rows.
 ### regexp-wide-image-fastmap
 
 Cause: GNU 31.1 `src/regex-emacs.c` indexes a 256-byte first-character map with a wide case image during backward search; the reported result depends on out-of-bounds memory and cannot be specified portably.

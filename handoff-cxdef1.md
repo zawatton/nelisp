@@ -1,6 +1,6 @@
 # cxdef1 handoff
 
-Compared: 8/11 numbered items. Equal: 3. Fixed: 4 runtime behaviors. Left: 4.
+Compared: 9/11 numbered items. Equal: 3. Fixed: 4 runtime behaviors. Left: 4.
 
 Items 1–2 and 6 matched the refreshed prebuilt runtime; items 3–5 and 7 have focused GNU goldens and runtime fixes. Item 4 is fixed in `nlre--compile-pattern` and `nlre--posix-class-p`: custom-table upper/lower classes retain a case image in the 20-pattern recency window, and custom-table native class programs decline to the Lisp matcher. The new row checks reuse, eviction after 20 patterns, adjacent class cases, and an invalid-regexp error.
 
@@ -22,3 +22,6 @@ Item 5 completed after the earlier two attempts: the missing boundary was the na
 
 Anvil notes: the first broad ERT run after item 7 exposed 37/58 failures from an unbound nelisp-casetab--current in isolated loading; adding a bound guard fixed it, and later ERT runs pass. No patch was needed: the initial file-create/golden mistakes were call-site errors, not missing tool behavior.
 
+Item 8, regexp-size-limit: reproduced GNU's `Regular expression too big` on 32,505 repeated ASCII literals (32,504 succeeds). Added `par-cxdef1-regexp-size-limit` and a boundary guard for plain ASCII literals, so the entry example and adjacent limits now match. The full item still needs the design above: patterns with escapes, repetitions, and multibyte text can expand differently in GNU's 32,768-byte compiled buffer.
+
+Next: item 9, `forward-word-unibyte-high-byte`.
