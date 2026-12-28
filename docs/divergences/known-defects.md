@@ -130,9 +130,6 @@ In a unibyte buffer `forward-word` treats a byte above 127 as the Latin-1 charac
 
 `(process-status (make-network-process :name "c" :host 'local :service PORT :nowait t))` is `connect` in GNU Emacs until the connection completes; NeLisp connects before returning and answers `open`. Host names other than `localhost` are not resolved, and an accepted connection has no `:remote` address of its own in `process-contact`.
 
-### public-suffix-list-missing
-
-`(url-domsuf-cookie-allowed-p "fsf.org")` reads `publicsuffix.txt.gz` from `data-directory`, which `vendor/emacs-etc` does not carry; NeLisp signals `(wrong-type-argument stringp nil)` unless the system has its own list.
 
 ### regexp-word-end-under-child-syntax-table
 
