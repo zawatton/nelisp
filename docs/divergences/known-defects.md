@@ -14,7 +14,7 @@
 
 ### bare-reader-buffer-forms
 
-Buffer forms of the substrate corpus that the bare reader (no editor library) answers differently. `eval-elisp-source` without its artifact cache lacks the prelude's buffer functions. In bare `target/nelisp`, `insert` runs no change hooks, `text-properties-at` checks neither the narrowing nor a dead buffer, and `combine-after-change-execute` is missing. The editor runtime (`bin/nemacs --batch`) gives GNU's answer for forms 81, 84 and 85 (checked 2026-12-24).
+GNU's buffer primitives run change hooks, honor narrowing and reject dead buffers; the bare NeLisp `eval-elisp-source` path does not load the editor buffer library. Its `insert` path omits hooks, `text-properties-at` misses narrowing/dead-buffer checks, and `combine-after-change-execute` is unavailable. Proposed design: decide which minimal editor-buffer feature set belongs in bare runtime and load it as a coherent unit; partial stubs would preserve incorrect semantics. The editor runtime already matches GNU for forms 81, 84 and 85. Defer pending runtime-surface design.
 
 ### regexp-size-limit
 
