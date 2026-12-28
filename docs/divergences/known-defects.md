@@ -31,10 +31,6 @@ Redesign: centralize GNU-compatible byte-image conversion for all plain, backwar
 Cause: class membership is recomputed against the active case table instead of reusing GNU’s cached compiled class (GNU 31.1 `src/search.c`, `compile_pattern`, 20-entry cache).
 Function: regexp compile/cache path in `lisp/nelisp-stdlib-regexp.el`.
 Redesign: match GNU’s cache lifetime and invalidation semantics for class programs; measure native compile and search instruction counts before adopting this observable stale-cache behavior.
-### regexp-simple-search-count
-
-Cause: the literal fast path in `nelisp--search-forward-literal` does not preserve match data on the case-fold slow route. GNU’s `simple_search` in `src/search.c` leaves the previous match untouched when the requested count cannot be reached.
-Redesign: snapshot match data before the repeated literal scan and restore it only on failure in the slow route, while retaining the fast path and its instruction count. Requires a targeted wide-image case-fold design and native instruction measurements before implementation.
 ### case-table-changed-in-place
 
 Cause: buffer search reads a case table after in-place mutation; GNU 31.1 derives its canonical table in `src/casefiddle.c` `set_case_table` and uses that installed snapshot.
