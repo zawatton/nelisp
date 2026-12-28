@@ -94,7 +94,11 @@ GNU `insdel.c` calls `prepare_to_modify_buffer_1` for every inserted argument; t
 A fix that rechecks each argument in Lisp adds work to the hot insertion path and will not match GNU interval semantics (overlays, boundaries, and hooks). Proposed design: add a native multi-argument insert operation using the same per-argument interval validation and change notification path, then route `insert` through it.
 ### labeled-restriction-widen
 
-In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, NeLisp's `widen` removes the labeled restriction and answers `(1 7)` for a buffer of six characters; GNU Emacs answers `(2 4)`.
+In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, NeLisp answers `(1 7)`; GNU Emacs answers `(2 4)`.
+
+GNU `subr.el` expands `with-restriction` through `internal--labeled-narrow-to-region`; the labels live in Lisp state. NeLisp `widen` is the native primitive, which cannot inspect that state, while `internal--labeled-widen` only handles `without-restriction`.
+
+Proposed design: put labeled bounds in native buffer restriction state and make native `widen` preserve the active labeled bounds, with `without-restriction` suspending and restoring them.
 ### debugger-not-called-on-errors
 
 `(let ((debug-on-error t) (debugger (lambda (&rest a) (push a log)))) (condition-case-unless-debug nil (car 1) (error nil)))` calls `debugger` with `(error DATA)` in GNU Emacs; NeLisp never calls it from the evaluator (only the native-code handler port does, `lisp/nelisp-eln-handler-port.el`). GNU calls it where the error is signalled, with the bindings of that place, so the native `signal` path has to look for the handler clause before it unwinds; matching the clause after unwinding would run the debugger with the wrong bindings.
