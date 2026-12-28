@@ -560,6 +560,26 @@ so the http cache + robots namespaces start empty for each test."
         (should (= (plist-get response :status) 200))
         (should (equal (plist-get response :body) body))
         (should (= (plist-get response :content-length) 256))))))
+
+(ert-deftest nelisp-http-test-post-preserves-large-unibyte-body ()
+  "POST passes the binary body to GNU URL without text conversion."
+  (let* ((cycle (apply #'unibyte-string (number-sequence 0 255)))
+         (body (with-temp-buffer
+                 (set-buffer-multibyte nil)
+                 (dotimes (_ 32768) (insert cycle))
+                 (buffer-string)))
+         (nelisp-http-test--cxnet1-body "ok")
+         (captured nil))
+    (cl-letf (((symbol-function 'url-retrieve-synchronously)
+               (lambda (_url &optional _silent _inhibit-cookies _timeout)
+                 (setq captured url-request-data)
+                 (nelisp-http-test--cxnet1-response-buffer
+                  "http://fixture.invalid/post"))))
+      (nelisp-http--request "POST" "http://fixture.invalid/post" nil 1 body)
+      (should (stringp captured))
+      (should (not (multibyte-string-p captured)))
+      (should (= (string-bytes captured) 8388608))
+      (should (equal captured body)))))
 (ert-deftest nelisp-http-test-request-errors-redact-auth-and-cookie ()
   "Transport failures do not disclose request credentials."
   (let* ((secret "cxnet1-auth-cookie-sentinel")
