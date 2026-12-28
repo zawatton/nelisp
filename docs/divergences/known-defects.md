@@ -174,9 +174,6 @@ A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t 
 
 `(call-process (concat invocation-directory invocation-name) nil t nil "-Q" "-batch" "-l" "erc" "-eval" "(princ 1)")` prints the usage line of the bare binary: it neither restores the runtime dump nor takes these options. `bin/nemacs` does, but is not what `invocation-name` names.
 
-### srecode-templates-missing
-
-`(srecode-load-tables-for-mode 'srecode-template-mode)` finds nothing: `vendor/emacs-etc` has no `srecode/` directory.
 
 ### bytecomp-preloaded-compiler-macros
 
