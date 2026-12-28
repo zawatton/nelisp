@@ -175,9 +175,6 @@ A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t 
 `(call-process (concat invocation-directory invocation-name) nil t nil "-Q" "-batch" "-l" "erc" "-eval" "(princ 1)")` prints the usage line of the bare binary: it neither restores the runtime dump nor takes these options. `bin/nemacs` does, but is not what `invocation-name` names.
 
 
-### bytecomp-preloaded-compiler-macros
-
-`(byte-compile '(lambda () (backward-char)))` differs from a GNU Emacs that has only loaded what `-Q -batch` loads: `bytecomp` is preloaded here, so `backward-char` already carries its compiler macro (`byte-opt.el`) and interpreted code expands it, where GNU has none until `bytecomp` is loaded. `test/par-json-motion.el` fails through it.
 
 ### handler-bind-runs-after-unwinding
 
