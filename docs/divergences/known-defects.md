@@ -241,7 +241,7 @@ macro needs `macroexp` when boot code runs a `declare` in a plain body.
 
 ### coding-system-detection
 
-Decoding with `tibetan-iso-8bit`, or detecting with `undecided`, `nil` and `prefer-utf-8`, gives other text than GNU Emacs for some byte strings (`par-intl2-file`).
+GNU `coding.c` runs its prioritized family detectors over the complete byte sequence; NeLisp's `emacs-cc-coding-6--detect-string` has a reduced decision path. The same corpus also finds a Tibetan mapping mismatch in `decode-coding-string`. Proposed design: align detection priority and candidate fallback with GNU's coding families, then correct the Tibetan byte map; cover both with focused byte fixtures. This spans the coding layer, so defer pending a coherent detector design. Evidence: 4 mismatches in 505 rows of `par-intl2-file`.
 
 ### r192-manual-rows
 
