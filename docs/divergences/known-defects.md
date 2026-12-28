@@ -80,10 +80,6 @@ Cause: the exposed make-byte-code primitive accepts malformed fields; GNU src/al
 Function: the primitive make-byte-code; there is no editable primitive implementation in this repository.
 Proposed design: put GNU's argument predicate in the primitive constructor. A Lisp guard would wrap a primitive and miss direct native calls, so this needs an owner decision about the native primitive owner/source.
 
-### watcher-where-after-let-of-automatic-local
-
-Unwinding a `let` of the default value of a watched, automatically buffer-local variable passes the current buffer as WHERE. GNU passes nil.
-
 ### native-compile-dynamic-lambda
 
 `(native-compile (list 'lambda nil body))` under dynamic binding signals `native-ice` "Dynamic LIMPLE function is unsupported". GNU compiles it.
