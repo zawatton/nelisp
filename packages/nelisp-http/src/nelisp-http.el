@@ -286,6 +286,16 @@ Reject malformed names/values and CR, LF, or NUL bytes without exposing them."
       (error "nelisp-http: invalid request header")))
   t)
 
+(defun nelisp-http--canonical-headers (extra-headers)
+  "Return EXTRA-HEADERS with any spelling of Authorization made canonical.
+url.el drops only the header named exactly \"Authorization\" when it
+follows a redirect, so another spelling would reach the new host."
+  (mapcar (lambda (header)
+            (if (string-equal (downcase (car header)) "authorization")
+                (cons "Authorization" (cdr header))
+              header))
+          extra-headers))
+
 (defun nelisp-http--request (method url extra-headers timeout &optional body)
   "Issue one METHOD request to URL with EXTRA-HEADERS and TIMEOUT (seconds).
 BODY is an optional request body string for POST / PUT / PATCH.
@@ -299,7 +309,7 @@ Returns (:status :headers :body :final-url) or signals a redacted error."
              (list (cons "User-Agent" nelisp-http-user-agent)))
            (unless (assoc-string "Accept-Encoding" extra-headers t)
              (list (cons "Accept-Encoding" "gzip")))
-           extra-headers))
+           (nelisp-http--canonical-headers extra-headers)))
          (url-show-status nil)
          (url-automatic-caching nil)
          (url-max-redirections nelisp-http-max-redirections)
@@ -339,7 +349,12 @@ Returns (:status :headers :body :final-url) or signals a redacted error."
         (buffer (nelisp-http-async-handle-buffer handle)))
     (when (timerp timer) (cancel-timer timer))
     (setf (nelisp-http-async-handle-timer handle) nil)
-    (when (buffer-live-p buffer) (kill-buffer buffer))
+    ;; A redirected request lives in further buffers, each named by the
+    ;; one before it in `url-redirect-buffer'.
+    (while (buffer-live-p buffer)
+      (let ((next (buffer-local-value 'url-redirect-buffer buffer)))
+        (kill-buffer buffer)
+        (setq buffer next)))
     (setf (nelisp-http-async-handle-buffer handle) nil)))
 
 (defun nelisp-http--async-url-callback (status handle)
@@ -401,7 +416,7 @@ to `delete-process' to cancel.  TIMEOUT is in seconds; BODY is optional."
              (list (cons "User-Agent" nelisp-http-user-agent)))
            (unless (assoc-string "Accept-Encoding" extra-headers t)
              (list (cons "Accept-Encoding" "gzip")))
-           extra-headers))
+           (nelisp-http--canonical-headers extra-headers)))
          (url-show-status nil)
          (url-automatic-caching nil)
          (url-max-redirections nelisp-http-max-redirections)
@@ -1157,9 +1172,8 @@ Returns (:status INT :headers ALIST :body STRING :cached BOOL)."
                    (plist-get response :final-url)) ttl))
           response)))))
 
-;; -*- lexical-binding: t; -*-
 (cl-defun nelisp-http-get (url &key headers timeout cache-ttl auth)
-  "Fetch URL through the Doc 44 curl bridge and return text body.
+  "Fetch URL through GNU URL and return text body.
 
 Returns (:status INT :headers ALIST :body STRING :cached BOOL)."
   (let* ((resp (nelisp-http-get-binary

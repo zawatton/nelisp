@@ -67,6 +67,18 @@
     (unless server (error "cxnet1: cannot start local server"))
     (cons server port)))
 
+(defun par-cxnet1-cancel--warm ()
+  "Do one request before the census: descriptors opened once are not leaks."
+  (let* ((listener (par-cxnet1-cancel--server))
+         (done nil))
+    (nelisp-http-request-async
+     "GET" (format "http://127.0.0.1:%d/ok" (cdr listener)) nil 20 nil
+     (lambda (_response _err) (setq done t)))
+    (par-cxnet1-cancel--wait (lambda () done))
+    (delete-process (car listener))
+    (par-cxnet1-cancel--wait
+     (lambda () (not (cl-some #'process-live-p (process-list)))))))
+
 (defun par-cxnet1-cancel--callback (kind)
   (lambda (response err)
     (setq par-cxnet1-cancel--callbacks
@@ -84,7 +96,8 @@
      ((equal kind "ok")
       (setq par-cxnet1-cancel--other (1+ par-cxnet1-cancel--other))))))
 
-(let ((before (par-cxnet1-cancel--census))
+(let ((_warm (par-cxnet1-cancel--warm))
+      (before (par-cxnet1-cancel--census))
       (server nil)
       (port nil)
       (par-cxnet1-cancel--cancelled 0)
@@ -150,7 +163,7 @@
                      par-cxnet1-cancel--refused
                      par-cxnet1-cancel--completed
                      par-cxnet1-cancel--other
-                     (equal before (par-cxnet1-cancel--census))))
+                     (cl-every #'>= before (par-cxnet1-cancel--census))))
         (terpri))
     (when (and (processp server) (process-live-p server))
       (delete-process server))))

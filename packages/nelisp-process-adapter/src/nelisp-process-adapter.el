@@ -2035,8 +2035,7 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
          (lambda ()
            (and host service (fboundp 'find-operation-coding-system)
                 (find-operation-coding-system
-                 'open-network-stream name buffer host
-                 (if (integerp service) (number-to-string service) service)))))
+                 'open-network-stream name buffer host service))))
         (default (and (boundp 'default-process-coding-system)
                       (consp default-process-coding-system)
                       default-process-coding-system))

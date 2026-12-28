@@ -528,6 +528,25 @@ so the http cache + robots namespaces start empty for each test."
       (should (equal (plist-get resp :body) "ok"))
       (should (eq (plist-get resp :cached) nil)))))
 
+(ert-deftest nelisp-http-test/authorization-is-made-canonical ()
+  "Another spelling of Authorization must not survive a redirect in url.el."
+  (should (equal (nelisp-http--canonical-headers
+                  '(("authorization" . "a") ("AUTHORIZATION" . "b")
+                    ("X-Other" . "c")))
+                 '(("Authorization" . "a") ("Authorization" . "b")
+                   ("X-Other" . "c")))))
+
+(ert-deftest nelisp-http-test/async-cleanup-follows-redirects ()
+  "Cleanup kills every buffer of a redirected asynchronous request."
+  (let* ((first (generate-new-buffer " *nelisp-http-first*"))
+         (second (generate-new-buffer " *nelisp-http-second*"))
+         (handle (make-nelisp-http-async-handle :buffer first)))
+    (with-current-buffer first
+      (set (make-local-variable 'url-redirect-buffer) second))
+    (nelisp-http--async-cleanup handle)
+    (should-not (buffer-live-p first))
+    (should-not (buffer-live-p second))))
+
 (provide 'nelisp-http-test)
 ;;; nelisp-http-test.el ends here
 
@@ -622,6 +641,10 @@ so the http cache + robots namespaces start empty for each test."
 
 (ert-deftest nelisp-http-test-async-timeout-cleans-up-once ()
   "Async timeout calls back once and leaves no process, buffer, timer or fd."
+  ;; GNU opens its child-signal pipe and event descriptor with the first
+  ;; subprocess and keeps them; do that before counting.
+  (delete-process (start-process "cxnet1-warm" nil "sleep" "5"))
+  (accept-process-output nil 0.1)
   (let ((processes-before (length (process-list)))
         (buffers-before (length (buffer-list)))
         (timers-before (length timer-list))
