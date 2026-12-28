@@ -18,8 +18,9 @@ Buffer forms of the substrate corpus that the bare reader (no editor library) an
 
 ### regexp-size-limit
 
-The native regexp compiler has its own size limits. Some patterns for which GNU Emacs signals `(invalid-regexp "Regular expression too big")`, such as an alternation of 8,000 short words, compile and match in NeLisp. Patterns beyond the limits of NeLisp signal the same error. [GNU Emacs 31.1 regex-emacs.c](https://github.com/emacs-mirror/emacs/blob/emacs-31.1/src/regex-emacs.c)
-
+Cause: NeLisp’s native compiler accepts patterns beyond GNU’s checked limits; GNU 31.1 enforces buffer and allocation bounds in `src/regex-emacs.c` during compilation.
+Function: native regexp compile entry in `lisp/nelisp-cc-jit-regex.el`.
+Redesign: account for GNU’s exact compiled-buffer and allocation limits before native compilation and return GNU’s `invalid-regexp` data at the boundary; retain an explicit size-limit test matrix.
 ### regexp-plain-unibyte-wide-case
 
 Cause: the plain-pattern and backward literal routes use different case-image conversions for unibyte buffers; GNU 31.1 `src/search.c` truncates the translated plain pattern and bounds its byte map.
