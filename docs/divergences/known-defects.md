@@ -54,7 +54,7 @@ GNU allocates each float and bignum, so two equal ones need not be `eq`. NeLisp 
 
 ### bignum-float-rounding
 
-GNU divides exactly in `floor`, `ceiling`, `round` and `truncate` with two arguments. NeLisp divides as floats when the divisor is one: `(floor 100000000000000000001 0.5)` is `200000000000000000002` in GNU and `200000000000000000000` in NeLisp.
+GNU `floatfns.c`'s `rounding_driver` converts float operands to scaled integers before division. NeLisp's `floor` in `lisp/nelisp-stdlib.el` and `scripts/nelisp-stdlib-prelude.el` divides through native `/`, losing bignum precision. A correct fix needs exact binary-float numerator/denominator conversion shared by `floor`, `ceiling`, `round` and `truncate`, while preserving the one-argument fixnum path. This is a number-representation redesign; defer pending design review. Example: `(floor 100000000000000000001 0.5)`.
 
 ### secure-hash-sha3
 
