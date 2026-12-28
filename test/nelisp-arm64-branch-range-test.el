@@ -228,5 +228,18 @@ BYTES is taken to be loaded at BASE (default 0)."
       (should (= (nelisp-arm64-range-test--adr-far-target linked 4) 0))
       (should (equal linked (nelisp-asm-arm64-resolve-fixups buf))))))
 
+;; The arm64 byte-code loop once held x86 call, ret, push and pop bytes, so
+;; every later instruction was misaligned and the link failed (2026-12-28).
+(defvar vmp--a64)
+(ert-deftest nelisp-arm64-vmproto-emits-whole-words ()
+  (load (expand-file-name "../scripts/nelisp-vmproto" nelisp-arm64-range-test--dir)
+        nil t)
+  (let* ((vmp--a64 t)
+         (result (nelisp-vmproto-text)))
+    (ignore result)
+    (should (= 0 (% vmp--pos 4)))
+    (dolist (reloc vmp--relocs)
+      (should (= 0 (% (plist-get reloc :offset) 4))))))
+
 (provide 'nelisp-arm64-branch-range-test)
 ;;; nelisp-arm64-branch-range-test.el ends here
