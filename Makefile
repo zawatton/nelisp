@@ -2382,6 +2382,11 @@ standalone-reader-read-string-escapes-smoke: standalone-reader
 	  echo "[read-string-escapes-smoke] FAIL: -> $$out"; \
 	  exit 1; \
 	fi
+	@out="$$($(STANDALONE_BIN) --load test/nelisp-read-long-string-smoke.el)"; \
+	case "$$out" in \
+	  "length=4000001 "*" OK"*) echo "[read-string-escapes-smoke] PASS: long literal $$out";; \
+	  *) echo "[read-string-escapes-smoke] FAIL: long literal $$out"; exit 1;; \
+	esac
 
 # Doc 201 §5.3: §5.1 replaced `nl_sf_defvar'/`nl_sf_defconst''s per-call AST
 # synthesis (intern 5 symbols, build 9 cons cells, re-enter the interpreter

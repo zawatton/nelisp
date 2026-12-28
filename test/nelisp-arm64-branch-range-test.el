@@ -151,32 +151,72 @@ reach, which is how the macOS stage-d leg overflowed."
       (should (> unhoisted (* 100 hoisted))))))
 
 ;; The macOS leg failed with :adr-out-of-range -1671980 once one unit's text
-;; passed 1 MiB between an `addr-of' and its function (2026-12-25).
-(defun nelisp-arm64-range-test--adr-far-target (bytes slot)
-  "Return the address the three-word load at SLOT of BYTES computes."
-  (let* ((word (lambda (at) (let ((v 0)) (dotimes (i 4 v) (setq v (logior v (ash (aref bytes (+ at i)) (* 8 i))))))))
-         (adr (funcall word slot))
-         (imm (logior (logand (ash adr -29) 3) (ash (logand (ash adr -5) #x7FFFF) 2)))
-         (address (+ slot (if (>= imm (ash 1 20)) (- imm (ash 1 21)) imm))))
+;; passed 1 MiB between an `addr-of' and its function (2026-12-25), and again
+;; with -34595312 once that passed what two page additions reach (2026-12-28).
+(defun nelisp-arm64-range-test--word (bytes at)
+  "Return the little-endian 32-bit word at AT of BYTES."
+  (let ((v 0))
+    (dotimes (i 4 v)
+      (setq v (logior v (ash (aref bytes (+ at i)) (* 8 i)))))))
+
+(defun nelisp-arm64-range-test--adr-far-target (bytes slot &optional base)
+  "Return the address the three-word load at SLOT of BYTES computes.
+BYTES is taken to be loaded at BASE (default 0)."
+  (let* ((adr (nelisp-arm64-range-test--word bytes slot))
+         (movz (nelisp-arm64-range-test--word bytes (+ slot 4)))
+         (add (nelisp-arm64-range-test--word bytes (+ slot 8)))
+         (imm (logior (logand (ash adr -29) 3)
+                      (ash (logand (ash adr -5) #x7FFFF) 2)))
+         (address (+ (or base 0) slot
+                     (if (>= imm (ash 1 20)) (- imm (ash 1 21)) imm)))
+         (step (ash (logand (ash movz -5) #xFFFF) 16)))
+    ;; ADR x3; MOVZ x16, #_, LSL #16; ADD or SUB x3, x3, x16.
     (should (= (logand adr #x9F00001F) #x10000003))
-    (dolist (at (list (+ slot 4) (+ slot 8)) address)
-      (let* ((w (funcall word at)) (step (ash (logand (ash w -10) #xFFF) 12)))
-        ;; ADD or SUB (immediate), 64 bit, LSL #12, x3 to x3.
-        (should (memq (logand w #xFFC003FF) '(#x91400063 #xD1400063)))
-        (setq address (if (= (logand w #xFFC00000) #xD1400000) (- address step) (+ address step)))))))
+    (should (= (logand movz #xFFE0001F) #xD2A00010))
+    (should (memq add '(#x8B100063 #xCB100063)))
+    (if (= add #xCB100063) (- address step) (+ address step))))
 
-(ert-deftest nelisp-arm64-adr-far-reaches-past-one-mebibyte ()
-  (dolist (distance '(0 12 4092 4096 1048576 1671980 16773120 16777216 30000000
-                      33546239 33546240 33584592 34000000))
+(defun nelisp-arm64-range-test--patch-far (disp &optional slot reg)
+  "Return a vector with an `adr-far' load of REG patched at SLOT for DISP."
+  (let* ((slot (or slot 0))
+         (vec (make-vector (+ slot 12) 0)))
+    ;; ADR with an empty immediate, then the two words to fill in.
+    (aset vec slot (or reg 3))
+    (aset vec (+ slot 3) #x10)
+    (nelisp-asm-arm64-patch-adr-far vec slot disp)
+    vec))
+
+(ert-deftest nelisp-arm64-adr-far-reaches-four-gibibytes ()
+  (dolist (distance '(0 4 4092 4095 4096 4097 65532 65536 1048572 1048576
+                      1671980 33546240 34595312 134217728 4294901760
+                      4294967292 4295950332))
     (dolist (disp (list distance (- distance)))
-      ;; ADR x3 with an empty immediate, then the two words to fill in.
-      (let ((vec (vector 3 0 0 #x10 0 0 0 0 0 0 0 0)))
-        (nelisp-asm-arm64-patch-adr-far vec 0 disp)
-        (should (= (nelisp-arm64-range-test--adr-far-target vec 0) disp))))))
+      (dolist (slot '(0 4 4088 4092 4096 16380))
+        ;; The load address need not be page aligned.
+        (dolist (base '(0 #x1234 #x100000000))
+          (should (= (nelisp-arm64-range-test--adr-far-target
+                      (nelisp-arm64-range-test--patch-far disp slot) slot base)
+                     (+ base slot disp))))))))
 
-(ert-deftest nelisp-arm64-adr-far-rejects-what-it-cannot-reach ()
-  (should-error (nelisp-asm-arm64-patch-adr-far (make-vector 12 0) 0 (ash 1 26))
-                :type 'nelisp-asm-arm64-error))
+(ert-deftest nelisp-arm64-adr-far-known-words ()
+  ;; Words worked out by hand from the A64 encodings of ADR, MOVZ, ADD and
+  ;; SUB (shifted register).
+  (cl-flet ((words (disp &optional reg)
+              (let ((vec (nelisp-arm64-range-test--patch-far disp 0 reg)))
+                (mapcar (lambda (at) (nelisp-arm64-range-test--word vec at))
+                        '(0 4 8)))))
+    (should (equal (words 0) '(#x10000003 #xD2A00010 #x8B100063)))
+    (should (equal (words 4096) '(#x10008003 #xD2A00010 #x8B100063)))
+    (should (equal (words -34595312) '(#x10F8F083 #xD2A041F0 #xCB100063)))
+    ;; x16 cannot be its own scratch register.
+    (should (equal (words 65536 16) '(#x10000010 #xD2A00031 #x8B110210)))))
+
+(ert-deftest nelisp-arm64-adr-far-rejects-past-the-reach ()
+  (dolist (disp '(4295950336 -4295950340))
+    (should (equal (cadr (should-error (nelisp-arm64-range-test--patch-far disp)
+                                       :type 'nelisp-asm-arm64-error))
+                   :adr-out-of-range)))
+  (should (nelisp-arm64-range-test--patch-far -4295950336)))
 
 (ert-deftest nelisp-arm64-addr-of-uses-the-far-load ()
   "Both fixup resolvers agree on a unit that takes a function's address."
@@ -187,6 +227,19 @@ reach, which is how the macOS stage-d leg overflowed."
     (let ((linked (car (nelisp-standalone--arm64-link-unit-text+relocs buf))))
       (should (= (nelisp-arm64-range-test--adr-far-target linked 4) 0))
       (should (equal linked (nelisp-asm-arm64-resolve-fixups buf))))))
+
+;; The arm64 byte-code loop once held x86 call, ret, push and pop bytes, so
+;; every later instruction was misaligned and the link failed (2026-12-28).
+(defvar vmp--a64)
+(ert-deftest nelisp-arm64-vmproto-emits-whole-words ()
+  (load (expand-file-name "../scripts/nelisp-vmproto" nelisp-arm64-range-test--dir)
+        nil t)
+  (let* ((vmp--a64 t)
+         (result (nelisp-vmproto-text)))
+    (ignore result)
+    (should (= 0 (% vmp--pos 4)))
+    (dolist (reloc vmp--relocs)
+      (should (= 0 (% (plist-get reloc :offset) 4))))))
 
 (provide 'nelisp-arm64-branch-range-test)
 ;;; nelisp-arm64-branch-range-test.el ends here

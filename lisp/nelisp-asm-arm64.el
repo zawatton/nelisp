@@ -387,26 +387,30 @@ externalized."
 
 (defun nelisp-asm-arm64-patch-adr-far (vec slot disp)
   "Fill the three words of an `adr-far' load at SLOT of VEC for DISP bytes.
-They are ADR, then ADD/SUB #A, LSL #12, then ADD/SUB #B, LSL #12, all on one
-register.  The two additions take the whole pages, at most 8190 of 4 KiB, and
-ADR the rest: the low 12 bits, never negative, until DISP is past those pages,
-then up to its own 1 MiB either way.  So the reach is about 33 MiB."
-  (let* ((pages (max -8190 (min 8190 (ash (- disp (logand disp #xFFF)) -12))))
-         (low (- disp (ash pages 12)))
-         (count (abs pages))
-         (first (min count #xFFF))
-         (second (- count first))
-         (adr (nelisp-asm-arm64--read-word-le vec slot))
-         (reg (logand adr #x1F))
-         (base (logior (if (< pages 0) #xD1400000 #x91400000) (ash reg 5) reg)))
+They are `ADR Rd, #low', `MOVZ Xt, #high, LSL #16' and `ADD Rd, Rd, Xt'
+\(`SUB' when DISP is negative), where Xt is x16, or x17 if Rd is x16.
+high counts whole 64 KiB steps of DISP and ADR takes the rest, so the reach
+is about 4 GiB either way.
+
+Everything is relative to the PC of the ADR: unlike ADRP this assumes
+nothing about the page offset of the load address, so it stays right in
+text placed at any 4-byte boundary and in code copied together with its
+target."
+  (let* ((high (min #xFFFF (ash (abs disp) -16)))
+         (low (if (< disp 0) (+ disp (ash high 16)) (- disp (ash high 16))))
+         (reg (logand (nelisp-asm-arm64--read-word-le vec slot) #x1F))
+         (tmp (if (= reg 16) 17 16)))
     (unless (and (>= low -1048576) (< low 1048576))
       (signal 'nelisp-asm-arm64-error
               (list :adr-out-of-range disp :at-slot slot)))
     (nelisp-asm-arm64--write-word-le
-     vec slot (logior adr (ash (logand low 3) 29)
+     vec slot (logior #x10000000 reg (ash (logand low 3) 29)
                       (ash (logand (ash low -2) #x7FFFF) 5)))
-    (nelisp-asm-arm64--write-word-le vec (+ slot 4) (logior base (ash first 10)))
-    (nelisp-asm-arm64--write-word-le vec (+ slot 8) (logior base (ash second 10)))))
+    (nelisp-asm-arm64--write-word-le
+     vec (+ slot 4) (logior #xD2A00000 (ash high 5) tmp))
+    (nelisp-asm-arm64--write-word-le
+     vec (+ slot 8) (logior (if (< disp 0) #xCB000000 #x8B000000)
+                            (ash tmp 16) (ash reg 5) reg))))
 
 (defun nelisp-asm-arm64-resolve-fixups (buf)
   "Apply every pending fixup in BUF, returning the patched bytes.
@@ -704,9 +708,10 @@ intra-text — the aarch64 counterpart of x86_64 `LEA reg, [rip+sym]'
     (nelisp-asm-arm64-emit-fixup buf slot label 'adr21)))
 
 (defun nelisp-asm-arm64-adr-far (buf reg label)
-  "Load LABEL's address into REG from up to about 32 MiB away.
-Three words, always: ADR and two page additions, filled in by the `adr-far'
-fixup.  `nelisp-asm-arm64-adr' reaches only 1 MiB, less than one large unit."
+  "Load LABEL's address into REG from up to about 4 GiB away.
+Three words, always: ADR, MOVZ and ADD/SUB, filled in by the `adr-far'
+fixup, which also clobbers x16 (x17 when REG is x16).
+`nelisp-asm-arm64-adr' reaches only 1 MiB, less than one large unit."
   (let ((slot (nelisp-asm-arm64-buffer-pos buf))
         (d (logand (nelisp-asm-arm64--zr-num reg) #x1F)))
     (nelisp-asm-arm64--emit-word buf (logior #x10000000 d))

@@ -49,15 +49,24 @@
 
 (ert-deftest nelisp-reader-lexer-hoist-rederive-after-escape ()
   ;; The escape decoder allocates and is not hoisted: it receives STR-PTR
-  ;; only, and its re-entry into the body goes through the wrapper.
+  ;; only, and the body loop re-derives DP before every step.
   (let ((txt (nelisp-reader-lexer-hoist-test--defun
               "nelisp-cc-reader-lexer.el" "nelisp_reader_string_body_p")))
     (should (string-match-p "(nelisp_reader_string_escape str-ptr " txt))
     (should-not (string-match-p "(nelisp_reader_string_escape[^)]*dp" txt)))
   (let ((txt (nelisp-reader-lexer-hoist-test--defun
-              "nelisp-cc-reader-lexer.el" "nelisp_reader_string_escape")))
-    (should (string-match-p "(nelisp_reader_string_body str-ptr" txt))
-    (should-not (string-match-p "string_body_p" txt))))
+              "nelisp-cc-reader-lexer.el" "nelisp_reader_string_body")))
+    (should (string-match-p
+             "(while (= r -3)\\(?:.\\|\n\\)*(setq dp (str-data-ptr str-ptr))" txt)))
+  ;; No string helper re-enters the body scanner (one frame per literal).
+  (dolist (n '("nelisp_reader_string_escape" "nelisp_reader_string_plain_p"
+               "nelisp_reader_string_push_code" "nelisp_reader_string_push_raw_byte"
+               "nelisp_reader_string_push_numeric"
+               "nelisp_reader_string_push_multibyte"))
+    (let ((txt (nelisp-reader-lexer-hoist-test--defun
+                "nelisp-cc-reader-lexer.el" n)))
+      (should txt)
+      (should-not (string-match-p "(nelisp_reader_string_body" txt)))))
 
 (ert-deftest nelisp-reader-lexer-hoist-accessor-ops ()
   (with-temp-buffer
