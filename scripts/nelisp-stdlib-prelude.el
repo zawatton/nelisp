@@ -39477,3 +39477,19 @@ SYNTAX should be \" \", \"w\", \".\" or \"_\"."
 ;; providers; a function defined after that stays a plain closure).
 (when (fboundp 'nelisp--make-lisp-primitive)
   (nelisp--mark-lisp-primitives))
+(defun coding-system-p (object)
+  "Return non-nil when OBJECT names a supported coding system.
+
+NeLisp strings are byte strings, so these coding names describe the
+standard GNU byte-preserving and UTF-8 interfaces.  User-defined
+coding-system symbols are recognized by their GNU property.  Nil is a
+valid coding-system argument, as it is in GNU Emacs."
+  (or (null object)
+      (and (symbolp object)
+           (or (and (memq object
+                          '(binary no-conversion raw-text raw-text-unix
+                            raw-text-dos raw-text-mac utf-8 utf-8-unix
+                            utf-8-dos utf-8-mac utf-8-auto utf-8-with-signature
+                            utf-8-emacs undecided iso-latin-1 iso-8859-1))
+                    t)
+               (get object 'coding-system-define-form)))))
