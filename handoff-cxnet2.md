@@ -15,5 +15,19 @@ The dynamic build contains the current adapter implementation. The focused nowai
 
 ## Anvil
 Tools used: defs-index-rebuild, defs-search, nested-defun-list, nested-defun-read, file-read, file-create, file-delete-lines, file-replace-string, anvil-golden, anvil-rowdiff.
-file-batch operation fields were unclear after I guessed the replace keys; patch still needed. The first nowait rowdiff measured status after process-contact, which changed the observed result; corrected the test to capture status first.
-Peer metadata: current `nelisp-net--accept` already derives the accepted child name, :remote/:host contact, accept log, and open sentinel text from the peer sockaddr; the new focused row matches GNU. The ERT check passed on GNU (1 test passed, MCU test skipped). The dynamic binary row runner remains blocked by dump bootstrap; focused `anvil-rowdiff` is the verification here. Next: pty primitive bridge design, then SMTP/TLS, then final gates.
+Anvil's file-batch schema only described operations as a generic JSON string and omitted per-operation fields. Patch `anvil-patch/0001-file-batch-operation-fields.patch` documents them and adds a test; Anvil ERT passed 71/71. My initial `replace not found` was also an exact source-string mismatch, not bad operation keys. The first nowait rowdiff read status after process-contact; corrected the test to capture status first.
+Peer metadata: current `nelisp-net--accept` already derives the accepted child name, :remote/:host contact, accept log, and open sentinel text from the peer sockaddr; the new focused row matches GNU. The ERT check passed on GNU (1 test passed, MCU test skipped). The dynamic binary row runner remains blocked by dump bootstrap; focused `anvil-rowdiff` is the verification here. The pty entry has a source cause and proposed primitive-bridge design in known-defects.md. Its accessor remains unverified. The SMTP/TLS test is not implemented: GNU `src/gnutls.c` initializes GnuTLS with `GNUTLS_CLIENT` and exposes no server mode; this environment has no gnutls-serv/stunnel/socat, and OpenSSL s_server has no SMTP STARTTLS mode. A design decision is needed: add a server-side TLS test capability or allow an external TLS helper while the SMTP command server stays in Emacs Lisp. No Internet-based workaround is acceptable.
+
+Push note: git push lost credentials after the setup env changed HOME; the Anvil patch commit was written with GitHub Git Data API, and local branch was reset to that remote head.
+
+
+## Final checks
+- PASS: unsafe-inventory, ns-gate, lisp-byte-compile, emacs-compat, reader-surface-audit, native-inventory, ns-inventory.
+- PASS: tools/ai/preflight.sh.
+- PASS: tier-precheck against origin/lane/cloud-base-r192 (no findings).
+- GNU ERT for nelisp-divergence-ledger-test: 1 passed, 1 MCU-profile test skipped.
+- Current setup script's Valgrind startup still reports missing memcheck.
+
+## Remaining design decisions
+- pty-process-tty-name remains documented with cause and primitive-bridge design in known-defects.md; dynamic runtime confirms the primitive returns nil although spawn metadata contains :tty-name.
+- SMTP/STARTTLS/AUTH test remains unimplemented. GNU Emacs 31.1's gnutls-boot hardcodes GNUTLS_CLIENT and has no server role; available OpenSSL server lacks SMTP STARTTLS. Decide whether to add a server-side TLS test capability or allow a test-only external TLS helper with SMTP behavior controlled by Emacs Lisp.
