@@ -8070,51 +8070,26 @@ quotes in OBJECTS are preserved.
 (fn TEMPLATE &rest OBJECTS)"
   (unless arguments
     (signal 'wrong-number-of-arguments (list 'format-message 0)))
-  (let* ((template (car arguments))
-         (objects (cdr arguments))
-         (style (nelisp--message-quoting-style)))
+  (let ((template (car arguments))
+        (objects (cdr arguments))
+        (style (nelisp--message-quoting-style)))
     (unless (stringp template)
       (signal 'wrong-type-argument (list 'stringp template)))
-    (let* ((quoted-template (nelisp--message-quote-template template style))
-           (converted-objects (copy-sequence objects))
-           (argument-index 0)
-           (index 0)
-           (limit (length quoted-template)))
-      (while (< index limit)
-        (if (not (eq (aref quoted-template index) ?%))
-            (setq index (1+ index))
-          (setq index (1+ index))
-          (if (and (< index limit) (eq (aref quoted-template index) ?%))
-              (setq index (1+ index))
-            (progn
-              (while (and (< index limit)
-                          (let ((character (aref quoted-template index)))
-                            (or (memq character '(?- ?+ ?# ?0 ? ))
-                                (and (>= character ?0) (<= character ?9))
-                                (eq character ?.))))
-                (setq index (1+ index)))
-              (when (< index limit)
-                (when (and (eq (aref quoted-template index) ?s)
-                           (< argument-index (length converted-objects)))
-                  (let ((object (nth argument-index converted-objects)))
-                    (when (bufferp object)
-                      (setcar (nthcdr argument-index converted-objects)
-                              (buffer-name object)))))
-                (setq argument-index (1+ argument-index)
-                      index (1+ index)))))))
-      (condition-case err
-          (apply #'format quoted-template converted-objects)
-        (error
-         (if (and (eq (car err) 'error)
-                  (member (cadr err)
-                          '("Format specifier doesn’t match argument type"
-                            "Format specifier doesn't match argument type")))
-             (signal 'error
-                     (list (if (eq style 'curve)
-                               "Format specifier doesn’t match argument type"
-                             "Format specifier doesn't match argument type")))
-           (signal (car err) (cdr err)))))))
-)
+    (condition-case err
+        (apply #'format (nelisp--message-quote-template template style) objects)
+      (error
+       ;; The prelude formatter uses a curved apostrophe in this diagnostic
+       ;; independently of the message style.  GNU formats that diagnostic
+       ;; with the same style as the surrounding message.
+       (if (and (eq (car err) 'error)
+                (member (cadr err)
+                        '("Format specifier doesn’t match argument type"
+                          "Format specifier doesn't match argument type")))
+           (signal 'error
+                   (list (if (eq style 'curve)
+                             "Format specifier doesn’t match argument type"
+                           "Format specifier doesn't match argument type")))
+         (signal (car err) (cdr err)))))))
 ;; GNU subr.el:error delegates message quoting to format-message.
 (defun error (string &rest args)
   "Signal an error with a message made by `format-message'."
@@ -20187,9 +20162,9 @@ If SYNTAX is nil, return nil."
 ;; A Lisp function, as in GNU subr.el; its body is native.
 (unless (fboundp 'syntax-after)
   (defun syntax-after (pos)
-  "Return the raw syntax descriptor for the char after POS.
+    "Return the raw syntax descriptor for the char after POS.
 If POS is outside the buffer's accessible portion, return nil."
-  (nelisp--syntax-after-reference pos)))
+    (nelisp--syntax-after pos)))
 
 (defun nelisp--syntax-entry-at (table text pos)
   "Raw syntax entry at POS in TEXT, using TABLE and syntax properties.
@@ -20298,11 +20273,9 @@ Stop at accessible beginning BEG, consulting syntax properties at each char."
     quoted))
 
 (unless (fboundp 'backward-prefix-chars)
-  (defun backward-prefix-chars (&rest args)
+  (defun backward-prefix-chars ()
     "Move backward across expression prefix chars and chars with flag p.
 Quoted chars stop the scan.  Return nil."
-    (unless (null args)
-      (signal 'wrong-number-of-arguments (list 'backward-prefix-chars (length args))))
     ;; GNU syntax.c:3091-3133: test char_quoted before Squote/prefix flag,
     ;; retain the last accepted position, and never cross BEGV.
     (when (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
@@ -34965,50 +34938,10 @@ frames that were unwound since are put back; their handle is nil."
 ;; A byte-code implementation is wrapped in a closure with its own lambda
 ;; list: `func-arity' and a `wrong-number-of-arguments' error then answer as
 ;; for the GNU primitive, not as for (&rest args).
-(defun nelisp--primitive-wrapper (function)
-  "Return a closure that calls FUNCTION and accepts the same arguments."
-  (let* ((spec (aref function 0))
-         (arglist nil)
-         (names nil)
-         (rest nil))
-    (if (integerp spec)
-        (let ((min (logand spec 127))
-              (max (ash spec -8))
-              (i 0))
-          (while (< i max)
-            (let ((name (intern (concat "nelisp--arg" (number-to-string i)))))
-              (if (= i min) (setq arglist (cons '&optional arglist)))
-              (setq arglist (cons name arglist))
-              (setq names (cons name names)))
-            (setq i (1+ i)))
-          (if (/= 0 (logand spec 128))
-              (setq rest 'nelisp--rest
-                    arglist (cons rest (cons '&rest arglist))))
-          (setq arglist (nreverse arglist)
-                names (nreverse names)))
-      (setq arglist spec)
-      (let ((tail spec))
-        (while tail
-          (cond ((eq (car tail) '&rest)
-                 (setq rest (car (cdr tail))
-                       tail (cdr tail)))
-                ((not (eq (car tail) '&optional))
-                 (setq names (cons (car tail) names))))
-          (setq tail (cdr tail))))
-      (setq names (nreverse names)))
-    (nelisp--closure-make
-     (list 'closure
-           (list (cons 'nelisp--primitive-implementation function))
-           arglist
-           (if rest
-               (cons 'apply (cons 'nelisp--primitive-implementation
-                                  (append names (list rest))))
-             (cons 'funcall (cons 'nelisp--primitive-implementation names)))))))
-
-(defun nelisp--mark-lisp-primitives (&optional nelisp--names)
+(defun nelisp--mark-lisp-primitives ()
   "Mark every plain closure bound to a GNU primitive name as a Lisp primitive."
   (dolist (nelisp--name
-           (or nelisp--names '(
+           '(
     % * + - / /= 1+ 1- < <= = > >= Snarf-documentation abort-minibuffers abort-recursive-edit abs
     accept-process-output access-file accessible-keymaps acos active-minibuffer-window
     add-face-text-property add-name-to-file add-text-properties add-variable-watcher
@@ -35308,42 +35241,14 @@ frames that were unwound since are put back; their handle is nil."
     x-hide-tip x-list-fonts x-load-color-file x-menu-bar-open-internal x-open-connection
     x-parse-geometry x-popup-dialog x-popup-menu x-select-font x-server-max-request-size x-show-tip
     xw-color-defined-p xw-color-values xw-display-color-p yes-or-no-p zlib-available-p
-    zlib-decompress-region)))
+    zlib-decompress-region))
     (let ((nelisp--fn (and (fboundp nelisp--name) (symbol-function nelisp--name))))
-      ;; A primitive aliased to a Lisp function is a primitive too.
-      ;; Only for named callers: at boot an alias keeps following its target.
-      (when (and nelisp--names nelisp--fn (symbolp nelisp--fn))
-        (setq nelisp--fn (indirect-function nelisp--fn)))
-      (when (and nelisp--fn
-                 (or (nelisp--closure-p nelisp--fn)
-                     (and (fboundp 'byte-code-function-p)
-                          (byte-code-function-p nelisp--fn)))
+      (when (and nelisp--fn (nelisp--closure-p nelisp--fn)
                  (not (nelisp--lisp-primitive-p nelisp--fn))
                  ;; An advised function is not a primitive (GNU `subrp'),
                  ;; and `interactive-form' has no method for one tagged so.
-                 (not (nelisp--command-oclosure-p nelisp--fn))
-                 ;; While advice--p is only an autoload nothing is advised, and calling
-                 ;; it would load nadvice during the bake.
-                 (not (and (fboundp 'advice--p)
-                           (not (eq (car-safe (symbol-function 'advice--p)) 'autoload))
-                           (advice--p nelisp--fn))))
-        (let ((nelisp--primitive-implementation
-               (if (nelisp--closure-p nelisp--fn)
-                   nelisp--fn
-                 (nelisp--primitive-wrapper nelisp--fn)))
-              ;; A Subr object has no slot for a spec: keep it beside it,
-              ;; or `make-local-variable' stops being a command.
-              (nelisp--spec (and (fboundp 'interactive-form)
-                                 (interactive-form nelisp--fn))))
-          (fset nelisp--name
-                (nelisp--make-lisp-primitive
-                 nelisp--primitive-implementation nelisp--name))
-          (when nelisp--spec
-            (unless nelisp--command-implementation-specs
-              (setq nelisp--command-implementation-specs
-                    (make-hash-table :test 'eq)))
-            (puthash (symbol-function nelisp--name) nelisp--spec
-                     nelisp--command-implementation-specs)))))))
+                 (not (nelisp--command-oclosure-p nelisp--fn)))
+        (fset nelisp--name (nelisp--make-lisp-primitive nelisp--fn nelisp--name))))))
 ;; Mark before the buffer bridge below captures `set-buffer' and
 ;; `current-buffer': it compares their function cells with EQ.
 (when (fboundp 'nelisp--make-lisp-primitive)
