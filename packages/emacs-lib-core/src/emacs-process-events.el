@@ -715,10 +715,16 @@ re-evaluated, and also runs when the facade has not loaded yet."
                  (unless (stringp value)
                    (signal 'wrong-type-argument (list 'stringp value)))
                  (setq process (emacs-process-events--resolve-process process)))
-               (funcall (get ',name
-                             (if (emacs-process-events--child-process-p process)
-                                 'emacs-process-events--child-owner
-                               'emacs-process-events--event-owner)) process value)))))
+               ;; A core buffer pipe (a :stderr process) is neither owner's.
+               (if (and (fboundp 'emacs-cc-pipe-process-1--core-pipe-p)
+                        (emacs-cc-pipe-process-1--core-pipe-p process))
+                   (emacs-cc-pipe-process-1--core-call
+                    ',name (list process value))
+                 (funcall (get ',name
+                               (if (emacs-process-events--child-process-p process)
+                                   'emacs-process-events--child-owner
+                                 'emacs-process-events--event-owner))
+                          process value))))))
 ;; GNU subr.el defines `process-get'/`process-put' over `process-plist'.
   ;; The child-process layer's versions do not know this registry's
   ;; vectors, so server.el could not read a connection's :authenticated.

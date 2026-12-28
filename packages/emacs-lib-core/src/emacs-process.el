@@ -1902,7 +1902,17 @@ Return nil for none, t for both, or the side that gets a pipe instead
               (plist-get plist :sentinel)
               (emacs-process--connection-pty
                (plist-get plist :connection-type))
-              (plist-get plist :stderr)
+              ;; GNU makes a pipe process "NAME stderr" for a stderr buffer:
+              ;; `get-buffer-process' on that buffer finds it (async.el).
+              (let ((stderr (plist-get plist :stderr)))
+                (if (and (or (bufferp stderr) (stringp stderr))
+                         (not (eq system-type 'windows-nt))
+                         (fboundp 'make-pipe-process))
+                    (make-pipe-process
+                     :name (concat (or (plist-get plist :name) "process")
+                                   " stderr")
+                     :buffer stderr :noquery (plist-get plist :noquery))
+                  stderr))
               (and (fboundp 'emacs-process-coding-argument-encoder)
                    (emacs-process-coding-argument-encoder
                     (plist-get plist :coding)
