@@ -1146,18 +1146,19 @@
     ;; Doc 215: produce the WORD directly; legacy callers retain their slot ABI.
     (defun nelisp_reader_p_build_bool_vector_w (n-slot str-slot _pad)
       (if (= (nl_val_tag n-slot) 2)
-          (let ((n (nl_word_payload n-slot)))
+	  (let* ((n (nl_word_payload n-slot))
+		 (bytes (nelisp_reader_p_bv_str_len str-slot)))
             (if (and (>= n 0)
                      (= (nelisp_reader_p_bv_string_tag_p (heap-read-u64 str-slot 0)) 1)
-                     (>= (nelisp_reader_p_bv_str_len str-slot) (nl_bv_bytelen n)))
-                (nl_alloc_bool_vector_from_bytes_w
-                 n (nelisp_reader_p_bv_str_ptr str-slot) 0)
-              ;; Fail without stashing: the caller (which has the source
-              ;; text) stashes `invalid-read-syntax'.  A bare
-              ;; `nl_abi_fail' here would stash the generic ABI error first
-              ;; and `nelisp_reader_p_fail_syntax' would then skip.
+                     (or (= bytes (nl_bv_bytelen n))
+			 (and (> bytes 0) (= n (* (- bytes 1) 8)))))
+		(nl_alloc_bool_vector_from_bytes_w
+		 n (nelisp_reader_p_bv_str_ptr str-slot) 0)
+              ;; GNU accepts only the exact packed byte count, plus the
+              ;; historical extra byte when the length is a multiple of 8.
+              ;; Fail without stashing so the caller can report #&... syntax.
               0))
-        0))
+	0))
 
     (defun nelisp_reader_p_bool_vector_prefix_p (str-ptr cursor-slot)
       (let* ((cursor (nl_word_payload cursor-slot)))

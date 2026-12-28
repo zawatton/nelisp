@@ -292,10 +292,8 @@ standalone reader; handler dispatch remains in `emacs-fnh-wrap'."
 	(when (or (eq t (car attributes))
 		  (and (stringp (car attributes)) (file-directory-p path)))
 	  (signal 'file-error (list "Read error" "Is a directory" path)))
-	(let* ((raw (condition-case nil (rdf path)
-                      (error
-                       (signal 'file-error
-                               (list "Opening input file" "Input/output error" path))))))
+	;; A read error arrives as GNU's "Read error" `file-error'.
+	(let* ((raw (rdf path)))
 	  (unless (stringp raw)
             (signal 'file-error
                     (list "Opening input file" "Input/output error" path)))
@@ -400,7 +398,15 @@ standalone reader; handler dispatch remains in `emacs-fnh-wrap'."
                     2 1))
          found)
     (while (and (< index length) (not found))
-      (setq index (1+ (or (string-search "/" name (1- index)) length)))
+      ;; Slash is ASCII, so the character-indexed kernel needs no byte8
+      ;; needle conversion.  Keep the public search for a declined kernel.
+      (let ((slash (if (and (stringp name) (fboundp 'nelisp--string-search-chars))
+                       (nelisp--string-search-chars "/" name (1- index))
+                     t)))
+        (setq index (1+ (or (if (eq slash t)
+                               (string-search "/" name (1- index))
+                             slash)
+                           length))))
       (when (and (< index length)
                  (emacs-fileio--embedded-absolute-p name index windows-p))
         (setq found index))
@@ -562,9 +568,7 @@ literal dollar sign; substituted values are never expanded recursively."
   (defvar language-environment-history nil
     "History list for `set-language-environment' prompts."))
 
-(unless (boundp 'buffer-file-coding-system)
-  (defvar buffer-file-coding-system 'utf-8-unix
-    "Standalone default buffer-file coding system."))
+(setq-default buffer-file-coding-system 'utf-8-unix)
 
 (unless (boundp 'default-buffer-file-coding-system)
   (defvar default-buffer-file-coding-system 'utf-8-unix
@@ -577,6 +581,7 @@ literal dollar sign; substituted values are never expanded recursively."
 (unless (boundp 'default-process-coding-system)
   (defvar default-process-coding-system '(utf-8-unix . utf-8-unix)
     "Standalone default coding systems for subprocess I/O."))
+(setq-default default-process-coding-system '(utf-8-unix . utf-8-unix))
 
 (unless (boundp 'terminal-coding-system)
   (defvar terminal-coding-system 'utf-8-unix

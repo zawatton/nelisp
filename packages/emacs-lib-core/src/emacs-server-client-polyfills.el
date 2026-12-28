@@ -261,7 +261,7 @@ An explicit nonempty environment list returns t for a negative entry."
   ;; when it does not.
   (unless (fboundp 'generate-new-buffer)
     (defun generate-new-buffer (name &optional _inhibit-hooks) name))
-  (defun get-scratch-buffer-create () "*scratch*")
+
   (defun revert-buffer (&rest _ignored) nil)
   (defun save-buffer (&rest _ignored) nil)
   (defun write-file (&rest _ignored) nil)

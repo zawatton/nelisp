@@ -76,7 +76,9 @@ final `.el' suffix with `.repl'.")
     ;; Re-evaluate the corrected pcase-based translator only after rx helpers.
     "emacs-parity-rx.el"
     "emacs-tui-backend.el"
-    "emacs-tui-event.el")
+    "emacs-tui-event.el"
+    ;; Keep the text-mode polyfills available for packages such as s.el.
+    "emacs-textmodes-stub.el")
   "Local src files that host Emacs may not load but standalone NeLisp needs.")
 
 ;; Feature-to-package-path table (Doc 211 section 4.5).  Logical names keep the
@@ -2099,7 +2101,7 @@ concatenated bootstrap bundle must make the order explicit."
 
 (defconst nelisp-bootstrap--feature-registry-prologue-forms
   '((unless (boundp 'features)
-      (defvar features nil))
+      (setq-default features nil))
     (when (or (fboundp 'nl-write-file)
               (not (boundp 'emacs-version))
               (not (stringp emacs-version)))

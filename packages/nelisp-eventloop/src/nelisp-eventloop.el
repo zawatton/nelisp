@@ -151,7 +151,7 @@ fairly.  A `quit' event terminates the actor body."
 
 ;;; Timer wrapper -----------------------------------------------------
 
-(defun nelisp-eventloop-schedule-timer (seconds cmd target)
+(defun nelisp-eventloop-schedule-timer (delay-seconds cmd target)
   "Schedule a `timer' event for TARGET actor after SECONDS.
 
 Uses the host `run-at-time' primitive (borrowed in Phase 5-B.0)
@@ -161,7 +161,7 @@ to fire once.  When the timer elapses, a `nelisp-event' of kind
 dispatch.  Returns the underlying host timer object so callers
 can `cancel-timer' if needed."
   (run-at-time
-   seconds nil
+   delay-seconds nil
    (lambda ()
      (when (and target (nelisp-actor-p target)
                 (not (memq (nelisp-actor-status target)

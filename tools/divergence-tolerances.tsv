@@ -546,7 +546,6 @@ fuzz-disagreement/get-scratch-buffer-create	known-defect	bench/census/divergence
 fuzz-disagreement/get-truename-buffer	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/get-unicode-property-internal	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/get-unused-iso-final-char	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/get-variable-watchers	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/get-window-with-predicate	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/getenv-internal	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/global-auto-revert-mode	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline

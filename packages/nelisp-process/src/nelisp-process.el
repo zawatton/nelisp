@@ -567,9 +567,9 @@ torn down so no probe ever sees a half-dead handle."
         (plist-put (nelisp-process-props wrap) key value))
   value)
 
-(defun nelisp-process-accept-output (wrap &optional seconds)
-  "Drain pending output from WRAP's host process for up to SECONDS."
-  (accept-process-output (nelisp-process-host-proc wrap) seconds))
+(defun nelisp-process-accept-output (wrap &optional timeout-seconds)
+  "Drain pending output from WRAP's host process for up to TIMEOUT-SECONDS."
+  (accept-process-output (nelisp-process-host-proc wrap) timeout-seconds))
 
 (defun nelisp-process--sync-exited-host (wrap)
   "Mirror host exit state into WRAP when the sentinel has not run yet.
@@ -798,8 +798,8 @@ flow through BUFFER (Emacs parity)."
      :buffer buf
      :command cmd)))
 
-(defun nelisp-accept-process-output (&optional wrap seconds millisec just-this-one)
-  "Drain pending output from WRAP for up to SECONDS+MILLISEC.
+(defun nelisp-accept-process-output (&optional wrap timeout-seconds millisec just-this-one)
+  "Drain pending output from WRAP for up to TIMEOUT-SECONDS+MILLISEC.
 Drop-in equivalent of Emacs `accept-process-output'.  Returns t if
 output was received, nil on timeout.
 
@@ -811,7 +811,7 @@ non-nil AND its eventloop fd is registered, dispatch flows through
 `nelisp-eventloop-multiplex-tick' so registered fd-callbacks fire in
 parallel with the wrap's filter trampoline.  Otherwise we fall
 through to the host `accept-process-output' bootstrap path."
-  (let* ((sec (or seconds 0))
+  (let* ((sec (or timeout-seconds 0))
          (ms (or millisec 0))
          (timeout-ms (+ (* sec 1000) ms)))
     (cond

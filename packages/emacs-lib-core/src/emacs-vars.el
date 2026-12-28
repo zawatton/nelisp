@@ -150,3 +150,9 @@ boundaries."))
 (provide 'emacs-vars)
 
 ;;; emacs-vars.el ends here
+(defvar-local major-mode--suspended nil "Major mode to restore after suspension.")
+(put 'major-mode--suspended 'permanent-local t)
+;; startup.el gives both their GNU values; a value from here would win over
+;; its `defcustom' and leave *scratch* without its message.
+(defvar initial-major-mode)
+(defvar initial-scratch-message)

@@ -5,7 +5,7 @@
     "Exit the nearest matching catch, returning VALUE."
     (unless (= (length arguments) 2)
       (signal 'wrong-number-of-arguments
-              (list (symbol-function 'throw) (length arguments))))
+              (list 'throw (length arguments))))
     ;; The evaluator handles this form directly, independently of its
     ;; function cell.  This wrapper also permits funcall and apply.
     (throw (car arguments) (cadr arguments))))

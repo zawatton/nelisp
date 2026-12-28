@@ -340,18 +340,41 @@ Width, left-justify (-), zero-pad (0), sign (+/space) and string precision
                     (setq out (cons (nelisp--format-pad b width left-align zero-pad) out))))
                  ((or (eq conv ?d) (eq conv ?i))
                   (let* ((arg (nth arg-i args))
-                         (m (nelisp--format-coerce-int arg))
-                         (b (nelisp--format-int-with-sign m plus space)))
+                         (special (and (floatp arg)
+                                       (or (isnan arg)
+                                           (and (not (= arg 0))
+                                                (= arg (* 2 arg))))))
+                         (m (unless special (nelisp--format-coerce-int arg)))
+                         (b (if special
+                                (let* ((raw (number-to-string arg))
+                                       (negative (eq (aref raw 0) ?-))
+                                       (sign (cond (negative "-")
+                                                   (plus "+")
+                                                   (space " ")
+                                                   (t "")))
+                                       (body (if (isnan arg) "nan" "inf")))
+                                  (concat sign
+                                          (make-string (max 0 (- (or precision 0) 3)) ?0)
+                                          body))
+                              (if (and (floatp arg) (zerop m) (eq precision 0))
+                                  (if plus "+0" (if space " 0" "0"))
+                                (nelisp--format-int-with-sign m plus space)))))
                     (setq arg-i (1+ arg-i))
-                    (setq out (cons (nelisp--format-pad b width left-align zero-pad) out))))
+                    (setq out (cons (nelisp--format-pad b width left-align
+                                                         (and zero-pad (not special))) out))))
                  ((or (eq conv ?x) (eq conv ?X) (eq conv ?o) (eq conv ?b))
                   (let* ((arg (nth arg-i args))
                          (m (nelisp--format-coerce-int arg))
-                         (b (nelisp--format-int-radix m conv sharp)))
+                         (b (if (and sharp (zerop m) precision)
+                                (make-string precision ?0)
+                              (nelisp--format-int-radix m conv
+                                                        (and sharp (not (zerop m)))))))
                     (setq arg-i (1+ arg-i))
                     (setq out (cons (nelisp--format-pad b width left-align zero-pad) out))))
                  ((eq conv ?c)
                   (let* ((arg (nth arg-i args))
+                         (_ (when (bignump arg)
+                              (signal 'error (list "Format specifier doesn’t match argument type"))))
                          (b (string arg)))
                     (setq arg-i (1+ arg-i))
                     (setq out (cons (nelisp--format-pad b width left-align zero-pad) out))))
@@ -719,34 +742,67 @@ Shared by string splitting and numeric parsing."
   (or (eq ch ?\s) (eq ch ?\t) (eq ch ?\n) (eq ch ?\r)
       (eq ch ?\f) (eq ch 11)))                ; 11 = ?\v
 
-(defun string-search (needle haystack &optional from)
-  "Return the index of the first occurrence of NEEDLE in HAYSTACK at
-or after FROM (default 0), or nil if there is no match.
-
-Empty NEEDLE returns FROM (matching host Emacs / Rust `str::find').
-NEEDLE longer than HAYSTACK returns nil."
-  (let* ((nlen (length needle))
-         (hlen (length haystack))
-         (start (or from 0)))
-    (cond
-     ((> start hlen) nil)
-     ((= nlen 0) start)
-     ((> nlen hlen) nil)
-     (t
-      (let ((i start)
-            (found nil)
-            (limit (- hlen nlen)))
-        (while (and (not found) (<= i limit))
-          (let ((j 0)
-                (match t))
-            (while (and match (< j nlen))
-              (if (eq (aref needle j) (aref haystack (+ i j)))
-                  (setq j (1+ j))
-                (setq match nil)))
-            (if match
-                (setq found i)
-              (setq i (1+ i)))))
-        found)))))
+(defun string-search (needle haystack &optional start)
+  (unless (stringp needle)
+    (signal 'wrong-type-argument (list 'stringp needle)))
+  (unless (stringp haystack)
+    (signal 'wrong-type-argument (list 'stringp haystack)))
+  (let ((haystack-length (length haystack)))
+    (when start
+      (unless (integerp start)
+        (signal 'wrong-type-argument (list 'fixnump start)))
+      (when (or (< start 0) (> start haystack-length))
+        (signal 'args-out-of-range (list start))))
+    (let* ((start (or start 0))
+           (native-result
+            (if (fboundp 'nelisp--string-search-chars)
+                (nelisp--string-search-chars needle haystack start)
+              t))
+           (needle-multibyte (multibyte-string-p needle))
+           (scan-needed
+            (or (memq native-result '(nil t))
+                (and needle-multibyte
+                     (> (string-bytes needle) (length needle)))) )
+           (byte8-needle
+            (and scan-needed
+                 (let ((i 0) found)
+                   (while (and (< i (length needle)) (not found))
+                     (let ((character (aref needle i)))
+                       (setq found
+                             (or (and (>= character 128) (<= character 255))
+                                 (>= character #x3fff80))))
+                     (setq i (1+ i)))
+                   found)))
+           (fallback (or (eq native-result t) byte8-needle))
+           (needle (if (and byte8-needle (not needle-multibyte))
+                       (string-to-multibyte needle)
+                     needle))
+           (haystack (if (and byte8-needle
+                              (not (multibyte-string-p haystack)))
+                         (string-to-multibyte haystack)
+                       haystack))
+           (needle-length (length needle))
+           (haystack-length (length haystack)))
+      (if (not fallback)
+          native-result
+        (cond
+         ((= needle-length 0) start)
+         ((> needle-length haystack-length) nil)
+         (t
+          (let ((i start)
+                (found nil)
+                (limit (- haystack-length needle-length)))
+            (while (and (not found) (<= i limit))
+              (let ((j 0)
+                    (match t))
+                (while (and match (< j needle-length))
+                  (if (eq (aref needle j) (aref haystack (+ i j)))
+                      (setq j (1+ j))
+                    (setq match nil)))
+                (if match
+                    (setq found i)
+                  (setq i (1+ i)))))
+            found)))))))
 
 ;; Rust-min batch 6n (2026-05-06): `string-equal' migrated from Rust
 ;; to elisp.  The previous `bi_string_eq' was a 4-line wrapper:

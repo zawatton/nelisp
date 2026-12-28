@@ -34,6 +34,9 @@ set-text-properties set-text-properties r190: the pinned definition was removed 
 string string r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
 add-face-text-property add-face-text-property r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
 emacs-cc-inotify-1--drain - Deleted: the definition was replaced by a merged lane (gnutest1-s).
-mod mod r190: a builtin since eaaf9f142; mod -7 3, 7.5 2 and 2^70 7 checked on the image
+mod mod r190: the pinned definition was removed or made a builtin by a merged lane; row not re-measured on a build
+emacs-cc-marker-1--remember-buffer-markers - Deleted: a detached marker keeps its position in its record
 delq delq A builtin in the image
 emacs-cc-marker-1--remember-buffer-markers - Deleted: a detached marker keeps its position in its record
+emacs-cc-macros-1--safe-run-hook-function - Deleted: joined into emacs-cc-macros-1--run-safe-hooks
+emacs-cc-macros-1--safe-run-hook-value - Deleted: joined into emacs-cc-macros-1--run-safe-hooks

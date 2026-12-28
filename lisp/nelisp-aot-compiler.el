@@ -20323,8 +20323,8 @@ An arithmetic tree additionally requires `--x86-pure-call-args-p'."
 (defun nelisp-aot-compiler--emit-addr-of (node buf)
   "Emit a code-pointer load for function NAME (Doc 133 Phase 0 `addr-of').
 Produces an i64 value (a code pointer) that `call-ptr' can invoke.
-x86_64: `LEA rax, [rip + NAME]'.  aarch64: ADR and two page additions
-\(`nelisp-asm-arm64-adr-far'), about 32 MiB either way: one unit of the
+x86_64: `LEA rax, [rip + NAME]'.  aarch64: ADR, MOVZ x16 and ADD/SUB
+\(`nelisp-asm-arm64-adr-far'), about 4 GiB either way: one unit of the
 self-host section can hold more than ADR's own 1 MiB."
   (let ((name (nelisp-aot-compiler--ir-get node :name)))
     (if (eq nelisp-aot-compiler--arch 'aarch64)

@@ -16,9 +16,12 @@ const proofs = [
   'p4-05-skeleton-loop.mjs',
   'p4-06-www-bundle.mjs',
 ];
+// The trap handler makes V8 reserve about 10 GB of address space for a memory, more than `ulimit -v 8388608' allows.
+const noTrap = '--disable-wasm-trap-handler';
+const flags = process.allowedNodeEnvironmentFlags.has(noTrap) ? [noTrap] : [];
 let allOk = true;
 for (const file of proofs) {
-  const r = spawnSync(process.execPath, [path.join(here, file)], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [...flags, path.join(here, file)], { encoding: 'utf8' });
   const out = (r.stdout || '').trim();
   const ok = r.status === 0 && /result:\s*OK/.test(out) && !/FAIL|NaN|error:/i.test(out);
   allOk = allOk && ok;

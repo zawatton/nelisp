@@ -681,6 +681,14 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (add-hook 'text-mode-hook
               #'emacs-font-lock-builtins--enable-text-syntax-shortcut))
   (add-hook 'org-mode-hook #'emacs-font-lock-builtins--enable-org-syntax-cache)
+  (when (and (fboundp 'elisp--font-lock-flush-elisp-buffers)
+             (fboundp 'font-lock-flush))
+    (setq emacs-font-lock-builtins--default-flush (symbol-function 'font-lock-flush))
+    (fset 'elisp--font-lock-flush-elisp-buffers
+          'emacs-font-lock-builtins--flush-elisp-buffers-if-active)
+    (nemacs-runtime-defer-byte-compile
+     '(emacs-font-lock-builtins--no-local-bindings-p
+       emacs-font-lock-builtins--flush-elisp-buffers-if-active)))
   (nemacs-runtime-image-preload--install-bytecomp-rows repo-root)
   (nemacs-runtime-image-preload--reassert-process-bridge)
   (emacs-command-loop-builtins--register-command-specs)
@@ -882,6 +890,8 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; Complete shared UTF-8 decoder preparation while baking.
   (dotimes (_ 32)
     (decode-coding-string (unibyte-string 65 230 151 165) 'utf-8))
+  (when (fboundp 'emacs-eval--install-macroexp-shortcuts)
+    (emacs-eval--install-macroexp-shortcuts))
   (setq load-path (nemacs-runtime-image--deduplicate-load-path load-path))
   (nemacs-runtime-image--ascii-case-table)
   (nemacs-runtime-image--record-library-paths repo-root)

@@ -264,12 +264,12 @@
 ;; ---------------------------------------------------------------------------
 
 (defun nelisp--read-tok-sharpsign (lx pos)
-  "Tokenize a `#'-prefixed form; `#' at LX has not been consumed."
-  (nelisp--read-tok-bump lx) ; consume `#'
+  "Tokenize a sharpsign form at LX."
+  (nelisp--read-tok-bump lx)
   (let ((c (nelisp--read-tok-peek lx)))
     (cond
      ((null c)
-      (nelisp--read-tok-error "unexpected EOF after `#'" pos))
+      (nelisp--read-tok-error "unexpected EOF after #" pos))
      ((or (eq c ?x) (eq c ?X))
       (nelisp--read-tok-bump lx)
       (nelisp--read-tok-radix-int lx 16 pos))
@@ -279,24 +279,28 @@
      ((or (eq c ?b) (eq c ?B))
       (nelisp--read-tok-bump lx)
       (nelisp--read-tok-radix-int lx 2 pos))
-     ((eq c ?\')
+     ((eq c 40)
       (nelisp--read-tok-bump lx)
-      (nelisp--read-tok-make 'function-quote nil pos))
-     ((eq c ?\[)
+      (nelisp--read-tok-make (quote propertized-string-open) nil pos))
+     ((eq c 39)
       (nelisp--read-tok-bump lx)
-      (nelisp--read-tok-make 'byte-code-open nil pos))
+      (nelisp--read-tok-make (quote function-quote) nil pos))
+     ((eq c 91)
+      (nelisp--read-tok-bump lx)
+      (nelisp--read-tok-make (quote byte-code-open) nil pos))
      ((eq c ?s)
       (nelisp--read-tok-bump lx)
       (let ((next (nelisp--read-tok-peek lx)))
         (cond
-         ((eq next ?\()
+         ((eq next 40)
           (nelisp--read-tok-bump lx)
-          (nelisp--read-tok-make 'sharps-paren nil pos))
+          (nelisp--read-tok-make (quote record-open) nil pos))
          ((null next)
-          (nelisp--read-tok-error "unexpected EOF after `#s'" pos))
+          (nelisp--read-tok-error "unexpected EOF after #s" pos))
          (t
           (nelisp--read-tok-error
-           (format "expected `(' after `#s', got `%c'" next) pos)))))
+           (format "expected opening parenthesis after #s, got %c" next)
+           pos)))))
      (t
       (nelisp--read-tok-error
        (format "unsupported sharpsign form: #%c" c) pos)))))
@@ -442,7 +446,8 @@ since the substrate has no `isnan' primitive yet."
       (cond
        ((string= text "")
         (nelisp--read-tok-error "unexpected character" pos))
-        ((and (not escaped) (string= text "."))
+        ((and (not escaped) (string= text ".")
+             (not (eq (nelisp--read-tok-peek lx) ?\))))
          (nelisp--read-tok-make 'dot nil pos))
         (t
          (let ((iv (and (not escaped) (nelisp--read-tok-try-int text))))
@@ -647,8 +652,7 @@ Stage 7.2.a — Doc 66 §2.2."
       (error "nelisp-read-error: %s" msg))))
 
 (defun nelisp--read-parse-one (tokens)
-  "Parse exactly one form from TOKENS.
-Returns `(cons FORM REMAINING-TOKENS)' or signals on error."
+  "Parse exactly one form from TOKENS."
   (when (null tokens)
     (nelisp--read-parse-error "unexpected EOF" nil))
   (let* ((tok (car tokens))
@@ -656,33 +660,34 @@ Returns `(cons FORM REMAINING-TOKENS)' or signals on error."
          (type (plist-get tok :type))
          (value (plist-get tok :value)))
     (cond
-     ((eq type 'int)   (cons value rest))
-     ((eq type 'float) (cons value rest))
-     ((eq type 'str)   (cons value rest))
-     ((eq type 'symbol)
-      ;; nil/t are recognized here (= 1 source of truth).
+     ((eq type (quote int)) (cons value rest))
+     ((eq type (quote float)) (cons value rest))
+     ((eq type (quote str)) (cons value rest))
+     ((eq type (quote symbol))
       (cond
        ((string= value "nil") (cons nil rest))
-       ((string= value "t")   (cons t rest))
+       ((string= value "t") (cons t rest))
        (t (cons (intern value) rest))))
-     ((eq type 'quote)          (nelisp--read-parse-prefix 'quote rest))
-     ((eq type 'backquote)      (nelisp--read-parse-prefix (intern "`") rest))
-     ((eq type 'comma)          (nelisp--read-parse-prefix (intern ",") rest))
-     ((eq type 'comma-at)       (nelisp--read-parse-prefix (intern ",@") rest))
-     ((eq type 'function-quote) (nelisp--read-parse-prefix 'function rest))
-     ((eq type 'lparen)         (nelisp--read-parse-list rest tok))
-     ((eq type 'lbracket)       (nelisp--read-parse-vector rest tok))
-     ((eq type 'byte-code-open) (nelisp--read-parse-byte-code rest tok))
-     ((eq type 'sharps-paren)   (nelisp--read-parse-record rest tok))
-     ((eq type 'dot)
-      (nelisp--read-parse-error "unexpected `.'" tok))
-     ((eq type 'rparen)
-      (nelisp--read-parse-error "unexpected `)'" tok))
-     ((eq type 'rbracket)
-      (nelisp--read-parse-error "unexpected `]'" tok))
+     ((eq type (quote quote)) (nelisp--read-parse-prefix (quote quote) rest))
+     ((eq type (quote backquote)) (nelisp--read-parse-prefix (intern "`") rest))
+     ((eq type (quote comma)) (nelisp--read-parse-prefix (intern ",") rest))
+     ((eq type (quote comma-at)) (nelisp--read-parse-prefix (intern ",@") rest))
+     ((eq type (quote function-quote)) (nelisp--read-parse-prefix (quote function) rest))
+     ((eq type (quote lparen)) (nelisp--read-parse-list rest tok))
+     ((eq type (quote lbracket)) (nelisp--read-parse-vector rest tok))
+     ((eq type (quote byte-code-open)) (nelisp--read-parse-byte-code rest tok))
+     ((eq type (quote record-open)) (nelisp--read-parse-record rest tok))
+     ((eq type (quote propertized-string-open))
+      (nelisp--read-parse-propertized-string rest tok))
+     ((eq type (quote dot))
+      (nelisp--read-parse-error "unexpected dot" tok))
+     ((eq type (quote rparen))
+      (nelisp--read-parse-error "unexpected close parenthesis" tok))
+     ((eq type (quote rbracket))
+      (nelisp--read-parse-error "unexpected close bracket" tok))
      (t
       (nelisp--read-parse-error
-       (format "unhandled token type `%s'" type) tok)))))
+       (format "unhandled token type %s" type) tok)))))
 
 (defun nelisp--read-parse-prefix (tag tokens)
   "Parse `(TAG ARG)' for quote-family TAG over TOKENS."
@@ -809,7 +814,33 @@ slots.  Mirrors Rust's `parser::parse_record' Doc 52 §2.3 shape."
           (let ((sub2 (nelisp--read-parse-one toks)))
             (push (car sub2) slots)
             (setq toks (cdr sub2)))))))
-    (cons (apply 'nelisp--make-record type-tag (nreverse slots)) toks)))
+    (cons (apply (quote nelisp--make-record) type-tag (nreverse slots)) toks)))
+
+(defun nelisp--read-parse-propertized-string (tokens open-tok)
+  "Parse a printed string with text properties."
+  (when (null tokens)
+    (nelisp--read-parse-error "unexpected EOF after propertized string" open-tok))
+  (let* ((first (nelisp--read-parse-one tokens))
+         (string (car first))
+         (rest (cdr first))
+         (done nil))
+    (unless (stringp string)
+      (nelisp--read-parse-error "expected string after propertized string" open-tok))
+    (while (not done)
+      (when (null rest)
+        (nelisp--read-parse-error "unterminated propertized string" open-tok))
+      (if (eq (plist-get (car rest) :type) (quote rparen))
+          (setq rest (cdr rest) done t)
+        (let* ((start-form (nelisp--read-parse-one rest))
+               (end-form (nelisp--read-parse-one (cdr start-form)))
+               (properties-form (nelisp--read-parse-one (cdr end-form))))
+          (add-text-properties (car start-form)
+                               (car end-form)
+                               (car properties-form)
+                               string)
+          (setq rest (cdr properties-form)))))
+    (cons string rest)))
+
 
 ;; ---------------------------------------------------------------------------
 ;; Public entry: `read-from-string' / `read-all-from-string'.
@@ -890,21 +921,9 @@ the head, returns 0; if it's nil, returns `(length sub)'."
         (length sub))))))
 
 (defun nelisp--read-all-from-string-impl (string)
-  "Read every top-level form from STRING, return as a list.
-Stage 7.2.b takeover for the `read-all' style read used by `load'.
-
-Doc 49 Wave 7 follow-up (2026-05-22): when the
-`nelisp--read-all-from-string-native' builtin (= Doc 116 §116.A+B
-AOT native reader) is present, delegate to it.  The native
-path is what `crate::reader::read_all' already uses to bake-load
-elisp at binary startup; before this delegation the runtime `load'
-path stayed on the pure-elisp tokenizer (Doc 49 §7 profile: 142ms
-per form-parse on standalone NeLisp -> 132s for 1000-form load,
-the BLOCKER root cause for Wave 7's `nelisp --batch' build-host
-self-host).  The legacy `nelisp--read-tokenize' +
-`nelisp--read-parse-one' helpers remain as the test-time / fallback
-implementation."
-  (if (fboundp 'nelisp--read-all-from-string-native)
+  "Read every top-level form from STRING, return as a list."
+  (if (and (fboundp (quote nelisp--read-all-from-string-native))
+           (not (string-match-p "#(" string)))
       (nelisp--read-all-from-string-native string)
     (let* ((tokens (nelisp--read-tokenize string))
            (forms nil))

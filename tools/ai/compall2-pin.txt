@@ -529,3 +529,13 @@ syntax-class
 nelisp--string-to-number-multibyte-integer-prefix
 nelisp--string-to-number-walk-core
 nelisp--checked-insert-buffer-no-properties-arity
+nelisp--cycle-spacing-preserve-match-data
+nelisp--file-command-preserve-match-data
+nelisp--halfwidth-region-marker-compat
+nelisp--key-translate-select-init-table
+nelisp--org-agenda-to-appt-preserve-match-data
+nelisp--package-command-preserve-match-data
+nelisp--package-initialize-preserve-match-data
+nelisp--read-color-preserve-match-data
+nelisp--tabulated-list-command-preserve-match-data
+nelisp--timeclock-command-preserve-match-data

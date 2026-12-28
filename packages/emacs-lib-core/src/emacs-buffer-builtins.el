@@ -1833,27 +1833,51 @@ nil with nothing done when the short path does not apply."
              (emacs-buffer-builtins--short-delete-do buffer beg end count))
            t))))
 
+(defvar emacs-buffer-builtins--spare-deletion-marker-table nil
+  "One detached, small, empty marker table available to a hooked deletion.")
+
 (defun emacs-buffer-builtins--short-delete-hooked (buffer beg end count)
   "`emacs-buffer-builtins--short-delete' with `before-change-functions' to run."
   (let ((point (point))
         (tick (nelisp-buffer-tick buffer))
-        ;; insdel.c keeps the start in a marker across the hooks.
-        (marker (copy-marker beg)))
-    (emacs-buffer-builtins--run-before-change beg end)
-    (if (and (eq buffer nelisp--current-buffer)
-             (= point (point))
-             (= tick (nelisp-buffer-tick buffer))
-             ;; A hook may have narrowed the buffer.
-             (<= (point-min) beg)
-             (<= end (point-max))
-             (emacs-buffer-builtins--short-conditions-p))
-        (progn (set-marker marker nil)
-               (emacs-buffer-builtins--short-delete-do buffer beg end count))
-      ;; insdel.c clips the range to the buffer current after the hooks and
-      ;; drops an empty one.
-      (let* ((from (max (marker-position marker) (point-min)))
-             (to (min (+ from (- end beg)) (point-max))))
-        (set-marker marker nil)
+        ;; insdel.c keeps the start in a marker across the hooks.  BEG is
+        ;; already validated by the short path, so chain a fresh record
+        ;; directly instead of going through the public marker operations.
+        (marker (record 'nelisp-marker buffer beg)))
+    (let ((table (aref buffer 5)))
+      (unless table
+        (setq table (or emacs-buffer-builtins--spare-deletion-marker-table
+                        (make-hash-table :test 'eq :weakness 'key)))
+        (setq emacs-buffer-builtins--spare-deletion-marker-table nil)
+        (aset buffer 5 table))
+      (puthash marker t table))
+    (emacs-buffer-builtins--walk-change-hook before-change-functions beg end)
+    (let* ((short (and (eq buffer nelisp--current-buffer)
+                       (= point (point))
+                       (= tick (nelisp-buffer-tick buffer))
+                       ;; A hook may have narrowed the buffer.
+                       (<= (point-min) beg)
+                       (<= end (point-max))
+                       (emacs-buffer-builtins--short-conditions-p)))
+           ;; insdel.c clips the range to the buffer current after the hooks.
+           (from (if short beg (max (marker-position marker) (point-min))))
+           (to (if short end (min (+ from (- end beg)) (point-max))))
+           ;; The hook may have rebuilt the marker table or switched buffers.
+           (owner (aref marker 1))
+           (table (and owner (aref owner 5))))
+      (when table (remhash marker table))
+      (aset marker 1 nil)
+      (aset marker 2 1)
+      ;; Drop the empty chain before editing, so it cannot force marker-aware
+      ;; undo recording.  Reuse only small empty tables; live or large chains
+      ;; stay with their buffer for the ordinary marker reclamation path.
+      (when table
+        (let ((meta (nelisp--hash-meta table)))
+          (when (and (zerop (aref meta 1)) (<= (aref meta 3) 64))
+            (aset owner 5 nil)
+            (setq emacs-buffer-builtins--spare-deletion-marker-table table))))
+      (if short
+          (emacs-buffer-builtins--short-delete-do buffer beg end count)
         (when (< from to)
           (emacs-buffer-builtins--public-change
            from to 0
@@ -2054,6 +2078,10 @@ buffer creation and killing hooks in the new buffer."
           (setf (nelisp-buffer-tick buffer) (nelisp-buffer-tick base))
           (nelisp-goto-char (nelisp-point root) buffer)
           (when clone
+            (let ((base-mark (with-current-buffer base (mark t))))
+              (when base-mark
+                (with-current-buffer buffer
+                  (set-mark base-mark))))
             (nelisp-buffer-local--clone root buffer)
             ;; GNU 31.1 buffer.c:944-955 constructor reset policy.
             (emacs-buffer-set-buffer-local-toplevel-value 'buffer-file-name nil buffer)
@@ -3422,7 +3450,6 @@ has one; otherwise fall back to `emacs-buffer-builtins--native-get-buffer'
 (covers native-only buffers such as *Messages*, and host Emacs's own
 buffers when this polyfill is active there)."
       (cond
-       ((null buffer-or-name) nil)
        ((nelisp-ec-buffer-p buffer-or-name)
 	(if (nelisp-ec-buffer-killed-p buffer-or-name)
             nil
@@ -3435,7 +3462,7 @@ buffers when this polyfill is active there)."
               (funcall emacs-buffer-builtins--native-get-buffer buffer-or-name)))))
        (emacs-buffer-builtins--native-get-buffer
 	(funcall emacs-buffer-builtins--native-get-buffer buffer-or-name))
-       (t nil)))))
+       (t (signal 'wrong-type-argument (list 'stringp buffer-or-name)))))))
 
 (when (emacs-buffer-builtins--install-function-p 'get-buffer-create)
   (defun get-buffer-create (buffer-or-name &optional inhibit-buffer-hooks)
@@ -3746,14 +3773,14 @@ buffer is set, so the host `current-buffer' is unrelated to it."
 (defun emacs-buffer-builtins--host-subst-char-in-region
     (start end fromchar tochar &optional noundo)
   "`subst-char-in-region' over the native current buffer."
-  (unless (characterp fromchar)
-    (signal 'wrong-type-argument (list 'characterp fromchar)))
-  (unless (characterp tochar)
-    (signal 'wrong-type-argument (list 'characterp tochar)))
   (when (> start end)
     (let ((saved start)) (setq start end end saved)))
   (when (or (< start (point-min)) (> end (point-max)))
     (signal 'args-out-of-range (list (current-buffer) start end)))
+  (unless (characterp fromchar)
+    (signal 'wrong-type-argument (list 'characterp fromchar)))
+  (unless (characterp tochar)
+    (signal 'wrong-type-argument (list 'characterp tochar)))
   (when (and (if (and (fboundp 'nelisp--buffer-multibyte-p)
                        (nelisp-buffer-p (current-buffer)))
                   (nelisp--buffer-multibyte-p (current-buffer))
@@ -4820,6 +4847,9 @@ OLD at BEG..END was replaced by text now ending, after OLD, at NEW-END."
 (defun emacs-buffer-builtins--run-change-hook (hook &rest args)
   "Run HOOK with ARGS as insdel.c signal_before_change / signal_after_change
 do: not at all under `inhibit-modification-hooks', which they bind to t."
+  ;; insdel.c prepare_to_modify_buffer sets `deactivate-mark' whatever the hooks.
+  (when (eq hook 'before-change-functions)
+    (setq deactivate-mark t))
   (unless (and (boundp 'inhibit-modification-hooks) inhibit-modification-hooks)
     (cond ((eq hook 'before-change-functions)
            (apply #'emacs-buffer-builtins--run-before-change args))
@@ -4850,6 +4880,44 @@ do: not at all under `inhibit-modification-hooks', which they bind to t."
                  (funcall orig start end fromchar tochar noundo))
           (emacs-buffer-builtins--run-change-hook
            'after-change-functions first (1+ last) (- (1+ last) first)))))))
+
+(unless (fboundp 'clone-indirect-buffer)
+(defun clone-indirect-buffer (newname display-flag &optional norecord)
+  "Create an indirect buffer that is a twin copy of the current buffer.
+
+Give the indirect buffer name NEWNAME.  Interactively, read NEWNAME
+from the minibuffer when invoked with a prefix arg.  If NEWNAME is nil
+or if not called with a prefix arg, NEWNAME defaults to the current
+buffer's name.  The name is modified by adding a `<N>' suffix to it
+or by incrementing the N in an existing suffix.  Trying to clone a
+buffer whose major mode symbol has a non-nil `no-clone-indirect'
+property results in an error.
+
+DISPLAY-FLAG non-nil means show the new buffer with `pop-to-buffer'.
+This is always done when called interactively.
+
+Optional third arg NORECORD non-nil means do not put this buffer at the
+front of the list of recently selected ones.
+
+Returns the newly created indirect buffer."
+  (interactive
+   (progn
+     (if (get major-mode 'no-clone-indirect)
+	 (error "Cannot indirectly clone a buffer in %s mode" mode-name))
+     (list (if current-prefix-arg
+	       (read-buffer "Name of indirect buffer: " (current-buffer)))
+	   t)))
+  (if (get major-mode 'no-clone-indirect)
+      (error "Cannot indirectly clone a buffer in %s mode" mode-name))
+  (setq newname (or newname (buffer-name)))
+  (if (string-match "<[0-9]+>\\'" newname)
+      (setq newname (substring newname 0 (match-beginning 0))))
+  (let* ((name (generate-new-buffer-name newname))
+	 (buffer (make-indirect-buffer (current-buffer) name t)))
+    (when display-flag
+      (pop-to-buffer buffer nil norecord))
+    buffer))
+)
 
 (when (and (emacs-buffer-builtins--standalone-p)
            (fboundp 'emacs-buffer-builtins-subst-char-in-region))

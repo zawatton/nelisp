@@ -1798,7 +1798,11 @@ object before returning (matches Emacs precedent)."
     (let ((default-str (and (or (stringp default) (consp default))
                             (emacs-minibuffer--default-as-string default)))
           (saved-table minibuffer-completion-table)
-          (saved-confirm minibuffer-completion-confirm))
+          (saved-confirm minibuffer-completion-confirm)
+          (minibuffer-history-variable
+           (if (and hist (not (eq hist t)))
+               (or (car-safe hist) hist)
+             minibuffer-history-variable)))
       (setq emacs-minibuffer-default default)
       (unwind-protect
           (emacs-minibuffer--with-frame
@@ -1860,19 +1864,21 @@ its first element, whatever its type, as GNU's `read-string'."
   "Read a buffer name.  DEFAULT, if non-nil, supplies the default value.
 This is a thin wrapper — completion is offered via `nelisp-ec--buffers'
 when `require-match' is non-nil (Phase 1 best-effort)."
-  (if (emacs-minibuffer--gnu-completion-p)
-      (emacs-minibuffer--gnu-read-buffer prompt default _require-match _predicate)
-  (let* ((default-str
-          (cond
-           ((null default) nil)
-           ((stringp default) default)
-           ((nelisp-ec-buffer-p default) (nelisp-ec-buffer-name default))
-           (t (signal 'emacs-minibuffer-bad-default (list default)))))
-         (table (mapcar #'car nelisp-ec--buffers))
-         (minibuffer-completion-table table))
-    (let ((s (emacs-minibuffer-read-from-minibuffer
-              prompt nil nil nil nil default-str)))
-      s))))
+  (when (bufferp default) (setq default (buffer-name default)))
+  (if (and (boundp 'read-buffer-function) read-buffer-function)
+      (if _predicate
+          (funcall read-buffer-function prompt default _require-match _predicate)
+        (funcall read-buffer-function prompt default _require-match))
+    (if (emacs-minibuffer--gnu-completion-p)
+        (emacs-minibuffer--gnu-read-buffer prompt default _require-match _predicate)
+      (let* ((default-str
+              (cond ((null default) nil)
+                    ((stringp default) default)
+                    ((nelisp-ec-buffer-p default) (nelisp-ec-buffer-name default))
+                    (t (signal 'emacs-minibuffer-bad-default (list default)))))
+             (table (mapcar #'car nelisp-ec--buffers))
+             (minibuffer-completion-table table))
+        (emacs-minibuffer-read-from-minibuffer prompt nil nil nil nil default-str)))))
 
 
 
@@ -2076,16 +2082,17 @@ global map) sets this: `completing-read' then calls
 RET and `minibuffer-complete-and-exit' behave as in GNU Emacs.")
 
 (defun emacs-minibuffer--gnu-completion-p ()
-  "Return non-nil when GNU's completion layer should handle the read."
-  (and (or emacs-minibuffer-use-gnu-completion
-           ;; Queued keys (`ert-simulate-keys', a keyboard macro) mean
-           ;; what GNU's minibuffer keymaps say, TAB included.
-           (and (boundp 'unread-command-events) unread-command-events)
-           (and (boundp 'executing-kbd-macro) executing-kbd-macro))
-       (boundp 'completing-read-function)
+  "Return non-nil when GNU completion or an explicit override handles reads."
+  (and (boundp 'completing-read-function)
        (functionp completing-read-function)
        (not (eq completing-read-function #'emacs-minibuffer-completing-read))
-       (not (eq completing-read-function #'completing-read))))
+       (not (eq completing-read-function #'completing-read))
+       (or (bound-and-true-p emacs-minibuffer-use-gnu-completion)
+           ;; Queued keys (`ert-simulate-keys', a keyboard macro) mean
+           ;; what GNU's minibuffer keymaps say, TAB included.
+           (bound-and-true-p unread-command-events)
+           (bound-and-true-p executing-kbd-macro)
+           (not (eq completing-read-function #'completing-read-default)))))
 
 (defun emacs-minibuffer-completing-read
     (prompt collection &optional predicate require-match initial-input
@@ -2279,9 +2286,17 @@ signals `quit' immediately."
   (cond
    (emacs-minibuffer--read-fn
     (signal 'quit nil))
-   (t
+   ((and (boundp 'emacs-command-loop--recursion-depth)
+         (> emacs-command-loop--recursion-depth 0))
     (push :abort emacs-minibuffer--input-queue)
-    nil)))
+    nil)
+   (t
+    (signal 'user-error (list "No recursive edit is in progress")))))
+(unless (and (fboundp 'abort-recursive-edit)
+             (subrp (symbol-function 'abort-recursive-edit)))
+  (defalias 'abort-recursive-edit #'emacs-minibuffer-abort-recursive-edit)
+  ;; The command is the GNU name alone: the implementation name is not one.
+  (put 'abort-recursive-edit 'interactive-form '(interactive)))
 
 
 ;;; F. ERT helpers (not part of the public Emacs API)

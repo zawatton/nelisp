@@ -2319,6 +2319,11 @@ not typing."
         (let ((now (float-time)))
           (unless nemacs-main--idle-since (setq nemacs-main--idle-since now))
           (emacs-timer-run-idle (- now nemacs-main--idle-since))))
+      ;; As in GNU, redisplay after a timer has run: a game or an animation
+      ;; changes its buffer with no input at all.  Most timers run inside the
+      ;; input wait above, so compare the running total, not a return value.
+      (when (and fired (/= fired emacs-timer-fired-total))
+        (nemacs-main--repaint-tui))
       (when (and nemacs-main--idle-since
                  (fboundp 'emacs-command-loop-auto-save-idle-check)
                  (emacs-command-loop-auto-save-idle-check

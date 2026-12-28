@@ -1354,12 +1354,11 @@ pinned-site silent-fallback	nemacs-runtime-dump-reinit.el	defun nemacs-runtime-d
 pinned-site silent-fallback	nemacs-runtime-image-preload.el	defun nemacs-runtime-image-preload--reconvert-native-rows	e3f2648caa3a 2
 pinned-site silent-fallback	nemacs-runtime-image-preload.el	defun nemacs-runtime-image-preload--reconvert-row	e3f2648caa3a 1
 pinned-site silent-fallback	nemacs-runtime-image-preload.el	defun nemacs-runtime-image-preload--retry-stale-fx-pass	e3f2648caa3a 1
-# 2026-12-27, r189: capability probes and the end of a file read as autoloads; each read
+# r192: merge of its lanes and r191
 pinned-site bare-handler	nelisp-boot-image.el	defun nelisp-boot-image-gnu-autoloads-source	9b9fc11dd867 1
 pinned-site bare-handler	nemacs-runtime-dump-reinit.el	defun nemacs-runtime-dump-reinit--application-p	8195296968c8 1
 pinned-site ignore-errors	nelisp-eln-registration.el	defun nelisp-eln-registration--limple-native-set-p	de08dbe0b013 1
 pinned-site ignore-errors	nelisp-eln-registration.el	defun nelisp-eln-registration--limple-native-set-p	ff98e1929eaa 1
 pinned-site ignore-errors	nelisp-stdlib-prelude.el	defun nelisp--file-errno-message	b79bce266d77 1
 pinned-site silent-fallback	nemacs-runtime-dump-reinit.el	defun nemacs-runtime-dump-reinit--application-p	e3f2648caa3a 1
-# print-large-sexp smoke catches the GNU depth signal it now expects at 200 levels
 pinned-site silent-fallback	print-large-sexp-smoke.el	unless	d9fc124dd463 1

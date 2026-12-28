@@ -44,6 +44,14 @@
 #undef B38400
 #define B38400 0000017
 #endif
+#if !defined(__APPLE__) && B9600 == 9600
+#undef B9600
+#define B9600 0000015
+#endif
+#if !defined(__APPLE__) && B19200 == 19200
+#undef B19200
+#define B19200 0000016
+#endif
 
 #define V(name, value) \
   __asm__ volatile ("\n#@ABI " name " %c0" :: "i" ((long) (value)));

@@ -1,0 +1,26 @@
+;;; -*- lexical-binding: t; -*-
+(when (featurep 'nelisp-emacs)
+  (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-subr-extras.el"
+                               (file-name-directory load-file-name))))
+(require 'sort)
+(defun par-cxcmd2-delete-duplicate-lines-call ()
+  (with-temp-buffer
+    (insert "x\nx\ny\n")
+    (goto-char (point-min))
+    (push-mark (point-max) t t)
+    (setq mark-active t)
+    (set-match-data nil)
+    (call-interactively 'delete-duplicate-lines)
+    (prin1 (match-data))
+    (terpri)))
+(par-cxcmd2-delete-duplicate-lines-call)
+(require 'ert)
+(ert-deftest par-cxcmd2-delete-duplicate-lines-preserves-match-data ()
+  (with-temp-buffer
+    (insert "x\nx\ny\n")
+    (goto-char (point-min))
+    (push-mark (point-max) t t)
+    (setq mark-active t)
+    (set-match-data nil)
+    (call-interactively 'delete-duplicate-lines)
+    (should-not (match-data))))

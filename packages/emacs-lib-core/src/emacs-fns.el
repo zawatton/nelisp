@@ -42,7 +42,7 @@
 ;; at top level first: some standalone eval paths do not reliably handle
 ;; `defvar' inside a function body before the following `setq'.
 (unless (boundp 'features)
-  (defvar features nil))
+  (setq-default features nil))
 
 (defun emacs-fns--standalone-featurep-exact (feature &optional subfeature)
   "Pure-Elisp fallback for `featurep' used by standalone runtimes.
@@ -341,6 +341,24 @@ branch, `load-file' being a builtin there."
          (if noerror nil
            (signal (car err) (cdr err))))))))
 
+  (defun emacs-fns--require-load (feature filename noerror)
+    "Load FEATURE for `require' from FILENAME or `load-path' and check it."
+    (let ((base (or filename (symbol-name feature))))
+      (if (fboundp 'emacs-load--resolve-file)
+          (when (load base noerror t nil (not filename))
+            (if (memq feature features)
+                feature
+              (error "Required feature was not provided: %S" feature)))
+        (let ((path (locate-file
+                     base (and (boundp 'load-path) load-path)
+                     (emacs-fns--load-candidate-suffixes base nil (not filename))
+                     #'emacs-fns--regular-file-p)))
+          (cond
+           (path
+            (emacs-fns--load-and-check-required-feature feature path noerror))
+           (noerror nil)
+           (t (error "Cannot open load file: %S" feature)))))))
+
   (defun require (feature &optional filename noerror)
     "Load FEATURE through `load-path' unless it is already provided.
 FILENAME and NOERROR follow the common Emacs `require' surface used by
@@ -353,23 +371,12 @@ batch tests and local runtime modules."
       (nelisp--lh-req feature))
     ;; Frequire consults the registry directly.  Redefining the public
     ;; `featurep' function does not change how GNU `require' checks it.
+    ;; Only a load can change the match data; a feature which is there
+    ;; costs one `memq'.
     (if (memq feature features)
         feature
-      (let ((base (or filename (symbol-name feature))))
-        (if (fboundp 'emacs-load--resolve-file)
-            (when (load base noerror t nil (not filename))
-              (if (memq feature features)
-                  feature
-                (error "Required feature was not provided: %S" feature)))
-          (let ((path (locate-file
-                       base (and (boundp 'load-path) load-path)
-                       (emacs-fns--load-candidate-suffixes base nil (not filename))
-                       #'emacs-fns--regular-file-p)))
-            (cond
-             (path
-              (emacs-fns--load-and-check-required-feature feature path noerror))
-             (noerror nil)
-             (t (error "Cannot open load file: %S" feature))))))))
+      (save-match-data
+        (emacs-fns--require-load feature filename noerror))))
 
   ;; Self-check (nemacs init loader reconcile, Phase 1): prove the
   ;; `require' just defined above actually shadows reader-native
@@ -412,13 +419,18 @@ whole file, then this shim slices the string when offsets are supplied."
     "Polyfill: do nothing, return nil regardless of arguments."
     nil))
 
-;; Some NeLisp eval paths look up function symbols as values too;
-;; defvar them as nil so `symbol-value' / bare-symbol-eval succeed.
+;; GNU's `null' is a C subr with no variable cell.
 (when (fboundp 'nl-ffi-call)
-  (defvar null nil
-    "Polyfill alias of nil — works around NeLisp eval paths that fall
-back to `symbol-value' lookup for symbols whose function cell is
-bound but value cell is unbound."))
+  (when (boundp 'null)
+    (makunbound 'null))
+  (when (boundp 'nelisp--special-variables)
+    (remhash 'null nelisp--special-variables))
+  (let ((plist (symbol-plist 'null)) out)
+    (while plist
+      (unless (eq (car plist) 'variable-documentation)
+        (setq out (cons (cadr plist) (cons (car plist) out))))
+      (setq plist (cddr plist)))
+    (setplist 'null (nreverse out))))
 
 
 ;;;; --- list iteration -----------------------------------------------------

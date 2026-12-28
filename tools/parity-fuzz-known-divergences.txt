@@ -560,7 +560,6 @@ get-scratch-buffer-create
 get-truename-buffer
 get-unicode-property-internal
 get-unused-iso-final-char
-get-variable-watchers
 get-window-with-predicate
 getenv-internal
 global-auto-revert-mode

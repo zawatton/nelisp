@@ -1,4 +1,9 @@
 ;;; -*- lexical-binding: t; -*-
+;; Load runtime-only core packages where GNU has these names built in.
+(unless (fboundp 'frexp) (require 'emacs-cc-floatfns-1))
+(unless (fboundp 'logcount) (require 'emacs-cc-logcount-1))
+(unless (fboundp 'byteorder) (require 'emacs-cc-byteorder-1))
+
 ;; Parity rows for number parsing and arithmetic.  GNU 31.1 output in .gnu.
 (defmacro row (name form)
   `(progn (princ ,name) (princ " ")

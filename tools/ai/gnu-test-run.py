@@ -70,7 +70,10 @@ def command(side, a):
     if side == 'gnu':
         return [a.gnu, '--no-init-file', '--no-site-file', '--no-site-lisp', '--batch', '--eval', form]
     reloads = ''.join(f'(load {json.dumps(str(Path(f).resolve()))} nil t t)' for f in a.load_source)
-    form = f'(progn (nemacs-runtime-dump-reinit) {reloads} {form[7:]}'
+    # The runtime entry evaluates without running startup; GNU batch has
+    # already set these (package.el needs after-init-time).
+    started = '(setq before-init-time (current-time) after-init-time (current-time))'
+    form = f'(progn (nemacs-runtime-dump-reinit) {started} {reloads} {form[7:]}'
     return [str(a.binary), '--cold-load-from', str(a.dump), '--eval', form]
 
 
