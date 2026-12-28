@@ -26,8 +26,9 @@ Under a case table that maps an ASCII character to a character past 255, GNU Ema
 
 ### regexp-class-pattern-cache
 
-GNU Emacs reuses a compiled pattern without folding when only the case table has changed, so `[[:upper:]]` directly after `set-case-table`, or in a buffer with another case table, may answer for the previous table until the pattern leaves the cache of 20 patterns. NeLisp compiles such a pattern again and answers for the table in force. The tests flush GNU's cache first.
-
+Cause: class membership is recomputed against the active case table instead of reusing GNU’s cached compiled class (GNU 31.1 `src/search.c`, `compile_pattern`, 20-entry cache).
+Function: regexp compile/cache path in `lisp/nelisp-stdlib-regexp.el`.
+Redesign: match GNU’s cache lifetime and invalidation semantics for class programs; measure native compile and search instruction counts before adopting this observable stale-cache behavior.
 ### regexp-simple-search-count
 
 Cause: the literal fast path in `nelisp--search-forward-literal` does not preserve match data on the case-fold slow route. GNU’s `simple_search` in `src/search.c` leaves the previous match untouched when the requested count cannot be reached.
