@@ -68,6 +68,10 @@ GNU computes `sha3-224` to `sha3-512` itself and lists them in `(secure-hash-alg
 
 `(condition-case e (funcall #'format) (error e))` is `(wrong-number-of-arguments format 0)` in GNU. NeLisp gives the subr object, `#<subr format>`, in place of the name.
 
+Cause: the native `nl_apply_function_w` call path preserves the callable object when it builds wrong-arity error data; GNU's `eval.c` routes subr arity errors through `wrong_number_of_arguments` with the original call identity.
+Function: `nl_apply_function_w` in `scripts/nelisp-standalone-build.el` (generated from native units); its arity-failure branch needs the correction.
+Proposed design: in that failure branch only, canonicalize a subr callable to its `subr-name` before signaling. This keeps the successful function-call path unchanged and avoids wrappers.
+
 ### make-byte-code-accepts-bad-arguments
 
 `(make-byte-code "zz" "a" [1 2] 1)` signals `Invalid byte-code object` in GNU. NeLisp returns an object.
