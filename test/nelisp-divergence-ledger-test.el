@@ -3,16 +3,17 @@
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (require 'ert)
-;; PARITY-TOLERANCE GNU-NETWORK-PEER-METADATA
+
 (ert-deftest nelisp-network-accepted-peer-metadata ()
-  "Record the adapter's current output for GNU-NETWORK-PEER-METADATA."
-  (skip-unless (fboundp 'nelisp-process-adapter--drain-and-fire-network))
+  "Check accepted peer name, contact, and callback text."
+
   (let (listener client accepted log-message sentinel-message)
     (unwind-protect
         (progn
           (setq listener
                 (make-network-process
                  :name "ledger-test" :server t :host "127.0.0.1" :service t
+                 :family 'ipv4
                  :log (lambda (_server child message)
                         (setq accepted child log-message message))
                  :sentinel (lambda (_child message)
@@ -20,15 +21,20 @@
           (setq client
                 (make-network-process
                  :name "ledger-client" :host "127.0.0.1"
-                 :service (process-contact listener :service)))
+                 :service (process-contact listener :service) :family 'ipv4))
           (let ((attempts 20))
             (while (and (not accepted) (> attempts 0))
               (accept-process-output nil 0.05)
               (setq attempts (1- attempts))))
           (should accepted)
-          (should (string-match-p "\\`ledger-test <fd:[0-9]+>\\'" (aref accepted 1)))
-          (should (equal log-message "accept\n"))
-          (should (equal sentinel-message "open\n")))
+          (should (string-match-p
+                   "\\`ledger-test <127\\.0\\.0\\.1:[0-9]+>\\'"
+                   (if (vectorp accepted) (aref accepted 1) (process-name accepted))))
+          (should (equal (process-contact accepted :host) "127.0.0.1"))
+          (should (equal (process-contact accepted :remote)
+                         (process-contact client :local)))
+          (should (equal log-message "accept from 127.0.0.1\n"))
+          (should (equal sentinel-message "open from 127.0.0.1\n")))
       (when listener (delete-process listener))
       (when client (delete-process client))
       (when accepted (delete-process accepted)))))

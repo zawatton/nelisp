@@ -8,12 +8,6 @@
 
 `cl-defmethod` will retain custom qualifiers at expansion and let `cl-generic-combine-methods` determine their meaning. [GNU Emacs 31.1 cl-generic.el:567–574,595–598](https://github.com/emacs-mirror/emacs/blob/emacs-31.1/lisp/emacs-lisp/cl-generic.el#L567-L598)
 
-### GNU-NETWORK-PEER-METADATA
-
-`make-network-process` will obtain the accepted peer's host and port from the socket, include both in the child name returned by `process-name`, and include the host in the GNU acceptance and open callback text. [GNU Emacs 31.1 process.c:5019–5042,5172–5180](https://github.com/emacs-mirror/emacs/blob/emacs-31.1/src/process.c#L5019-L5180)
-
-Cause: `nelisp-net--accept` in `packages/nelisp-process-adapter/src/nelisp-process-adapter.el` converts the `accept` sockaddr, then separately builds contact, name, and callback fields. GNU `accept_process_output`/`make_network_process` in `src/process.c` use the accepted socket's peer address for all three. Proposed design: retain one canonical peer-address object on the child process and derive `:remote`, the child name, and both callback strings from it, including IPv6 formatting.
-
 ### bare-reader-buffer-forms
 
 Buffer forms of the substrate corpus that the bare reader (no editor library) answers differently. `eval-elisp-source` without its artifact cache lacks the prelude's buffer functions. In bare `target/nelisp`, `insert` runs no change hooks, `text-properties-at` checks neither the narrowing nor a dead buffer, and `combine-after-change-execute` is missing. The editor runtime (`bin/nemacs --batch`) gives GNU's answer for forms 81, 84 and 85 (checked 2026-12-24).
