@@ -338,6 +338,7 @@ nelisp--prn-scan
 # natcost4: r150 profile, descending self time per estimated metadata byte.
 # General native compilation only; keep the metadata and IR ceilings fixed.
 buffer-substring
+syntax-after
 buffer-modified-p
 nelisp--syntax-pending-propertize
 nlre--nat-syntax-key
@@ -1058,4 +1059,3 @@ files--scan-bytes
 executable-find
 get-file-buffer
 insert-buffer-substring-no-properties
-syntax-after
