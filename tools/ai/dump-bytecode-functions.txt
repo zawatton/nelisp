@@ -237,15 +237,6 @@ emacs-cc-composite-1--details
 emacs-pcase--overriding-macroexpander
 emacs-special-buffers--buffer-for-log
 emacs-string--towlower
-emacs-syntax-table--run-after
-xor
-define-derived-mode
-syntax-after
-emacs-cc-census-buffer-w101--buffer-local-variables
-emacs-cc-census-buffer-w101--buffer-local-variables-around
-emacs-keymap-builtins--event-basic-type-impl
-emacs-keymap-builtins--event-modifiers-impl
-nelisp--primitive-wrapper
 emacs-process-events--reap-children
 emacs-process-events--all-fds
 emacs-process-events-dispatch-pending
