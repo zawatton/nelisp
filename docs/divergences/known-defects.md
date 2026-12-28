@@ -263,10 +263,10 @@ macro needs `macroexp` when boot code runs a `declare` in a plain body.
 
 Decoding with `tibetan-iso-8bit`, or detecting with `undecided`, `nil` and `prefer-utf-8`, gives other text than GNU Emacs for some byte strings (`par-intl2-file`).
 
-### read-error-partway-returns-partial-data
-
-A read error in the middle of a file (Linux `read`, Windows `ReadFile`) is treated like the end of the file: `insert-file-contents` returns the bytes read so far and signals nothing, where GNU signals `file-error`. Found by reading `nl_bi_rf_read_loop_w` in `scripts/nelisp-standalone-build.el` (2026-12-28); no test forces such an error yet.
-
 ### r192-manual-rows
 
 The tests added with r192 for hand-checked functions still differ from GNU Emacs 31.1 in places where r191 differs too. Causes: the arity data of `wrong-number-of-arguments` lacks `many` or GNU's form; a function prints as a closure where GNU prints a subr, or the reverse; a malformed `cond` clause; `default-toplevel-value` inside `let`; `fixnump`; the printed form of `make-keymap` results and of obarrays. Rows: `par-cxman1-lists`, `par-cxman1-numbers`, `par-cxman1-sequences`, `par-cxman1-strings`, `par-cxman1-symbols`, `par-cxman2-compile-defun`, `par-cxman2-compile-time-macros`, `par-cxman2-cond-malformed`, `par-cxman2-control-forms`, `par-cxman2-default-toplevel-value`, `par-cxman2-manual-functions`, `par-cxman2-manual-variables`, `par-cxman2-obsolete-functions`, `par-cxman3-backward-prefix-chars`, `par-cxman3-basic-positions`, `par-cxman3-buffer-string`, `par-cxman3-column`, `par-cxman3-line-motion`, `par-cxman4-abbrevs`, `par-cxman4-call-process`, `par-cxman4-keymaps`, `par-cxman4-process-execution`, `par-cxman4-process-lines-ignore`, `par-cxman4-process-shell-command`, `par-cxman4-process-state`. Planned for r193.
+
+### r192-2-recorded-rows
+
+Six rows came with r192-2 which record a difference. r192 differs from GNU Emacs 31.1 in the same places in five of them; `par-cxsym1-mode-line-map` stops in its helper file on r192, so it could not be compared. `par-cxelisp2-reader-symbol-escape-eof` and 244 of the 20751 rows of `par-cxelisp2-corpus` (787 with r192): a symbol which ends in a lone backslash at the end of the text, as in `(read-from-string "foo\\")`, signals `end-of-file` in GNU and is read as a symbol here. `par-cxelisp1-dotted-call`: for a call with a dotted argument list GNU signals `invalid-function`, NeLisp `void-function`. `par-cxpkg2-float-eq`: two NaN constants are `eq` here and not in GNU. `par-cxsym1-mode-line-map`: GNU prints a doc string with two line breaks inside a byte-code object. `par-cxcmd2-bovine-grammar-mode`: `semantic/bovine/grammar` is not among the vendored libraries.

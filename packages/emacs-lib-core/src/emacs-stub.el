@@ -430,17 +430,21 @@ a batch terminal: ASCII always, other characters under a UTF-8 locale."
             (throw 'found buffer))))
       nil)))
 
-(unless (fboundp 'save-window-excursion)
+(when (or (not (fboundp 'save-window-excursion))
+          (and (fboundp 'emacs-standalone-mode-p)
+               (emacs-standalone-mode-p)))
   (defmacro save-window-excursion (&rest body)
     "Evaluate BODY and restore the prior window configuration."
-    `(let ((emacs-stub--saved-window-config
-            (and (fboundp 'current-window-configuration)
-                 (current-window-configuration))))
-       (unwind-protect
-           (progn ,@body)
-         (when (and emacs-stub--saved-window-config
-                    (fboundp 'set-window-configuration))
-           (set-window-configuration emacs-stub--saved-window-config))))))
+    `(save-current-buffer
+       (let ((emacs-stub--saved-window-config
+              (and (fboundp 'current-window-configuration)
+                   (current-window-configuration))))
+         (unwind-protect
+             (progn ,@body)
+           (when (and emacs-stub--saved-window-config
+                      (fboundp 'set-window-configuration))
+             (set-window-configuration emacs-stub--saved-window-config)))))
+))
 
 (unless (fboundp 'untabify)
   (defun untabify (start end &optional _arg)
@@ -1273,7 +1277,27 @@ nadvice, etc.; the runtime previously left it void."
   (defun looking-at (regexp) (ignore regexp) nil))
 
 (unless (fboundp 'looking-back)
-  (defun looking-back (regexp &optional limit greedy) (ignore regexp limit greedy) nil))
+  (defun looking-back (regexp &optional limit greedy)
+  "Return non-nil if text before point matches REGEXP.
+LIMIT, if non-nil, bounds the backward search.  GREEDY extends the match."
+  (let ((start (point))
+        (pos (save-excursion
+               (and (re-search-backward (concat "\\(?\:" regexp "\\)\\=") limit t)
+                    (point)))))
+    (if (and greedy pos)
+        (save-restriction
+          (narrow-to-region (point-min) start)
+          (while (and (> pos (point-min))
+                      (save-excursion
+                        (goto-char pos)
+                        (backward-char 1)
+                        (looking-at (concat "\\(?:" regexp "\\)\\'"))))
+            (setq pos (1- pos)))
+          (save-excursion
+            (goto-char pos)
+            (looking-at (concat "\\(?:" regexp "\\)\\'"))))
+      (not (null pos))))
+))
 
 ;; Buffer cursor / point primitives — stubs returning sentinels
 (unless (fboundp 'point)
@@ -1395,8 +1419,6 @@ other non-nil unit returns pixels, and nil the columns of the number itself."
 (unless (fboundp 'buffer-substring-no-properties)
   (defalias 'buffer-substring-no-properties 'buffer-substring))
 
-(unless (fboundp 'buffer-string)
-  (defun buffer-string () ""))
 
 (unless (fboundp 'buffer-size)
   (defun buffer-size (&optional buffer) (ignore buffer) 0))
@@ -1712,19 +1734,27 @@ resolved to its canonical (obsolete-alias aware) variable first."
 ;; (closure (&rest _) nil), so always install the real implementation.
 (when (fboundp 'nl-ffi-call)
   (defun regexp-opt (strings &optional paren)
-    "Minimal `regexp-opt': alternation of regexp-quoted STRINGS.
-PAREN nil -> shy group; t / string -> capture group; words / symbols add
-word / symbol boundaries (matches the GNU `regexp-opt' grouping contract)."
-    (let* ((body (mapconcat #'regexp-quote strings "\\|"))
-           (open (cond ((stringp paren) paren)
-                       ((eq paren 'words) "\\<\\(")
-                       ((eq paren 'symbols) "\\_<\\(")
-                       (paren "\\(")
-                       (t "\\(?:")))
-           (close (cond ((eq paren 'words) "\\)\\>")
-			((eq paren 'symbols) "\\)\\_>")
-			(t "\\)"))))
-      (concat open body close))))
+  "Return a regexp matching one of STRINGS, grouped according to PAREN."
+  (let* ((single-characters
+          (and strings
+               (not (memq nil (mapcar (lambda (string) (= (length string) 1))
+                                      strings)))))
+         (body (cond ((null strings) regexp-unmatchable)
+                     (single-characters
+                      (concat "[" (mapconcat #'regexp-quote strings "") "]"))
+                     (t (mapconcat #'regexp-quote strings "\\|"))))
+         (open (cond ((stringp paren) paren)
+                     ((eq paren 'words) "\\<\\(")
+                     ((eq paren 'symbols) "\\_<\\(")
+                     (paren "\\(")
+                     (single-characters "")
+                     (t "\\(?:")))
+         (close (cond ((eq paren 'words) "\\)\\>")
+                      ((eq paren 'symbols) "\\)\\_>")
+                      (paren "\\)")
+                      (single-characters "")
+                      (t "\\)"))))
+    (concat open body close))))
 
 (unless (fboundp 'easy-menu-define)
   (defmacro easy-menu-define (&rest _args)
@@ -2082,11 +2112,6 @@ Standalone: returns FILENAME unchanged (no directory arithmetic)."
     "Return a shortened version of FILENAME.
 Standalone: returns FILENAME unchanged (no home-dir abbreviation)."
     filename))
-
-(unless (fboundp 'executable-find)
-  (defun executable-find (command &optional remote)
-    "Stub: standalone cannot search PATH, so always returns nil."
-    (ignore command remote) nil))
 
 ;;;; --- search / interaction helpers (vendor-coverage 2026-06-06 batch) -----
 

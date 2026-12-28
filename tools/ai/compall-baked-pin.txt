@@ -1,4 +1,5 @@
 emacs-buffer-builtins--indirect-kill
+hash-table-contains-p
 emacs-buffer-builtins--kill-one
 emacs-minibuffer-builtins--check-arity
 minibuffer--double-dollars
@@ -1007,6 +1008,7 @@ files--scan-bytes
 derived-mode-p
 provided-mode-derived-p
 derived-mode-all-parents
+emacs-font-lock-builtins--flush-elisp-buffers
 nelisp--load-note-local-specials
 emacs-process--native-plain-p
 easy-mmode-define-syntax
@@ -1042,6 +1044,14 @@ emacs-cc-dired-1--handler
 emacs-cc-print-1--prin1-to-string-overridden
 emacs-frame-backend-call
 emacs-process-builtins-check-call-arguments
+
+# cxcmd2 command match-data wrappers.
+emacs-cc-buffer-1--restore-text-state
+emacs-cc-buffer-1--text-state
+emacs-cc-dired-1--handler
+emacs-cc-print-1--prin1-to-string-overridden
+emacs-frame-backend-call
+emacs-process-builtins-check-call-arguments
 emacs-redisplay--before-ellipsis
 emacs-redisplay--ellipsis-end
 emacs-redisplay--ellipsis-hidden-p
@@ -1059,3 +1069,5 @@ files--scan-bytes
 executable-find
 get-file-buffer
 insert-buffer-substring-no-properties
+emacs-cc-macros-1--run-safe-hooks
+emacs-cc-macros-1--safe-remove-hook-function

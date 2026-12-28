@@ -45,3 +45,4 @@
 (provide 'emacs-hash)
 
 ;;; emacs-hash.el ends here
+

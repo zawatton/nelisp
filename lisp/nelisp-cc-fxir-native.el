@@ -1831,7 +1831,16 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                           (let* ((data (ptr-read-u64 hdr 24)))
                             (if (< data 4096) 0
                               (+ (* (ptr-read-u8 data i) 4) 1))))
-                      0)))
+                      ;; In a multibyte string with no continuation bytes the
+                      ;; character and byte indexes coincide.  A non-ASCII byte
+                      ;; still needs the general decoder.
+                      (let* ((chars (logand (ptr-read-u64 hdr 0) 9223372036854775807)))
+                        (if (and (= chars (ptr-read-u64 hdr 8)) (< i chars))
+                            (let* ((data (ptr-read-u64 hdr 24)))
+                              (if (< data 4096) 0
+                                (let* ((byte (ptr-read-u8 data i)))
+                                  (if (< byte 128) (+ (* byte 4) 1) 0))))
+                          0)))))
               0))
       (if (= (logand arr 7) 6)
           (if (< arr 4096) 0

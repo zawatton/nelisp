@@ -6,6 +6,7 @@
 # NTH is positional: in a function whose site count changed, an older
 # STATUS/NOTE may now sit on a neighbouring site.
 # 2026-12-27, r190: 6 stale dropped, 134 added as pending.
+# r192-2: merge of r192 and main: 0 stale dropped, 4 added as pending.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--aot-direct-tag-predicate-form	tag-const-ref	0	walked	Read this ABI constant consumer and added tag-14/tag-15 constants to its exported or emitted string-tag set.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--aot-direct-tag-predicate-form	tag-const-ref	1	walked	Read this ABI constant consumer and added tag-14/tag-15 constants to its exported or emitted string-tag set.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--collect-strings	unresolved-numeric	0	n-a	This compares AOT compiler IR/grammar-op tag 5/6 (call/cell-make), not a Sexp tag.
@@ -1049,3 +1050,7 @@ scripts/nelisp-stdlib-prelude.el	nelisp--cc03-scan-lisp	unresolved-numeric	1	pen
 scripts/nelisp-stdlib-prelude.el	nelisp--cc03-scan-lisp	unresolved-numeric	2	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-stdlib-prelude.el	nelisp--json-writer-result	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-stdlib-prelude.el	nelisp--json-writer-result	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.
+scripts/nelisp-standalone-build.el	nl_bi_read_error_w	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+scripts/nelisp-standalone-build.el	nl_bi_read_error_w	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.
+scripts/nelisp-standalone-build.el	nl_os_read_file_handle	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+scripts/nelisp-standalone-build.el	nl_os_read_file_handle	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.

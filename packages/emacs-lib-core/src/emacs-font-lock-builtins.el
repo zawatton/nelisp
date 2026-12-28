@@ -334,6 +334,51 @@ when it is loaded without the full font-lock implementation."
 (when (emacs-font-lock-builtins--install-function-p 'global-font-lock-mode)
   (defalias 'global-font-lock-mode #'ignore))
 
+(defvar emacs-font-lock-builtins--default-flush nil)
+
+(defun emacs-font-lock-builtins--flush-elisp-buffers (&optional file)
+  ;; The GNU after-load hook asks every buffer about its mode even when
+  ;; `font-lock-flush' would immediately return.  Check those inexpensive
+  ;; buffer-local conditions first.  A replacement or advice on the flush
+  ;; function must still receive the same calls as the GNU hook.
+  (when (or (not load-in-progress) file)
+    (let ((standard (eq (symbol-function 'font-lock-flush)
+                        emacs-font-lock-builtins--default-flush)))
+      (dolist (buf (buffer-list))
+        (with-current-buffer buf
+          (when (and (or (not standard)
+                         (not (boundp 'font-lock-support-mode))
+                         (not (boundp 'font-lock-mode))
+                         (and font-lock-mode
+                              (or (not (boundp 'font-lock-fontified))
+                                  font-lock-fontified)))
+                     (derived-mode-p 'emacs-lisp-mode)
+                     font-lock-support-mode)
+            (font-lock-flush)
+            (setq standard (eq (symbol-function 'font-lock-flush)
+                                emacs-font-lock-builtins--default-flush))))))))
+
+(defun emacs-font-lock-builtins--no-local-bindings-p (symbol)
+  "Whether SYMBOL has no explicit buffer-local cells in the runtime."
+  (and (fboundp 'nelisp-buffer-local--redirect)
+       (let ((redirect (nelisp-buffer-local--redirect symbol)))
+         (or (null redirect) (null (aref redirect 1))))))
+
+(defun emacs-font-lock-builtins--flush-elisp-buffers-if-active (&optional file)
+  ;; When no buffer has enabled Font Lock, the normal font-lock-flush
+  ;; cannot do anything.  Check the default and the local-cell registry
+  ;; once, without selecting each buffer.  Any local cell (including a
+  ;; void one), or a user-supplied flush, requires the full hook.
+  (unless (and (eq (symbol-function 'font-lock-flush)
+                   emacs-font-lock-builtins--default-flush)
+               (boundp 'font-lock-mode)
+               (not font-lock-mode)
+               (not (default-value 'font-lock-mode))
+               (emacs-font-lock-builtins--no-local-bindings-p 'font-lock-mode)
+               (boundp 'font-lock-support-mode)
+               (emacs-font-lock-builtins--no-local-bindings-p 'font-lock-support-mode))
+    (emacs-font-lock-builtins--flush-elisp-buffers file)))
+
 (provide 'emacs-font-lock-builtins)
 
 ;;; emacs-font-lock-builtins.el ends here

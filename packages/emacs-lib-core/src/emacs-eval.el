@@ -342,6 +342,88 @@ rewrite of `iter-yield'."
               (setq cur (cdr cur)))
             (nreverse out))))))))
 
+;; The threaded macroexpander visits every argument of an eagerly loaded
+;; form.  As in the AOT leaf guard, an atom with no local macro environment
+;; cannot expand.  Ordinary function heads likewise leave `macroexpand-1'
+;; unchanged.  Keep the actual expander for every possible expansion.
+(defvar emacs-eval--macroexp-shortcuts-installed nil)
+
+(defmacro emacs-eval--macroexp-unwatched-p (state)
+  "Test the two dynamic macroexpander bindings against the watcher registry.
+STATE remembers its trapped-symbol list, which is replaced when a symbol is
+newly watched or an alias is installed."
+  `(let ((trapped (get 'emacs-parity-misc--variable-watchers 'nelisp--trapped)))
+     (unless (eq trapped (aref ,state 0))
+       (aset ,state 0 trapped)
+       (aset ,state 1
+             (and (not (memq 'byte-compile-form-stack trapped))
+                  (not (memq 'macroexpand-all-environment trapped))
+                  (eq (symbol-function 'indirect-variable) (aref ,state 2))
+                  (eq (indirect-variable 'byte-compile-form-stack)
+                      'byte-compile-form-stack)
+                  (eq (indirect-variable 'macroexpand-all-environment)
+                      'macroexpand-all-environment))))
+     (aref ,state 1)))
+
+(defun emacs-eval--install-macroexp-shortcuts ()
+  "Compile guarded shortcuts for the already loaded GNU macroexpander.
+Install only during image preparation, before user function replacements."
+  (when (and (not emacs-eval--macroexp-shortcuts-installed)
+             (featurep 'macroexp) (featurep 'bytecomp)
+             (not (and (fboundp 'advice--p)
+                       (cl-some (lambda (name) (advice--p (symbol-function name)))
+                                '(macroexpand-1 macroexp-macroexpand
+                                  macroexp--expand-all macroexp--all-forms
+                                  autoload-do-load)))))
+    (let ((watchers (vector t nil (symbol-function 'indirect-variable)))
+          (lookup (symbol-function 'symbol-function))
+          (getter (symbol-function 'get))
+          (bound-fn (symbol-function 'fboundp))
+          (original (symbol-function 'macroexp-macroexpand))
+          (expand (symbol-function 'macroexp--expand-all))
+          (macroexpand-one (symbol-function 'macroexpand-1))
+          (autoload-load (symbol-function 'autoload-do-load)))
+      (fset 'macroexp-macroexpand
+            (byte-compile
+             (lambda (form env)
+               (if (and (null env)
+                        (eq (symbol-function 'macroexpand-1) macroexpand-one)
+                        (or (not (consp form))
+                            (and (eq (symbol-function 'symbol-function) lookup)
+                                 (eq (symbol-function 'fboundp) bound-fn)
+                                 (eq (symbol-function 'autoload-do-load) autoload-load)
+                                 (let ((head (car form)))
+                                   (and (symbolp head)
+                                        (let ((definition (symbol-function head)))
+                                          ;; Follow aliases and autoloads only
+                                          ;; through the full macroexpander.
+                                          (or (null definition)
+                                              (and (not (symbolp definition))
+                                                   (not (memq (car-safe definition)
+                                                              '(autoload macro))))))))))
+                        (eq (symbol-function 'get) getter)
+                        (emacs-eval--macroexp-unwatched-p watchers))
+                   form
+                 (funcall original form env)))))
+      (let ((macroexpand (symbol-function 'macroexp-macroexpand)))
+        ;; Use GNU macroexp--accumulate to preserve list sharing and the
+        ;; original skip semantics; only the recursive atom call is elided.
+        (fset 'macroexp--all-forms
+              (byte-compile
+               (lambda (forms &optional skip)
+                 (macroexp--accumulate (form forms)
+                   (if (or (null skip) (zerop skip))
+                       (if (and (not (consp form)) (null macroexpand-all-environment)
+                                (eq (symbol-function 'get) getter)
+                                (emacs-eval--macroexp-unwatched-p watchers)
+                                (eq (symbol-function 'macroexp--expand-all) expand)
+                                (eq (symbol-function 'macroexp-macroexpand) macroexpand)
+                                (eq (symbol-function 'macroexpand-1) macroexpand-one))
+                           form
+                         (macroexp--expand-all form))
+                     (setq skip (1- skip)) form)))))))
+    (setq emacs-eval--macroexp-shortcuts-installed t)))
+
 ;; Misc Emacs metadata declarations that are no-ops at run-time.
 (unless (fboundp 'declare)
   (defmacro declare (&rest _decls)

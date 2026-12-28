@@ -8253,11 +8253,15 @@ it shares with cons and symbol blocks.")
     ;; the *_ptr accessors.
     ;; Doc 215: ARG may itself be a WORD; an immediate is never a cons.
     (defun nl_cons_car_word (arg)
-      (if (= (logand arg 1) 1) 0
-        (if (= (heap-sexp-tag-word arg) 7) (heap-read-u64 (heap-sexp-payload arg) 0) 0)))
+      (if ,(nelisp-value-layout-word-test :cons 'arg)
+          (heap-read-u64 ,(nelisp-value-layout-word-address :cons 'arg) 0)
+        (if (= (logand arg 1) 1) 0
+          (if (= (heap-sexp-tag-word arg) 7) (heap-read-u64 (heap-sexp-payload arg) 0) 0))))
     (defun nl_cons_cdr_word (arg)
-      (if (= (logand arg 1) 1) 0
-        (if (= (heap-sexp-tag-word arg) 7) (heap-read-u64 (heap-sexp-payload arg) 8) 0)))
+      (if ,(nelisp-value-layout-word-test :cons 'arg)
+          (heap-read-u64 ,(nelisp-value-layout-word-address :cons 'arg) 8)
+        (if (= (logand arg 1) 1) 0
+          (if (= (heap-sexp-tag-word arg) 7) (heap-read-u64 (heap-sexp-payload arg) 8) 0))))
     ;; Doc 215 word-transport helpers used by tools/ai/box-apply.py.
     ;; (ptr-read-u64 VIEW 0) of a materialised view: the full tag word.
     (defun nl_word_tag64 (w) (nl_val_tag w))
@@ -23393,7 +23397,9 @@ eval applyfn.")
           (seq
            (while (= again 1)
              (let* ((ca (nl_cons_car_word a)))
-               (if (if (= (nl_val_tag ca) 8)
+               (if (if (and (or ,(nelisp-value-layout-word-test :view 'ca)
+                                ,(nelisp-value-layout-word-test :vectorlike 'ca))
+                            (= (nl_val_tag ca) 8))
                        (if (>= (vector-len ca) 2)
                            (if (= (nl_val_tag (nl_vector_slot_word ca 0)) 4)
                                (= (bf_marker_vec_is ca 7089075026832613736 25964 10) 1)
@@ -23408,8 +23414,8 @@ eval applyfn.")
                       (setq a (nl_cons_cdr_word a))
                       (setq b (nl_cons_cdr_word b))
                       (if (= a b) (setq again 0)
-                        (if (= (nl_val_tag a) 7)
-                            (if (= (nl_val_tag b) 7)
+                        (if (or ,(nelisp-value-layout-word-test :cons 'a) (= (nl_val_tag a) 7))
+                            (if (or ,(nelisp-value-layout-word-test :cons 'b) (= (nl_val_tag b) 7))
                                 (seq (setq lm (+ lm 1))
                                      (if (= a tt)
                                          (seq (setq res 2) (setq again 0))
@@ -26479,11 +26485,7 @@ eval applyfn.")
              (setq go 0)))
          i)))
     (defun wf_cmpl_ascii_p (p n)
-      (let* ((i 0) (ok 1))
-        (seq
-         (while (if (< i n) (= ok 1) 0)
-           (if (< (heap-read-u8 p i) 128) (setq i (+ i 1)) (setq ok 0)))
-         ok)))
+      (if (>= (m5_rx_next_high p 0 n) n) 1 0))
     ;; Back up I to the start of the UTF-8 character it falls in.
     (defun wf_cmpl_back (p i)
       (seq
@@ -49382,8 +49384,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (seq
          (ptr-write-u64 bsym 0 0) (ptr-write-u64 bsym 8 0)
          (ptr-write-u64 268435624 0 0)
-         (nl_bi_read_file args src)
-         (ptr-write-u64 cursor 0 2) (ptr-write-u64 cursor 8 0)
+         (if (/= (nl_bi_read_file args src) 0)
+             0
+           (seq
+            (ptr-write-u64 cursor 0 2) (ptr-write-u64 cursor 8 0)
          ;; Size the parse pool to the source AFTER reading it: a single huge
          ;; form (e.g. emoji-labels.el's `#s(hash-table ...)' with thousands of
          ;; entries) overflows a fixed 32768-slot pool -> reader SIGSEGV.  4x
@@ -49439,7 +49443,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           (ptr-write-u64 268435472 0 0)
                           (wf_dirty)
                           7)
-                       0)))))))))))
+                       0)))))))))))))
     (defun bf_load_readable (args env out)
       ;; Doc 147 Phase 1.5 Group P — the reader parse pool is now a RAW
       ;; 32B-slot buffer (cap*32 bytes) instead of a GC-managed
@@ -49453,8 +49457,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (seq
          (ptr-write-u64 bsym 0 0) (ptr-write-u64 bsym 8 0)
          (ptr-write-u64 268435624 0 0)
-         (nl_bi_read_file args src)
-         (ptr-write-u64 cursor 0 2) (ptr-write-u64 cursor 8 0)
+         (if (/= (nl_bi_read_file args src) 0)
+             1
+           (seq
+            (ptr-write-u64 cursor 0 2) (ptr-write-u64 cursor 8 0)
          ;; Size the parse pool to the source AFTER reading it: a single huge
          ;; form (e.g. emoji-labels.el's `#s(hash-table ...)' with thousands of
          ;; entries) overflows a fixed 32768-slot pool -> reader SIGSEGV.  4x
@@ -49511,7 +49517,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           (wf_dirty)
                           (wf_write_t out)
                           0)
-                       callback-rc)))))))))))
+                       callback-rc)))))))))))))
     (defun bf_eval_source_string (args env out)
   (nl_abi_word_to_rc (bf_eval_source_string_w args env 0) out))
     ;; Doc 215: the producer returns its canonical WORD directly.
@@ -49873,28 +49879,29 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (if (= (logand (logand (+ n add) (+ (logxor n xor) add)) high) high)
                 1 0))
         0))
-     (defun bf_eight_wide_chars_p (data pos)
+     (defun bf_scan_wide_run (data pos end)
       ;; The three leads of each word lie at different byte positions, so
       ;; their low nibbles fit one word: each is then tested once for being
       ;; neither 0 (E0) nor D (ED).  No sum carries out of its byte.
-      (let* ((w0 (ptr-read-u64 data pos)))
-        (if (= (logand w0 -4543920089111412496) -9160180351060901664)
-            (let* ((w1 (ptr-read-u64 data (+ pos 8))))
-              (if (= (logand w1 -1098666168819846976) -2269672510477770624)
-                  (let* ((w2 (ptr-read-u64 data (+ pos 16))))
-                    (if (= (logand w2 -4557378112237551424) -9187096397313179520)
-                        (let* ((n (logior (logior (logand w0 4222124902318095)
-                                                  (logand w1 1080863974993432320))
-                                          (logand w2 16492675399680))))
-                          (if (= (logand (logand (+ n 1085102592571150095)
-                                                 (+ (logxor n 940422246894996749)
-                                                    1085102592571150095))
-                                         1157442765409226768)
-                                 1157442765409226768)
-                              1 0))
-                      0))
-                0))
-          0)))
+      ;; Consume successive blocks before returning to the general scanner.
+      (seq
+       (while (and (<= (+ pos 24) end)
+                   (let* ((w0 (ptr-read-u64 data pos)))
+                     (and (= (logand w0 -4543920089111412496) -9160180351060901664)
+                          (let* ((w1 (ptr-read-u64 data (+ pos 8))))
+                            (and (= (logand w1 -1098666168819846976) -2269672510477770624)
+                                 (let* ((w2 (ptr-read-u64 data (+ pos 16))))
+                                   (and (= (logand w2 -4557378112237551424) -9187096397313179520)
+                                        (let* ((n (logior (logior (logand w0 4222124902318095)
+                                                                  (logand w1 1080863974993432320))
+                                                          (logand w2 16492675399680))))
+                                          (= (logand (logand (+ n 1085102592571150095)
+                                                             (+ (logxor n 940422246894996749)
+                                                                1085102592571150095))
+                                                     1157442765409226768)
+                                             1157442765409226768)))))))))
+         (setq pos (+ pos 24)))
+       pos))
      (defun bf_two_wide_chars_p (w)
       (if (= (logand w 211934905417968) 141291010687200)
           (let* ((n (logand w 251658255)))
@@ -49909,7 +49916,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (let* ((data (nl_bi_strptr src)) (end (bf_str_len src)) (pos 0)
                  (flags 0) (high -1) (bad -1)
                  ;; MORE counts the bytes which continue a character.
-                 (more 0))
+                 (more 0) (next 0))
             (seq
              (while (< pos end)
                ;; Eight ASCII bytes with no control character among them say
@@ -49921,10 +49928,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                            -9187201950435737472))
                    (setq pos (+ pos 8))
                 (if (and (<= (+ pos 24) end)
-                         (= (bf_eight_wide_chars_p data pos) 1))
+                         (seq (setq next (bf_scan_wide_run data pos end))
+                              (> next pos)))
                     (seq (if (< high 0) (setq high pos) 0)
-                         (setq more (+ more 16))
-                         (setq pos (+ pos 24)))
+                         (setq more (+ more (* 2 (/ (- next pos) 3))))
+                         (setq pos next))
                 (if (and (<= (+ pos 8) end)
                          (= (bf_two_wide_chars_p (ptr-read-u64 data pos)) 1))
                     (seq (if (< high 0) (setq high pos) 0)
@@ -54585,19 +54593,40 @@ the shared implementations preserve all handlers within the metadata bound."
              env 3255381746650998126 7881701964129266022 3271130008796736869 7521983764486121828 32)))))
     ;; Reject any syntax that needs Lisp normalization or account lookup.
     ;; Read only bytes, so this works for both raw and multibyte file names.
-    (defun nl_file_name_clean_p (data length)
-      (let* ((idx 0) (previous 0) (clean 1))
+    (defun nl_file_name_clean_p (data length ascii)
+      (let* ((idx 0)
+             ;; At the beginning only a dot needs the component check.
+             (previous (if (and (> length 0) (= (ptr-read-u8 data 0) 46)) 47 0))
+             (clean 1) (word 0))
         (seq
          (while (and (= clean 1) (< idx length))
-           (let* ((byte (ptr-read-u8 data idx)))
-             (seq
-              (if (or (= byte 0)
-                      (and (= previous 47) (= byte 47))
-                      (and (= byte 46) (or (= idx 0) (= previous 47))
-                           (nl_file_name_dot_component_p data idx length)))
-                  (setq clean 0) 0)
-              (setq previous byte)
-              (setq idx (+ idx 1)))))
+           (if (and (<= (+ idx 8) length)
+                    (seq (setq word (ptr-read-u64 data idx))
+                         (and (or (= ascii 0) (= (logand word -9187201950435737472) 0))
+                              (= (logand (logand (- word 72340172838076673) (logxor word -1))
+                                         -9187201950435737472) 0)
+                              ;; A possibly troublesome pair is slash followed
+                              ;; by slash or dot.  Compare both bytes, including
+                              ;; the byte before this word, before testing for
+                              ;; a zero byte in the combined result.
+                              (let* ((pair (logior
+                                            (logxor (logand word -72340172838076674) 3327647950551526958)
+                                            (logxor (logior (shl word 8) previous)
+                                                    3399988123389603631))))
+                                (= (logand (logand (- pair 72340172838076673) (logxor pair -1))
+                                           -9187201950435737472) 0)))))
+                 (seq (setq previous (logand (sar word 56) 255))
+                      (setq idx (+ idx 8)))
+               (let* ((byte (ptr-read-u8 data idx)))
+                 (seq
+                  (if (or (= byte 0)
+                          (and (= ascii 1) (>= byte 128))
+                          (and (= previous 47) (= byte 47))
+                          (and (= byte 46) (or (= idx 0) (= previous 47))
+                               (nl_file_name_dot_component_p data idx length)))
+                      (setq clean 0) 0)
+                  (setq previous byte)
+                  (setq idx (+ idx 1))))))
          clean)))
     (defun nl_file_name_dot_component_p (data idx length)
       (let* ((next (+ idx 1)) (end (+ idx 2)))
@@ -54633,15 +54662,12 @@ the shared implementations preserve all handlers within the metadata bound."
                  (pn (if (< pb 0) (ptr-read-u64 ph 0) pb))
                  (bn (if (< bb 0) (ptr-read-u64 bh 0) bb))
                  (pd (ptr-read-u64 ph 24)) (bd (ptr-read-u64 bh 24)))
-            (if (or (= pn 0) (= bn 0) (/= (ptr-read-u8 bd 0) 47)
-                    (and (= mixed 1)
-                         (or (= (wf_cmpl_ascii_p pd pn) 0)
-                             (= (wf_cmpl_ascii_p bd bn) 0))))
+            (if (or (= pn 0) (= bn 0) (/= (ptr-read-u8 bd 0) 47))
                 decline
               (let* ((first (ptr-read-u8 pd 0)))
                 (if (or (= first 126)
-                        (= (nl_file_name_clean_p pd pn) 0)
-                        (= (nl_file_name_clean_p bd bn) 0))
+                        (= (nl_file_name_clean_p pd pn mixed) 0)
+                        (= (nl_file_name_clean_p bd bn mixed) 0))
                     decline
                   (if (= first 47)
                       (cond
@@ -54776,18 +54802,22 @@ the shared implementations preserve all handlers within the metadata bound."
       (let* ((room (- cap pos))
              (n (if (< room 1) 0 (nl_os_read_file_handle fd (+ buf pos) room))))
         (if (< n 1)
-            ;; n = 0 is EOF; n < 0 is an error, and keeping what was already
-            ;; read matches how the single-read form behaved on a late error.
+            ;; n = 0 is EOF.  n < 0 is -errno: it is returned as such, a
+            ;; negative integer which no string word can be; EINTR is retried.
             ;; A full buffer (room < 1) is not EOF yet: see `nl_bi_rf_grow_w'.
             (if (< room 1)
                 (nl_bi_rf_grow_w fd buf pos cap 0)
-              (nl_alloc_str_w buf pos 0))
+              (if (< n 0)
+                  (if (= n -4) (nl_bi_rf_read_loop_w fd buf pos cap 0) n)
+                (nl_alloc_str_w buf pos 0)))
           (nl_bi_rf_read_loop_w fd buf (+ pos n) cap 0))))
     (defun nl_bi_rf_grow_w (fd buf pos cap _pad)
       (let* ((probe (alloc-bytes 8 1))
              (n (nl_os_read_file_handle fd probe 1)))
         (if (< n 1)
-            (nl_alloc_str_w buf pos 0)
+            (if (< n 0)
+                (if (= n -4) (nl_bi_rf_grow_w fd buf pos cap 0) n)
+              (nl_alloc_str_w buf pos 0))
           (let* ((cap2 (* cap 2))
                  (nbuf (alloc-bytes cap2 1)))
             (if (= nbuf 0)
@@ -54811,7 +54841,40 @@ the shared implementations preserve all handlers within the metadata bound."
             (if (= buf 0)
                 (seq (nl_os_close_handle fd) (wf_bytecode_root_exhausted) 0)
               (let ((word (nl_bi_rf_read_loop_w fd buf 0 cap 0)))
-                (seq (nl_os_close_handle fd) word)))))))
+                (seq (nl_os_close_handle fd)
+                     (if (< word 0)
+                         (nl_bi_read_error_w args (- 0 word))
+                       word))))))))
+    ;; Signal what GNU `report_file_errno' signals for a failed read:
+    ;; (file-error "Read error" STRERROR FILENAME).  Result word 0.
+    (defun nl_bi_read_error_w (args code)
+      (let ((head (alloc-bytes 32 8))
+            (text (alloc-bytes 32 8)))
+        (seq
+         (sexp-write-str-lit head "Read error")
+         (if (= code 5) (sexp-write-str-lit text "Input/output error")
+           (if (= code 21) (sexp-write-str-lit text "Is a directory")
+             (if (= code 13) (sexp-write-str-lit text "Permission denied")
+               (if (= code 1) (sexp-write-str-lit text "Operation not permitted")
+                 (if (= code 6) (sexp-write-str-lit text "No such device or address")
+                   (if (= code 9) (sexp-write-str-lit text "Bad file descriptor")
+                     (if (= code 11) (sexp-write-str-lit text "Resource temporarily unavailable")
+                       (if (= code 12) (sexp-write-str-lit text "Cannot allocate memory")
+                         (if (= code 19) (sexp-write-str-lit text "No such device")
+                           (if (= code 22) (sexp-write-str-lit text "Invalid argument")
+                             (if (= code 107) (sexp-write-str-lit text "Transport endpoint is not connected")
+                               (if (= code 116) (sexp-write-str-lit text "Stale file handle")
+                                 (sexp-write-str-lit text "Input/output error")))))))))))))
+         (nl_exit_signal_w
+          (if (= code 13) 'permission-denied 'file-error)
+          (nelisp_cons_construct_w
+           head
+           (nelisp_cons_construct_w
+            text
+            (nelisp_cons_construct_w (wf_arg_word args 0) 3 0)
+            0)
+           0))
+         0)))
     (defun nl_bi_read_file (args out)
       (nl_abi_word_to_rc (nl_bi_read_file_w args 0) out))
     ;; Optional RAW tags the unchanged OS bytes as unibyte.  Both public
@@ -61086,7 +61149,9 @@ Only directories that exist are listed: a path that cannot be read is
 indistinguishable from one that is simply empty once the search runs, and
 listing it would make the load-path lie about what is reachable."
   (let ((dirs (append
-               (list (expand-file-name "lisp" nelisp-standalone--repo-root)
+               (list (expand-file-name "packages/emacs-lib-core/src"
+                                       nelisp-standalone--repo-root)
+                     (expand-file-name "lisp" nelisp-standalone--repo-root)
                      (expand-file-name "src" nelisp-standalone--repo-root)
                      ;; Doc 205 P1.  Seven of this file's own eight `require'
                      ;; forms resolve under lisp/; the eighth,
@@ -61160,7 +61225,11 @@ listing it would make the load-path lie about what is reachable."
                ;; url/ (S1.1 autoload targets) and the GNU test library dir.
                ;; Last, so a NeLisp copy of the same name still wins until it
                ;; is deleted in favour of the vendored file.
-               (list (expand-file-name "vendor/emacs-lisp/url"
+               (list (expand-file-name "vendor/emacs-lisp/net"
+                                       nelisp-standalone--repo-root)
+                     (expand-file-name "vendor/emacs-lisp/gnus"
+                                       nelisp-standalone--repo-root)
+                     (expand-file-name "vendor/emacs-lisp/url"
                                        nelisp-standalone--repo-root)
                      (expand-file-name "vendor/emacs-test/lisp/emacs-lisp"
                                        nelisp-standalone--repo-root)
@@ -62617,7 +62686,9 @@ skipped and re-run once cl-preloaded has defined the base types."
      "                                (list 'quote (cdr def)) 'args)))))))\n"
      ;; cl-lib is not preloaded in GNU: forget the feature the prelude
      ;; provides natively so `require' loads GNU's.
-     "\n(setq features (delq 'cl-lib features))\n")))
+     "\n(setq features (delq 'cl-lib features))\n"
+     "\n(autoload 'make-indirect-buffer \"emacs-buffer-builtins\")\n"
+     "\n(defvar font-lock-defaults nil)\n")))
 
 ;; GNU Emacs 31.1 subr.el definitions the runtime had no provider for (a
 ;; 2026-11-23 audit of every subr.el function against the reader image:
@@ -63116,6 +63187,8 @@ resolved fine.  Same feature, different answer per entry point."
     "vendor/emacs-lisp/emacs-lisp/subr-x.el" 'string-pad)
    (nelisp-standalone--vendor-function-source
     "vendor/emacs-lisp/emacs-lisp/subr-x.el" 'string-chop-newline)
+   (nelisp-standalone--vendor-function-source
+    "vendor/staged-emacs-lisp/files.el" 'file-name-base)
    (nelisp-standalone--vendor-mode-hook-section)
    "\n;; --- GNU Emacs 31.1 subr.el: remaining definitions ---\n"
    (nelisp-vendor-source-forms
@@ -63124,6 +63197,7 @@ resolved fine.  Same feature, different answer per entry point."
    ;; Keep the historical require for every bootstrap consumer by default;
    ;; the reader defers it until its regexp provider has been installed.
    (unless defer-easy-mmode "(require 'easy-mmode)\n")
+   "\n\n"
    "\n"))
 
 (defun nelisp-standalone--faces-src ()
@@ -69919,8 +69993,21 @@ SIG_IGN so a caller that handles the failure can continue safely."
              (seq
               (while (= (atomic-compare-exchange lock 0 1) 0) 0)
               (ptr-write-u32 counter 0 0)
+              ;; A failure answers -errno.  GetLastError comes before any
+              ;; other call.  A broken pipe (109) or HANDLE_EOF (38) is end of
+              ;; input; 5, 32 and 33 (lock violation) are EACCES, 6 is EBADF,
+              ;; anything else EIO.
               (let* ((ok (extern-call ReadFile h ptr count counter 0))
-                     (transferred (if (= ok 0) -1 (heap-read-u32 counter 0))))
+                     (err (if (= ok 0) (extern-call GetLastError) 0))
+                     (transferred
+                      (if (= ok 0)
+                          (if (= err 109) 0
+                            (if (= err 38) 0
+                              (if (= err 33) -13
+                                (if (= err 32) -13
+                                  (if (= err 5) -13
+                                    (if (= err 6) -9 -5))))))
+                        (heap-read-u32 counter 0))))
                 (seq (atomic-fetch-add lock -1) transferred))))))
        (defun nl_os_write_file_handle (h ptr len)
          (if (or (< h 0) (< len 0))

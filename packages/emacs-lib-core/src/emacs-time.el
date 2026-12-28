@@ -97,6 +97,7 @@ there; exclude standalone explicitly via
 (when (emacs-time--install-float-time-p)
   (emacs-time--install-float-time))
 
+
 (defun emacs-time--to-number (tv)
   "Convert an Emacs time value TV to a comparable number of seconds.
 Handles an integer / float (seconds), a (TICKS . HZ) pair, and the
@@ -122,6 +123,29 @@ not route through the standalone `float-time', which ignores its argument."
            (/ psec 1000000000000.0)))))
    (t 0)))
 
+
+;; GNU `time.el' uses these special variables across display-time helpers.
+;; Explicit nil values make the declarations effective in the standalone
+;; lexical evaluator, which otherwise treats declarations without an init
+;; value as unbound.  Only once GNU `time' is loaded: in the image these
+;; common words would make every function which binds one of them special.
+(with-eval-after-load 'time
+  (defvar now nil)
+  (defvar time nil)
+  (defvar load nil)
+  (defvar mail nil)
+  (defvar 24-hours nil)
+  (defvar hour nil)
+  (defvar 12-hours nil)
+  (defvar am-pm nil)
+  (defvar minutes nil)
+  (defvar seconds nil)
+  (defvar time-zone nil)
+  (defvar day nil)
+  (defvar year nil)
+  (defvar monthname nil)
+  (defvar month nil)
+  (defvar dayname nil))
 
 (unless (boundp 'display-time-mode)
   (defvar display-time-mode nil

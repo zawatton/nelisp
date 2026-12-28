@@ -468,3 +468,5 @@ With no FILENAME, uses the current buffer's `buffer-file-name'
 (provide 'emacs-mode)
 
 ;;; emacs-mode.el ends here
+
+(defalias 'lisp-interaction-mode #'emacs-mode-lisp-interaction-mode)

@@ -99,6 +99,43 @@ ordinary reader, which may load them while resolving the binding."
 
 (defvar executing-kbd-macro-index)
 
+(defun emacs-cc-macros-1--safe-remove-hook-function (hook function defaultp)
+  (let* ((value (if defaultp (default-value hook) (symbol-value hook)))
+         (new-value (if (eq value function)
+                        nil
+                      (delq function (copy-sequence value)))))
+    (if defaultp
+        (set-default hook new-value)
+      (set hook new-value))))
+
+(defun emacs-cc-macros-1--safe-hook-failed (hook function defaultp error-data)
+  "Report ERROR-DATA of FUNCTION on HOOK and take FUNCTION off it, as keyboard.c does."
+  (message "Error in %s (%S): %S" hook function error-data)
+  (emacs-cc-macros-1--safe-remove-hook-function
+   hook function (or defaultp (not (local-variable-p hook)))))
+
+(defun emacs-cc-macros-1--run-safe-hooks (hook)
+  "Run the functions of HOOK; one that signals an error is taken off the hook.
+Runs twice for every key, so an ordinary function costs one handler and one
+call.  IN-DEFAULT is non-nil inside the default value, which t stands for."
+  (let ((functions (symbol-value hook)) (in-default nil) (rest nil) (function nil))
+    (when functions
+      (unless (nelisp--hook-list-p functions) (setq functions (list functions)))
+      (while functions
+        (setq function (car functions) functions (cdr functions))
+        (if (eq function t)
+            (unless in-default
+              (setq rest functions in-default t functions (default-value hook))
+              (when (and functions (not (nelisp--hook-list-p functions)))
+                (setq functions (list functions))))
+          (condition-case error-data
+              (funcall function)
+            (error (emacs-cc-macros-1--safe-hook-failed
+                    hook function in-default error-data))))
+        (when (and in-default (null functions))
+          (setq functions rest rest nil in-default nil)))))
+  nil)
+
 (defun emacs-cc-macros-1--execute-events (macro)
   "Dispatch MACRO through the shared key reader and command primitives."
   (let* ((executing-kbd-macro-index 0)
@@ -190,7 +227,7 @@ ordinary reader, which may load them while resolving the binding."
         (setq this-command command real-this-command command
               last-command-event event
               disable-point-adjustment nil)
-        (run-hooks 'pre-command-hook)
+        (emacs-cc-macros-1--run-safe-hooks 'pre-command-hook)
         ;; keyboard.c command_loop_1: the undo boundary of the previous
         ;; command before this one, and what `repeat' repeats after it.
         (when (fboundp 'emacs-command-loop--undo-before-command)
@@ -198,7 +235,7 @@ ordinary reader, which may load them while resolving the binding."
         ;; keyboard.c command_loop_1 calls `undefined' for an unbound key.
         (cond (this-command (command-execute this-command))
               ((fboundp 'undefined) (funcall 'undefined)))
-        (run-hooks 'post-command-hook)
+        (emacs-cc-macros-1--run-safe-hooks 'post-command-hook)
         (when (boundp 'last-prefix-arg)
           (setq last-prefix-arg current-prefix-arg))
         (setq last-command this-command

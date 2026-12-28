@@ -101,7 +101,9 @@ to either is visible here."
     (eval '(defun nelisp--check-string (x)
              (unless (stringp x) (signal 'wrong-type-argument (list 'stringp x))))
           t)
-    (dolist (form (cddr guard))
+    ;; Take the bare-runtime branch: a host Emacs has `exec-path', which
+    ;; does not follow PATH.
+    (dolist (form (cl-subst nil '(boundp 'exec-path) (cddr guard) :test #'equal))
       (eval (if (and (consp form) (eq (car form) 'defun)
                      (eq (nth 1 form) 'executable-find))
                 (cons 'defun (cons 'nelisp-xfnd-test--find (cddr form)))
@@ -153,6 +155,8 @@ and splitting it on the POSIX separator measures the split, not the probe."
     (unwind-protect
         (let ((suffixed (expand-file-name "hasher.exe" directory)))
           (with-temp-file suffixed (insert "not really a program"))
+          ;; GNU `executable-find' answers only executable files.
+          (set-file-modes suffixed #o755)
           ;; The defect: the suffix-less probe misses the only file there.
           (nelisp-xfnd-test--with-path directory 'windows-nt ";"
             (should (equal suffixed (funcall find "hasher"))))
@@ -172,6 +176,10 @@ and splitting it on the POSIX separator measures the split, not the probe."
     (unwind-protect
         (let ((plain (expand-file-name "hasher" directory)))
           (with-temp-file plain (insert "not really a program"))
+          (set-file-modes plain #o644)
+          (nelisp-xfnd-test--with-path directory 'gnu/linux ":"
+            (should (null (funcall find "hasher"))))
+          (set-file-modes plain #o755)
           (nelisp-xfnd-test--with-path directory 'gnu/linux ":"
             (should (equal plain (funcall find "hasher")))
             (should (null (funcall find "absent"))))

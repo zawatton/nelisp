@@ -4598,12 +4598,12 @@ A window without a configured widget is stable only when its range is
 unchanged from PREVIOUS."
   (and (listp current) previous (= (length current) (length previous))
        (cl-every
-        (lambda (now old)
-          (and (equal (car now) (car old))
-               (equal (nth 2 now) (nth 2 old))
-               (or (equal (nth 1 now) (nth 1 old))
+        (lambda (current-range old)
+          (and (equal (car current-range) (car old))
+               (equal (nth 2 current-range) (nth 2 old))
+               (or (equal (nth 1 current-range) (nth 1 old))
                    (nelisp-gui-pango--scrollbar-configured-p
-                    (car now) (nth 1 now)))))
+                    (car current-range) (nth 1 current-range)))))
         current previous)))
 
 (defun nelisp-gui-pango--retained-scrollbar-p (window frame)

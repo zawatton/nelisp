@@ -835,7 +835,9 @@ pinned-kernel-call scripts/nelisp-startup-trace.el 6
 pinned-kernel-call lisp/nelisp-cc-eln-callback.el 39
 pinned-kernel-call lisp/nelisp-cc-eln-callback7.el 40
 pinned-kernel-call lisp/nelisp-cc-evalport-aot-apply.el 5
-pinned-kernel-call lisp/nelisp-cc-fxir-native.el 171
+# nelisp-cc-fxir-native.el 171 -> 175 (r192-2): nc_aref_fast reads one byte of a multibyte string whose character count
+# equals its byte count, after the checks of index and data pointer (three header words and the byte).
+pinned-kernel-call lisp/nelisp-cc-fxir-native.el 175
 pinned-kernel-call lisp/nelisp-cc-mirror-lookup-entry.el 1
 # 2026-11-12 (user-approved): +46 from the two Win64 COM generators added to the
 # kernel (lisp/nelisp-com-dsl.el 28, lisp/nelisp-com-wstr-lib.el 18).  The total
