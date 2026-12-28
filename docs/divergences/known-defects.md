@@ -36,8 +36,9 @@ Cause: the literal fast path in `nelisp--search-forward-literal` does not preser
 Redesign: snapshot match data before the repeated literal scan and restore it only on failure in the slow route, while retaining the fast path and its instruction count. Requires a targeted wide-image case-fold design and native instruction measurements before implementation.
 ### case-table-changed-in-place
 
-After `set-case-syntax-pair` on the case table of a buffer, folding searches in that buffer use the new pairs at once. GNU Emacs computes the canonical table in `set-case-table` and searches with the old one until then.
-
+Cause: buffer search reads a case table after in-place mutation; GNU 31.1 derives its canonical table in `src/casefiddle.c` `set_case_table` and uses that installed snapshot.
+Function: case-table installation and search folding in `lisp/nelisp-stdlib-regexp.el`.
+Redesign: store the canonical table snapshot at `set-case-table` and make all folding routes consume it; measure the native matcher rows before changing shared case-table state.
 ### regexp-wide-image-fastmap
 
 Under a case table whose image of an ASCII character is wide, GNU Emacs reads outside its 256-byte first-character map in a backward search of unibyte text, so the answer depends on unrelated memory; and a backward search for a literal whose image is Latin-1 refuses the literal itself. NeLisp finds the match. The same holds for `\=` as the first element.
