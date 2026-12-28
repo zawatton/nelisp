@@ -46,8 +46,9 @@ Under a case table whose image of an ASCII character is wide, GNU Emacs reads ou
 
 ### regexp-nonascii-class-wide-image
 
-In unibyte text under such a table, GNU Emacs asks `[:nonascii:]` and `[:multibyte:]` about the wide image of an ASCII character, so `looking-at` accepts it while a search does not start there. NeLisp asks about the character itself.
-
+Cause: class predicates inspect the original byte while GNU 31.1’s `regex-emacs.c` class execution uses the wide case image; its search fastmap still indexes the byte domain.
+Function: native class matching and fastmap construction in `lisp/nelisp-cc-jit-regex.el`.
+Redesign: define one wide-image classification contract for `looking-at` and search dispatch, with safe fastmap fallback when the image exceeds 255; measure all five native rows first.
 ### regexp-category-pattern-cache
 
 Cause: the first-character map is rebuilt from the active category table rather than retained with GNU’s compiled pattern; GNU 31.1 `src/search.c` `compile_pattern` caches that map.
