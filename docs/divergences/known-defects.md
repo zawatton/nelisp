@@ -84,6 +84,10 @@ Proposed design: put GNU's argument predicate in the primitive constructor. A Li
 
 `(native-compile (list 'lambda nil body))` under dynamic binding signals `native-ice` "Dynamic LIMPLE function is unsupported". GNU compiles it.
 
+Cause: the LIMPLE backend rejects every dynamic function before lowering its body; GNU comp.el delegates dynamic functions to the native compiler pipeline.
+Function: nelisp-comp-limple--function in lisp/nelisp-comp-limple.el.
+Proposed design: add a dynamic-binding frame representation and lower dynamic variable reads/writes through it, then preserve it in emitted native closures. GNU in this environment has no native compilation support, so the requested successful native-compile comparison cannot run here.
+
 ### print-char-table
 
 GNU prints a char-table as `#^[...]`. NeLisp prints one made by `make-char-table` as a short vector: `(format "%s" (make-char-table 'x))`.
