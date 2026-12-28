@@ -55,7 +55,7 @@
 (unless (fboundp 'window-vscroll)
   (defun window-vscroll (&optional window pixels-p)
     "Return the amount by which WINDOW is scrolled vertically."
-    (emacs-cc-window-6--window window 'window-valid-p)
+    (emacs-cc-window-6--window window 'window-live-p)
     (ignore pixels-p)
     0))
 

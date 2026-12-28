@@ -1,0 +1,15 @@
+;;; par-frame-argument.el --- frame functions check their frame -*- lexical-binding: t; -*-
+
+(dolist (form '((set-frame-position nil nil nil) (set-frame-position nil 0 nil)
+                (set-frame-size nil nil nil) (set-frame-size 0 0 0)
+                (select-frame nil) (select-frame 0) (frame-parameters t)
+                (frame-parameter t t) (frame-parameter nil 0) (delete-frame)
+                (delete-frame 0) (make-frame-invisible) (make-frame-invisible t)
+                (make-frame-visible 0) (raise-frame t) (lower-frame 0)
+                (frame-focus t) (frame-visible-p nil) (frame-visible-p t)
+                (window-frame t)))
+  (prin1 (cons form (condition-case err (progn (eval form t) 'ok) (error err))))
+  (terpri))
+(prin1 (list (raise-frame) (lower-frame) (frame-focus)
+             (frame-parameter nil 'rf-absent)))
+(terpri)

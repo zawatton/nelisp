@@ -75,3 +75,21 @@
     (fset 'make-string original))
   (prin1 (list 'allocation (zerop calls)))
   (terpri))
+
+(let ((table (make-char-table 'par-table nil)))
+  (set-char-table-range table nil 'default)
+  (set-char-table-range table ?a 'ascii)
+  (set-char-table-range table #x1000 'long)
+  (set-char-table-range table #x200000 'multibyte)
+  (dolist (range (list nil ?a #x1000 #x200000 '(97 . 99) '(2048 . 4096)))
+    (prin1 (list range (char-table-range table range)))
+    (terpri))
+  (dolist (range (list 3 "range" '(65 . foo) '(foo . 65)))
+    (condition-case err
+        (progn (char-table-range table range) (princ "no-error
+"))
+      (error (prin1 (list (car err) (cdr err))) (terpri)))))
+(condition-case err
+    (progn (char-table-range nil ?a) (princ "no-error
+"))
+  (error (prin1 (list (car err) (cdr err))) (terpri)))

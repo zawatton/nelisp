@@ -1,0 +1,5 @@
+short ascii (#("abcd" 1 3 (face bold)) "abcd")
+long ascii (1990 1990)
+multibyte ("é🙂x" "é🙂x")
+narrowing ("bcd" "bcd")
+range error (ERR args-out-of-range (#<killed buffer> 0 4))

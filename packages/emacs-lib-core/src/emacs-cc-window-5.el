@@ -165,9 +165,10 @@ cells, so each new pixel size becomes the nearest number of cells."
 (unless (fboundp 'window-scroll-bar-height)
   (defun window-scroll-bar-height (&optional window)
     "Return the height in pixels of WINDOW's horizontal scrollbar."
-    (let ((win (or window (selected-window))))
-      (unless (window-live-p win) (signal 'wrong-type-argument (list 'window-live-p win)))
-      0)))
+    ;; GNU 31.1 signals `window-live-p' for a non-window here (par-window-argument).
+    (when (and window (not (window-live-p window)))
+      (signal 'wrong-type-argument (list 'window-live-p window)))
+    0))
 (unless (fboundp 'window-scroll-bars)
   (defun window-scroll-bars (&optional window)
     "Get width and type of scroll bars of window WINDOW."

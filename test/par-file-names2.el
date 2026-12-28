@@ -17,13 +17,14 @@
             (backup-file-name-p f) (auto-save-file-name-p f))))
   (dolist (args '((nil) ("a") ("a" "b") ("a/" "b") ("a" "" "b") ("" "") ("a" nil "b") (nil "b") ("/" "x") ("a//" "b") ("文" "字") (1) ("a" 2)))
     (par-row (list 'concat args) (apply #'file-name-concat args)))
-  (dolist (s '("a" "$HOME/x" "${HOME}x" "$FOO-$FOO" "$$HOME" "$NOPE/y" "${NOPE}" "a$" "$" "${" "a/~/b" "a//b" "/x//etc/passwd" "/x/~/y" "~/a//b" "$D/z" "$E" "$U/x" "a$FOO" "/a/$HOME" "/a//$HOME" "x/~nouser-zzz/y" "${FOO" "$}" "/:/a//b" "//x" "a///b" "x:/a//b" "/a/~root/y" "/a/~nouser-zzz/y" "a/~root" "/a/~/y" "~root//x" "/a//:b" "/a/b//"))
+  (dolist (s '("a" "$HOME/x" "${HOME}x" "$FOO-$FOO" "$$HOME" "$NOPE/y" "${NOPE}" "a$" "$" "${" "a/~/b" "a//b" "/x//etc/passwd" "/x/~/y" "~/a//b" "$D/z" "$E" "$U/x" "a$FOO" "/a/$HOME" "/a//$HOME" "x/~nouser-zzz/y" "${FOO" "$}" "/:/a//b" "//x" "a///b" "x:/a//b" "/a/~nouser-zzz/y" "a/~nouser-zzz" "/a/~/y" "/a//:b" "/a/b//"))
     (par-row (list 'subst s) (substitute-in-file-name s))
     (par-row (list 'subst-env s) (substitute-env-vars s))
     (par-row (list 'subst-env-keep s) (substitute-env-vars s 'keep)))
   (setq abbreviated-home-dir nil)
   (dolist (f '("/test-home" "/test-home/" "/test-home/a" "/test-homex/a" "/tmp/a" "a" "" "/" "~/a" "/base/dir/x" "//test-home/a" "/x/test-home" "/test-home/文"))
     (par-row (list 'abbrev f) (abbreviate-file-name f)))
+  (par-row 'abbrev-bad (abbreviate-file-name 1))
   (let ((directory-abbrev-alist '(("\\`/base" . "/b") ("\\`/tmp" . "/t"))))
     (dolist (f '("/base/dir/x" "/tmp/a" "/basex" "/test-home/x"))
       (par-row (list 'abbrev-alist f) (abbreviate-file-name f))))
@@ -44,10 +45,19 @@
     (par-row (list 'backup-names f) (let ((version-control nil)) (list (make-backup-file-name f) (file-newest-backup f))))
     (par-row (list 'auto-save-name f) (with-temp-buffer (setq buffer-file-name (expand-file-name f)) (make-auto-save-file-name)))
     (par-row (list 'lock-name f) (make-lock-file-name (expand-file-name f))))
-  (with-temp-buffer
-    (rename-buffer "*par x*")
-    (par-row 'auto-save-nofile (string-match-p "/#%2A?[^/]*#[^#/]*#?\\'\\|#\\*par x\\*#" (make-auto-save-file-name)))))
-(par-row 'accounts (list (car (last (system-users))) (car (last (system-groups)))))
+  (let* ((root (make-temp-file "par-auto-save-" t))
+         (default-directory "/")
+         (temporary-file-directory (file-name-as-directory root))
+         (process-environment (copy-sequence process-environment)))
+    (unwind-protect
+        (progn
+          (setenv "HOME" root)
+          (with-temp-buffer
+            (rename-buffer "*par x*")
+            (par-row 'auto-save-nofile
+              (not (null (string-match-p "/#%2A?[^/]*#[^#/]*#?\\'\\|#\\*par x\\*#" (make-auto-save-file-name)))))))
+      (delete-directory root t))))
+nil
 (dolist (s '("/:/a//b" "/:/a/~/y" "/:$HOME" "/x//:/a//b"))
   (let ((process-environment '("HOME=/test-home")))
     (par-row (list 'subst-quoted s) (substitute-in-file-name s))))

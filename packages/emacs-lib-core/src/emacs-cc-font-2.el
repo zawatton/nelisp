@@ -58,7 +58,13 @@
 (unless (fboundp 'font-spec)
   (defun font-spec (&rest rest)
     "Return a newly created font-spec with arguments as properties."
-    (unless (zerop (% (length rest) 2)) (signal 'wrong-number-of-arguments (list 'font-spec (length rest))))
+    (let ((tail rest))
+      (while tail
+        (unless (symbolp (car tail))
+          (signal 'wrong-type-argument (list 'symbolp (car tail))))
+        (unless (cdr tail)
+          (error "No value for key `%S'" (car tail)))
+        (setq tail (cddr tail))))
     (let ((x (cons 'emacs-cc-font-2--font-spec (cons nil rest)))) x)))
 (unless (fboundp 'font-variation-glyphs)
   (defun font-variation-glyphs (font-object character)
@@ -69,12 +75,10 @@
     "Return XLFD name of FONT."
     (ignore fold-wildcards long-xlfds) (signal 'wrong-type-argument (list 'font font))))
 (unless (fboundp 'frame-font-cache)
-  (defun frame-font-cache (&optional frame)
+  (defun frame-font-cache (&optional _frame)
     "Return FRAME's font cache.  Mainly used for debugging."
-    (setq frame (or frame (selected-frame)))
-    (unless (frame-live-p frame)
-      (signal 'wrong-type-argument (list 'frame-live-p frame)))
-    ;; Terminal frames have no font drivers and hence no font cache.
+    ;; Terminal frames have no font drivers and hence no font cache, and
+    ;; GNU does not look at FRAME there.
     nil))
 (unless (fboundp 'internal-char-font)
   (defun internal-char-font (position &optional ch)

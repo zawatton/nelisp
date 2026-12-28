@@ -4475,6 +4475,8 @@ representation (UTF-8, raw bytes as two bytes), a unibyte one as its bytes."
 (when (emacs-buffer-builtins--standalone-p)
   (dolist (name '(upcase-region downcase-region capitalize-region
                   upcase-initials-region))
+    ;; The region primitives are Lisp definitions themselves, so no
+    ;; closure test here: without the advice there is no undo and no hook.
     (when (and (fboundp name) (subrp (symbol-function name)))
       (advice-add name :around #'emacs-buffer-builtins--case-region-around))))
 
@@ -4809,7 +4811,10 @@ OLD at BEG..END was replaced by text now ending, after OLD, at NEW-END."
 
 (when (emacs-buffer-builtins--standalone-p)
   (dolist (name '(insert-and-inherit insert-before-markers-and-inherit))
-    (when (and (fboundp name) (subrp (symbol-function name)))
+    ;; Only around a native subr: a primitive written in Lisp answers
+    ;; `subrp' too, and advising it recurses while the image is baked.
+    (when (and (fboundp name) (subrp (symbol-function name))
+               (not (nelisp--closure-p (symbol-function name))))
       (advice-add name :around #'emacs-buffer-builtins--inherit-insert-around))))
 
 (defun emacs-buffer-builtins--run-change-hook (hook &rest args)

@@ -17,6 +17,19 @@ they need objects or native data the runtime does not have:
   - running out of arena space ends the process (status 88) wherever no
     size check precedes the allocation; GNU signals an error.
 
+Design note, signalling memory-full instead of status 88 (not implemented):
+  - keep a reserve chunk that ordinary allocation cannot use;
+  - on exhaustion the allocator collects once, then releases the reserve and
+    sets a flag instead of exiting; it does not signal itself, because native
+    code that allocates may not run Lisp or unwind;
+  - eval and funcall test the flag where they test for quit and signal
+    `memory-signal-data', preallocated at startup as GNU does, so signalling
+    allocates nothing;
+  - the reserve is restored by the next collection that frees enough; a second
+    exhaustion without it still exits 88;
+  - single requests larger than the reserve need a size check that signals
+    before allocating (make-string, make-vector, concat, expt, format widths).
+
 One process per function, 20 s each.  After a crash or a hang the function is
 started again from the next case.
 """
@@ -230,6 +243,17 @@ def report(args):
 
 # These write to standard output or the terminal, around `standard-output'.
 NOT_IN_ROWS = {'send-string-to-terminal', 'ding', 'self-insert-command'}
+# GNU's answers to these describe the machine that ran it (its time zone,
+# user and umask, network, libxml2, display), so no row may hold them.
+MACHINE_DEPENDENT = re.compile(
+    r'(?:decode|encode)-time|format-time-string|current-time.*|set-time-zone-rule'
+    r'|.*file-modes|set-file-.*|file-(?:readable|writable|executable)-p|file-accessible-directory-p'
+    r'|file-attributes|file-system-info|access-file|open-dribble-file|redirect-debugging-output'
+    r'|write-region|add-name-to-file|copy-file|make-(?:directory|symbolic-link|temp-file).*'
+    r'|(?:un)?lock-file|.*network.*|libxml-.*'
+    r'|.*(?:frame|display|terminal|tty|font|tool-bar|menu-bar|tab-bar|fringe|image|color|face).*'
+    r'|system-name|user-.*|group-.*|load-average|num-processors|memory-.*|emacs-pid'
+    r'|list-system-processes|process-attributes|make-process|buffer-chars-modified-tick')
 ROWS = 16
 
 
@@ -333,7 +357,8 @@ def one_row(args, number, functions, skips):
 
 
 def write_rows(args):
-    functions = [f for f in function_list() if f[0] not in NOT_IN_ROWS]
+    functions = [f for f in function_list()
+                 if f[0] not in NOT_IN_ROWS and not MACHINE_DEPENDENT.fullmatch(f[0])]
     gnu = load(args.out / 'gnu.json')
     noise = json.loads((args.out / 'noise.json').read_text())
     skips = {}

@@ -3166,7 +3166,6 @@ components lexically, without following symbolic links."
                (or clean-absolute (not (nelisp--string-search "\0" path 0)))
                (if (eq first ?/)
                    (when (and (stringp directory)
-                              (eq (multibyte-string-p path) (multibyte-string-p directory))
                               (nelisp--file-name-absolute-posix-p directory)
                               (or base (not (nelisp--string-search "\0" directory 0)))
                               (or clean-absolute
@@ -4413,7 +4412,7 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
             (nelisp--string-to-number-walk s radix)))
     (nelisp--string-to-number-walk s radix)))
 
-(defun nelisp--string-to-number-walk (s &optional radix)
+(defun nelisp--string-to-number-walk-core (s &optional radix)
   "The full leading-portion parse behind `string-to-number'."
   (when radix
     (unless (integerp radix) (signal 'wrong-type-argument (list 'fixnump radix)))
@@ -4551,6 +4550,57 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
          ;; double-apply it.
          ((> int-digits 0) int-part)
          (t 0))))))
+
+(defun nelisp--string-to-number-multibyte-integer-prefix (s &optional radix)
+  "Parse an integer prefix from multibyte S; return a fallback marker for floats."
+  (when radix
+    (unless (integerp radix)
+      (signal 'wrong-type-argument (list 'fixnump radix)))
+    (when (or (< radix 2) (> radix 16))
+      (signal 'args-out-of-range (list radix))))
+  (let* ((r (or radix 10))
+         (n (length s))
+         (i 0)
+         (sign 1)
+         (value 0)
+         (digits 0)
+         (continue t)
+         (fallback nil))
+    (while (and (< i n) (memq (aref s i) '(?\s ?\t)))
+      (setq i (1+ i)))
+    (cond
+     ((and (< i n) (eq (aref s i) ?-))
+      (setq sign -1 i (1+ i)))
+     ((and (< i n) (eq (aref s i) ?+))
+      (setq i (1+ i))))
+    (while (and continue (< i n))
+      (let* ((ch (aref s i))
+             (v (cond
+                 ((and (>= ch ?0) (<= ch ?9)) (- ch ?0))
+                 ((and (>= ch ?a) (<= ch ?z)) (+ 10 (- ch ?a)))
+                 ((and (>= ch ?A) (<= ch ?Z)) (+ 10 (- ch ?A)))
+                 (t nil)))
+             (d (and v (< v r) v)))
+        (cond
+         (d
+          (setq value (+ (* value r) (* sign d))
+                digits (1+ digits)
+                i (1+ i)))
+         ((and (= r 10)
+               (or (eq ch ?.) (eq ch ?e) (eq ch ?E)))
+          (setq fallback t continue nil))
+         (t (setq continue nil)))))
+    (if fallback 'nelisp--number-walk-fallback
+      (if (> digits 0) value 0))))
+
+(defun nelisp--string-to-number-walk (s &optional radix)
+  "Parse S through a multibyte integer fast path or the generic walk."
+  (if (multibyte-string-p s)
+      (let ((value (nelisp--string-to-number-multibyte-integer-prefix s radix)))
+        (if (eq value 'nelisp--number-walk-fallback)
+            (nelisp--string-to-number-walk-core s radix)
+          value))
+    (nelisp--string-to-number-walk-core s radix)))
 
 ;; Rust-min (2026-05-06 batch 4): copy-tree + sort.
 
@@ -10348,15 +10398,9 @@ FN returns non-nil to stop.  COLLECTION is a list, a hash table or an obarray."
        ((hash-table-p collection) (funcall predicate tem arg))
        (t (funcall predicate tem)))))
 
-  (unless (fboundp 'try-completion)
-    (defun try-completion (string collection &optional predicate)
-      (nelisp--try-completion-slow string collection predicate)))
   (unless (fboundp 'all-completions)
     (defun all-completions (string collection &optional predicate)
       (nelisp--all-completions-slow string collection predicate)))
-  (unless (fboundp 'test-completion)
-    (defun test-completion (string collection &optional predicate)
-      (nelisp--test-completion-slow string collection predicate)))
 
 (unless (fboundp 'regexp-opt)
   (defun nelisp--common-prefix (strings)
@@ -18145,34 +18189,40 @@ If no property change is found, return `point-min'."
           (if (let* ((b (current-buffer))
                      (text (nelisp-buffer-substring low high b))
                      (n (length text)) (k 0))
-                ;; Fast path: an all-ASCII region (same width in every case,
-                ;; so no marker, property or narrowing moves) is converted in
-                ;; place and spliced into the gap strings in one step.
+                ;; Same-width ASCII and long multibyte uppercase/lowercase regions
+                ;; can be converted and spliced in one step.
                 (while (and (< k n) (< (aref text k) 128)) (setq k (1+ k)))
-                (and (= k n)
-                     (let* ((new (cond
-                                  ((and (memq action '(upper lower))
-                                        (eq (current-case-table) (standard-case-table)))
-                                   (let ((out (copy-sequence text)) (i 0)
-                                         (up (eq action 'upper)))
-                                     (while (< i n)
-                                       (let ((c (aref out i)))
-                                         (if up
-                                             (when (and (>= c ?a) (<= c ?z)) (aset out i (- c 32)))
-                                           (when (and (>= c ?A) (<= c ?Z)) (aset out i (+ c 32)))))
-                                       (setq i (1+ i)))
-                                     out))
-                                  ((eq action 'upper) (upcase text))
-                                  ((eq action 'lower) (downcase text))
-                                  ((eq action 'capitalize) (capitalize text))
-                                  (t (upcase-initials text))))
-                            (si (1- low)))
-                       (setf (nelisp-buffer-modified b) t)
-                       (unless (equal new text)
-                         (nelisp--gb-overwrite b si new))
-                       (dotimes (_ (nelisp--case-modiff-ticks (- high low)))
-                         (nelisp-buffer--bump-tick b))
-                       t)))
+                (let* ((ascii (= k n))
+                       (converted (and (not ascii) (memq action '(upper lower))
+                                       (>= n 256)
+                                       (if (eq action 'upper)
+                                           (upcase text)
+                                         (downcase text)))))
+                  (and (or ascii (and converted (= (length converted) n)))
+                       (let* ((new (or converted
+                                       (cond
+                                        ((and (memq action '(upper lower))
+                                              (eq (current-case-table) (standard-case-table)))
+                                         (let ((out (copy-sequence text)) (i 0)
+                                               (up (eq action 'upper)))
+                                           (while (< i n)
+                                             (let ((c (aref out i)))
+                                               (if up
+                                                   (when (and (>= c ?a) (<= c ?z)) (aset out i (- c 32)))
+                                                 (when (and (>= c ?A) (<= c ?Z)) (aset out i (+ c 32)))))
+                                             (setq i (1+ i)))
+                                           out))
+                                        ((eq action 'upper) (upcase text))
+                                        ((eq action 'lower) (downcase text))
+                                        ((eq action 'capitalize) (capitalize text))
+                                        (t (upcase-initials text)))))
+                              (si (1- low)))
+                         (setf (nelisp-buffer-modified b) t)
+                         (unless (equal new text)
+                           (nelisp--gb-overwrite b si new))
+                         (dotimes (_ (nelisp--case-modiff-ticks (- high low)))
+                           (nelisp-buffer--bump-tick b))
+                         t))))
               nil
           (let ((table (nelisp--case-prepare-table))
                 (multibyte (nelisp--buffer-multibyte-p (current-buffer)))
@@ -21961,6 +22011,28 @@ write instead of ever touching a real buffer."
              (prog1 (progn ,@(or body (list b)))
                (write-region (nelisp-buffer-string ,b) nil ,f))
            (nelisp-kill-buffer ,b))))))
+(defun nelisp--insert-file-contents-check (filename beg &optional end)
+  "Signal what insert-fileio.c signals before it reads FILENAME from BEG."
+  (let ((full-name (expand-file-name filename)))
+    (unless (file-readable-p full-name)
+      (if (file-exists-p full-name)
+          (signal 'permission-denied
+                  (list "Opening input file" "Permission denied" full-name))
+        (signal 'file-missing
+                (list "Opening input file" "No such file or directory"
+                      full-name))))
+    ;; `file_offset': a natural number, or a float with an integral value.
+    (dolist (offset (list beg end))
+      (unless (or (null offset)
+                  (and (numberp offset) (>= offset 0)
+                       (= offset (truncate offset))))
+        (signal 'wrong-type-argument (list 'file-offset offset))))
+    (when (and beg (fboundp 'nelisp--syscall-stat-field)
+               (not (file-regular-p full-name))
+               (not (file-directory-p full-name)))
+      (signal 'file-error
+              (list "can use a start position only in a regular file"
+                    full-name)))))
 (defun nelisp--insert-file-contents-fast (filename beg end literal)
   "The text of FILENAME between byte offsets BEG and END inserted at point, read straight into
 the buffer's gap (`nelisp-insert-file'); the (NAME CHARS) list `insert-file-contents' answers, or
@@ -21972,6 +22044,11 @@ account for).  The point stays where it was."
          (size (and (integerp mode) (>= mode 0)
                     (= (logand mode #o170000) #o100000)
                     (nelisp--syscall-stat-field full-name 48))))
+    ;; A device or a pipe has no size: with END read only that much, since
+    ;; /dev/zero has no end at all.
+    (when (and end (not beg) (integerp mode) (>= mode 0)
+               (not (memq (logand mode #o170000) '(#o100000 #o040000))))
+      (setq size end))
     ;; GNU reads a non-regular file, or a regular one whose st_size is 0 (/proc, /sys), until EOF
     ;; (`read_non_regular'); the general path does that, so only a regular file of known size is
     ;; read into the gap.
@@ -22013,10 +22090,14 @@ account for).  The point stays where it was."
       (signal 'file-error
               (list "Read error" "Is a directory"
                     (expand-file-name filename))))
-    (unless (file-readable-p filename)
-      (signal 'file-missing
-              (list "Opening input file" "No such file or directory"
-                    (expand-file-name filename))))
+    (nelisp--insert-file-contents-check filename beg end)
+    (when (and visit (not replace) (/= (point-min) (point-max)))
+      (signal 'error (list "Cannot do file visiting in a non-empty buffer")))
+    ;; A part of the file replaces the buffer: erase first and read only
+    ;; that part, not the whole file.
+    (when (and replace (or beg end))
+      (erase-buffer)
+      (setq replace nil))
     (or
      ;; GNU fileio.c: read straight into the gap (`nelisp-insert-file'); the general decoder below
      ;; runs when the bytes are not plain ASCII / well-formed UTF-8 text or REPLACE is set.
@@ -22045,7 +22126,7 @@ account for).  The point stays where it was."
       (when replace (erase-buffer))
       (nelisp-insert selected nelisp--current-buffer)
       (nelisp-goto-char pos nelisp--current-buffer)
-      (list full-name (if replace pos (length selected)))))))
+      (list full-name (length selected))))))
 ;; Literal reads must request raw bytes at the syscall boundary.  The
 ;; default syscall result is tagged as multibyte text; string-as-unibyte
 ;; interprets C0/C1 as internal byte8 escapes and cannot recover arbitrary
@@ -22053,31 +22134,14 @@ account for).  The point stays where it was."
 ;; and BEG/END are applied directly as byte offsets before insertion.
 ;; Existing VISIT/REPLACE behavior and buffer coercion limits are unchanged.
 (unless (fboundp 'insert-file-contents-literally)
-  (defun insert-file-contents-literally (filename &optional _visit beg end
-                                                   _replace)
+  (defun insert-file-contents-literally (filename &optional visit beg end replace)
     "Insert the undecoded bytes of FILENAME into the current buffer.
-Use a fresh unibyte buffer for byte-preserving insertion.  BEG and END
-are byte offsets.  VISIT and REPLACE are accepted and ignored by this
-bootstrap implementation.
+`insert-file-contents' with `no-conversion', as in files.el.
 
 (fn FILENAME &optional VISIT BEG END REPLACE)"
     (nelisp--check-string filename)
-    (unless (file-exists-p filename)
-      ;; Emacs reports the ABSOLUTE name -- a relative one leaves the
-      ;; reader guessing which directory the call was made from.
-      (signal 'file-missing (list "Opening input file" "No such file or directory"
-                                  (expand-file-name filename))))
-    (or
-     (nelisp--insert-file-contents-fast filename beg end t)
-     (let* ((bytes (or (nelisp--syscall-read-file filename t) ""))
-            (total (length bytes))
-            (b (if beg (max 0 (min beg total)) 0))
-            (e (if end (max b (min end total)) total))
-            (slice (substring bytes b e))
-            (pos (nelisp-point nelisp--current-buffer)))
-       (nelisp-insert slice nelisp--current-buffer)
-       (nelisp-goto-char pos nelisp--current-buffer)
-       (list (expand-file-name filename) (length slice))))))
+    (let ((coding-system-for-read 'no-conversion))
+      (insert-file-contents filename visit beg end replace))))
 (unless (fboundp 'processp)
   (defun processp (process)
     (or (and (vectorp process) (> (length process) 0) (eq (aref process 0) 'process))
@@ -24467,7 +24531,9 @@ without the `charset' property, `plain' to print the string without intervals."
    ;; closure as the (closure ENV ARGS . BODY) list it is made of -- each of
    ;; them readable Lisp that means something else.
    ((nelisp--prn-hash-table-p obj) (nelisp--prn-hash-table obj escape cache))
-   ((and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj)))
+   ((and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj))
+         ;; (builtin NAME) is a function, (builtin NAME nil) a special form.
+         (or (null (cdr (cdr obj))) (equal (cdr (cdr obj)) '(nil))))
     ;; A `nelisp--fl-' entry stands in the function cell of the primitive it names.
     (let ((name (symbol-name (car (cdr obj)))))
       (concat "#<subr " (if (string-prefix-p "nelisp--fl-" name) (substring name 11) name) ">")))
@@ -28084,13 +28150,13 @@ See the Doc-comment above for the dropped file-name-handler dispatch."
     (if handler
         (funcall handler 'directory-files-and-attributes
                  path full match nosort id-format count)
-      (let ((names (directory-files path full match nosort count)) (out nil))
+      (let ((names (directory-files path full match nosort count))
+            (out nil)
+            (default-directory (file-name-as-directory path))
+            (file-name-handler-alist nil))
         (while names
           (let ((name (car names)))
-            (setq out (cons (cons name (file-attributes
-                                       (if full name (expand-file-name name path))
-                                       id-format))
-                            out)))
+            (setq out (cons (cons name (file-attributes name id-format)) out)))
           (setq names (cdr names)))
         (nreverse out))))))
 ;; `void-function' on the ~80-file census (5 hits: bulk-reader-test,
@@ -29533,8 +29599,21 @@ directory as a regexp in `abbreviated-home-dir', and reuses it
 afterwards (so long as the home directory does not change;
 if you want to permanently change your home directory after having
 started Emacs, set `abbreviated-home-dir' to nil so it will be recalculated)."
-    ;; Get rid of the prefixes added by the automounter.
-    (save-match-data                      ;FIXME: Why?
+    ;; A non-home path needs no case-insensitive filesystem probe when no
+    ;; handlers or directory substitutions can affect the answer.
+    (if (and (stringp filename)
+             (not (memq system-type '(windows-nt ms-dos cygwin darwin)))
+             (not (find-file-name-handler filename 'file-name-case-insensitive-p))
+             (null directory-abbrev-alist)
+             abbreviated-home-dir
+             (get 'abbreviated-home-dir 'home)
+             (let ((home (get 'abbreviated-home-dir 'home)))
+               (not (and (>= (length filename) (length home))
+                         (eq t (compare-strings filename 0 (length home)
+                                                home 0 (length home) t))))))
+        filename
+      ;; Get rid of the prefixes added by the automounter.
+      (save-match-data                      ;FIXME: Why?
       (if-let* ((handler (find-file-name-handler filename 'abbreviate-file-name)))
           (funcall handler 'abbreviate-file-name filename)
         ;; Avoid treating /home/foo as /home/Foo during `~' substitution.
@@ -29577,7 +29656,7 @@ started Emacs, set `abbreviated-home-dir' to nil so it will be recalculated)."
                 (setq filename
                       (concat "~"
                               (substring filename mb1))))
-            filename))))))
+            filename)))))))
 (unless (fboundp 'file-relative-name)
   (defun file-relative-name (filename &optional directory)
     "Convert FILENAME to be relative to DIRECTORY (default: `default-directory').

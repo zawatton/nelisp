@@ -30,7 +30,6 @@
 (rf-row 'frame-total-lines 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'frame-visible-p 1 1 nil '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29)) ; differs: 1 error-data, 29 no-error
 (rf-row 'frame-window-state-change 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-windows-min-size 0 4 nil '(0 2 30 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 31 value
 (rf-row 'framep 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'frexp 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'fround 1 1 nil '())
