@@ -517,6 +517,29 @@ the returned query-replace session stateful for GUI dispatch loops."
                   (funcall after-success session))
                 (emacs-query-replace-session-count session))))))))))
 
+(defun replace-string-in-region (string replacement &optional start end)
+  "Replace literal STRING with REPLACEMENT from START through END.
+Return the number of replacements, or nil if none were made."
+  (if start
+      (when (< start (point-min))
+        (error "Start before start of buffer"))
+    (setq start (point)))
+  (if end
+      (when (> end (point-max))
+        (error "End after end of buffer"))
+    (setq end (point-max)))
+  (save-excursion
+    (goto-char start)
+    (save-restriction
+      (narrow-to-region start end)
+      (let ((matches 0)
+            (case-fold-search nil))
+        (while (search-forward string nil t)
+          (let ((old-match-data (match-data t)))
+            (replace-match replacement t t)
+            (set-match-data old-match-data))
+          (setq matches (1+ matches)))
+        (and (not (zerop matches)) matches)))))
 (provide 'emacs-replace)
 
 ;;; emacs-replace.el ends here

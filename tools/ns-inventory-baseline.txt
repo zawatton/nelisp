@@ -2683,10 +2683,10 @@ pinned-collision ns-collision-divergent	prin1	lisp/nelisp-stdlib-prn.el packages
 pinned-collision ns-collision-divergent	prin1-to-string	lisp/nelisp-stdlib-prn.el packages/emacs-lib-core/src/emacs-cc-print-1.el scripts/nelisp-stdlib-prelude.el	7554b0d377fd
 pinned-collision ns-collision-divergent	princ	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-cc-print-1.el scripts/nelisp-stdlib-prelude.el	b784e8982a30
 pinned-collision ns-collision-divergent	print	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-cc-print-1.el scripts/nelisp-stdlib-prelude.el	4e42bfec465d
-pinned-collision ns-collision-divergent	process-buffer	lisp/nelisp-process-buffer.el packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	93746bb730f7
+pinned-collision ns-collision-divergent	process-buffer	lisp/nelisp-process-buffer.el packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	538780e67504
 pinned-collision ns-collision-divergent	process-contact	packages/emacs-lib-core/src/emacs-cc-pipe-process-1.el packages/emacs-lib-core/src/emacs-server-client-polyfills.el packages/nelisp-process-adapter/src/nelisp-process-adapter.el scripts/nelisp-stdlib-prelude.el	f4dc310d82aa
 pinned-collision ns-collision-divergent	process-environment	lisp/nelisp-build-host.el lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-callproc.el packages/emacs-lib-core/src/emacs-server-client-polyfills.el scripts/nelisp-stdlib-prelude.el	48291b8b4edf
-pinned-collision ns-collision-divergent	process-exit-status	lisp/nelisp-process-buffer.el packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	b133d8d76148
+pinned-collision ns-collision-divergent	process-exit-status	lisp/nelisp-process-buffer.el packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	a389bdfa1017
 pinned-collision ns-collision-divergent	process-filter	packages/emacs-lib-core/src/emacs-process-builtins.el packages/nelisp-process-adapter/src/nelisp-process-adapter.el	cc87cf3778ed
 pinned-collision ns-collision-divergent	process-get	lisp/nelisp-process-buffer.el scripts/nelisp-stdlib-prelude.el	3b5d4570dc0b
 pinned-collision ns-collision-divergent	process-id	lisp/nelisp-process-buffer.el packages/emacs-lib-core/src/emacs-process-builtins.el	484ddf80f188
@@ -2696,7 +2696,7 @@ pinned-collision ns-collision-divergent	process-query-on-exit-flag	packages/emac
 pinned-collision ns-collision-divergent	process-send-eof	packages/emacs-lib-core/src/emacs-process-builtins.el packages/nelisp-process-adapter/src/nelisp-process-adapter.el	7d415472fadb
 pinned-collision ns-collision-divergent	process-send-string	packages/emacs-lib-core/src/emacs-process-builtins.el packages/emacs-lib-core/src/emacs-process-events.el packages/nelisp-process-adapter/src/nelisp-process-adapter.el	dbe991a645d8
 pinned-collision ns-collision-divergent	process-sentinel	packages/emacs-lib-core/src/emacs-process-builtins.el packages/nelisp-process-adapter/src/nelisp-process-adapter.el	d84ecab29506
-pinned-collision ns-collision-divergent	process-status	lisp/nelisp-process-buffer.el packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	d5ddba4b5d21
+pinned-collision ns-collision-divergent	process-status	lisp/nelisp-process-buffer.el packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	13d0b50d3ca8
 pinned-collision ns-collision-divergent	processp	lisp/nelisp-process-buffer.el packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	6f8ac48793d8
 pinned-collision ns-collision-divergent	propertize	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer.el packages/emacs-lib-core/src/emacs-string.el scripts/nelisp-stdlib-prelude.el	604605490a7a
 pinned-collision ns-collision-divergent	re-search-backward	packages/emacs-lib-core/src/emacs-search-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	21b282c6d207

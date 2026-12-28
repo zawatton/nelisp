@@ -188,7 +188,12 @@
 #   time-to-seconds: the GNU alias of float-time, over a partial definition
 #   verify-visited-file-modtime: compares the recorded time (census-files-w301)
 # Removed: frame-parent, frame-position, set-frame-height, set-frame-width.
-shared-shadowing 733
+# 733 -> 734 (r191, commit 1fab0e39b): replace-string-in-region in
+# emacs-lib-core/src/emacs-replace.el replaces literal matches directly and is
+# meant to win over the slower subr.el definition; an `unless (fboundp ...)'
+# guard would keep the slow one.  Compared with GNU by
+# test/par-replace-string-region-fast.el.
+shared-shadowing 734
 # 270 -> 269 on 2026-11-05 (cl-gnu P3): the native prelude `pcase' is deleted.
 
 # 269 -> 270 on 2026-11-02: `signal' in scripts/nelisp-stdlib-prelude.el.
