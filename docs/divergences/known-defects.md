@@ -26,11 +26,6 @@ Redesign: account for GNU’s exact compiled-buffer and allocation limits before
 Cause: the plain-pattern and backward literal routes use different case-image conversions for unibyte buffers; GNU 31.1 `src/search.c` truncates the translated plain pattern and bounds its byte map.
 Function: literal and regexp search dispatch in `lisp/nelisp-stdlib-regexp.el` and native matcher units.
 Redesign: centralize GNU-compatible byte-image conversion for all plain, backward, and counted searches; measure `rxsb`, `rxla`, `rmj`, `rxscan-lines`, and `fbcf` before changing the hot matcher.
-### regexp-class-pattern-cache
-
-Cause: class membership is recomputed against the active case table instead of reusing GNU’s cached compiled class (GNU 31.1 `src/search.c`, `compile_pattern`, 20-entry cache).
-Function: regexp compile/cache path in `lisp/nelisp-stdlib-regexp.el`.
-Redesign: match GNU’s cache lifetime and invalidation semantics for class programs; measure native compile and search instruction counts before adopting this observable stale-cache behavior.
 ### case-table-changed-in-place
 
 Cause: buffer search reads a case table after in-place mutation; GNU 31.1 derives its canonical table in `src/casefiddle.c` `set_case_table` and uses that installed snapshot.

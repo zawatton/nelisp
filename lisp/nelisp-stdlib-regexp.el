@@ -186,6 +186,12 @@ answers instead), or `none' before any `char-syntax' exists.")
   "Canonical case translation descriptor bound during compilation
 and matching.  Nil selects the portable downcase fallback.")
 
+(defvar nlre--compiled-class-table nil
+  "Case translation snapshot retained by a cached compiled regexp.")
+
+(defvar nlre--saw-posix-case-class nil
+  "Non-nil during compilation when a POSIX upper/lower class is parsed.")
+
 (defvar nlre--syntax-cache-generation 0
   "Global generation of syntax-dependent compiled regexp entries.")
 
@@ -710,7 +716,17 @@ The result is [AST GROUP-COUNT FAST-PLAN]."
     (if entry
       (progn
           (setq nlre--compiled-cache-hits (1+ nlre--compiled-cache-hits))
-          (unless (eq entry head) (nlre--cache-touch entry))
+          (unless (eq entry head)
+            ;; GNU retains compiled class bitmaps for its 20-entry search
+            ;; cache. Refresh our class image when this larger AST cache has
+            ;; let the pattern fall beyond that same recency window.
+            (when (aref (aref entry 5) 10)
+              (let ((cursor nlre--compiled-cache-last) (age 0))
+                (while (and cursor (not (eq cursor entry)) (< age 20))
+                  (setq cursor (aref cursor 10) age (1+ age)))
+                (when (and cursor (not (eq cursor entry)))
+                  (aset (aref entry 5) 10 (nlre--class-table-snapshot)))))
+            (nlre--cache-touch entry))
           (aref entry 5))
       (nlre--install-syntax-cache-hook)
       (setq nlre--compiled-cache-misses (1+ nlre--compiled-cache-misses))
@@ -1004,6 +1020,8 @@ the interval and parse the opening brace as a literal."
                    (< (1+ class-end) n)))
             (let ((j class-end))
               (let ((name (substring pat (+ i 2) j)))
+                (when (member name '("upper" "lower"))
+                  (setq nlre--saw-posix-case-class t))
                 (unless (member name '("digit" "xdigit" "ascii" "nonascii" "multibyte" "unibyte"
                                        "alpha" "alnum" "word" "upper" "lower"
                                        "space" "blank" "punct" "cntrl" "graph" "print"))
@@ -1029,6 +1047,9 @@ the interval and parse the opening brace as a literal."
                                                  (multibyte-string-p pat))
                   classes ascii
                   (and ascii (nlre--ascii-set-plan ranges classes))) i))))
+
+(defvar nlre--ascii-set-plans (make-hash-table :test 'equal)
+  "Reusable ASCII bitmaps keyed by a parsed set's ranges and class names.")
 
 (defvar nlre--ascii-set-plans (make-hash-table :test 'equal)
   "Reusable ASCII bitmaps keyed by a parsed set's ranges and class names.")
@@ -1882,9 +1903,21 @@ Point assertions instead need the live buffer window's point position."
         (setq i (1+ i))))
     hit))
 
+(defun nlre--class-table-snapshot ()
+  "Snapshot ASCII case images for a cached POSIX upper/lower class."
+  (let ((down (make-vector 256 nil))
+        (up (make-vector 256 nil))
+        (c 0))
+    (while (< c 256)
+      (aset down c (downcase c))
+      (aset up c (upcase c))
+      (setq c (1+ c)))
+    (vector down up)))
+
 (defun nlre--compile-pattern (pat fold &optional spaces)
   (let* ((nlre--syntax-table nil)
          (nlre--fold fold)
+         (nlre--saw-posix-case-class nil)
          (parsed (nlre--parse-tree pat spaces))
          (nlre--pattern-multibyte (aref parsed 1))
          (source (aref parsed 3))
@@ -1929,7 +1962,9 @@ Point assertions instead need the live buffer window's point position."
             ;; In particular, \\= needs a position in the live window,
             ;; not a candidate position in a whole-buffer snapshot.
             ;; Otherwise slot 9 is filled on first use by the scan.
-            (and (nlre--starter-context-dependent-p source) 'none))))
+            (and (nlre--starter-context-dependent-p source) 'none)
+            ;; GNU retains the case-table image used to compile a cached class.
+            (and nlre--saw-posix-case-class (nlre--class-table-snapshot)))))
 
 ;; ---- matcher (no closures; rest threaded explicitly) ----
 
@@ -2131,9 +2166,17 @@ edits (`aset', parent-table changes) stay visible to the predicates."
      ((equal name "word")
       (nlre--word-p c))
      ((equal name "upper")
-      (/= c (nlre--downcase-char c)))
+      (/= c (if (and nlre--compiled-class-table (< c 256))
+                (aref (aref nlre--compiled-class-table 0) c)
+              (nlre--downcase-char c))))
      ((equal name "lower")
-      (and (= c (nlre--downcase-char c)) (/= c (nlre--upcase-char c))))
+      (let ((down (if (and nlre--compiled-class-table (< c 256))
+                      (aref (aref nlre--compiled-class-table 0) c)
+                    (nlre--downcase-char c)))
+            (up (if (and nlre--compiled-class-table (< c 256))
+                    (aref (aref nlre--compiled-class-table 1) c)
+                  (nlre--upcase-char c))))
+        (and (= c down) (/= c up))))
      ((equal name "space") (nlre--syntax-p 32 c))
      ((equal name "blank")
       (if (< c 128) (memq c '(9 32)) (eq category 'Zs)))
@@ -3432,6 +3475,12 @@ A baked image calls this, so that no search has to come here first."
   "Emit a SET4 bitmap with a deferred wide POSIX mask, or return its WORDS-ONLY."
   (let ((mask 0))
     (dolist (name (nth 3 node))
+      ;; Native POSIX class words consult the live case owner at execution,
+      ;; while GNU caches these class bitmaps with the compiled pattern.
+      ;; For custom tables, decline so the cached Lisp class image is used.
+      (when (and (member name '("upper" "lower"))
+                 (nlre--read-translate-table))
+        (nlre--nat-decline))
       (setq mask (logior mask (or (cdr (assoc name nelisp-nk-class-bits)) 0))))
     ;; Syntax properties affect only the syntax predicates. Case-only
     ;; classes need live case roots, but must not request a syntax proof.
@@ -7107,6 +7156,7 @@ of STRING.  Sets `nlre--match-data' as usual."
          (nlre--translate-table
           (and case-fold-search (nlre--search-translate-table regexp string)))
          (compiled (nlre--compiled-pattern regexp))
+         (nlre--compiled-class-table (aref compiled 10))
          (n (length string))
          (i (or start 0))
          (quick (and (null nlre--translate-table)
@@ -7519,6 +7569,7 @@ MAX-END bounds match consumption; anchors still see all of STRING."
              (nlre--translate-table
               (and case-fold-search (nlre--search-translate-table regexp string)))
              (compiled (nlre--compiled-pattern regexp))
+             (nlre--compiled-class-table (aref compiled 10))
              (nlre--pattern-multibyte (aref compiled 5))
              (n (length string))
              (limit (max 0 (min n max-end)))
@@ -8415,6 +8466,7 @@ FROM, default MAX-END, is the first candidate start tried."
          (nlre--translate-table (and case-fold-search
                                       (nlre--search-translate-table regexp string)))
          (compiled (nlre--compiled-pattern regexp))
+         (nlre--compiled-class-table (aref compiled 10))
          (nlre--pattern-multibyte (aref compiled 5))
          (nlre--match-end-limit max-end)
          (n (length string))
