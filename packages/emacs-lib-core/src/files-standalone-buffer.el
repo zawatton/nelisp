@@ -3392,8 +3392,7 @@ Use tabs before spaces when `indent-tabs-mode' is non-nil, like GNU
                                    'directory-file-name))))
                     (nelisp--local-file-test filename default-directory t)
                   1)))
-      (and
-       (if (eq local 1)
+      (if (eq local 1)
            (let* ((stat-field (and (eq system-type 'gnu/linux)
                                    (fboundp 'nelisp--syscall-stat-field)))
                   (path (if (and stat-field (null file-name-handler-alist))
@@ -3411,10 +3410,8 @@ Use tabs before spaces when `indent-tabs-mode' is non-nil, like GNU
                (= 0 (nelisp--syscall-path-int files--syscall-access
                                               (concat path "/.") files--ok-exist)))
               (t (let ((length (length filename)))
-                   (and (> length 0) (eq (aref filename (1- length)) ?/)))))
-         local)
-       t))))
-))
+                   (and (> length 0) (eq (aref filename (1- length)) ?/))))))
+         local)))))
 ;; Only fill when the runtime has no `make-directory': current NeLisp ships a
 ;; real one, and the old no-op broke `make-directory' with PARENTS and
 ;; `make-temp-file' DIR-FLAG (audit 2026-09-29).

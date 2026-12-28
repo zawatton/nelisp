@@ -1064,6 +1064,14 @@ emacs-cc-print-1--prin1-to-string-overridden
 emacs-frame-backend-call
 emacs-process-builtins-check-call-arguments
 emacs-process--unique-name
+
+# cxcmd2 command match-data wrappers.
+emacs-cc-buffer-1--restore-text-state
+emacs-cc-buffer-1--text-state
+emacs-cc-dired-1--handler
+emacs-cc-print-1--prin1-to-string-overridden
+emacs-frame-backend-call
+emacs-process-builtins-check-call-arguments
 emacs-redisplay--before-ellipsis
 emacs-redisplay--ellipsis-end
 emacs-redisplay--ellipsis-hidden-p

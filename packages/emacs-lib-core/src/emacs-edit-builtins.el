@@ -3836,28 +3836,9 @@ Host Emacs keeps its own commands.  Editor semantics remain in this module."
       (signal 'wrong-number-of-arguments (list '(1 . 5) (length args))))
     (apply emacs-edit-builtins--native-match-substitute-replacement args)))
 
-(unless (fboundp 'insert-buffer)
-(defun insert-buffer (buffer)
-  "Insert after point the contents of BUFFER.
-Puts mark after the inserted text.
-BUFFER may be a buffer or a buffer name."
-  (declare (interactive-only insert-buffer-substring))
-  (interactive
-   (list
-    (progn
-      (barf-if-buffer-read-only)
-      (read-buffer "Insert buffer: "
-		   (if (eq (selected-window) (next-window))
-		       (other-buffer (current-buffer))
-		     (window-buffer (next-window)))
-		   t))))
-  (push-mark
-   (save-excursion
-     (insert-buffer-substring (get-buffer buffer))
-     (point)))
-  nil)
-)
+(provide 'emacs-edit-builtins)
 
+(provide 'emacs-edit-builtins)
 
 (provide 'emacs-edit-builtins)
 

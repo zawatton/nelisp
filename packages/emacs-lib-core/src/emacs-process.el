@@ -2024,6 +2024,8 @@ Return nil for none, t for both, or the side that gets a pipe instead
 
 (defun emacs-process-set-process-filter (process filter)
   "Install FILTER as PROCESS's stdout/stderr callback."
+  ;; process.c: a nil argument selects, and returns, the default.
+  (prog1 (or filter 'internal-default-process-filter)
   (cond
    ((emacs-process--fallback-process-p process)
     (aset process 6 filter)
@@ -2034,12 +2036,13 @@ Return nil for none, t for both, or the side that gets a pipe instead
     ;; fires the sentinel; keep it in step so the old value is not used.
     (when (and (fboundp 'process-put) (not (emacs-process--core-owned-p process)))
       (condition-case nil (process-put process :filter filter) (error nil)))
-    ;; GNU returns the function now installed, the default one for nil.
-    (or filter #'internal-default-process-filter))
-   (t (emacs-process--delegate 'set-process-filter (list process filter)))))
+    filter)
+   (t (emacs-process--delegate 'set-process-filter (list process filter))))))
 
 (defun emacs-process-set-process-sentinel (process sentinel)
   "Install SENTINEL as PROCESS's lifecycle callback."
+  ;; process.c: a nil argument selects, and returns, the default.
+  (prog1 (or sentinel 'internal-default-process-sentinel)
   (cond
    ((emacs-process--fallback-process-p process)
     (aset process 7 sentinel)
@@ -2050,10 +2053,9 @@ Return nil for none, t for both, or the side that gets a pipe instead
     ;; fires the sentinel; keep it in step so the old value is not used.
     (when (and (fboundp 'process-put) (not (emacs-process--core-owned-p process)))
       (condition-case nil (process-put process :sentinel sentinel) (error nil)))
-    ;; GNU returns the function now installed, the default one for nil.
-    (or sentinel #'internal-default-process-sentinel))
+    sentinel)
    (t (emacs-process--delegate 'set-process-sentinel
-                               (list process sentinel)))))
+                               (list process sentinel))))))
 
 (defun emacs-process-dispatch-pending (&optional process just-this-one adaptive-general-wait)
   "Dispatch pending process/network output and status without waiting.

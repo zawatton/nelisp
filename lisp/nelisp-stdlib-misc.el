@@ -2728,21 +2728,6 @@ this definition)."
 ;; Emacs, where `rx' is preloaded.  See vendor/README.md.
 
 
-(defvar nelisp-stdlib-misc--add-hook-implementation (symbol-function 'add-hook))
-(defvar nelisp-stdlib-misc--remove-hook-implementation (symbol-function 'remove-hook))
-(defun add-hook (&rest arguments)
-  "Add to the value of HOOK the function FUNCTION."
-  (unless (<= 2 (length arguments) 4)
-    (signal 'wrong-number-of-arguments
-            (list '(2 . 4) (length arguments))))
-  (apply nelisp-stdlib-misc--add-hook-implementation arguments))
-(defun remove-hook (&rest arguments)
-  "Remove from the value of HOOK the function FUNCTION."
-  (unless (<= 2 (length arguments) 3)
-    (signal 'wrong-number-of-arguments
-            (list '(2 . 3) (length arguments))))
-  (apply nelisp-stdlib-misc--remove-hook-implementation arguments))
-
 (defvar nelisp-stdlib-misc--provided-mode-derived-implementation
   (symbol-function 'provided-mode-derived-p))
 (defun provided-mode-derived-p (&rest arguments)
@@ -2750,13 +2735,3 @@ this definition)."
   (unless arguments
     (signal 'wrong-number-of-arguments (list '(1 . 2) 0)))
   (apply nelisp-stdlib-misc--provided-mode-derived-implementation arguments))
-
-(defvar nelisp-stdlib-misc--substitute-command-keys-implementation
-  (symbol-function 'substitute-command-keys))
-(fmakunbound 'substitute-command-keys)
-(defun substitute-command-keys (&rest arguments)
-  "Substitute key references in STRING."
-  (unless (<= 1 (length arguments) 3)
-    (signal 'wrong-number-of-arguments
-            (list '(1 . 3) (length arguments))))
-  (apply nelisp-stdlib-misc--substitute-command-keys-implementation arguments))

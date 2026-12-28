@@ -308,55 +308,18 @@ set-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as 
 remove-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-rem, which the native entry calls when it declines.
 remove-list-of-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-rml, which the native entry calls when it declines.
 add-face-text-property	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-fac, which the native entry calls when it declines.
-nelisp-module-w32--export	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-nelisp-module-w32--load-library	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-nelisp-module-w32--map	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-nelisp-module-w32--page	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-nelisp-module-w32--protect-code	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-nelisp-module-w32--common-code	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-nelisp-module-w32--kernel	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-nelisp-module-w32--thread-id	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-nelisp-module-w32--unmap	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-nemacs-main--selected-window-buffer	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-gnus	r190: deleted on purpose (ce142b7e6): the facade shadowed GNU gnus.el
-emacs-cc-composite-1--at	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
-emacs-cc-composite-1--details	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
-emacs-cc-decompress-1--check-parse-region	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
-libxml-parse-html-region	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
-libxml-parse-xml-region	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
-nelisp--prelude-after-load	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
-zlib-decompress-region	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
+nelisp-module-w32--export	Windows-only module path: never runs on this build.
+nelisp-module-w32--load-library	Windows-only module path: never runs on this build.
+nelisp-module-w32--map	Windows-only module path: never runs on this build.
+nelisp-module-w32--page	Windows-only module path: never runs on this build.
+nelisp-module-w32--protect-code	Windows-only module path: never runs on this build.
+nelisp-module-w32--common-code	Windows-only module path: never runs on this build.
+nelisp-module-w32--kernel	Windows-only module path: never runs on this build.
+nelisp-module-w32--thread-id	Windows-only module path: never runs on this build.
+nelisp-module-w32--unmap	Windows-only module path: never runs on this build.
+nemacs-main--selected-window-buffer	Called once by a top-level startup form, not on a repeated path.
+gnus	r190a: deleted on purpose (ce142b7e6): the facade shadowed GNU gnus.el
 nelisp--tp-cut-end	r191a: new helper of the text-property END-cut repair (2a8a493f6); byte code by default.
-emacs-buffer--native-buffer-string-around	Removed when buffer-string property copying moved into the existing owner; no remaining callers or native row.
-add-hook	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-buffer-match-p	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-clone-indirect-buffer	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-cc-ccl-1--well-formed-p	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-cc-macros-1--run-safe-hooks	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-cc-macros-1--safe-remove-hook-function	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-cc-macros-1--safe-run-hook-function	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-cc-macros-1--safe-run-hook-value	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-help--function-arglist-arity-advice	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-pcase--overriding-macroexpander	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-process-builtins--call-shell-region-arity-advice	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-process-builtins--partition-arity-advice	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-process-builtins--process-file-shell-command-arity-advice	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-special-buffers--buffer-for-log	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-string--towlower	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-syntax-table--properties-in-p	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-emacs-syntax-table--run-after	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-insert-buffer	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-key-description	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-match-buffers	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-nelisp--composed-string-width	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-nelisp-net--received	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-princ	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-process-command	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-provided-mode-derived-p	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-remove-hook	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-set-buffer-major-mode	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-substitute-command-keys	r190: new or changed callee from a merged lane (arity wrapper or new helper); runs interpreted, cost not measured (no build in this job)
-define-derived-mode	Byte code in the image where r189 had an FX record; the cell holds no source closure.
 nelisp--insert-file-contents-check	r191a: runs once per file read, before the read; same check as the prelude caller of 424d7bd48.
 nelisp--cc03-collect-runs	deleted; r189 never had it (43bde707a undone by e254f9ed9, rows ind3k and indreg2x)
 cdl-get-file	deleted; emacs -Q of GNU 31.1 does not define it (obsolete/cdl.el is not preloaded)
@@ -365,3 +328,11 @@ pcase--get-macroexpander	r190a: GNU's byte code inside a wrapper (277affeec), so
 nemacs-main--watch-hangup	r190a: called once when a terminal session starts (4608e5ab8)
 emacs-cc-inotify-1--drain	deleted; replaced by the merged file notification lane; its parts (--parse, --event) are native
 emacs-cc-editfns-2--validate-region	r191: argument check of the region primitives (09a2d836a); once per command, as GNU validate_region
+nelisp--insert-file-contents-range	called only on the no-image load path; measured 0 calls in the baked image (reinit and two insert-file-contents)
+nelisp--primitive-wrapper	called only while the image is built; measured 0 calls in the baked image (reinit and two insert-file-contents)
+emacs-cc-composite-1--at	measured against r191a (tier-check 2026-12-28): byte code in both, not slower than the release before
+emacs-cc-composite-1--details	measured against r191a (tier-check 2026-12-28): byte code in both, not slower than the release before
+emacs-cc-decompress-1--check-parse-region	measured against r191a (tier-check 2026-12-28): byte code in both, not slower than the release before
+libxml-parse-html-region	measured against r191a (tier-check 2026-12-28): byte code in both, not slower than the release before
+libxml-parse-xml-region	measured against r191a (tier-check 2026-12-28): byte code in both, not slower than the release before
+zlib-decompress-region	measured against r191a (tier-check 2026-12-28): byte code in both, not slower than the release before

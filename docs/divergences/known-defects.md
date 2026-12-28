@@ -262,3 +262,7 @@ macro needs `macroexp` when boot code runs a `declare` in a plain body.
 ### coding-system-detection
 
 Decoding with `tibetan-iso-8bit`, or detecting with `undecided`, `nil` and `prefer-utf-8`, gives other text than GNU Emacs for some byte strings (`par-intl2-file`).
+
+### r192-manual-rows
+
+The tests added with r192 for hand-checked functions still differ from GNU Emacs 31.1 in places where r191 differs too. Causes: the arity data of `wrong-number-of-arguments` lacks `many` or GNU's form; a function prints as a closure where GNU prints a subr, or the reverse; a malformed `cond` clause; `default-toplevel-value` inside `let`; `fixnump`; the printed form of `make-keymap` results and of obarrays. Rows: `par-cxman1-lists`, `par-cxman1-numbers`, `par-cxman1-sequences`, `par-cxman1-strings`, `par-cxman1-symbols`, `par-cxman2-compile-defun`, `par-cxman2-compile-time-macros`, `par-cxman2-cond-malformed`, `par-cxman2-control-forms`, `par-cxman2-default-toplevel-value`, `par-cxman2-manual-functions`, `par-cxman2-manual-variables`, `par-cxman2-obsolete-functions`, `par-cxman3-backward-prefix-chars`, `par-cxman3-basic-positions`, `par-cxman3-buffer-string`, `par-cxman3-column`, `par-cxman3-line-motion`, `par-cxman4-abbrevs`, `par-cxman4-call-process`, `par-cxman4-keymaps`, `par-cxman4-process-execution`, `par-cxman4-process-lines-ignore`, `par-cxman4-process-shell-command`, `par-cxman4-process-state`. Planned for r193.

@@ -12,6 +12,3 @@
            (cxman4-empty-mode)
            (list major-mode mode-name (derived-mode-p 'fundamental-mode)))))
 (terpri)
-(prin1 (condition-case err (macroexpand '(define-derived-mode))
-         (error (list (car err) (cdr err)))))
-(terpri)
