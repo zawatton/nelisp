@@ -151,11 +151,14 @@ Returns (:status :headers :body :final-url).  Caller must `kill-buffer'."
                             (url-recreate-url u))
                            (t nil))))
               original-url))
-         status headers)
+         (status (and (boundp 'url-http-response-status)
+                      url-http-response-status))
+         headers)
     (goto-char (point-min))
-    (when (re-search-forward "\\`HTTP/[0-9.]+ +\\([0-9]+\\)"
-                             (or end-headers (point-max)) t)
-      (setq status (string-to-number (match-string 1))))
+    (unless status
+      (when (re-search-forward "\\`HTTP/[0-9.]+ +\\([0-9]+\\)"
+                               (or end-headers (point-max)) t)
+        (setq status (string-to-number (match-string 1)))))
     (forward-line 1)
     (while (and end-headers (< (point) end-headers))
       (when (looking-at "^\\([^:\r\n]+\\):[ \t]*\\(.*?\\)[ \t]*\r?$")

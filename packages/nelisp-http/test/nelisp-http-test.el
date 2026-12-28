@@ -538,6 +538,7 @@ so the http cache + robots namespaces start empty for each test."
     (with-current-buffer buffer
       (set-buffer-multibyte nil)
       (insert "HTTP/1.1 200 OK\r\nContent-Length: 256\r\n\r\n")
+      (setq-local url-http-response-status 200)
       (setq-local url-http-end-of-headers (copy-marker (point)))
       (setq-local url-http-target-url url)
       (insert nelisp-http-test--cxnet1-body))
