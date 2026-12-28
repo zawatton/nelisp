@@ -23,9 +23,11 @@
   (unwind-protect
       (progn
         (setq p1 (make-process :name "cxnet1-one" :buffer nil :noquery t
+                               :connection-type 'pipe
                                :command '("/bin/sh" "-c" "sleep 0.05; printf one")
                                :filter (lambda (_p s) (setq one (concat one s))))
               p2 (make-process :name "cxnet1-two" :buffer nil :noquery t
+                               :connection-type 'pipe
                                :command '("/bin/sh" "-c" "sleep 0.2; printf two")
                                :filter (lambda (_p s) (setq two (concat two s)))))
         (accept-process-output p1 1 nil t)
