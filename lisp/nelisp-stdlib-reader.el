@@ -87,7 +87,7 @@
 (defun nelisp--read-tok-whitespace-p (c)
   "Match `is_whitespace': space / tab / LF / CR / VT (11) / FF (12)."
   (or (eq c ?\s) (eq c ?\t) (eq c ?\n) (eq c ?\r)
-      (eq c 11) (eq c 12)))
+      (eq c 11) (eq c 12) (eq c 160)))
 
 (defun nelisp--read-tok-atom-terminator-p (c)
   "Match `is_atom_terminator'."
