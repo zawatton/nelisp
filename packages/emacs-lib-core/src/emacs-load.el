@@ -1481,7 +1481,8 @@ per-form evaluator; names containing `load' are not dependency tokens."
      ;; loaders drops its text properties, `read-from-string' keeps them.
      ;; A source expanded eagerly as a whole goes there as well: the native
      ;; one-shot evaluator expands only its loop forms eagerly.
-     ((or emacs-load--eager-all
+     ((or (and emacs-load--eager-all
+               (not (and emacs-load-eager-expansion emacs-load--eager-loops)))
           (emacs-load--artifact-string-search "#(\"" source 0))
       #'emacs-load--eval-source-with-shorthands)
      ((or (not (fboundp 'nelisp--eval-source-string))
@@ -4616,16 +4617,20 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                    " (pop nelisp--cc-replay-file-stack))"))))
         ;; Start with this file's history selected so GNU Lisp can push
         ;; directly onto current-load-list from the first form.
-        (let* ((emacs-load--eager-all
-                (and (fboundp 'internal-macroexpand-for-load)
-                     (emacs-load--load-context-source-p source)
-                     t))
-               (emacs-load--eager-loops
+        (let* ((emacs-load--eager-loops
                 (and (fboundp 'nelisp--load-loop-form-p)
                      (fboundp 'internal-macroexpand-for-load)
                      ;; Shorthands can change the parsed head's spelling.
                      (if (or emacs-load-eager-expansion read-symbol-shorthands) t
                        (nelisp--load-loop-form-p source t))))
+               ;; A session already expanding every form need not scan the
+               ;; source for macros that require load-time expansion.  The
+               ;; selective scan is still needed while baking an image.
+               (emacs-load--eager-all
+                (or (and emacs-load-eager-expansion emacs-load--eager-loops)
+                    (and (fboundp 'internal-macroexpand-for-load)
+                         (emacs-load--load-context-source-p source)
+                         t)))
                (loader (if read-symbol-shorthands
                           #'emacs-load--eval-source-with-shorthands
                         (nelisp--load-source-loader source)))

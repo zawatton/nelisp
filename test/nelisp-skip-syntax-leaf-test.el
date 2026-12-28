@@ -22,7 +22,7 @@
     (eval (read (current-buffer)) t)))
 
 (defconst nss--functions
-  '(nl_ss_letter nl_ss_spec nl_ss_member nl_ss_kind nl_ss_match nl_ss_scan
+  '(nl_ss_letter nl_ss_spec nl_ss_member nl_ss_kind nl_ss_ascii_ref nl_ss_match nl_ss_scan
     nl_ss_bounds nl_ss_props nl_ss_ready nl_skip_syntax
     nl_ss_designator nl_ss_char_syntax nl_ss_char_at nl_ss_after))
 
@@ -38,7 +38,7 @@
 (defun nss--tag (word)
   (let ((value (gethash word nss--values)))
     (cond ((consp value) 7) ((char-table-p value) 8)
-          (value 4)
+          (value 4) ((= (logand word 3) 1) 2)
           ((gethash word nsk--strings) (if (nth 2 (gethash word nsk--strings)) 14 5))
           (t 0))))
 
@@ -62,6 +62,8 @@
     (let ((nss--values (make-hash-table :test #'eql)))
       (cl-letf (((symbol-function 'nl_val_tag) #'nss--tag)
                 ((symbol-function 'nk_chars_syntax_code) #'nss--code)
+                ((symbol-function 'bf_nemacs_char_table_owned_vector_p) (lambda (_) 0))
+                ((symbol-function 'nl_word_payload) (lambda (word) (ash word -2)))
                 ((symbol-function 'nk_chars_table_ref)
                  (lambda (table c _env)
                    (nss--word (aref (if (= table 99) (syntax-table) (gethash table nss--values)) c))))
@@ -126,6 +128,46 @@
          (kill-buffer buffer)))
      (should (> cases 1300))
      (should-not (last failures 5)))))
+
+(ert-deftest nss-ascii-parents-are-validated-once-per-scan ()
+  (nss--with
+   (let* ((child (nss--word 'child))
+          (parent (nss--word 'parent))
+          (replacement (nss--word 'replacement))
+          (word (nss--word '(2)))
+          (punct (nss--word '(1)))
+          (child-slots (make-vector 128 3))
+          (parent-slots (make-vector 128 word))
+          (replacement-slots (make-vector 128 punct))
+          (current-parent parent)
+          (reads 0)
+          (ctx (alloc-bytes 360 8)))
+     (cl-letf (((symbol-function 'bf_nemacs_char_table_owned_vector_p)
+                (lambda (_) 1))
+               ((symbol-function 'nl_lct_owner_state)
+                (lambda (table) (cl-incf reads) table))
+               ((symbol-function 'nl_record_slot_word) (lambda (state _) state))
+               ((symbol-function 'nl_lct_node_contents) (lambda (node _ _) node))
+               ((symbol-function 'nl_vector_slot_word)
+                (lambda (table slot)
+                  (pcase slot
+                    (2 3)
+                    (3 (if (= table child) current-parent 3))
+                    (_ (aref (cond ((= table child) child-slots)
+                                   ((= table parent) parent-slots)
+                                   (t replacement-slots)) slot))))))
+       (ptr-write-u64 ctx 96 0)
+       (should (= (nl_ss_ascii_ref ctx child ?a 0 0) word))
+       (should (= (nl_ss_ascii_ref ctx child ?b 0 0) word))
+       (should (= reads 2))
+       (aset child-slots ?a punct)
+       (aset parent-slots ?b punct)
+       (ptr-write-u64 ctx 96 0)
+       (should (= (nl_ss_ascii_ref ctx child ?a 0 0) punct))
+       (should (= (nl_ss_ascii_ref ctx child ?b 0 0) punct))
+       (setq current-parent replacement)
+       (ptr-write-u64 ctx 96 0)
+       (should (= (nl_ss_ascii_ref ctx child ?c 0 0) punct))))))
 
 ;; Before the scan enters text that `syntax-propertize-function' has not seen,
 ;; the leaf leaves everything to the Lisp reference.
