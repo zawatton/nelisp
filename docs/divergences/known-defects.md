@@ -252,13 +252,6 @@ adds a variable lookup to a hot path and needs numbers first.
 eval_sub binds `macroexp--dynvars` to the local declarations while it expands a
 macro; `nl_cons_macro_apply_eval_w` binds only `lexical-binding`.
 
-### stray-declare-is-silent
-
-GNU's `declare` (subr.el) warns "Stray `declare' form" when it is evaluated or
-compiled. Here two no-op stand-ins define it (emacs-eval.el and
-emacs-network-syscall-shim.el, the latter without an `fboundp` guard). GNU's
-macro needs `macroexp` when boot code runs a `declare` in a plain body.
-
 ### builtin-headed-list-prints-as-subr
 
 `(prin1-to-string '(builtin a . b))` is `"(builtin a . b)"` in GNU Emacs and `"#<subr a>"` in NeLisp (`par-builtin-list`).
