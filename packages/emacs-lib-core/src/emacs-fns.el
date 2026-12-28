@@ -359,8 +359,7 @@ branch, `load-file' being a builtin there."
            (noerror nil)
            (t (error "Cannot open load file: %S" feature)))))))
 
-
-(defun require (feature &optional filename noerror)
+  (defun require (feature &optional filename noerror)
     "Load FEATURE through `load-path' unless it is already provided.
 FILENAME and NOERROR follow the common Emacs `require' surface used by
 batch tests and local runtime modules."
