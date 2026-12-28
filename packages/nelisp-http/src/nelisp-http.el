@@ -325,9 +325,35 @@ Returns (:status :headers :body :final-url) or signals a redacted error."
               (let ((resp (nelisp-http--parse-response url)))
                 (unless (plist-get resp :status)
                   (error "nelisp-http: malformed response"))
+                (nelisp-http--check-complete (plist-get resp :status))
                 resp))
           (error (error "nelisp-http: invalid HTTP response")))
       (when (buffer-live-p buf) (kill-buffer buf)))))
+
+(defvar url-http-end-of-headers)
+(defvar url-http-content-length)
+(defvar url-http-method)
+
+(defun nelisp-http--check-complete (status)
+  "Signal an error if the current buffer lacks part of its Content-Length.
+url.el hands over what it has when the connection ends early, also when
+it ends because the process was deleted.  STATUS is the response status.
+A compressed body is not counted: url.el may have expanded it."
+  (when (and (boundp 'url-http-content-length)
+             (integerp url-http-content-length)
+             (boundp 'url-http-end-of-headers)
+             url-http-end-of-headers
+             (not (equal url-http-method "HEAD"))
+             (not (memq status '(204 304))))
+    (save-excursion
+      (goto-char (point-min))
+      (unless (let ((case-fold-search t))
+                (re-search-forward "^content-encoding:" url-http-end-of-headers t))
+        ;; The blank line after the headers is one character, or two.
+        (goto-char url-http-end-of-headers)
+        (skip-chars-forward "\r\n" (+ (point) 2))
+        (when (< (- (point-max) (point)) url-http-content-length)
+          (error "nelisp-http: truncated response"))))))
 
 (cl-defstruct nelisp-http-async-handle
   url callback process buffer timer completed)
@@ -353,6 +379,10 @@ Returns (:status :headers :body :final-url) or signals a redacted error."
     ;; one before it in `url-redirect-buffer'.
     (while (buffer-live-p buffer)
       (let ((next (buffer-local-value 'url-redirect-buffer buffer)))
+        ;; The response buffer may still have a connection, which
+        ;; `kill-buffer' would ask the user about.
+        (let ((process (get-buffer-process buffer)))
+          (when process (delete-process process)))
         (kill-buffer buffer)
         (setq buffer next)))
     (setf (nelisp-http-async-handle-buffer handle) nil)))
@@ -368,7 +398,9 @@ Returns (:status :headers :body :final-url) or signals a redacted error."
                    (nelisp-http--parse-response
                     (nelisp-http-async-handle-url handle))))
               (if (plist-get response :status)
-                  (nelisp-http--async-deliver handle response nil)
+                  (progn
+                    (nelisp-http--check-complete (plist-get response :status))
+                    (nelisp-http--async-deliver handle response nil))
                 (nelisp-http--async-deliver
                  handle nil '(error "nelisp-http: invalid HTTP response"))))
           (error
