@@ -731,12 +731,34 @@
                     (nl_capture_local_names_w (nl_cons_cdr_word names) word roots 0)))))))
         (if (= lmode 2) 0 acc))))
 
-    (defun nl_capture_local_declarations_w (frame acc roots)
-      (let* ((names (nelisp_frame_local_names frame)))
-        (if (= names 0) acc
-          (nl_capture_local_names_w names acc roots
-            (if (= (nl_capture_local_names_w names acc roots 2) 1) 3 0)))))
+    (defun nl_capture_local_declarations_w (frame acc roots filtered filter)
+      (let ((names (nelisp_frame_local_names frame)))
+	(if (= names 0) acc
+	  (if (and (= filtered 1) (= (nl_val_tag acc) 7))
+              (let* ((mode (if (= (nl_capture_local_names_w names acc roots 2) 1) 3 0))
+                     (all-names (nl_capture_local_names_w names 3 roots mode)))
+		(seq
+		 (nl_capture_root_set_word roots 0 acc)
+		 (nl_capture_local_names_filtered_w all-names acc filter roots)))
+            (nl_capture_local_names_w names acc roots
+				      (if (= (nl_capture_local_names_w names acc roots 2) 1) 3 0))))))
 
+    ;; Keep only local dynamic declarations named by the body free-variable filter.
+    ;; Keep only free non-special local declarations when lexical cells were captured.
+    (defun nl_capture_local_names_filtered_w (names acc filter roots)
+      (if (= (nl_val_tag names) 7)
+          (let* ((item (nl_cons_car_word names))
+                 (tail (nl_capture_local_names_filtered_w
+                        (nl_cons_cdr_word names) acc filter roots)))
+            (if (= (nl_val_tag item) 7)
+                (nl_capture_local_names_filtered_w item tail filter roots)
+              (if (and (= (nl_capture_filter_contains filter item) 1)
+                       (or (= (nl_so_p item) 0)
+                           (= (logand (heap-read-u64 (- item 6) 0) 16384) 0)))
+                  (let* ((word (nelisp_cons_construct_w item tail 0)))
+                    (seq (nl_capture_root_set_word roots 0 word) word))
+                tail)))
+        acc))
     (defun nelisp_frame_scope_mark (frames-ptr)
       (let* ((depth (sar (nelisp_frame_slot_raw_word frames-ptr 1) 2)))
         (if (> depth 0)
@@ -1123,10 +1145,11 @@
 
     (defun nl_capture_walk_frames_w (backing i acc filtered filter roots)
       (if (< i 0) acc
-        (let* ((frame (nl_vector_slot_word backing i))
+	(let* ((frame (nl_vector_slot_word backing i))
                (captured (nl_capture_walk_frame_w frame acc filtered filter roots))
-               (with-names (nl_capture_local_declarations_w frame captured roots)))
-          (if (= (nelisp_frame_scope_boundary_p frame) 1) with-names
+               (with-names
+		(nl_capture_local_declarations_w frame captured roots filtered filter)))
+	  (if (= (nelisp_frame_scope_boundary_p frame) 1) with-names
             (nl_capture_walk_frames_w backing (- i 1) with-names filtered filter roots)))))
 
     (defun nl_capture_walk_frames_rooted_w (backing i filtered filter env)
