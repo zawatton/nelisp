@@ -539,3 +539,7 @@ nelisp--package-initialize-preserve-match-data
 nelisp--read-color-preserve-match-data
 nelisp--tabulated-list-command-preserve-match-data
 nelisp--timeclock-command-preserve-match-data
+emacs-help--find-object-source-file
+emacs-help--normalize-bootstrap-symbol-file
+nemacs-loadup--ensure-global-menu-items
+nemacs-loadup--restore-gnu-source-history

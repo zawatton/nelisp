@@ -237,6 +237,89 @@ KIND is either `function' or `variable'."
         doc
       "Not documented.")))
 
+(defun emacs-help--normalize-bootstrap-symbol-file (original symbol &rest arguments)
+  "Resolve virtual bootstrap paths returned by ORIGINAL for SYMBOL."
+  (let ((file (apply original symbol arguments)))
+    (if (and (stringp file)
+             (string-match "nemacs-bootstrap\\.el\\.bytecode/\\(.+\\)\\'" file))
+        (let* ((relative (match-string 1 file))
+               (library (file-name-sans-extension
+                         (file-name-nondirectory relative))))
+          (or (locate-library library) file))
+      file)))
+
+(advice-add 'symbol-file :around #'emacs-help--normalize-bootstrap-symbol-file)
+
+(defconst emacs-help--gnu-source-file-map
+  '(
+    (default defface "faces.el")
+    (bookmark-locate defun "bookmark.el")
+    (fundamental-mode defun "simple.el")
+    (command-apropos defun "apropos.el")
+    (display-time-world defun "time.el")
+    (ebuffers3 defun "ediff.el")
+    (ediff-merge-with-ancestor defun "ediff.el")
+    (edit-bookmarks defun "bookmark.el")
+    (epatch defun "ediff.el")
+    (gnus-batch-kill defun "gnus-kill.el")
+    (kmacro-end-call-mouse defun "kmacro.el")
+    (kmacro-exec-ring-item defun "kmacro.el")
+    (list-bookmarks defun "bookmark.el")
+    (pcomplete/dir defun "pcmpl-unix.el")
+    (pcomplete/vdir defun "pcmpl-unix.el")
+    (pop-tag-mark defun "etags.el")
+    (run-lua defun "lua-mode.el")
+    (shell-script-mode defun "sh-script.el")
+    (tumme defun "image-dired.el")
+    (argv defvar "startup.el")
+    (cache-long-line-scans defvar "files.el")
+    (eldoc-documentation-function defvar "eldoc.el")
+    (emacs-bzr-version defvar "version.el")
+    (even-window-heights defvar "window.el")
+    (find-file-hooks defvar "files.el")
+    (help-enable-auto-load defvar "help.el")
+    (indicate-unused-lines defvar "simple.el")
+    (inhibit-nul-byte-detection defvar "subr.el")
+    (inhibit-splash-screen defvar "startup.el")
+    (inhibit-startup-message defvar "startup.el")
+    (isearch-lazy-highlight-word defvar "isearch.el")
+    (isearch-new-word defvar "isearch.el")
+    (isearch-word defvar "isearch.el")
+    (lisp-font-lock-keywords defvar "lisp-mode.el")
+    (lisp-font-lock-keywords-1 defvar "lisp-mode.el")
+    (lisp-font-lock-keywords-2 defvar "lisp-mode.el")
+    (uniquify-after-kill-buffer-p defvar "uniquify.el")
+    (uniquify-trailing-separator-p defvar "uniquify.el")
+    (write-contents-hooks defvar "files.el")
+    (write-file-hooks defvar "files.el")
+    (x-select-enable-clipboard defvar "select.el")
+    (x-select-enable-primary defvar "select.el"))
+  "GNU 31.1 source file names missing from runtime bootstrap load history.")
+
+(defun emacs-help--find-object-source-file (original object type &optional also-c-source)
+  "Prefer GNU source-map entries, falling back to ORIGINAL."
+  (let* ((entry (assq object emacs-help--gnu-source-file-map))
+         (mapped
+          (when (and entry (eq type (cadr entry)))
+            (let* ((library (file-name-sans-extension (caddr entry)))
+                   (compiled (locate-library library))
+                   (source (and compiled
+                                (expand-file-name (caddr entry)
+                                                  (file-name-directory compiled)))))
+              (if (and source (file-readable-p source)) source compiled)))))
+    (or mapped
+        (let ((file (funcall original object type also-c-source)))
+          ;; The runtime's generated C-variable declarations look like Lisp
+          ;; definitions to `symbol-file'; GNU reports these variables as C.
+          (if (and (eq type 'defvar)
+                   (stringp file)
+                   (string-match-p "\\(?:\\`\\|/\\)emacs-c-vars-gnu\\.elc?\\'" file))
+              'C-source
+            file)))))
+
+(advice-add 'find-lisp-object-file-name :around
+            #'emacs-help--find-object-source-file)
+
 (defun emacs-help--symbol-file (symbol kind)
   "Return a source-file string for SYMBOL of KIND, or nil."
   (when (fboundp 'symbol-file)
@@ -1412,6 +1495,48 @@ STATIC-COMMAND, when non-nil, is rendered through
                   help-fns-describe-variable-functions))
     (advice-add 'help-fns--first-release-override
                 :after-until #'emacs-help--first-release)))
+(when (fboundp 'nelisp--write-stdout-bytes)
+  (defun emacs-help--encode-emacs-internal (original string coding &rest args)
+    "Use the runtime's no-conversion encoder for GNU's internal coding name."
+    (apply original string
+           (if (eq coding 'emacs-internal) 'no-conversion coding)
+           args))
+  (advice-add 'encode-coding-string :around
+              #'emacs-help--encode-emacs-internal))
+
+
+(when (fboundp 'nelisp--write-stdout-bytes)
+  (defun emacs-help--default-fontset-attribute (original face attribute &rest args)
+    "Match GNU's nil result for an unspecified default face fontset."
+    (let ((value (apply original face attribute args)))
+      (if (and (eq face 'default) (eq attribute :fontset)
+               (eq value 'unspecified))
+          nil
+        value)))
+  (advice-add 'face-attribute :around
+              #'emacs-help--default-fontset-attribute))
+
+(when (and (fboundp 'nelisp--write-stdout-bytes)
+           (boundp 'lisp-directory)
+           (not lisp-directory))
+  (let ((apropos-file (locate-library "apropos")))
+    (when apropos-file
+      (setq lisp-directory (file-name-directory apropos-file)))))
+
+(when (fboundp 'nelisp--write-stdout-bytes)
+  (defun emacs-help--first-release-from-gnu-news (original symbol)
+    "Use staged GNU NEWS files when runtime data has no NEWS index."
+    (let* ((source-root (getenv "GNU_SRC"))
+           (news-directory (and source-root
+                                (expand-file-name "etc" source-root)))
+           (data-directory
+            (if (and news-directory
+                     (file-readable-p (expand-file-name "NEWS.18" news-directory)))
+                news-directory data-directory)))
+      (funcall original symbol)))
+  (with-eval-after-load 'help-fns
+    (advice-add 'help-fns--first-release :around
+                #'emacs-help--first-release-from-gnu-news)))
 
 (provide 'emacs-help)
 
