@@ -249,6 +249,10 @@ nil here (also through `function-get`), so a top-level `function-put` does not
 reach macro expansion during `byte-compile-file`. `get` is native; the fix
 adds a variable lookup to a hot path and needs numbers first.
 
+Cause: NeLisp's native get path reads only SYMBOL's stored plist; GNU fns.c:Fget checks overriding-plist-environment first.
+Function: the primitive get (GNU owner Fget in src/fns.c).
+Proposed design: add a fast inactive-state test and consult the override environment only when active, with instruction-count measurements before landing. The unconditional dynamic-variable lookup is on a hot path, so this remains an owner design decision.
+
 ### eval-does-not-bind-macroexp-dynvars
 
 `(eval '(progn (defvar v) (eval-and-compile (defun f () (bound-and-true-p v))
