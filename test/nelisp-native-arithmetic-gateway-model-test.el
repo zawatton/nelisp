@@ -17,6 +17,8 @@
               (equal form '(= args 0))) nil)
         ((and (getenv "NELISP_ARITHMETIC_PENDING_MUTANT")
               (equal form '(ptr-write-u64 (+ base 16) 0 0))) 0)
+        ((eq (car form) 'shl)
+         (cons 'ash (mapcar #'nelisp-arithmetic-test--lower (cdr form))))
         ((eq (car form) 'seq)
          (cons 'progn (mapcar #'nelisp-arithmetic-test--lower (cdr form))))
         ((eq (car form) 'data-addr) 900)

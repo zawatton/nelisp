@@ -1,5 +1,5 @@
 Files: 206.  Tests selected: GNU 3949, here 3948.
-Passing on GNU: 3862.  Of these passing here: 3729.
+Passing on GNU: 3862.  Of these passing here: 3756.
 
 | file | GNU tests | GNU passed | GNU failed | GNU skipped | GNU xfail | GNU problem | here tests | here passed | here failed | here skipped | here xfail | here problem | GNU-passing passed here |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -68,14 +68,14 @@ Passing on GNU: 3862.  Of these passing here: 3729.
 | lisp/isearch-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
 | lisp/jit-lock-tests.el | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/json-tests.el | 59 | 59 | 0 | 0 | 0 |  | 59 | 58 | 1 | 0 | 0 |  | 58 |
-| lisp/jsonrpc-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 7 | 1 | 0 | 0 |  | 7 |
-| lisp/kmacro-tests.el | 58 | 50 | 0 | 1 | 7 |  | 58 | 40 | 10 | 1 | 7 |  | 40 |
+| lisp/jsonrpc-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 8 | 0 | 0 | 0 |  | 8 |
+| lisp/kmacro-tests.el | 58 | 50 | 0 | 1 | 7 |  | 58 | 49 | 1 | 1 | 7 |  | 49 |
 | lisp/loadhist-tests.el | 10 | 10 | 0 | 0 | 0 |  | 10 | 9 | 1 | 0 | 0 |  | 9 |
 | lisp/lpr-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
 | lisp/ls-lisp-tests.el | 5 | 3 | 2 | 0 | 0 |  | 5 | 3 | 2 | 0 | 0 |  | 3 |
 | lisp/man-tests.el | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
 | lisp/md4-tests.el | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
-| lisp/minibuffer-tests.el | 52 | 52 | 0 | 0 | 0 |  | 52 | 43 | 9 | 0 | 0 |  | 43 |
+| lisp/minibuffer-tests.el | 52 | 52 | 0 | 0 | 0 |  | 52 | 48 | 4 | 0 | 0 |  | 48 |
 | lisp/misc-tests.el | 13 | 13 | 0 | 0 | 0 |  | 13 | 13 | 0 | 0 | 0 |  | 13 |
 | lisp/mouse-tests.el | 6 | 5 | 0 | 1 | 0 |  | 6 | 1 | 4 | 1 | 0 |  | 1 |
 | lisp/mwheel-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
@@ -137,7 +137,7 @@ Passing on GNU: 3862.  Of these passing here: 3729.
 | lisp/calendar/icalendar-ast-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
 | lisp/calendar/icalendar-parser-tests.el | 229 | 229 | 0 | 0 | 0 |  | 229 | 229 | 0 | 0 | 0 |  | 229 |
 | lisp/calendar/icalendar-recur-tests.el | 66 | 66 | 0 | 0 | 0 |  | 66 | 66 | 0 | 0 | 0 |  | 66 |
-| lisp/calendar/icalendar-tests.el | 42 | 42 | 0 | 0 | 0 |  | 42 | 32 | 10 | 0 | 0 |  | 32 |
+| lisp/calendar/icalendar-tests.el | 42 | 42 | 0 | 0 | 0 |  | 42 | 42 | 0 | 0 | 0 |  | 42 |
 | lisp/calendar/iso8601-tests.el | 21 | 21 | 0 | 0 | 0 |  | 21 | 21 | 0 | 0 | 0 |  | 21 |
 | lisp/calendar/lunar-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
 | lisp/calendar/parse-time-tests.el | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
@@ -148,7 +148,7 @@ Passing on GNU: 3862.  Of these passing here: 3729.
 | lisp/eshell/em-alias-tests.el | 11 | 11 | 0 | 0 | 0 |  | 11 | 11 | 0 | 0 | 0 |  | 11 |
 | lisp/eshell/em-basic-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
 | lisp/eshell/em-cmpl-tests.el | 27 | 27 | 0 | 0 | 0 |  | 27 | 26 | 1 | 0 | 0 |  | 26 |
-| lisp/eshell/em-dirs-tests.el | 11 | 11 | 0 | 0 | 0 |  | 11 | 11 | 0 | 0 | 0 |  | 11 |
+| lisp/eshell/em-dirs-tests.el | 11 | 11 | 0 | 0 | 0 |  | 11 | 10 | 1 | 0 | 0 |  | 10 |
 | lisp/eshell/em-extpipe-tests.el | 17 | 17 | 0 | 0 | 0 |  | 17 | 17 | 0 | 0 | 0 |  | 17 |
 | lisp/eshell/em-glob-tests.el | 30 | 30 | 0 | 0 | 0 |  | 30 | 30 | 0 | 0 | 0 |  | 30 |
 | lisp/eshell/em-hist-tests.el | 9 | 9 | 0 | 0 | 0 |  | 9 | 9 | 0 | 0 | 0 |  | 9 |
@@ -172,7 +172,7 @@ Passing on GNU: 3862.  Of these passing here: 3729.
 | lisp/international/ccl-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 5 | 3 | 0 | 0 |  | 5 |
 | lisp/international/mule-tests.el | 16 | 16 | 0 | 0 | 0 |  | 16 | 13 | 3 | 0 | 0 |  | 13 |
 | lisp/international/mule-util-tests.el | 41 | 41 | 0 | 0 | 0 |  | 41 | 41 | 0 | 0 | 0 |  | 41 |
-| lisp/international/textsec-tests.el | 12 | 12 | 0 | 0 | 0 |  | 12 | 10 | 2 | 0 | 0 |  | 10 |
+| lisp/international/textsec-tests.el | 12 | 12 | 0 | 0 | 0 |  | 12 | 11 | 1 | 0 | 0 |  | 11 |
 | lisp/international/ucs-normalize-tests.el | 5 | 1 | 2 | 1 | 1 |  | 5 | 0 | 3 | 1 | 1 |  | 0 |
 | lisp/mail/flow-fill-tests.el | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/mail/footnote-tests.el | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
@@ -192,7 +192,7 @@ Passing on GNU: 3862.  Of these passing here: 3729.
 | lisp/mail/undigest-tests.el | 6 | 4 | 0 | 0 | 2 |  | 6 | 4 | 0 | 0 | 2 |  | 4 |
 | lisp/mail/uudecode-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
 | lisp/url/url-auth-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 8 | 0 | 0 | 0 |  | 8 |
-| lisp/url/url-domsuf-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 1 | 1 | 0 | 0 |  | 1 |
+| lisp/url/url-domsuf-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
 | lisp/url/url-expand-tests.el | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
 | lisp/url/url-file-tests.el | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/url/url-future-tests.el | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
@@ -200,7 +200,7 @@ Passing on GNU: 3862.  Of these passing here: 3729.
 | lisp/url/url-misc-tests.el | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/url/url-parse-tests.el | 9 | 9 | 0 | 0 | 0 |  | 9 | 9 | 0 | 0 | 0 |  | 9 |
 | lisp/url/url-tramp-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
-| lisp/url/url-util-tests.el | 4 | 4 | 0 | 0 | 0 |  | 4 | 3 | 1 | 0 | 0 |  | 3 |
+| lisp/url/url-util-tests.el | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
 | lisp/image/exif-tests.el | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/image/gravatar-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
 | lisp/image/image-dired-tests.el | 1 | 0 | 0 | 1 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 0 |

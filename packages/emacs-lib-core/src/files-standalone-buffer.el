@@ -893,14 +893,18 @@ every plain insertion sets up."
       nil))
 
 (when (files--install-fallback-function-p 'buffer-modified-p)
-  (defun buffer-modified-p (&optional buffer)
+  (defun buffer-modified-p (&rest arguments)
     "Return BUFFER's fallback modified flag, defaulting to the current buffer."
-    (let ((current (and (not buffer) files--buffer-initial-tick
-                        (not files--native-buffer-modified-p)
-                        (eq (symbol-function 'buffer-modified-tick)
-                            'emacs-buffer-builtins-bridge-buffer-modified-tick)
-                        emacs-buffer-builtins--native-buffer-modified-tick
-                        (current-buffer))))
+    (when (> (length arguments) 1)
+      (signal 'wrong-number-of-arguments
+              (list 'buffer-modified-p (length arguments))))
+    (let* ((buffer (car arguments))
+           (current (and (not buffer) files--buffer-initial-tick
+                         (not files--native-buffer-modified-p)
+                         (eq (symbol-function 'buffer-modified-tick)
+                             'emacs-buffer-builtins-bridge-buffer-modified-tick)
+                         emacs-buffer-builtins--native-buffer-modified-tick
+                         (current-buffer))))
       (if (not (and current (nelisp-buffer-p current)))
           (files--buffer-modified-value buffer)
         ;; Slot 7 of the sidecar record is its base buffer, slot 9 the tick
@@ -934,11 +938,15 @@ This is GNU buffer.c's `restore_buffer_modified_p'."
     nil))
 
 (when (files--install-fallback-function-p 'restore-buffer-modified-p)
-  (defun restore-buffer-modified-p (flag)
+  (defun restore-buffer-modified-p (&rest arguments)
     "Restore the fallback modified flag to FLAG without modification hooks."
-    (files--lock-for-modified flag)
-    (files--set-buffer-modified-value flag)
-    flag)
+    (unless (= (length arguments) 1)
+      (signal 'wrong-number-of-arguments
+              (list 'restore-buffer-modified-p (length arguments))))
+    (let ((flag (car arguments)))
+      (files--lock-for-modified flag)
+      (files--set-buffer-modified-value flag)
+      flag))
   (put 'restore-buffer-modified-p 'emacs-stub-bulk nil))
 
 (defun files--read-range-linux (path from size)
@@ -1236,7 +1244,7 @@ does that, and the test first avoids the copy for text without any."
      ;; Emacs's internal form is what the writer stores for a multibyte string.
      ((memq base '(utf-8-emacs emacs-internal))
       (if (files--needs-unibyte-p text) (string-as-unibyte text) text))
-     ((eq base 'utf-8-with-signature)
+     ((memq base '(utf-8-with-signature utf-8-auto))
       (if (multibyte-string-p text)
           ;; U+FEFF encodes as the three BOM bytes.
           (let ((signed (concat (string #xfeff) text)))
@@ -1244,7 +1252,7 @@ does that, and the test first avoids the copy for text without any."
         (concat files--utf-8-bom text)))
      ((memq base '(raw-text no-conversion))
       (if (multibyte-string-p text) (string-as-unibyte text) text))
-     ((or (memq base '(utf-8 undecided prefer-utf-8 utf-8-auto))
+     ((or (memq base '(utf-8 undecided prefer-utf-8))
           (and (eq base 'us-ascii) (not force)))
       (if (files--needs-unibyte-p text) (string-as-unibyte text) text))
      ;; Bytes in a unibyte string are written as they are.
@@ -1413,6 +1421,39 @@ whole search reads the text about twice."
   (and (multibyte-string-p text)
        (/= (string-bytes text) (length text))))
 
+(defun files--inserted-chars (value)
+  "Return VALUE, a count of characters after point, or signal as fileio.c does."
+  (unless (and (integerp value) (<= 0 value) (<= value (- (point-max) (point))))
+    (signal 'wrong-type-argument (list 'inserted-chars value)))
+  value)
+
+(defun files--decode-inserted (start length visit replace)
+  "Run the file format decoding and `after-insert-file-functions' (fileio.c).
+START is the position of the LENGTH characters just inserted.  With REPLACE
+the whole accessible buffer is decoded.  Return the new count."
+  (if (not (or (and (fboundp 'format-decode) (bound-and-true-p format-alist))
+               (bound-and-true-p after-insert-file-functions)))
+      length
+    (let ((opoint (point))
+          (tick (buffer-chars-modified-tick)))
+      (goto-char (if replace (point-min) start))
+      (when (fboundp 'format-decode)
+        (let ((inhibit-modification-hooks t)
+              (inhibit-point-motion-hooks t)
+              (undo buffer-undo-list))
+          (setq buffer-undo-list t)
+          (unwind-protect
+              (setq length (files--inserted-chars
+                            (format-decode nil length visit)))
+            (setq buffer-undo-list undo))))
+      (dolist (function (bound-and-true-p after-insert-file-functions))
+        (let ((value (funcall function length)))
+          (when value
+            (setq length (files--inserted-chars value)))))
+      (when (and replace (= tick (buffer-chars-modified-tick)))
+        (goto-char opoint))
+      length)))
+
 (defun files--insert-file-contents-1 (filename visit beg end replace)
   "Insert FILENAME for `insert-file-contents' when no handler applies."
   (dolist (offset (list beg end))
@@ -1479,7 +1520,9 @@ whole search reads the text about twice."
              (odd (and (>= flags 64) (1- (/ flags 64))))
              (bad (cdr facts)))
         ;; Visiting a file in raw text makes the buffer unibyte.
-        (when (and visit (not replace) (eq type 'raw-text))
+        ;; `no-conversion-multibyte' (archives) keeps it multibyte.
+        (when (and visit (not replace) (eq type 'raw-text)
+                   (not (eq (coding-system-base asked) 'no-conversion-multibyte)))
           (set-buffer-multibyte nil))
         (cond
          ;; Plain text in ASCII or UTF-8 needs no detector: the only question
@@ -1592,6 +1635,8 @@ whole search reads the text about twice."
             ;; An unmoved callback keeps the caller's point (REPLACE).
             (when (= (point) start)
               (goto-char saved))))
+        (when (> length 0)
+          (setq length (files--decode-inserted start length visit replace)))
         (list filename length)))))
 
 (when (files--install-fallback-function-p 'insert-file-contents)
@@ -1873,6 +1918,24 @@ that buffer's.  A nil START, the whole buffer, reaches them as nil:
               (setq start (point-min) end (point-max) annotations nil))
             (setq annotations (append annotations result)))
           (setq functions (cdr functions)))))
+    (let ((formats (bound-and-true-p buffer-file-format))
+          (original (current-buffer))
+          (count 0))
+      (when formats
+        (unless start
+          (save-restriction
+            (widen)
+            (setq start (point-min) end (point-max)))))
+      (dolist (format formats)
+        (let ((buffer (current-buffer))
+              (write-region-annotations-so-far annotations))
+          (let ((result (format-annotate-function format start end
+                                                  original count)))
+            (setq count (1+ count))
+            (unless (eq buffer (current-buffer))
+              (setq start (point-min) end (point-max) annotations nil))
+            (when (consp result)
+              (setq annotations (append annotations result)))))))
     (unless start
       (save-restriction
         (widen)
@@ -1901,7 +1964,8 @@ that buffer's.  A nil START, the whole buffer, reaches them as nil:
          (used original)
          (text (cond
                 ((stringp start) start)
-                ((bound-and-true-p write-region-annotate-functions)
+                ((or (bound-and-true-p write-region-annotate-functions)
+                     (bound-and-true-p buffer-file-format))
                  (save-current-buffer
                    (prog1 (files--annotate-region start end)
                      (setq used (current-buffer)))))
@@ -1940,7 +2004,10 @@ that buffer's.  A nil START, the whole buffer, reaches them as nil:
                (file-attribute-modification-time (file-attributes filename)))
             (set-visited-file-modtime)))
         (set-buffer-modified-p nil)
-        (files--note-saved-size))
+        (files--note-saved-size)
+        ;; fileio.c `write_region' reports the write.
+        (unless noninteractive
+          (message "Wrote %s" buffer-file-name)))
       (when (bound-and-true-p write-region-post-annotation-function)
         (with-current-buffer (if (buffer-live-p used) used original)
           (funcall write-region-post-annotation-function)))
@@ -3050,7 +3117,10 @@ Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
                 tab (string-search "\t" text from)))
         (+ col (string-width text from))))))
 
-(when (and (fboundp 'current-column) (subrp (symbol-function 'current-column))
+;; Standalone only: on host Emacs, which compiles this package, `current-column'
+;; is a subr too and must stay.
+(when (and files--standalone-runtime-p
+           (fboundp 'current-column) (subrp (symbol-function 'current-column))
            (fboundp 'files--native-buffer-p))
   (fset 'current-column #'files--current-column)
   ;; The byte-code current-column opcode calls the captured provider.

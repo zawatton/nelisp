@@ -144,6 +144,7 @@ nelisp--network-process-populate	replaced by the portable socket adapter and GNU
 nelisp--network-process-signal-refused	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
 nelisp-process-adapter--drain-and-fire-network	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
 nelisp-process-adapter--network-process-close	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+emacs-cc-census-process-w301--check-mutex	deleted with the inert thread stubs; emacs-cc-thread-1.el implements threads and checks mutexes itself
 emacs-cc-comp-2--snapshot-subr-arities	runs once, when the compiler file loads, not on a hot path
 emacs-cc-census-buffer-w101--capitalize	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
 emacs-cc-census-buffer-w101--word-character-p	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
@@ -195,6 +196,7 @@ emacs-coding-systems--find-for-text	deleted; replaced by the port of coding.c in
 files--decode-file-bytes	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
 emacs-cc-z-textentry-1--install	runs once, when emacs-cc-z-textentry-1.el loads and after the category.c install at bake; never on an edit path
 emacs-cc-z-textentry-1--make-state	runs once, inside emacs-cc-z-textentry-1--install
+emacs-cc-inotify-1--aspects	replaced by emacs-cc-inotify-1--mask, which follows inotify.c
 emacs-edit--forward-word-perbuf	one call of the native scan for the cases the native forward-word declines
 eshell-user-name	alias of user-login-name
 user-login-name	answers once per call from the environment or the user table; no loop
@@ -222,8 +224,6 @@ nelisp--vercmp-order	new; port of filevercmp, only for string-version-lessp; the
 nelisp--vercmp-prefix-length	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
 nelisp--vercmp-run	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
 nelisp-process-result-value	new; runs once per finished process
-emacs-cc-inotify-1--aspects	replaced by emacs-cc-inotify-1--mask, which follows inotify.c
-emacs-cc-census-process-w301--check-mutex	deleted with the inert thread stubs; emacs-cc-thread-1.el implements threads and checks mutexes itself
 nelisp--syntax-current-table	changed only to hand the lookup to emacs-syntax-table-current once the library is loaded; it had no tier before either and runs once per scan, and a pin would add native metadata
 delete-process	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
 emacs-cc-coding-5--source	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
@@ -301,3 +301,26 @@ warning-suppress-p	r189: byte code in the image (dump-bytecode-functions.txt); w
 nelisp--copy-local-file	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
 nelisp-process-buffer-deliver	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
 nelisp-process-buffer-finish	r189: new helper; compall-gen gives no row (no-fx-record or not-a-boot-function).
+delq	native builtin now; Lisp body renamed nelisp--delq-reference
+put-text-property	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-put, which the native entry calls when it declines.
+add-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-add, which the native entry calls when it declines.
+set-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-set, which the native entry calls when it declines.
+remove-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-rem, which the native entry calls when it declines.
+remove-list-of-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-rml, which the native entry calls when it declines.
+add-face-text-property	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-fac, which the native entry calls when it declines.
+nelisp-module-w32--export	Windows-only module path: never runs on this build.
+nelisp-module-w32--load-library	Windows-only module path: never runs on this build.
+nelisp-module-w32--map	Windows-only module path: never runs on this build.
+nelisp-module-w32--page	Windows-only module path: never runs on this build.
+nelisp-module-w32--protect-code	Windows-only module path: never runs on this build.
+nelisp-module-w32--common-code	Windows-only module path: never runs on this build.
+nelisp-module-w32--kernel	Windows-only module path: never runs on this build.
+nelisp-module-w32--thread-id	Windows-only module path: never runs on this build.
+nelisp-module-w32--unmap	Windows-only module path: never runs on this build.
+nemacs-main--selected-window-buffer	Called once by a top-level startup form, not on a repeated path.
+gnus	r190a: deleted on purpose (ce142b7e6): the facade shadowed GNU gnus.el
+cdl-get-file	deleted; emacs -Q of GNU 31.1 does not define it (obsolete/cdl.el is not preloaded)
+cdl-put-region	deleted; emacs -Q of GNU 31.1 does not define it (obsolete/cdl.el is not preloaded)
+pcase--get-macroexpander	r190a: GNU's byte code inside a wrapper (277affeec), so that a file can use the pcase macro it defines; runs at macro expansion only
+nemacs-main--watch-hangup	r190a: called once when a terminal session starts (4608e5ab8)
+emacs-cc-inotify-1--drain	deleted; replaced by the merged file notification lane; its parts (--parse, --event) are native

@@ -1224,6 +1224,13 @@ other way round, so it is named here instead of required at top level.")
 (defvar nemacs-main-gui-frontend-function 'nelisp-gui-frontend-run
   "Function `nemacs-main' calls after loading the GUI frontend feature.")
 
+(defun nemacs-main--selected-window-buffer ()
+  "Return the buffer of the selected TUI window, or nil."
+  (and (fboundp 'emacs-window-selected-window)
+       (fboundp 'emacs-window-window-buffer)
+       (let ((w (emacs-window-selected-window)))
+         (and w (emacs-window-window-buffer w)))))
+
 (defun nemacs-main--sync-selected-window-buffer (&optional buffer)
   "Make the selected TUI window display BUFFER or the current buffer.
 Return non-nil when the selected window's buffer changed."
@@ -1256,47 +1263,54 @@ in `nemacs-main--global-keymap', and:
     then clears the prefix.
   - Keeps the prefix growing on a keymap binding (= prefix key).
   - Clears the prefix on an unbound sequence (= give up gracefully)."
-    (emacs-command-loop-key-dispatch-run-plan
-     (emacs-command-loop-key-dispatch-plan
-      :events (vector key)
-      :prefix nemacs-main--prefix-keys
-      :lookup-single #'nemacs-main--lookup-single-key
-      :lookup-sequence #'nemacs-main--lookup-key-vec)
-     :source-event source-event
-     :set-prefix (lambda (prefix)
-                   (setq nemacs-main--prefix-keys prefix))
-     :set-last-command-event
-     (lambda (event)
-       (when (boundp 'last-command-event)
-         (setq last-command-event event))
-       ;; keyboard.c also records the key as the last input and last
-       ;; non-menu event; commands such as `map-y-or-n-p' choose between a
-       ;; dialog and the minibuffer from it.
-       (nemacs-main--note-input-event event))
-     :run-self-insert
-     (lambda (event _plan)
-       (nemacs-main--execute-printable-self-insert event))
-     :after-self-insert
-     (lambda (_point _plan)
-       (unless nemacs-main--repaint-hint
-         (setq nemacs-main--repaint-hint 'current-line)))
-     :inline-edit-commands '((self-insert-command . self-insert))
-     :direct-command-p #'nemacs-main--direct-tui-command-p
-     :command-execute (and (fboundp 'command-execute) #'command-execute)
-     :after-command
-     (lambda (point-after plan)
-       (when (and (eq (plist-get plan :kind) 'command)
-                  (nemacs-main--sync-selected-window-buffer))
-         ;; A command such as find-file changed the displayed buffer; force
-         ;; the next repaint to rebuild from the new window contents.
-         (setq nemacs-main--repaint-hint nil))
-       (nemacs-main--sync-selected-window-point point-after))
-     :on-quit #'nemacs-main--keyboard-quit
-     :on-error #'nemacs-main--command-error
-     :on-direct-error
-     (lambda (_binding dispatch)
-       (when (fboundp 'message)
-         (message "%s" (plist-get dispatch :message)))))))
+    ;; keyboard.c command_loop_1: each command starts in the selected
+    ;; window's buffer, whatever buffer the previous command left current.
+    ;; What the window shows is the command's own business: a buffer it only
+    ;; made current is not displayed.
+    (when (fboundp 'emacs-command-loop--select-window-buffer)
+      (emacs-command-loop--select-window-buffer))
+    (let ((shown (nemacs-main--selected-window-buffer)))
+      (emacs-command-loop-key-dispatch-run-plan
+       (emacs-command-loop-key-dispatch-plan
+        :events (vector key)
+        :prefix nemacs-main--prefix-keys
+        :lookup-single #'nemacs-main--lookup-single-key
+        :lookup-sequence #'nemacs-main--lookup-key-vec)
+       :source-event source-event
+       :set-prefix (lambda (prefix)
+                     (setq nemacs-main--prefix-keys prefix))
+       :set-last-command-event
+       (lambda (event)
+         (when (boundp 'last-command-event)
+           (setq last-command-event event))
+         ;; keyboard.c also records the key as the last input and last
+         ;; non-menu event; commands such as `map-y-or-n-p' choose between a
+         ;; dialog and the minibuffer from it.
+         (nemacs-main--note-input-event event))
+       :run-self-insert
+       (lambda (event _plan)
+         (nemacs-main--execute-printable-self-insert event))
+       :after-self-insert
+       (lambda (_point _plan)
+         (unless nemacs-main--repaint-hint
+           (setq nemacs-main--repaint-hint 'current-line)))
+       :inline-edit-commands '((self-insert-command . self-insert))
+       :direct-command-p #'nemacs-main--direct-tui-command-p
+       :command-execute (and (fboundp 'command-execute) #'command-execute)
+       :after-command
+       (lambda (point-after plan)
+         (when (and (eq (plist-get plan :kind) 'command)
+                    (not (eq shown (nemacs-main--selected-window-buffer))))
+           ;; A command such as find-file changed the displayed buffer; force
+           ;; the next repaint to rebuild from the new window contents.
+           (setq nemacs-main--repaint-hint nil))
+         (nemacs-main--sync-selected-window-point point-after))
+       :on-quit #'nemacs-main--keyboard-quit
+       :on-error #'nemacs-main--command-error
+       :on-direct-error
+       (lambda (_binding dispatch)
+         (when (fboundp 'message)
+           (message "%s" (plist-get dispatch :message))))))))
 
 (defconst nemacs-main--terminal-control-chars
   '((tab . 9) (return . 13) (linefeed . 10) (backspace . 127))
@@ -1397,6 +1411,58 @@ abstraction's resize, which expects an `emacs-frame')."
                (when (fboundp 'message)
                  (message "nemacs: SIGWINCH resize failed: %S" err))))))))
     changed))
+
+(defvar nemacs-main--hangup-fd nil
+  "Descriptor that reports SIGHUP, or nil when the signal keeps its default.")
+
+(defvar emacs-process-posix-blocked-signals)
+
+(defun nemacs-main--watch-hangup ()
+  "Read SIGHUP from a descriptor, so that the session can end as GNU does."
+  (when (and (null nemacs-main--hangup-fd)
+             (eq system-type 'gnu/linux)
+             (fboundp 'syscall-direct)
+             (fboundp 'alloc-bytes))
+    (let* ((arm (string-prefix-p "aarch64" system-configuration))
+           (sigprocmask (if arm 135 14))
+           (set (alloc-bytes 8 8))
+           (fd nil))
+      (ptr-write-u64 set 0 1)             ; bit 0 is SIGHUP
+      (when (= (syscall-direct sigprocmask 0 set 0 8 0 0) 0)
+        ;; signalfd4 with SFD_NONBLOCK and SFD_CLOEXEC.
+        (setq fd (syscall-direct (if arm 74 289) -1 set 8 #x80800 0 0))
+        (if (< fd 0)
+            (syscall-direct sigprocmask 1 set 0 8 0 0)
+          (setq nemacs-main--hangup-fd (cons fd (alloc-bytes 128 8))
+                emacs-process-posix-blocked-signals (cons sigprocmask set)))))))
+
+(defun nemacs-main--handle-hangup ()
+  "After SIGHUP, auto-save, unlock the files and end the session.
+emacs.c `shut_down_emacs' does the first two before it dies of the signal."
+  (when (and nemacs-main--hangup-fd
+             (= (syscall-direct (if (string-prefix-p "aarch64"
+                                                     system-configuration)
+                                    63 0)
+                                (car nemacs-main--hangup-fd)
+                                (cdr nemacs-main--hangup-fd) 128 0 0 0)
+                128))
+    (when (fboundp 'do-auto-save)
+      ;; fileio.c does not create the session list's directory while
+      ;; Emacs is shutting down.
+      (let ((auto-save-list-file-name
+             (and (bound-and-true-p auto-save-list-file-name)
+                  (file-directory-p
+                   (file-name-directory
+                    (expand-file-name auto-save-list-file-name)))
+                  auto-save-list-file-name)))
+        (do-auto-save t)))
+    (dolist (buffer (buffer-list))
+      (with-current-buffer buffer
+        (when (and (buffer-file-name) (buffer-modified-p)
+                   (fboundp 'unlock-buffer))
+          (unlock-buffer))))
+    (setq nemacs-main--quit-flag t)
+    t))
 
 (defun nemacs-main--handle-sigcont ()
   "Doc 51 Track Q — react to a SIGCONT (= just-resumed-from-suspend).
@@ -2006,31 +2072,34 @@ PROMPT."
 
 (defun nemacs-main--run-mx (command)
   "Run COMMAND selected by the TUI `M-x' prompt."
-  (emacs-command-loop-dispatch-command-with-handlers
-   command nemacs-main--mx-handlers
-   :ensure-command
-   (lambda (cmd)
-     (emacs-command-loop-ensure-command
-      cmd
-      :feature-alist nemacs-main--mx-command-feature-hints
-      :message-function #'message))
-   :call-command
-   (lambda (cmd)
-     ;; simple.el `execute-extended-command': the chosen command sees
-     ;; the prefix argument typed before M-x.
-     (when nemacs-main--mx-prefix-arg
-       (emacs-command-loop--set-prefix-arg nemacs-main--mx-prefix-arg))
-     (if (and (eq (or (nemacs-main-option :driver) 'host) 'host)
-              (boundp 'noninteractive)
-              (not noninteractive))
-         (let ((overriding-terminal-local-map nil))
-           (command-execute cmd))
-       (command-execute cmd)))
-   :after-command
-   (lambda (_cmd _result)
-     (when (nemacs-main--sync-selected-window-buffer)
-       (setq nemacs-main--repaint-hint nil)))
-   :message-function #'message))
+  (let ((shown (nemacs-main--selected-window-buffer)))
+    (emacs-command-loop-dispatch-command-with-handlers
+     command nemacs-main--mx-handlers
+     :ensure-command
+     (lambda (cmd)
+       (emacs-command-loop-ensure-command
+        cmd
+        :feature-alist nemacs-main--mx-command-feature-hints
+        :message-function #'message))
+     :call-command
+     (lambda (cmd)
+       ;; simple.el `execute-extended-command': the chosen command sees
+       ;; the prefix argument typed before M-x.
+       (when nemacs-main--mx-prefix-arg
+         (emacs-command-loop--set-prefix-arg nemacs-main--mx-prefix-arg))
+       (if (and (eq (or (nemacs-main-option :driver) 'host) 'host)
+                (boundp 'noninteractive)
+                (not noninteractive))
+           (let ((overriding-terminal-local-map nil))
+             (command-execute cmd))
+         (command-execute cmd)))
+     :after-command
+     (lambda (_cmd _result)
+       ;; As after a key: a buffer the command only made current is not
+       ;; displayed.
+       (unless (eq shown (nemacs-main--selected-window-buffer))
+         (setq nemacs-main--repaint-hint nil)))
+     :message-function #'message)))
 
 (defun nemacs-main-execute-extended-command (&optional prefixarg)
   "Doc 51 Track C — read and run an extended command via the TUI prompt.
@@ -2051,6 +2120,8 @@ in-process queue for any test-injected events.  Without this,
 stdin under the nelisp driver was never consumed — bytes piled
 up in the kernel buffer until program exit."
   (let ((ev nil))
+    (when (fboundp 'emacs-command-loop-auto-save-interval-check)
+      (emacs-command-loop-auto-save-interval-check))
     ;; 1) stdin → key events via the tui-event handle.
     (when (and nemacs-main--event-handle
                (fboundp 'emacs-tui-event-poll-printable-byte))
@@ -2068,6 +2139,9 @@ up in the kernel buffer until program exit."
       ;; Use 0 timeout so we don't double-wait — the tui-event poll
       ;; above already waited the budget when its queue was empty.
       (setq ev (emacs-tui-backend-event-poll nemacs-main--backend 0)))
+    ;; These events bypass `read-event', which counts the others.
+    (when (and ev (boundp 'num-nonmacro-input-events))
+      (setq num-nonmacro-input-events (1+ num-nonmacro-input-events)))
     (cond
      ((null ev) nil)
      ;; tui-event key plist (= raw stdin byte translated to a key).
@@ -2216,7 +2290,8 @@ Returns non-nil when input, SIGWINCH, or SIGCONT activity occurred.
 Idle ticks intentionally skip repainting; this keeps the NeLisp TUI
 from doing a full redisplay/flush every poll interval while the user is
 not typing."
-  (let ((activity nil))
+  (let ((activity nil)
+        (fired (and (boundp 'emacs-timer-fired-total) emacs-timer-fired-total)))
     ;; Doc 51 Track P/Q — pick up signal-handler flags BEFORE polling
     ;; for input.  Resize first so the upcoming poll uses the new
     ;; geometry.
@@ -2224,6 +2299,7 @@ not typing."
       (setq activity t))
     (when (nemacs-main--handle-winsize)
       (setq activity t))
+    (nemacs-main--handle-hangup)
     (when (nemacs-main--drain-input-burst budget-ms)
       (setq activity t))
     ;; Doc 06 B2: fire due regular timers every tick.
@@ -2242,7 +2318,12 @@ not typing."
       (when (and (fboundp 'emacs-timer-run-idle) (fboundp 'float-time))
         (let ((now (float-time)))
           (unless nemacs-main--idle-since (setq nemacs-main--idle-since now))
-          (emacs-timer-run-idle (- now nemacs-main--idle-since)))))
+          (emacs-timer-run-idle (- now nemacs-main--idle-since))))
+      (when (and nemacs-main--idle-since
+                 (fboundp 'emacs-command-loop-auto-save-idle-check)
+                 (emacs-command-loop-auto-save-idle-check
+                  (- (float-time) nemacs-main--idle-since)))
+        (nemacs-main--repaint-tui)))
     activity))
 
 (defun nemacs-main--event-loop ()
@@ -2265,6 +2346,7 @@ pre-set it to t (= early-out before the first poll)."
                (boundp 'emacs-tui-event-input-fn)
                (null emacs-tui-event-input-fn))
       (setq emacs-tui-event-input-fn 'nemacs-main--stdin-byte-fn))
+    (nemacs-main--watch-hangup)
     (let ((budget-ms 50))
       (while (not nemacs-main--quit-flag)
         ;; GNU's command loop turns a `quit' (C-g, `keyboard-quit') into a

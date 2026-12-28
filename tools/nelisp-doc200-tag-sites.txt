@@ -5,7 +5,7 @@
 # reviewed one by one.  Rows 741 -> 922 (43 stale dropped, 224 added as pending).
 # NTH is positional: in a function whose site count changed, an older
 # STATUS/NOTE may now sit on a neighbouring site.
-# 2026-12-27, r189: 6 stale dropped, 123 added as pending.
+# 2026-12-27, r190: 6 stale dropped, 134 added as pending.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--aot-direct-tag-predicate-form	tag-const-ref	0	walked	Read this ABI constant consumer and added tag-14/tag-15 constants to its exported or emitted string-tag set.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--aot-direct-tag-predicate-form	tag-const-ref	1	walked	Read this ABI constant consumer and added tag-14/tag-15 constants to its exported or emitted string-tag set.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--collect-strings	unresolved-numeric	0	n-a	This compares AOT compiler IR/grammar-op tag 5/6 (call/cell-make), not a Sexp tag.
@@ -939,6 +939,15 @@ lisp/nelisp-cc-fx-call-primitives.el	nl_sp_plain	unresolved-numeric	1	pending	Ad
 lisp/nelisp-cc-fx-call-primitives.el	nl_sp_run	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 lisp/nelisp-cc-fx-call-primitives.el	nl_sp_step	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 lisp/nelisp-cc-fx-call-primitives.el	nl_sp_vec	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-cc-fx-call-primitives.el	nl_tpw_buffer	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-cc-fx-call-primitives.el	nl_tpw_commit	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-cc-fx-call-primitives.el	nl_tpw_object	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-cc-fx-call-primitives.el	nl_tpw_payload	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-cc-fx-call-primitives.el	nl_tpw_run	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-cc-fx-call-primitives.el	nl_tpw_run	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-cc-fx-call-primitives.el	nl_tpw_tree	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-cc-fx-call-primitives.el	nl_tpw_tree	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-cc-fx-call-primitives.el	nl_tpw_value	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 lisp/nelisp-cc-json-reader.el	nl_json_read_number_slow	tag-write-u64	0	pending	Added after the last ledger refresh; not yet audited.
 lisp/nelisp-cc-json-writer.el	nl_json_write_literal	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 lisp/nelisp-cc-json-writer.el	nl_json_write_run	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
@@ -1021,6 +1030,8 @@ scripts/nelisp-standalone-build.el	nl_subr_list_entry_w	unresolved-numeric	0	pen
 scripts/nelisp-standalone-build.el	wf_bytecode_call_provider_subr	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	wf_bytecode_literal_value_s	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	wf_bytecode_w_lean_notify	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+scripts/nelisp-standalone-build.el	wf_delq_w	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+scripts/nelisp-standalone-build.el	wf_delq_w	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	wf_vl_big_count	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	wf_vl_bind_default	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	wf_vl_bind_default	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.

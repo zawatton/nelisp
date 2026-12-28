@@ -996,7 +996,11 @@ Batch windows have an initial end distance of zero from the buffer end."
            frame (emacs-frame-builtins--frame-pixel-width frame)
            (- (emacs-frame-builtins--frame-pixel-height frame)
               (max 0 (or (frame-parameter frame 'menu-bar-lines) 1))))))
-      (emacs-window-select-window emacs-window--selected)
+      ;; Select it as a new selection, so that its buffer takes the
+      ;; restored window point.
+      (let ((window emacs-window--selected))
+        (setq emacs-window--selected nil)
+        (emacs-window-select-window window))
       (when current
         (when (eq (emacs-window-window-buffer emacs-window--selected) current)
           (set-window-point emacs-window--selected old-point))
@@ -1022,13 +1026,13 @@ Batch windows have an initial end distance of zero from the buffer end."
     (let* ((w (emacs-window-builtins--window window))
            (old (selected-window))
            (buffer (window-buffer w)))
-      (when (and (bufferp (emacs-window-buffer old))
-                 (eq (current-buffer) (emacs-window-buffer old)))
-        (setf (emacs-window-point old) (point)))
+      ;; The points are handed over there; reselecting the selected
+      ;; window leaves its buffer's point alone.
       (emacs-window-select-window w norecord)
       (when (buffer-live-p buffer)
         (set-buffer buffer)
-        (goto-char (emacs-window-point w)))
+        (unless (eq w old)
+          (goto-char (emacs-window-point w))))
       w)))
 
 ;;;; --- split / delete (Track V, 2026-05-04) ----------------------------

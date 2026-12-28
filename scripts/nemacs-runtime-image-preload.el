@@ -234,6 +234,7 @@ Preserve the original reference objects and callable identities."
     "emacs-lisp/emacs-lisp/cconv.el" "emacs-lisp/progmodes/cc-fonts.el"
     "emacs-lisp/emacs-lisp/cl-macs.el" "emacs-lisp/term.el"
     "emacs-lisp/eshell/esh-util.el"
+    ;; `which' names these commands' class, byte code as in GNU.
     "emacs-lisp/eshell/em-basic.el")
   "GNU libraries compiled for the post-bootstrap preload.
 Their exact compiled file is resolved by `nemacs-runtime-image-preload--gnu-file'.")
@@ -359,7 +360,6 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                      "emacs-lisp/tooltip.el"
                      "emacs-lisp/emacs-lisp/rmc.el"
                      "emacs-lisp/international/mule-util.el"
-                     "emacs-lisp/obsolete/cdl.el"
                      "emacs-lisp/hex-util.el"
                      ;; GNU loaddefs autoloads these functions.  The source
                      ;; deliberately has no `provide' form.
@@ -787,6 +787,16 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                    (with-temp-file . t) (with-temp-message . t)))
     (unless (get (car entry) 'edebug-form-spec)
       (put (car entry) 'edebug-form-spec (cdr entry))))
+  ;; The pre-bundle table has its own root.  GNU's (elisp-mode.el) inherits
+  ;; `lisp-data-mode-syntax-table'; tables made from it (checkdoc's) then
+  ;; resolve their entries, and `\\>' matches, as in GNU.
+  (when (and (boundp 'lisp-data-mode-syntax-table)
+             (not (eq (char-table-parent emacs-lisp-mode-syntax-table)
+                      lisp-data-mode-syntax-table)))
+    (setq emacs-lisp-mode-syntax-table
+          (let ((table (make-syntax-table lisp-data-mode-syntax-table)))
+            (modify-syntax-entry ?@ "_" table)
+            table)))
   ;; Prepare the common Lisp scanner's shared compiler templates before the
   ;; first user motion, using the existing grammar and general compiler.
   (let ((redirects

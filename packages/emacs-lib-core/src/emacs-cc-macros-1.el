@@ -243,8 +243,14 @@ The selected-window buffer is made current before execution."
 
 (unless (fboundp 'start-kbd-macro)
   (defun start-kbd-macro (append &optional no-exec)
-    "Record subsequent keyboard input, defining a keyboard macro."
+    "Record subsequent keyboard input, defining a keyboard macro.
+With APPEND non-nil add to `last-kbd-macro', replaying it first unless
+NO-EXEC is non-nil."
     (when defining-kbd-macro (error "Already defining kbd macro"))
+    (when append
+      (unless (or (stringp last-kbd-macro) (vectorp last-kbd-macro))
+        (signal 'wrong-type-argument (list 'arrayp last-kbd-macro)))
+      (unless no-exec (execute-kbd-macro last-kbd-macro)))
     (setq defining-kbd-macro t
           emacs-cc-macros-1--events (if append (append last-kbd-macro nil) nil))
     (message (if append "Appending to kbd macro..." "Defining kbd macro..."))
@@ -265,13 +271,22 @@ The selected-window buffer is made current before execution."
 
 (unless (fboundp 'end-kbd-macro)
   (defun end-kbd-macro (&optional repeat loopfunc)
-    "Finish defining a keyboard macro."
+    "Finish defining a keyboard macro.
+`last-kbd-macro' becomes the events recorded so far, without those of the
+command ending the definition."
     (unless defining-kbd-macro (error "Not defining kbd macro"))
     (setq defining-kbd-macro nil)
+    (let* ((events emacs-cc-macros-1--events)
+           (keys (and (fboundp 'this-command-keys-vector)
+                      (append (this-command-keys-vector) nil)))
+           (keep (- (length events) (length keys))))
+      (when (and keys (>= keep 0) (equal (nthcdr keep events) keys))
+        (setq events (butlast events (length keys))))
+      (setq last-kbd-macro (vconcat events)))
     (message "Keyboard macro defined")
-    (if (and repeat (> repeat 1))
-        (execute-kbd-macro last-kbd-macro (1- repeat) loopfunc)
-      nil)))
+    (cond ((null repeat) nil)
+          ((= repeat 0) (execute-kbd-macro last-kbd-macro 0 loopfunc))
+          ((> repeat 1) (execute-kbd-macro last-kbd-macro (1- repeat) loopfunc)))))
 
 (unless (fboundp 'call-last-kbd-macro)
   (defun call-last-kbd-macro (&optional prefix loopfunc)
