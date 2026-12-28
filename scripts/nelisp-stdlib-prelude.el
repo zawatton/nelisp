@@ -29060,7 +29060,12 @@ through an undecoded unibyte buffer, so every byte value survives.
 ;; evaluated at runtime; as a macro it expands to nil without evaluating the
 ;; specs (a function would try to eval `(indent 1)' -> another void-function).
 (unless (fboundp 'declare)
-  (defmacro declare (&rest _specs) nil))
+  (defmacro declare (&rest specs)
+    "Warn about a declaration which is not attached to a function."
+    (let ((form `(declare . ,specs)))
+      (macroexp-warn-and-return
+       (format-message "Stray `declare' form: %S" form)
+       `(progn ',form nil) nil 'compile-only))))
 ;; GNU Emacs 31.1 lisp/emacs-lisp/warnings.el, staged verbatim (each form
 ;; guarded): the severity tables, customization variables, and the
 ;; `display-warning' / `lwarn' / `warn' entry points.  bytecomp.el reports

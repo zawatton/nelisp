@@ -342,15 +342,6 @@ rewrite of `iter-yield'."
               (setq cur (cdr cur)))
             (nreverse out))))))))
 
-;; Misc Emacs metadata declarations that are no-ops at run-time.
-(unless (fboundp 'declare)
-  (defmacro declare (&rest specs)
-    "Warn about a declaration which is not attached to a function."
-    (let ((form `(declare . ,specs)))
-      (macroexp-warn-and-return
-       (format-message "Stray `declare' form: %S" form)
-       `(progn ',form nil) nil 'compile-only))))
-
 (unless (fboundp 'with-no-warnings)
   (defmacro with-no-warnings (&rest body)
     "Polyfill: just eval BODY; no compiler around."

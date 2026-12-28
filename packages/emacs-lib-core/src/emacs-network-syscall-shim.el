@@ -421,12 +421,6 @@ Doc 06 C2 added wait4 for SIGCHLD-fallback child reaping.")
   ;; its builtin fails; current runtimes define them correctly, and these
   ;; replaced them (the `truncate' here answered 2 for 2.5e-5, a float for
   ;; 1e20 and 0 for a NaN, and cost 5.8 us against 0.1 us).
-  (defmacro declare (&rest specs)
-    "Warn about a declaration which is not attached to a function."
-    (let ((form `(declare . ,specs)))
-      (macroexp-warn-and-return
-       (format-message "Stray `declare' form: %S" form)
-       `(progn ',form nil) nil 'compile-only)))
   (defmacro ignore-errors (&rest body)
     "Reader polyfill: the macro is absent and vendor server.el
 relies on it (`condition-case' itself works)."

@@ -17,3 +17,11 @@ Next: run ERT on all changed tests and required final gates, tier-precheck and p
 ## anvil (continued)
 
 `anvil-rowdiff` was unavailable; fallback used `rt-eval.sh` and `run-par-dump-rows.py`. `run-par-dump-rows.py` cannot compare `target/nelisp-dynamic` against the older dump, so native verification used direct batch execution and byte comparisons to `.gnu`. A first defs-search call lacked its required `name=` parameter; corrected. No anvil patch was needed. Used `nested-defun-read` for `nl_sf_lambda_captured_w`, `nl_sf_lambda_w`, and `nl_eval_inner`.
+
+## Final verification
+
+`make divergence-ledger`: PASS, findings=0. Required combined gates: PASS (`unsafe-inventory`, `ns-gate`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-inventory`). `tools/ai/preflight.sh`: PASS, 12/12 gates. `tier-precheck.py origin/lane/cloud-base-r192`: PASS, callees checked=0. Focused ERT invocation completed with 0 ERT tests because the changed `par-*` files are output-comparison scripts, not ERT definitions. Nine par rows each completed 4/4; the two proven equalities match and the six documented design differences remain. Current native-image checks: item 6 4/4, item 9 focused 4/4, `par-nested-env2` 12/12; `par-nested-env` 16/17 with only the documented sentinel case.
+
+The `declare` warning now lives in the existing bootstrap owner `scripts/nelisp-stdlib-prelude.el`; removed the two dead conditional package polyfills to leave one definition. Removed their now-stale collision entries from `scripts/nl-ns-accepted.el` and `tools/ns-inventory-baseline.txt`; no baseline was raised. Rebuilt `target/nelisp-dynamic` after native and prelude edits.
+
+Anvil tools used: `defs-index-rebuild`, `defs-search`, `nested-defun-list`, `nested-defun-read`, `nested-defun-replace`, `file-replace-string`, `nested-parens-check`, `ert-run-distilled`, `anvil-golden`. `anvil-rowdiff` remains unavailable; direct runtime output and GNU golden byte comparison were used where the dynamic image cannot consume the older dump.

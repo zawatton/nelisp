@@ -1835,7 +1835,6 @@ pinned-collision ns-collision-divergent	custom-add-to-group	packages/emacs-lib-c
 pinned-collision ns-collision-divergent	custom-add-version	packages/emacs-lib-core/src/emacs-parity-skk.el packages/emacs-lib-core/src/emacs-stub.el	d4719e6ddcb6
 pinned-collision ns-collision-divergent	custom-handle-all-keywords	packages/emacs-lib-core/src/emacs-parity-skk.el packages/emacs-lib-core/src/emacs-stub.el	4701914f9eba
 pinned-collision ns-collision-divergent	custom-handle-keyword	packages/emacs-lib-core/src/emacs-parity-skk.el packages/emacs-lib-core/src/emacs-stub.el	2d404d43b1ef
-pinned-collision ns-collision-divergent	declare	packages/emacs-lib-core/src/emacs-eval.el packages/emacs-lib-core/src/emacs-network-syscall-shim.el scripts/nelisp-stdlib-prelude.el	612e99d207ca
 pinned-collision ns-collision-divergent	declare-function	lisp/nelisp-stdlib-eval-special.el packages/emacs-lib-core/src/emacs-eval.el packages/emacs-lib-core/src/emacs-stdio.el packages/emacs-lib-core/src/emacs-subr-extras.el scripts/nelisp-stdlib-prelude.el	aa0061974337
 pinned-collision ns-collision-divergent	defface	packages/emacs-lib-core/src/emacs-faces-builtins.el scripts/nemacs-runtime-frame-tab-preload.el	a235a48efa10
 pinned-collision ns-collision-divergent	defgroup	lisp/nelisp-stdlib-eval-special.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	1b40b25eae64
