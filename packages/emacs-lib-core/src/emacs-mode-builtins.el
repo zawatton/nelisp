@@ -425,3 +425,25 @@ rather than files.  These modes usually use read-only buffers."
 (provide 'emacs-mode-builtins)
 
 ;;; emacs-mode-builtins.el ends here
+
+;; The early keymap substrate may have installed `special-mode-map' before
+;; the final `suppress-keymap' implementation was available.  Keep its
+;; GNU suppressed bindings correct even when the map already exists.
+(when (and (boundp 'special-mode-map) (keymapp special-mode-map))
+  (define-key special-mode-map [remap self-insert-command] 'undefined)
+  (define-key special-mode-map "-" 'negative-argument)
+  (let ((key ?0))
+    (while (<= key ?9)
+      (define-key special-mode-map (char-to-string key) 'digit-argument)
+      (setq key (1+ key)))))
+
+(defun emacs-mode-builtins--ensure-cc-syntax-state ()
+  "Create the CC syntax progress slot after mode-specific setup."
+  (when (and (memq major-mode '(c-mode java-mode pike-mode c++-mode objc-mode idl-mode))
+             (boundp 'syntax-propertize--done)
+             (not (local-variable-p 'syntax-propertize--done)))
+    (make-local-variable 'syntax-propertize--done)))
+
+(when (fboundp 'add-hook)
+  (add-hook 'c-mode-common-hook
+            #'emacs-mode-builtins--ensure-cc-syntax-state))

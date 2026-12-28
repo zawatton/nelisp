@@ -72,15 +72,10 @@
     (variable stock function cache)
   "Add FUNCTION around local VARIABLE, reusing CACHE for the STOCK default."
   (cond
+   ;; Keep inherited stock variables inherited.  The shortcut is optional;
+   ;; creating a buffer-local fontifier here changes mode setup state.
    ((and (eq (symbol-value variable) stock)
-         (not (local-variable-p variable)))
-    (let ((wrapper (symbol-value cache)))
-      (if wrapper
-          (set (make-local-variable variable) wrapper)
-        ;; The wrapper forwards to the current default. Adding other advice
-        ;; builds a new chain for the buffer that added it.
-        (add-function :around (local variable) function)
-        (set cache (symbol-value variable)))))
+         (not (local-variable-p variable))) nil)
    ((not (advice-function-member-p function (symbol-value variable)))
     (add-function :around (local variable) function))))
 
