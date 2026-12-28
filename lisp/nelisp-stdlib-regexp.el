@@ -193,6 +193,10 @@ and matching.  Nil selects the portable downcase fallback.")
 
 (defvar nlre--saw-posix-case-class nil
   "Non-nil during compilation when a POSIX upper/lower class is parsed.")
+(defvar nlre--compiled-category-table nil
+  "Category table snapshot retained by a cached category regexp.")
+(defvar nlre--saw-category-class nil
+  "Non-nil during compilation when a category escape is parsed.")
 
 (defvar nlre--syntax-cache-generation 0
   "Global generation of syntax-dependent compiled regexp entries.")
@@ -732,6 +736,12 @@ The result is [AST GROUP-COUNT FAST-PLAN]."
                   (setq cursor (aref cursor 10) age (1+ age)))
                 (when (and cursor (not (eq cursor entry)))
                   (aset (aref entry 5) 10 (nlre--class-table-snapshot)))))
+            (when (aref (aref entry 5) 11)
+              (let ((cursor nlre--compiled-cache-last) (age 0))
+                (while (and cursor (not (eq cursor entry)) (< age 20))
+                  (setq cursor (aref cursor 10) age (1+ age)))
+                (when (and cursor (not (eq cursor entry)))
+                  (aset (aref entry 5) 11 (copy-category-table (category-table))))))
             (nlre--cache-touch entry))
           (aref entry 5))
       (nlre--install-syntax-cache-hook)
@@ -965,6 +975,7 @@ the interval and parse the opening brace as a literal."
             (when (< j n) (setq class (aref pat j)) (setq j (1+ j)))
             (cons (list :syntax class t) j)))
          ((memq d '(?c ?C))
+          (setq nlre--saw-category-class t)
           (let ((j (+ i 2)))
             (unless (and (< j n) (<= #x20 (aref pat j) #x7e))
               (signal 'invalid-regexp (list "Invalid regular expression")))
@@ -1924,13 +1935,16 @@ Point assertions instead need the live buffer window's point position."
   (let* ((nlre--syntax-table nil)
          (nlre--fold fold)
          (nlre--saw-posix-case-class nil)
+         (nlre--saw-category-class nil)
          (parsed (nlre--parse-tree pat spaces))
          (nlre--pattern-multibyte (aref parsed 1))
          (source (aref parsed 3))
          (ast (aref parsed 4)) (ng (aref parsed 5))
          (literal (nlre--literal-text ast))
          (literal (and literal (nlre--pattern-kind-text literal)))
-         (atom (and (not literal) (nlre--single-atom-node ast)))
+         (atom (and (not literal)
+                     (let ((node (nlre--single-atom-node ast)))
+                       (and node (not (eq (car node) :category)) node))))
          (prefix (and (not literal) (nlre--leading-literal-text
                                      (nlre--seq-nodes ast))))
          (prefix (and prefix (nlre--pattern-kind-text prefix)))
@@ -1970,7 +1984,9 @@ Point assertions instead need the live buffer window's point position."
             ;; Otherwise slot 9 is filled on first use by the scan.
             (and (nlre--starter-context-dependent-p source) 'none)
             ;; GNU retains the case-table image used to compile a cached class.
-            (and nlre--saw-posix-case-class (nlre--class-table-snapshot)))))
+            (and nlre--saw-posix-case-class (nlre--class-table-snapshot))
+            ;; GNU's compiled category first-character map is retained too.
+            (and nlre--saw-category-class (copy-category-table (category-table))))))
 
 ;; ---- matcher (no closures; rest threaded explicitly) ----
 
@@ -2457,41 +2473,55 @@ GNU reference runs have no native write counter: do not memoize custom owners."
      (t (cons t (eq tag :backref))))))
 
 (defun nlre--category-candidate-start-p (nodes string pos)
-  "Check an initial required category through the live case table."
-  (let ((node (car nodes)))
+  "Check an initial category against the category map cached with its regexp."
+  (let ((node (car nodes))
+        (table (or nlre--compiled-category-table (category-table))))
     (when (memq (car node) '(:plus :lazyplus))
       (setq node (nth 1 node)))
-    (or (not (eq (car node) :category))
-        (nlre--category-start-p (aref string pos) (nth 1 node) (nth 2 node)
-                                (category-table) nlre--translate-table))))
+    (if (eq (car node) :category)
+        (let* ((char (aref string pos))
+               (set (char-table-range table char))
+               (member (and set (aref set (nth 1 node)))))
+          (if (nth 2 node) (not member) member))
+      t)))
 
 (defun nlre--candidate-start-p (nodes string pos)
-  "Apply GNU's translated category fastmap and custom-fold start filter."
-  (if (and (not nlre--inhibit-search-fastmap) (< pos (length string))
-           (>= (aref string pos) 128) (not (multibyte-string-p string))
-           (/= 0 (logand (nlre--first-category-seq nodes) 1)))
-      ;; GNU's byte8 consumer reads the raw-byte category; the first-byte
-      ;; bitmap still reads the corresponding Latin-1 entry. Syntax atoms
-      ;; abort fastmap optimization, so their branches admit every byte.
-      (let* ((nlre--category-byte-fastmap t)
-             (raw (aref string pos))
-             (folded (if nlre--fold (nlre--fold-char (+ #x3fff00 raw)) (+ #x3fff00 raw)))
-             (byte (or (nlre--character-byte folded) raw))
-             (result (nlre--start-map-seq nodes byte)))
-        (or (car result) (cdr result)))
-  (or (null nlre--translate-table) (not nlre--fold)
-      nlre--inhibit-search-fastmap (>= pos (length string))
-      (if (multibyte-string-p string)
-          (nlre--category-candidate-start-p nodes string pos)
-        (let ((c (aref string pos)))
-          (or (>= c 128) (nlre--character-byte (nlre--fold-char c))
-              (let ((result (nlre--start-map-seq nodes c)))
-                (or (car result) (cdr result)))))))))
+  "Apply category and translated first-character candidate filters."
+  (if (and (not nlre--inhibit-search-fastmap)
+           nlre--compiled-category-table
+           (< pos (length string)))
+      (nlre--category-candidate-start-p nodes string pos)
+    (if (and (not nlre--inhibit-search-fastmap)
+             (< pos (length string))
+             (>= (aref string pos) 128)
+             (not (multibyte-string-p string))
+             (/= 0 (logand (nlre--first-category-seq nodes) 1)))
+        (let* ((nlre--category-byte-fastmap t)
+               (raw (aref string pos))
+               (folded (if nlre--fold
+                           (nlre--fold-char (+ #x3fff00 raw))
+                         (+ #x3fff00 raw)))
+               (byte (or (nlre--character-byte folded) raw))
+               (result (nlre--start-map-seq nodes byte)))
+          (or (car result) (cdr result)))
+      (or (null nlre--translate-table)
+          (not nlre--fold)
+          nlre--inhibit-search-fastmap
+          (>= pos (length string))
+          (if (multibyte-string-p string)
+              (nlre--category-candidate-start-p nodes string pos)
+            (let ((c (aref string pos)))
+              (or (>= c 128)
+                  (nlre--character-byte (nlre--fold-char c))
+                  (let ((result (nlre--start-map-seq nodes c)))
+                    (or (car result) (cdr result))))))))))
 
 (defun nlre--match-candidate (nodes string pos n &optional no-byte-category)
   (and (or nlre--inhibit-search-fastmap
            (and (null nlre--translate-table)
-                (or no-byte-category (>= pos n) (< (aref string pos) 128)))
+                (or no-byte-category
+                    (and (null nlre--compiled-category-table)
+                         (or (>= pos n) (< (aref string pos) 128)))))
            (nlre--candidate-start-p nodes string pos))
        (nlre--match-list nodes string pos n)))
 
@@ -4239,6 +4269,7 @@ KIND 0 allows class programs, 1 syntax assertions only, 2 every anchored opcode.
       (or
        (catch 'nlre--nat-decline
 	(let* ((nlre--fold fold) (nlre--translate-table nil)
+               (nlre--saw-category-class nil)
                (parsed (nlre--parse-tree pat search-spaces-regexp))
                (ast (let ((tree (if nlre--nat-point-mode
                                     (nlre--point-subst (aref parsed 4) nlre--nat-point-mode)
@@ -4265,6 +4296,7 @@ KIND 0 allows class programs, 1 syntax assertions only, 2 every anchored opcode.
                (fm (make-string 128 0))
                (top (nlre--seq-nodes ast))
                (flags (if fold 4 0)))
+          (when nlre--saw-category-class (nlre--nat-decline :category-cache))
           (when (> nlre--nat-ng 230) (nlre--nat-decline :capture-count))
           (nlre--nat-node ast)
           (nlre--nat-emit 0)
@@ -7163,6 +7195,7 @@ of STRING.  Sets `nlre--match-data' as usual."
           (and case-fold-search (nlre--search-translate-table regexp string)))
          (compiled (nlre--compiled-pattern regexp))
          (nlre--compiled-class-table (aref compiled 10))
+         (nlre--compiled-category-table (aref compiled 11))
          (n (length string))
          (i (or start 0))
          (quick (and (null nlre--translate-table)
@@ -7383,7 +7416,8 @@ of STRING.  Sets `nlre--match-data' as usual."
   "`string-match' for what the plain native route declined: class programs
 
 (when `nlre--nat-cls-enable'), else the Lisp matcher."
-  (let ((r (if (and nlre--nat-cls-enable nlre--nat-have)
+  (let ((r (if (and nlre--nat-cls-enable nlre--nat-have
+                      (not (nlre--category-regexp-p regexp)))
                (nlre--nat-sm-cls regexp string start max-end)
              t)))
     (if (eq r t)
@@ -8779,6 +8813,17 @@ The quick paths answer some regexps without compiling them."
         (setq nlre--nat-string-last-fold nlre--nat-last)
       (setq nlre--nat-string-last nlre--nat-last))))
 
+(defun nlre--category-regexp-p (regexp)
+  "Return non-nil when REGEXP contains an unescaped category operator."
+  (let ((i 0) (n (length regexp)) found)
+    (while (and (< i n) (not found))
+      (if (and (eq (aref regexp i) ?\\) (< (1+ i) n))
+          (let ((next (aref regexp (1+ i))))
+            (if (memq next '(?c ?C))
+                (setq found t)
+              (setq i (+ i 2))))
+        (setq i (1+ i))))
+    found))
 (defun nlre--string-match-entry (re s &optional start inhibit-modify)
   (setq inhibit-modify (or inhibit-modify inhibit-changing-match-data))
   (unless (stringp re) (signal 'wrong-type-argument (list 'stringp re)))
@@ -8807,7 +8852,7 @@ The quick paths answer some regexps without compiling them."
         (when (or (< start (- 0 (length s))) (> start (length s)))
           (signal 'args-out-of-range (list s start)))
         (when (< start 0) (setq start (+ (length s) start))))
-      (let ((result (if nlre--nat-have
+      (let ((result (if (and nlre--nat-have (not (nlre--category-regexp-p re)))
                         (nlre--nat-sm re s start nil inhibit-modify fold t)
                       t)))
         (when (eq result t)

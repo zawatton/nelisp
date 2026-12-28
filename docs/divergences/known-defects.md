@@ -31,11 +31,6 @@ Decision: keep the native map bounded and decline wide-image cases to a Lisp fal
 Cause: class predicates inspect the original byte while GNU 31.1’s `regex-emacs.c` class execution uses the wide case image; its search fastmap still indexes the byte domain.
 Function: native class matching and fastmap construction in `lisp/nelisp-cc-jit-regex.el`.
 Redesign: define one wide-image classification contract for `looking-at` and search dispatch, with safe fastmap fallback when the image exceeds 255; measure all five native rows first.
-### regexp-category-pattern-cache
-
-Cause: the first-character map is rebuilt from the active category table rather than retained with GNU’s compiled pattern; GNU 31.1 `src/search.c` `compile_pattern` caches that map.
-Function: regexp pattern compilation and first-character map construction in `lisp/nelisp-stdlib-regexp.el`.
-Redesign: reproduce the 20-entry compiled-pattern cache lifetime for category maps; benchmark native search rows before implementing because the map is on the matcher’s hot route.
 ### read-no-break-space
 
 GNU's reader treats U+00A0 as white space. The native reader of NeLisp reads it as part of a symbol: `(car (read-from-string "x\u00a0y"))` is `x` in GNU and a three-character symbol in NeLisp. The reader in Lisp, used for the forms the native one declines, skips it.
