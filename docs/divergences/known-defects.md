@@ -30,8 +30,8 @@ GNU Emacs reuses a compiled pattern without folding when only the case table has
 
 ### regexp-simple-search-count
 
-A search for plain text with a COUNT above 1 that fails after some matches leaves the match data of the last match. GNU Emacs does the same with its fast search, but its simple search, which it uses under a case table that maps an ASCII letter of the text to a non-ASCII character, leaves the match data alone.
-
+Cause: the literal fast path in `nelisp--search-forward-literal` does not preserve match data on the case-fold slow route. GNU’s `simple_search` in `src/search.c` leaves the previous match untouched when the requested count cannot be reached.
+Redesign: snapshot match data before the repeated literal scan and restore it only on failure in the slow route, while retaining the fast path and its instruction count. Requires a targeted wide-image case-fold design and native instruction measurements before implementation.
 ### case-table-changed-in-place
 
 After `set-case-syntax-pair` on the case table of a buffer, folding searches in that buffer use the new pairs at once. GNU Emacs computes the canonical table in `set-case-table` and searches with the old one until then.
