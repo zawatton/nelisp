@@ -56,10 +56,6 @@ GNU allocates each float and bignum, so two equal ones need not be `eq`. NeLisp 
 
 GNU `floatfns.c`'s `rounding_driver` converts float operands to scaled integers before division. NeLisp's `floor` in `lisp/nelisp-stdlib.el` and `scripts/nelisp-stdlib-prelude.el` divides through native `/`, losing bignum precision. A correct fix needs exact binary-float numerator/denominator conversion shared by `floor`, `ceiling`, `round` and `truncate`, while preserving the one-argument fixnum path. This is a number-representation redesign; defer pending design review. Example: `(floor 100000000000000000001 0.5)`.
 
-### secure-hash-sha3
-
-GNU computes `sha3-224` to `sha3-512` itself and lists them in `(secure-hash-algorithms)`. NeLisp runs the `openssl` program for them and lists only the MD5, SHA-1 and SHA-2 names.
-
 ### wrong-arity-data-of-a-subr-called-by-funcall
 
 `(condition-case e (funcall #'format) (error e))` is `(wrong-number-of-arguments format 0)` in GNU. NeLisp gives the subr object, `#<subr format>`, in place of the name.

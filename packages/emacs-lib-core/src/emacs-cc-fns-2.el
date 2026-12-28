@@ -51,8 +51,8 @@ When USE-FLOATS is non-nil, return the unscaled floats."
 
 (unless (fboundp 'secure-hash-algorithms)
   (defun secure-hash-algorithms ()
-    "Return the algorithms supported by `secure-hash'."
-    '(md5 sha1 sha224 sha256 sha384 sha512)))
+  "Return the algorithms supported by `secure-hash'."
+  '(md5 sha1 sha224 sha256 sha384 sha512 sha3-224 sha3-256 sha3-384 sha3-512)))
 
 (unless (fboundp 'sxhash-equal-including-properties)
   (defun sxhash-equal-including-properties (obj)
