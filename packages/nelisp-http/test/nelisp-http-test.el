@@ -13,14 +13,14 @@
 ;; In the full `make test' suite, `nelisp-network' (which sorts AFTER
 ;; this package in TESTS) also defines a `nelisp-http-get' (host
 ;; url-retrieve based, real network I/O) and clobbers the Doc 44
-;; curl-bridge definition at load time — by the time ERT actually runs,
+;; `nelisp-http-get' definition at load time — by the time ERT actually runs,
 ;; calling `nelisp-http-get' would do a REAL fetch instead of going
 ;; through the mocked `nelisp-http-get-binary' (observed on CI as the
 ;; test receiving live example.com HTML).  Stash the Doc 44 definition
 ;; here, right after `(require 'nelisp-http)' and before nelisp-network
 ;; can load, so tests can pin it back with `cl-letf'.
 (defvar nelisp-http-test--doc44-http-get (symbol-function 'nelisp-http-get)
-  "The Doc 44 curl-bridge `nelisp-http-get', captured at load time.")
+  "The Doc 44 HTTP implementation captured at test load time.")
 
 (defmacro nelisp-http-test--with-fresh-db (&rest body)
   "Bind `nelisp-state-db-path' to a fresh temp DB and disable robots
@@ -497,50 +497,20 @@ so the http cache + robots namespaces start empty for each test."
      (nelisp-http-fetch-batch '("a" "b" "c"))
      :type 'user-error)))
 
-;;;; Doc 44 curl bridge
-
-(ert-deftest nelisp-http-test-curl-parse-headers-uses-final-redirect-block ()
-  "curl --dump-header can contain one HTTP block per redirect."
-  (let* ((text "HTTP/1.1 301 Moved Permanently\r\nLocation: /next\r\n\r\nHTTP/2 200\r\nContent-Length: 2\r\n\r\n")
-         (parsed (nelisp-http--curl-parse-headers text)))
-    (should (= (plist-get parsed :status) 200))
-    (should (equal (cdr (assoc "content-length"
-                               (plist-get parsed :headers)))
-                   "2"))))
-
-(ert-deftest nelisp-http-test-get-binary-uses-curl-process-bridge ()
-  "Doc 44 HTTP bridge locates curl and invokes it through nelisp-call-process."
-  (let (seen-program seen-destination seen-args)
-    (cl-letf (((symbol-function 'nelisp-sys-executable-find)
-               (lambda (program)
-                 (and (equal program "curl") "/bin/curl")))
-              ((symbol-function 'nelisp-call-process)
-               (lambda (program _infile destination _display &rest args)
-                 (setq seen-program program
-                       seen-destination destination
-                       seen-args args)
-                 (let ((header-file (cadr (member "--dump-header" args)))
-                       (body-file (cadr (member "--output" args))))
-                   (write-region
-                    "HTTP/1.1 302 Found\r\nLocation: /ok\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n"
-                    nil header-file nil 'silent)
-                   (write-region "ok" nil body-file nil 'silent))
-                 0)))
-      (let ((resp (nelisp-http-get-binary
-                   "https://example.com/"
-                   :auth '(:bearer "token")
-                   :timeout 7
-                   :cache-ttl 0)))
-        (should (equal seen-program "/bin/curl"))
-        (should (equal (car seen-destination) nil))
-        (should (stringp (cadr seen-destination)))
-        (should (member "-L" seen-args))
-        (should (equal (cadr (member "--max-time" seen-args)) "7"))
-        (should (equal (cadr (member "-H" seen-args))
-                       "Authorization: Bearer token"))
-        (should (= (plist-get resp :status) 200))
-        (should (equal (plist-get resp :body) "ok"))
-        (should (= (plist-get resp :content-length) 2))))))
+(ert-deftest nelisp-http-test-request-rejects-newline-header-redacted ()
+  "Header newlines fail before transport and do not expose their value."
+  (let* ((secret "cxnet1-redaction-sentinel")
+         (err (condition-case err
+                  (progn
+                    (nelisp-http--request
+                     "GET" "http://127.0.0.1/"
+                     (list (cons "X-Test" (concat "safe\r\nX-Injected: " secret)))
+                     1)
+                    nil)
+                (error err))))
+    (should (consp err))
+    (should-not (string-match-p secret (prin1-to-string err)))
+    (should-not (string-match-p "X-Injected" (prin1-to-string err)))))
 
 (ert-deftest nelisp-http-test-get-decodes-binary-body-to-text ()
   "Text adapter preserves the Doc 44 response shape."
@@ -560,3 +530,125 @@ so the http cache + robots namespaces start empty for each test."
 
 (provide 'nelisp-http-test)
 ;;; nelisp-http-test.el ends here
+
+(defvar nelisp-http-test--cxnet1-body nil)
+
+(defun nelisp-http-test--cxnet1-response-buffer (url)
+  (let ((buffer (generate-new-buffer " *cxnet1-http-response*")))
+    (with-current-buffer buffer
+      (set-buffer-multibyte nil)
+      (insert "HTTP/1.1 200 OK\r\nContent-Length: 256\r\n\r\n")
+      (setq-local url-http-response-status 200)
+      (setq-local url-http-end-of-headers (copy-marker (point)))
+      (setq-local url-http-target-url url)
+      (insert nelisp-http-test--cxnet1-body))
+    buffer))
+
+(ert-deftest nelisp-http-test-get-binary-uses-url-transport ()
+  "Binary response uses GNU URL without looking up an external program."
+  (let* ((body (apply #'unibyte-string (number-sequence 0 255)))
+         (nelisp-http-test--cxnet1-body body)
+         (looked-up nil))
+    (cl-letf (((symbol-function 'url-retrieve-synchronously)
+               (lambda (url &optional _silent _inhibit-cookies _timeout)
+                 (nelisp-http-test--cxnet1-response-buffer url)))
+              ((symbol-function 'nelisp-sys-executable-find)
+               (lambda (_program) (setq looked-up t) nil)))
+      (let ((response
+             (nelisp-http-get-binary "http://fixture.invalid/bytes"
+                                     :cache-ttl 0)))
+        (should-not looked-up)
+        (should (= (plist-get response :status) 200))
+        (should (equal (plist-get response :body) body))
+        (should (= (plist-get response :content-length) 256))))))
+
+(ert-deftest nelisp-http-test-post-preserves-large-unibyte-body ()
+  "POST passes the binary body to GNU URL without text conversion."
+  (let* ((cycle (apply #'unibyte-string (number-sequence 0 255)))
+         (body (with-temp-buffer
+                 (set-buffer-multibyte nil)
+                 (dotimes (_ 32768) (insert cycle))
+                 (buffer-string)))
+         (nelisp-http-test--cxnet1-body "ok")
+         (captured nil))
+    (cl-letf (((symbol-function 'url-retrieve-synchronously)
+               (lambda (_url &optional _silent _inhibit-cookies _timeout)
+                 (setq captured url-request-data)
+                 (nelisp-http-test--cxnet1-response-buffer
+                  "http://fixture.invalid/post"))))
+      (nelisp-http--request "POST" "http://fixture.invalid/post" nil 1 body)
+      (should (stringp captured))
+      (should (not (multibyte-string-p captured)))
+      (should (= (string-bytes captured) 8388608))
+      (should (equal captured body)))))
+(ert-deftest nelisp-http-test-request-errors-redact-auth-and-cookie ()
+  "Transport failures do not disclose request credentials."
+  (let* ((secret "cxnet1-auth-cookie-sentinel")
+         (url (concat "http://fixture.invalid/" secret))
+         (err nil))
+    (cl-letf (((symbol-function 'url-retrieve-synchronously)
+               (lambda (_url &optional _silent _inhibit-cookies _timeout)
+                 (error "transport failed: %s" secret))))
+      (setq err
+            (condition-case caught
+                (nelisp-http--request
+                 "GET" url
+                 (list (cons "Authorization" (concat "Bearer " secret))
+                       (cons "Cookie" (concat "session=" secret)))
+                 1)
+              (error caught))))
+    (should (consp err))
+    (should-not (string-match-p secret (prin1-to-string err)))
+    (should-not (string-match-p "Authorization" (prin1-to-string err)))
+    (should-not (string-match-p "Cookie" (prin1-to-string err)))))
+
+(ert-deftest nelisp-http-test-request-rejects-nul-header-bytes ()
+  "Client header validation rejects NUL before starting transport."
+  (let (transport-started)
+    (cl-letf (((symbol-function 'url-retrieve-synchronously)
+               (lambda (_url &optional _silent _inhibit-cookies _timeout)
+                 (setq transport-started t))))
+      (should-error
+       (nelisp-http--request "GET" "http://fixture.invalid/"
+                             (list (cons (concat "X" (string 0)) "value")) 1))
+      (should-error
+       (nelisp-http--request "GET" "http://fixture.invalid/"
+                             (list (cons "X-Test" (concat "value" (string 0))))
+                             1))
+      (should-not transport-started))))
+
+(defun nelisp-http-test--silent-process-sentinel (_process _event)
+  nil)
+
+(ert-deftest nelisp-http-test-async-timeout-cleans-up-once ()
+  "Async timeout calls back once and leaves no process, buffer, timer or fd."
+  (let ((processes-before (length (process-list)))
+        (buffers-before (length (buffer-list)))
+        (timers-before (length timer-list))
+        (fds-before (length (directory-files "/proc/self/fd" nil "^[0-9]+$")))
+        fake-buffer process calls callback-error returned)
+    (cl-letf (((symbol-function 'url-retrieve)
+               (lambda (_url _callback _cbargs _silent _inhibit-cookies)
+                 (setq fake-buffer (generate-new-buffer " *cxnet1-timeout*"))
+                 (setq process (start-process "cxnet1-timeout" fake-buffer
+                                              "sleep" "5"))
+                 (set-process-sentinel process
+                                       #'nelisp-http-test--silent-process-sentinel)
+                 fake-buffer)))
+      (setq returned
+            (nelisp-http-request-async
+             "GET" "http://fixture.invalid/" nil 0.01 nil
+             (lambda (_response err)
+               (setq calls (1+ (or calls 0))
+                     callback-error err)))
+            process returned)
+      (accept-process-output nil 0.1)
+      (should (= calls 1))
+      (should (consp callback-error))
+      (should-not (process-live-p returned))
+      (should-not (buffer-live-p fake-buffer))
+      (should (= (length (process-list)) processes-before))
+      (should (= (length (buffer-list)) buffers-before))
+      (should (= (length timer-list) timers-before))
+      (should (= (length (directory-files "/proc/self/fd" nil "^[0-9]+$"))
+                 fds-before)))))
