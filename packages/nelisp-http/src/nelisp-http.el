@@ -271,18 +271,26 @@ A list of these forms is also accepted."
 
 ;;; Network primitive (one-shot, no retry — MVP) ----------------------
 
-(defun nelisp-http--request (method url extra-headers timeout &optional body)
-  "Issue one METHOD request to URL with EXTRA-HEADERS and TIMEOUT (seconds).
-BODY is an optional request body string for POST / PUT / PATCH.
-Returns (:status :headers :body :final-url) or signals a redacted error."
+(defun nelisp-http--validate-request-headers (extra-headers)
+  "Validate EXTRA-HEADERS before any request is started.
+Reject malformed names/values and CR, LF, or NUL bytes without exposing them."
   (dolist (header extra-headers)
     (unless (and (consp header) (stringp (car header))
                  (or (null (cdr header)) (stringp (cdr header))))
       (error "nelisp-http: invalid request header"))
     (when (or (string-match-p "[\r\n]" (car header))
+              (string-match-p (string 0) (car header))
               (and (stringp (cdr header))
-                   (string-match-p "[\r\n]" (cdr header))))
+                   (or (string-match-p "[\r\n]" (cdr header))
+                       (string-match-p (string 0) (cdr header)))))
       (error "nelisp-http: invalid request header")))
+  t)
+
+(defun nelisp-http--request (method url extra-headers timeout &optional body)
+  "Issue one METHOD request to URL with EXTRA-HEADERS and TIMEOUT (seconds).
+BODY is an optional request body string for POST / PUT / PATCH.
+Returns (:status :headers :body :final-url) or signals a redacted error."
+  (nelisp-http--validate-request-headers extra-headers)
   (let* ((url-request-method method)
          (url-request-data body)
          (url-request-extra-headers
@@ -310,6 +318,117 @@ Returns (:status :headers :body :final-url) or signals a redacted error."
                 resp))
           (error (error "nelisp-http: invalid HTTP response")))
       (when (buffer-live-p buf) (kill-buffer buf)))))
+
+(cl-defstruct nelisp-http-async-handle
+  url callback process buffer timer completed)
+
+(defun nelisp-http--async-deliver (handle response err)
+  "Call HANDLE's callback once with RESPONSE and ERR, cancelling its timer."
+  (unless (nelisp-http-async-handle-completed handle)
+    (setf (nelisp-http-async-handle-completed handle) t)
+    (let ((timer (nelisp-http-async-handle-timer handle)))
+      (when (timerp timer) (cancel-timer timer))
+      (setf (nelisp-http-async-handle-timer handle) nil))
+    (let ((callback (nelisp-http-async-handle-callback handle)))
+      (when (functionp callback)
+        (funcall callback response err)))))
+
+(defun nelisp-http--async-cleanup (handle)
+  "Kill HANDLE's response buffer and cancel its timer."
+  (let ((timer (nelisp-http-async-handle-timer handle))
+        (buffer (nelisp-http-async-handle-buffer handle)))
+    (when (timerp timer) (cancel-timer timer))
+    (setf (nelisp-http-async-handle-timer handle) nil)
+    (when (buffer-live-p buffer) (kill-buffer buffer))
+    (setf (nelisp-http-async-handle-buffer handle) nil)))
+
+(defun nelisp-http--async-url-callback (status handle)
+  "Finish HANDLE after GNU URL invokes its callback with STATUS."
+  (unwind-protect
+      (if (plist-get status :error)
+          (nelisp-http--async-deliver
+           handle nil '(error "nelisp-http: async request failed"))
+        (condition-case nil
+            (let ((response
+                   (nelisp-http--parse-response
+                    (nelisp-http-async-handle-url handle))))
+              (if (plist-get response :status)
+                  (nelisp-http--async-deliver handle response nil)
+                (nelisp-http--async-deliver
+                 handle nil '(error "nelisp-http: invalid HTTP response"))))
+          (error
+           (nelisp-http--async-deliver
+            handle nil '(error "nelisp-http: invalid HTTP response")))))
+    (nelisp-http--async-cleanup handle)))
+
+(defun nelisp-http--async-timeout (handle)
+  "Cancel HANDLE after its time limit and notify its callback once."
+  (unless (nelisp-http-async-handle-completed handle)
+    (nelisp-http--async-deliver
+     handle nil '(error "nelisp-http: request timed out"))
+    (let ((process (nelisp-http-async-handle-process handle)))
+      (when (and (processp process) (process-live-p process))
+        (delete-process process)))
+    (nelisp-http--async-cleanup handle)))
+
+(defun nelisp-http--async-process-sentinel (process event)
+  "Run URL's sentinel for PROCESS and report an external cancellation."
+  (let ((sentinel (process-get process :nelisp-http-previous-sentinel))
+        (handle (process-get process :nelisp-http-async-handle)))
+    (when (functionp sentinel) (funcall sentinel process event))
+    (when (and handle (not (process-live-p process))
+               (string-match-p "\\`\\(deleted\\|killed\\)" event)
+               (not (nelisp-http-async-handle-completed handle)))
+      (nelisp-http--async-deliver
+       handle nil '(error "nelisp-http: request cancelled"))
+      (nelisp-http--async-cleanup handle))))
+
+(defun nelisp-http-request-async (method url extra-headers timeout body callback)
+  "Start an asynchronous request and return its network process.
+CALLBACK receives (RESPONSE ERROR) exactly once.  Pass the returned process
+to `delete-process' to cancel.  TIMEOUT is in seconds; BODY is optional."
+  (nelisp-http--validate-request-headers extra-headers)
+  (require 'url-cookie)
+  (unless (and (numberp timeout) (> timeout 0))
+    (error "nelisp-http: invalid request timeout"))
+  (let* ((handle (make-nelisp-http-async-handle
+                  :url url :callback callback))
+         (url-request-method method)
+         (url-request-data body)
+         (url-request-extra-headers
+          (append
+           (unless (assoc-string "User-Agent" extra-headers t)
+             (list (cons "User-Agent" nelisp-http-user-agent)))
+           (unless (assoc-string "Accept-Encoding" extra-headers t)
+             (list (cons "Accept-Encoding" "gzip")))
+           extra-headers))
+         (url-show-status nil)
+         (url-automatic-caching nil)
+         (url-max-redirections nelisp-http-max-redirections)
+         (url-http-attempt-keepalives nil)
+         (url-cookie-save-interval
+          (if (timerp url-cookie-timer) url-cookie-save-interval nil))
+         buffer process)
+    (condition-case nil
+        (setq buffer
+              (url-retrieve url #'nelisp-http--async-url-callback
+                            (list handle) t t))
+      (error
+       (nelisp-http--async-deliver
+        handle nil '(error "nelisp-http: request failed"))))
+    (when (buffer-live-p buffer)
+      (setf (nelisp-http-async-handle-buffer handle) buffer)
+      (setq process (get-buffer-process buffer))
+      (setf (nelisp-http-async-handle-process handle) process)
+      (when (processp process)
+        (process-put process :nelisp-http-async-handle handle)
+        (process-put process :nelisp-http-previous-sentinel
+                     (process-sentinel process))
+        (set-process-sentinel process #'nelisp-http--async-process-sentinel))
+      (unless (nelisp-http-async-handle-completed handle)
+        (setf (nelisp-http-async-handle-timer handle)
+              (run-at-time timeout nil #'nelisp-http--async-timeout handle))))
+    process))
 
 (defun nelisp-http--build-request-headers (headers cached if-newer-than)
   "Compose request headers from caller HEADERS + cache validators."

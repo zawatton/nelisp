@@ -601,3 +601,54 @@ so the http cache + robots namespaces start empty for each test."
     (should-not (string-match-p secret (prin1-to-string err)))
     (should-not (string-match-p "Authorization" (prin1-to-string err)))
     (should-not (string-match-p "Cookie" (prin1-to-string err)))))
+
+(ert-deftest nelisp-http-test-request-rejects-nul-header-bytes ()
+  "Client header validation rejects NUL before starting transport."
+  (let (transport-started)
+    (cl-letf (((symbol-function 'url-retrieve-synchronously)
+               (lambda (_url &optional _silent _inhibit-cookies _timeout)
+                 (setq transport-started t))))
+      (should-error
+       (nelisp-http--request "GET" "http://fixture.invalid/"
+                             (list (cons (concat "X" (string 0)) "value")) 1))
+      (should-error
+       (nelisp-http--request "GET" "http://fixture.invalid/"
+                             (list (cons "X-Test" (concat "value" (string 0))))
+                             1))
+      (should-not transport-started))))
+
+(defun nelisp-http-test--silent-process-sentinel (_process _event)
+  nil)
+
+(ert-deftest nelisp-http-test-async-timeout-cleans-up-once ()
+  "Async timeout calls back once and leaves no process, buffer, timer or fd."
+  (let ((processes-before (length (process-list)))
+        (buffers-before (length (buffer-list)))
+        (timers-before (length timer-list))
+        (fds-before (length (directory-files "/proc/self/fd" nil "^[0-9]+$")))
+        fake-buffer process calls callback-error returned)
+    (cl-letf (((symbol-function 'url-retrieve)
+               (lambda (_url _callback _cbargs _silent _inhibit-cookies)
+                 (setq fake-buffer (generate-new-buffer " *cxnet1-timeout*"))
+                 (setq process (start-process "cxnet1-timeout" fake-buffer
+                                              "sleep" "5"))
+                 (set-process-sentinel process
+                                       #'nelisp-http-test--silent-process-sentinel)
+                 fake-buffer)))
+      (setq returned
+            (nelisp-http-request-async
+             "GET" "http://fixture.invalid/" nil 0.01 nil
+             (lambda (_response err)
+               (setq calls (1+ (or calls 0))
+                     callback-error err)))
+            process returned)
+      (accept-process-output nil 0.1)
+      (should (= calls 1))
+      (should (consp callback-error))
+      (should-not (process-live-p returned))
+      (should-not (buffer-live-p fake-buffer))
+      (should (= (length (process-list)) processes-before))
+      (should (= (length (buffer-list)) buffers-before))
+      (should (= (length timer-list) timers-before))
+      (should (= (length (directory-files "/proc/self/fd" nil "^[0-9]+$"))
+                 fds-before)))))
