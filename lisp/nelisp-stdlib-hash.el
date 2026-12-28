@@ -183,18 +183,21 @@ to the storage list.  Returns VALUE."
          (i 0))
     (while (and cur (not found))
       (when (nelisp--hash-test-equal test (car (car cur)) key)
-        (setq result (cdr (car cur))
-              found t))
+        (setq result (cdr (car cur)) found t))
       (setq cur (cdr cur)))
     (while (and (not found) (< i (length buckets)))
       (setq cur (aref buckets i))
       (while (and cur (not found))
         (when (nelisp--hash-test-equal test (car (car cur)) key)
-          (setq result (cdr (car cur))
-                found t))
+          (setq result (cdr (car cur)) found t))
         (setq cur (cdr cur)))
       (setq i (1+ i)))
     result))
+
+(defun hash-table-contains-p (key table)
+  "Return non-nil if TABLE has an element with KEY, even if its value is nil."
+  (let ((missing (make-symbol "missing")))
+    (not (eq (gethash key table missing) missing))))
 
 (defun remhash (key table)
   "Remove the entry for KEY from TABLE.  Returns t if an entry was
