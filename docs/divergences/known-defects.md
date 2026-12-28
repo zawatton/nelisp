@@ -1,8 +1,5 @@
 # Known GNU compatibility defects
 
-### GNU-CL-HEAD-FIELDS
-
-`cl-defmethod` will dispatch `(head VALUE ...)` on `VALUE` and accept the trailing fields during expansion. [GNU Emacs 31.1 cl-generic.el:1405–1415](https://github.com/emacs-mirror/emacs/blob/emacs-31.1/lisp/emacs-lisp/cl-generic.el#L1405-L1415)
 
 ### GNU-CL-METHOD-QUALIFIERS
 

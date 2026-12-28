@@ -817,16 +817,13 @@ already-tested behaviour and real Emacs 31.1's own."
       (push 're-e1 order) (cl-call-next-method))
     (cgt-head-extra-redef '(foo))
     (should (equal (reverse order) '(e2 re-e1 primary)))))
-;; PARITY-TOLERANCE GNU-CL-HEAD-FIELDS
-(nelisp-cl-generic-deftest nelisp-cl-generic/head-malformed-form-still-signals ()
-  "Record the current expansion error for the GNU-CL-HEAD-FIELDS defect.
-GNU Emacs 31.1 macroexpands `(head foo bar)' and ignores the extra
-field.  The NeLisp subset currently signals an error."
-  (cl-defgeneric cgt-head-malformed (x))
-  (should-error
-   (nelisp-cl-generic-test--eval
-    (cl-defmethod cgt-head-malformed ((x (head foo bar))) 'nope))
-   :type 'error))
+(nelisp-cl-generic-deftest nelisp-cl-generic/head-extra-fields-ignored ()
+  "GNU ignores trailing fields in a `head' specializer."
+  (cl-defgeneric cgt-head-extra-fields (x))
+  (cl-defmethod cgt-head-extra-fields ((x t)) 'fallback)
+  (cl-defmethod cgt-head-extra-fields ((x (head foo bar))) 'matched)
+  (should (eq (cgt-head-extra-fields '(foo)) 'matched))
+  (should (eq (cgt-head-extra-fields '(nope)) 'fallback)))
 
 ;;; T81 addendum -- `cl-defgeneric' default-method bodies and
 ;;; OPTIONS-AND-METHODS (`(declare ...)', `(:documentation ...)',

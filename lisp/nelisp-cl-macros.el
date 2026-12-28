@@ -1023,7 +1023,7 @@ or anything else Doc 185 §2.1 does not support."
              (consp (cdr spec)) (null (cddr spec)))
         (list :kind 'eql :value-form (car (cdr spec))))
        ((and (consp spec) (eq (car spec) 'head)
-             (consp (cdr spec)) (null (cddr spec)))
+             (consp (cdr spec)))
         (list :kind 'head :head-value (car (cdr spec))))
        ((and (consp spec) (eq (car spec) 'subclass)
              (consp (cdr spec)) (null (cddr spec)))
