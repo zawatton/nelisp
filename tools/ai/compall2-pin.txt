@@ -528,3 +528,4 @@ syntax-class
 # Multibyte integer-prefix scanner split from the generic numeric walk.
 nelisp--string-to-number-multibyte-integer-prefix
 nelisp--string-to-number-walk-core
+nelisp--checked-insert-buffer-no-properties-arity

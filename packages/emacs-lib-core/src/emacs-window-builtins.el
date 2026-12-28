@@ -1411,11 +1411,20 @@ when OBJECT is a window. Host Emacs already implements this variant."
         (funcall original position property buffer))
     (funcall original position property object)))
 
+(defvar emacs-window-builtins--pos-property-original nil)
+
 (defun emacs-window-builtins--install-pos-property-window ()
   "Install the native window-object bridge after its property provider."
   (when (and (fboundp 'nelisp--write-stdout-bytes) (fboundp 'get-pos-property))
-    (advice-remove 'get-pos-property #'emacs-window-builtins--pos-property-window)
-    (advice-add 'get-pos-property :around #'emacs-window-builtins--pos-property-window)))
+    ;; Not advice: GNU's primitive keeps its own arglist and arity errors.
+    (unless emacs-window-builtins--pos-property-original
+      (setq emacs-window-builtins--pos-property-original
+            (symbol-function 'get-pos-property))
+      (fset 'get-pos-property
+            (lambda (position property &optional object)
+              (emacs-window-builtins--pos-property-window
+               emacs-window-builtins--pos-property-original
+               position property object))))))
 (if (featurep 'emacs-cc-editfns-1)
     (emacs-window-builtins--install-pos-property-window)
   (eval-after-load 'emacs-cc-editfns-1 #'emacs-window-builtins--install-pos-property-window))

@@ -8,7 +8,9 @@ MARKER is dead, it returns the last position of MARKER in that buffer
 before it was killed."
     (cond
      ((and (fboundp 'markerp) (markerp marker))
-      (or (marker-position marker) 0))
+      ;; A detached marker keeps its character position in its record,
+      ;; as GNU keeps charpos.
+      (or (marker-position marker) (aref marker 2) 0))
      ((and (fboundp 'nelisp-ec-marker-p) (nelisp-ec-marker-p marker))
       (or (nelisp-ec-marker-position marker) 0))
      (t (signal 'wrong-type-argument (list 'markerp marker))))))

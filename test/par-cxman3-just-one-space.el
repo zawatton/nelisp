@@ -1,0 +1,21 @@
+;; -*- lexical-binding: t; -*-
+(defun cxman3-justspace-probe (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "a   b")
+  (goto-char 3)
+  (let ((normal (list (just-one-space) (buffer-string) (point))))
+    (erase-buffer)
+    (insert "ab")
+    (goto-char 2)
+    (let ((empty (list (just-one-space) (buffer-string) (point))))
+      (erase-buffer)
+      (insert "a  b")
+      (narrow-to-region 2 4)
+      (goto-char 3)
+      (let ((narrowed (list (just-one-space) (buffer-string)
+                            (point-min) (point-max))))
+        (prin1 (list normal empty narrowed
+                     (cxman3-justspace-probe (lambda () (just-one-space 1)))))
+        (terpri)))))

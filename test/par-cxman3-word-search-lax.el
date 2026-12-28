@@ -1,0 +1,16 @@
+(defun cxman3-word-search-lax-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (let ((d (cdr err))) (if (and (eq (car err) 'wrong-number-of-arguments) (consp d) (functionp (car d)) (or (not (symbolp (car d))) (let ((f (indirect-function (car d)))) (or (and (fboundp 'native-comp-function-p) (native-comp-function-p f)) (and (fboundp 'subr-native-elisp-p) (subr-native-elisp-p f)))))) (cons (func-arity (car d)) (cdr d)) d))))))
+(with-temp-buffer
+  (insert "foo-bar and foo bar")
+  (goto-char (point-min))
+  (let ((forward (list (word-search-forward-lax "foo bar") (point))))
+    (goto-char (point-max))
+    (let ((backward (list (word-search-backward-lax "foo bar") (point))))
+      (goto-char (point-min))
+      (let ((missing (word-search-forward-lax "none" nil t)))
+        (prin1 (list forward backward missing
+                     (cxman3-word-search-lax-capture (lambda () (word-search-forward-lax 9)))
+                     (cxman3-word-search-lax-capture (lambda () (word-search-backward-lax "foo" nil nil 0)))
+                     (cxman3-word-search-lax-capture (lambda () (word-search-forward-lax)))))
+        (terpri)))))

@@ -4,10 +4,14 @@
     (let* ((name " *registry-lookup-test*")
            (record (nelisp-ec-buffer--make-raw :name name))
            (nelisp-ec--buffers (list (cons name record)))
-           (emacs-buffer-builtins--native-get-buffer (lambda (x) (list 'fallback x))))
+           (emacs-buffer-builtins--native-get-buffer (lambda (x)
+              (unless (stringp x) (signal 'wrong-type-argument (list 'stringp x)))
+              (list 'fallback x))))
       (prin1 (list (eq (get-buffer name) record)
                    (eq (get-buffer record) record)
-                   (get-buffer "missing") (get-buffer nil))) (terpri)
+                   (get-buffer "missing")
+                   ;; GNU signals for nil; the saved native one does too.
+                   (condition-case nil (get-buffer nil) (wrong-type-argument nil)))) (terpri)
       (setf (nelisp-ec-buffer-killed-p record) t)
       (prin1 (buffer-live-p (get-buffer record))) (terpri))
   ;; Host API equivalents; standalone's saved fallback is tested above.

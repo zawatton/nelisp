@@ -143,18 +143,25 @@ Non-alist members and non-string keys/values are ignored."
 ;; when getenv is missing, so the C builtin is never clobbered.
 (when (fboundp 'nl-ffi-call)
   (when (or (not (fboundp 'getenv)) (fboundp 'rdf))
-    (defun getenv (variable &optional frame)
-      "Polyfill: look VARIABLE up in the NeLisp-compatible environment."
-      (emacs-callproc-getenv variable frame))))
+(defun getenv (&rest arguments)
+  "Polyfill: look VARIABLE up in the NeLisp-compatible environment."
+  (interactive (list (read-envvar-name "Get environment variable: " t)))
+  (unless (<= 1 (length arguments) 2)
+    (signal 'wrong-number-of-arguments (list (cons 1 2) (length arguments))))
+  (emacs-callproc-getenv (car arguments) (cadr arguments)))))
 
 ;; Same reader/host split as getenv above: keep setenv writing to the
 ;; `process-environment' overlay that our getenv reads.
 (when (fboundp 'nl-ffi-call)
   (when (or (not (fboundp 'setenv)) (fboundp 'rdf))
-    (defun setenv (variable &optional value substitute-env-vars)
+    (defun setenv (&rest arguments)
   "Polyfill: update `process-environment' with VARIABLE and VALUE.
 Returns VALUE.  SUBSTITUTE-ENV-VARS is accepted for Emacs API parity."
-  (ignore substitute-env-vars)
+  (unless (<= 1 (length arguments) 3)
+    (signal 'wrong-number-of-arguments (list (cons 1 3) (length arguments))))
+  (let ((variable (car arguments))
+        (value (cadr arguments))
+        (substitute-env-vars (caddr arguments)))
   (unless (stringp variable)
     (signal 'wrong-type-argument (list 'stringp variable)))
   (when (and value substitute-env-vars)
@@ -180,7 +187,7 @@ Returns VALUE.  SUBSTITUTE-ENV-VARS is accepted for Emacs API parity."
       (setq process-environment
             (cons (if value (concat prefix value) variable)
                   process-environment)))
-    value))))
+    value)))))
 
 
 ;;;; --- standalone-reader environment seeding --------------------------

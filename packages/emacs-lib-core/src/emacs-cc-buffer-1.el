@@ -10,12 +10,15 @@
     (signal 'error (list "Selecting deleted buffer" object)))
   object)
 
-(unless (fboundp 'barf-if-buffer-read-only)
-  (defun barf-if-buffer-read-only (&optional position)
-    "Signal a `buffer-read-only' error if the current buffer is read-only.
+(progn
+  (defun barf-if-buffer-read-only (&rest arguments)
+  "Signal a `buffer-read-only' error if the current buffer is read-only.
 If the text under POSITION (which defaults to point) has the
 `inhibit-read-only' text property set, the error will not be raised."
-    ;; buffer.c: a non-nil `inhibit-read-only' also suppresses the error.
+  (when (> (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'barf-if-buffer-read-only (length arguments))))
+  (let ((position (car arguments)))
     (unless (or (null position) (fixnump position))
       (signal 'wrong-type-argument (list 'fixnump position)))
     (let ((pos (or position (point))))
@@ -23,12 +26,17 @@ If the text under POSITION (which defaults to point) has the
                  (not (and (boundp 'inhibit-read-only) inhibit-read-only))
                  (not (get-char-property pos 'inhibit-read-only)))
         (signal 'buffer-read-only (list (current-buffer))))
-      nil)))
+      nil))))
 
-(unless (fboundp 'buffer-last-name)
-  (defun buffer-last-name (&optional buffer)
-    "Return the last name of BUFFER, or its current name."
-    (buffer-name (emacs-cc-buffer-1--buffer (or buffer (current-buffer))))))
+(defun buffer-last-name (&rest arguments)
+  "Return the last name of BUFFER, or its current name."
+  (when (> (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'buffer-last-name (length arguments))))
+  (let* ((buffer (emacs-cc-buffer-1--buffer (or (car arguments) (current-buffer))))
+         (last-name (and (boundp 'emacs-fileio--buffer-last-names)
+                         (gethash buffer emacs-fileio--buffer-last-names))))
+    (or last-name (buffer-name buffer))))
 
 (defun emacs-cc-buffer-1--text-state (buffer)
   "What `buffer-swap-text' moves of BUFFER.
@@ -59,6 +67,12 @@ As GNU, the whole text moves, not just the accessible part; point, the
 narrowing and the markers go with it, and both buffers count as modified afterwards."
     (let ((other (emacs-cc-buffer-1--buffer buffer))
           (here (current-buffer)))
+      (when (or (buffer-base-buffer other) (buffer-base-buffer here))
+        (error "Cannot swap indirect buffers\047s text"))
+      (dolist (candidate (buffer-list))
+        (when (or (eq (buffer-base-buffer candidate) other)
+                  (eq (buffer-base-buffer candidate) here))
+          (error "One of the buffers to swap has indirect buffers")))
       (unless (eq other here)
         (let ((a (emacs-cc-buffer-1--take-text here))
               (b (emacs-cc-buffer-1--take-text other)))

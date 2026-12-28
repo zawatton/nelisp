@@ -1,0 +1,13 @@
+(defun cxman3-compare-strings-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(prin1 (list
+        (compare-strings "aλc" 0 3 "aλc" 0 3)
+        (compare-strings "aλc" 0 3 "aλd" 0 3)
+        (compare-strings "A" 0 1 "a" 0 1 t)
+        (compare-strings "abc" 1 3 "xbc" 1 3)
+        (cxman3-compare-strings-capture (lambda () (compare-strings 9 0 1 "x" 0 1)))
+        (cxman3-compare-strings-capture (lambda () (compare-strings "x" "bad" 1 "x" 0 1)))
+        (cxman3-compare-strings-capture (lambda () (compare-strings "x" 0 1 "x" 0 1 nil t)))
+        (cxman3-compare-strings-capture (lambda () (compare-strings)))))
+(terpri)

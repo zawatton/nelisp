@@ -1,0 +1,18 @@
+(defun cxman3-match-data-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(let* ((text "aλ")
+       (start (string-match "\\([a-z]\\)\\(λ\\)" text)))
+  (prin1 (list
+          start
+          (match-beginning 0) (match-end 0)
+          (match-beginning 1) (match-end 1)
+          (match-string 2 text) (match-string-no-properties 0 text)
+          (match-data)
+          (match-beginning 7)
+          (cxman3-match-data-capture (lambda () (match-beginning -1)))
+          (cxman3-match-data-capture (lambda () (match-end "x")))
+          (cxman3-match-data-capture (lambda () (match-string 0 9)))
+          (cxman3-match-data-capture (lambda () (set-match-data 9)))
+          (cxman3-match-data-capture (lambda () (match-string 0)))))
+  (terpri))

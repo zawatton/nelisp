@@ -1,0 +1,16 @@
+;;; par-cxman4-backup-discovery.el --- Backup lookup parity -*- lexical-binding: t; -*-
+
+(prin1 (let ((version-control 'never))
+         (list (not (null (car (find-backup-file-name "/tmp/cxman4-never-created"))))
+               (file-backup-file-names "/tmp/cxman4-never-created")
+               (file-newest-backup "/tmp/cxman4-never-created"))))
+(terpri)
+(prin1 (list (file-backup-file-names "")
+             (file-newest-backup "")
+             (condition-case err (find-backup-file-name)
+               (error (list (car err) (let ((d (cdr err))) (if (and (eq (car err) 'wrong-number-of-arguments) (consp d) (functionp (car d)) (or (not (symbolp (car d))) (let ((f (indirect-function (car d)))) (or (and (fboundp 'native-comp-function-p) (native-comp-function-p f)) (and (fboundp 'subr-native-elisp-p) (subr-native-elisp-p f)))))) (cons (func-arity (car d)) (cdr d)) d)))))
+             (condition-case err (file-backup-file-names "x" nil)
+               (error (list (car err) (let ((d (cdr err))) (if (and (eq (car err) 'wrong-number-of-arguments) (consp d) (functionp (car d)) (or (not (symbolp (car d))) (let ((f (indirect-function (car d)))) (or (and (fboundp 'native-comp-function-p) (native-comp-function-p f)) (and (fboundp 'subr-native-elisp-p) (subr-native-elisp-p f)))))) (cons (func-arity (car d)) (cdr d)) d)))))
+             (condition-case err (file-newest-backup)
+               (error (list (car err) (let ((d (cdr err))) (if (and (eq (car err) 'wrong-number-of-arguments) (consp d) (functionp (car d)) (or (not (symbolp (car d))) (let ((f (indirect-function (car d)))) (or (and (fboundp 'native-comp-function-p) (native-comp-function-p f)) (and (fboundp 'subr-native-elisp-p) (subr-native-elisp-p f)))))) (cons (func-arity (car d)) (cdr d)) d)))))))
+(terpri)

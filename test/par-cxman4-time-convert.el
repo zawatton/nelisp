@@ -1,0 +1,15 @@
+;;; par-cxman4-time-convert.el --- Time representation parity -*- lexical-binding: t; -*-
+
+(prin1 (list (float-time 0)
+             (time-convert 1 'integer)))
+(terpri)
+(prin1 (list (float-time -1)
+             (time-convert 1 'list)))
+(terpri)
+(prin1 (list (condition-case err (float-time 0 1)
+               (error (list (car err) (cdr err))))
+             (condition-case err (time-convert)
+               (error (list (car err) (cdr err))))
+             (condition-case err (time-convert 0 'integer nil)
+               (error (list (car err) (cdr err))))))
+(terpri)

@@ -1,0 +1,1 @@
+(3 -3 0 (error args-out-of-range (6 11)) (error wrong-number-of-arguments (compare-buffer-substrings 1)) (error wrong-number-of-arguments (compare-buffer-substrings 7)) (error wrong-number-of-arguments (compare-buffer-substrings 0)))

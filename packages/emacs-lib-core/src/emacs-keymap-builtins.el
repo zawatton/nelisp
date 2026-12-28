@@ -806,7 +806,6 @@ A command symbol is replaced by its remapping unless NO-REMAP is non-nil."
 
 (when (emacs-keymap-builtins--install-function-p 'key-binding)
   (defalias 'key-binding #'emacs-keymap-builtins--key-binding))
-
 (when (emacs-keymap-builtins--install-function-p 'key-description)
   (defun key-description (keys &optional prefix)
     "Return a pretty description of KEYS, preceded by PREFIX."
@@ -832,6 +831,17 @@ A command symbol is replaced by its remapping unless NO-REMAP is non-nil."
         (when pending
           (push (emacs-keymap-builtins--describe-event meta-prefix-char) parts))
         (mapconcat #'identity (nreverse parts) " ")))))
+
+(defvar nelisp-keymap-builtins--key-description-implementation
+  (symbol-function 'key-description))
+
+(when (emacs-keymap-builtins--install-function-p 'key-description)
+  (defun key-description (&rest arguments)
+    "Return a pretty description of KEYS, optionally preceded by PREFIX."
+    (unless (<= 1 (length arguments) 2)
+      (signal 'wrong-number-of-arguments
+              (list 'key-description (length arguments))))
+    (apply nelisp-keymap-builtins--key-description-implementation arguments)))
 
 ;; GNU keymap.el's `kbd', `key-parse', `key-valid-p', `keymap-set',
 ;; `keymap-lookup', `keymap-unset' and the global/local set/unset commands
@@ -940,7 +950,8 @@ to its legacy spelling.  This handoff is idempotent."
 (defun emacs-keymap-builtins--where-is-menu-event-p (event)
   "Return non-nil for menu and mouse prefixes excluded from shortcuts."
   (when (symbolp event)
-    (let ((base (event-basic-type event)))
+    ;; `event-basic-type' knows only symbols parsed before; this parses.
+    (let ((base (car (internal-event-symbol-parse-modifiers event))))
       (memq base '(menu-bar tab-bar tool-bar tab-line header-line mode-line
                    mouse-1 mouse-2 mouse-3 mouse-4 mouse-5)))))
 
@@ -1676,6 +1687,8 @@ menu adapter can show."
 
 (when (emacs-keymap-builtins--easy-menu-install-p 'easy-menu-add)
   (defalias 'easy-menu-add #'ignore))
+
+;;; emacs-keymap-builtins.el ends here
 
 ;; T92: `input-decode-map' / `function-key-map' / `key-translation-map'
 ;; are real, always-bound sparse keymaps on host Emacs (`keyboard.c' /

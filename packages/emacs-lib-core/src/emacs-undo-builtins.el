@@ -78,32 +78,31 @@ MVP: ignores BUFFER and operates on the substrate's notion of
     nil))
 
 (when (emacs-undo-builtins--install-function-p 'buffer-enable-undo)
-  (defun buffer-enable-undo (&optional buffer)
-    "Start keeping undo information for BUFFER, defaulting to current.
+  (defun buffer-enable-undo (&rest arguments)
+  "Start keeping undo information for BUFFER, defaulting to current.
 BUFFER may be a buffer or its name.  Clear disabled undo lists, but
 preserve any existing undo history.  Return nil."
+  (unless (<= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'buffer-enable-undo (length arguments))))
+  (let ((buffer (car arguments)))
     (let ((target
            (cond
             ((null buffer) (current-buffer))
             ((bufferp buffer) buffer)
             ((stringp buffer)
-             (or (get-buffer buffer)
-                 (error "No buffer named %s" buffer)))
+             (or (get-buffer buffer) (error "No buffer named %s" buffer)))
             (t (signal 'wrong-type-argument (list 'stringp buffer))))))
-      ;; Killed buffers are accepted, but must not be selected.
       (when (buffer-live-p target)
         (with-current-buffer target
           (unless (local-variable-p 'buffer-undo-list)
             (make-local-variable 'buffer-undo-list))
           (when (eq buffer-undo-list t)
             (setq buffer-undo-list nil))
-          ;; The undo substrate uses a separate current-buffer tracker.
-          ;; Bind it to the selected buffer instead of changing another
-          ;; buffer's history when the native buffer family owns selection.
           (let ((nelisp-ec--current-buffer target))
             (when (eq (emacs-undo-buffer-undo-list) t)
               (emacs-undo-set-buffer-undo-list nil))))))
-    nil))
+    nil)))
 
 (unless (boundp 'buffer-undo-list)
   (defvar buffer-undo-list nil

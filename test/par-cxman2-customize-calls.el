@@ -1,0 +1,12 @@
+;;; par-cxman2-customize-calls.el --- Customize API calls -*- lexical-binding: t; -*-
+(defcustom cxman2-custom-normal 1 "Normal customize test value." :type 'integer)
+(defcustom cxman2-custom-edge 1 "Edge customize test value." :type 'integer)
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'ERR (car err) (cdr err)))))
+(prin1 (list 'custom-variable-normal (and (custom-variable-p 'cxman2-custom-normal) t))) (terpri)
+(prin1 (list 'custom-variable-edge (custom-variable-p 'cxman2-not-custom))) (terpri)
+(prin1 (list 'custom-variable-wrong (custom-variable-p 17))) (terpri)
+(prin1 (list 'customize-set-normal (customize-set-variable 'cxman2-custom-normal 2))) (terpri)
+(prin1 (list 'customize-set-edge (customize-set-variable 'cxman2-custom-edge nil))) (terpri)
+(prin1 (list 'customize-set-wrong (cxman2-capture (lambda () (customize-set-variable 17 2))))) (terpri)

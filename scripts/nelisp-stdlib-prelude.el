@@ -11617,34 +11617,43 @@ replacing the elements in the beginning of the constant-vector."
 ;; `internal-subr-documentation' answers for an undocumented subr.
 (unless (fboundp 'function-documentation)
   (defun function-documentation (function)
-    "Extract the raw docstring info from FUNCTION.
-FUNCTION is expected to be a function value rather than, say, a mere symbol.
-This is intended to be specialized via `cl-defmethod' but not called directly:
-if you need a function's documentation use `documentation' which will call this
-function as needed."
-    (let ((docstring-p (lambda (doc)
-                         (or (stringp doc)
-                             (fixnump doc) (fixnump (cdr-safe doc))))))
-      (cond
-       ((closurep function)
-        (when (> (length function) 4)
-          (let ((doc (aref function 4)))
-            (when (funcall docstring-p doc) doc))))
-       ((or (stringp function) (vectorp function)) "Keyboard macro.")
-       ((eq (car-safe function) 'keymap)
-        "Prefix command (definition is a keymap associating keystrokes with commands).")
-       ((and (memq (car-safe function) '(lambda autoload))
-             (consp (cdr function)))
-        (let ((doc (car (cdr (cdr function)))))
-          (when (funcall docstring-p doc)
-            doc)))
-       ((symbolp function)
-        (let ((f (indirect-function function)))
-          (if f (function-documentation f)
-            (signal 'void-function (list function)))))
-       ((eq (car-safe function) 'macro) (function-documentation (cdr function)))
-       ((eq (car-safe function) 'builtin) nil)
-       (t (signal 'invalid-function (list function)))))))
+      "Extract the raw docstring info from FUNCTION.
+    FUNCTION is expected to be a function value rather than, say, a mere symbol.
+    This is intended to be specialized via `cl-defmethod' but not called directly:
+    if you need a function's documentation use `documentation' which will call this
+    function as needed."
+      (let ((docstring-p (lambda (doc)
+                           (or (stringp doc)
+                               (fixnump doc) (fixnump (cdr-safe doc))))))
+        (cond
+         ((closurep function)
+          (or (when (> (length function) 4)
+                (let ((doc (aref function 4)))
+                  (when (funcall docstring-p doc) doc)))
+              ;; The interpreted runtime closure keeps a leading dynamic
+              ;; documentation form in its body instead of GNU's slot 4.
+              (when (> (length function) 2)
+                (let ((body (aref function 1))
+                      (env (aref function 2)))
+                  (when (and (consp body) (consp (car body))
+                             (eq (caar body) :documentation))
+                    (let ((doc (eval (cadar body) env)))
+                      (when (funcall docstring-p doc) doc)))))))
+         ((or (stringp function) (vectorp function)) "Keyboard macro.")
+         ((eq (car-safe function) 'keymap)
+          "Prefix command (definition is a keymap associating keystrokes with commands).")
+         ((and (memq (car-safe function) '(lambda autoload))
+               (consp (cdr function)))
+          (let ((doc (car (cdr (cdr function)))))
+            (when (funcall docstring-p doc)
+              doc)))
+         ((symbolp function)
+          (let ((f (indirect-function function)))
+            (if f (function-documentation f)
+              (signal 'void-function (list function)))))
+         ((eq (car-safe function) 'macro) (function-documentation (cdr function)))
+         ((eq (car-safe function) 'builtin) nil)
+         (t (signal 'invalid-function (list function)))))))
 (unless (fboundp 'cl--find-class)
   (defun cl--find-class (type) (get type 'cl--class)))
 ;; `(setf (cl--find-class NAME) CLASS)' is how cl-preloaded / oclosure /
@@ -17413,13 +17422,12 @@ both must lie in the accessible portion, else `args-out-of-range'."
 (unless (fboundp 'insert-buffer-substring-no-properties)
   (defun insert-buffer-substring-no-properties (buffer &optional start end)
     "Insert before point a substring of BUFFER, without text properties.
-  BUFFER may be a buffer or a buffer name.
-  Arguments START and END are character positions specifying the substring.
-  They default to the values of (point-min) and (point-max) in BUFFER."
+BUFFER may be a buffer or a buffer name."
     (let ((opoint (point)))
       (insert-buffer-substring buffer start end)
       (let ((inhibit-read-only t))
         (set-text-properties opoint (point) nil)))))
+
 (unless (fboundp 'buffer-list)
   (defun buffer-list (&optional _frame)
     "Return a list of all live buffers, in creation order.
@@ -20831,8 +20839,10 @@ and leaves point unmoved, answering nil."
     "Doc 204 P5: bookkeeping only -- this substrate has exactly one real
 mode function (`emacs-lisp-mode', below) and no mode-dispatch machinery
 of any kind (no keymaps, no hooks, no `define-derived-mode')."))
+;; Not `setq-default': `set-default' is defined further down, and no buffer
+;; has a binding of its own yet.
 (unless (boundp 'mode-name)
-  (defvar mode-name "Fundamental"))
+  (setq mode-name nil))
 
 (unless (fboundp 'emacs-lisp-mode)
   (defun emacs-lisp-mode ()
@@ -22061,6 +22071,43 @@ account for).  The point stays where it was."
           (nelisp-goto-char pos nelisp--current-buffer)
           (list full-name n))))))
 (unless (fboundp 'insert-file-contents)
+  (defun nelisp--insert-file-contents-range (filename beg end literal)
+    "Insert bytes BEG to END of the regular file FILENAME at point, reading only those.
+Return the (NAME CHARS) list `insert-file-contents' answers, or nil when
+the file is not regular or this system has no positioned read here."
+    (let* ((full (expand-file-name filename))
+           (mode (and (eq system-type 'gnu/linux)
+                      (string-prefix-p "x86_64" system-configuration)
+                      (fboundp 'syscall-direct) (fboundp 'ptr-read-bytes)
+                      (fboundp 'nelisp--syscall-stat-field)
+                      (nelisp--syscall-stat-field full 24)))
+           (size (and (integerp mode) (>= mode 0)
+                      (= (logand mode #o170000) #o100000)
+                      (nelisp--syscall-stat-field full 48))))
+      (when (and (integerp size) (> size 0))
+        (let* ((from (if beg (max 0 (min beg size)) 0))
+               (count (- (if end (max from (min end size)) size) from))
+               (fd (nelisp--syscall-path-int 2 full #o2000000))
+               (buffer -1) (done 0) (got 1) (bytes nil))
+          (when (>= fd 0)
+            (unwind-protect
+                (if (= count 0)
+                    (setq bytes "")
+                  (when (> (setq buffer (syscall-direct 9 0 count 3 34 -1 0)) 0)
+                    (while (and (> got 0) (< done count))
+                      (setq got (syscall-direct 17 fd (+ buffer done) (- count done)
+                                                (+ from done) 0 0))
+                      (when (> got 0) (setq done (+ done got))))
+                    (when (>= got 0) (setq bytes (ptr-read-bytes buffer done)))))
+              (when (> buffer 0) (syscall-direct 11 buffer count 0 0 0 0))
+              (syscall-direct 3 fd 0 0 0 0 0)))
+          (when bytes
+            (let ((text (if literal bytes (decode-coding-string bytes 'utf-8-unix)))
+                  (pos (nelisp-point nelisp--current-buffer)))
+              (nelisp-insert text nelisp--current-buffer)
+              (nelisp-goto-char pos nelisp--current-buffer)
+              (list full (length text))))))))
+
   (defun insert-file-contents (filename &optional visit beg end replace)
     ;; Real Emacs's `insert-file-contents' does NOT move point past the
     ;; inserted text the way plain `insert' does -- point is left where it
@@ -22099,6 +22146,13 @@ account for).  The point stays where it was."
       (erase-buffer)
       (setq replace nil))
     (or
+     ;; A part of a regular file: read that part alone.  `nelisp-insert-file'
+     ;; reads and drops everything before BEG.
+     (and (not replace) (or beg end)
+          (nelisp--insert-file-contents-range
+           filename beg end
+           (and (boundp 'coding-system-for-read)
+                (memq coding-system-for-read '(no-conversion binary)) t)))
      ;; GNU fileio.c: read straight into the gap (`nelisp-insert-file'); the general decoder below
      ;; runs when the bytes are not plain ASCII / well-formed UTF-8 text or REPLACE is set.
      (and (not replace)
@@ -34878,9 +34932,12 @@ frames that were unwound since are put back; their handle is nil."
 ;; GNU defines these names in C, so each must answer `subrp'.  This runtime
 ;; defines some of them in Lisp; mark each such closure as a Lisp primitive
 ;; (same body, same dispatch) so it reports as a subr.  A byte-code function
-;; is left alone (it is not a closure, so it stays a non-subr).  The name list is
+;; is wrapped in a closure first, see below.  The name list is
 ;; scripts/nelisp-gnu-primitive-names.txt (GNU 31.1 `subrp' names), embedded
 ;; here because the prelude cannot read a data file while the image is built.
+;; A byte-code implementation is wrapped in a closure with its own lambda
+;; list: `func-arity' and a `wrong-number-of-arguments' error then answer as
+;; for the GNU primitive, not as for (&rest args).
 (defun nelisp--mark-lisp-primitives ()
   "Mark every plain closure bound to a GNU primitive name as a Lisp primitive."
   (dolist (nelisp--name

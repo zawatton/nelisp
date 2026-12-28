@@ -1,0 +1,12 @@
+;; -*- lexical-binding: t; -*-
+(defun cxman3-syntax-class-probe (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(prin1 (list (syntax-class-to-char 0)
+             (syntax-class-to-char 2)
+             (syntax-class-to-char 3)
+             (syntax-class-to-char 11)
+             (cxman3-syntax-class-probe (lambda () (syntax-class-to-char -1)))
+             (cxman3-syntax-class-probe (lambda () (syntax-class-to-char 'bad)))
+             (cxman3-syntax-class-probe (lambda () (syntax-class-to-char 2 3)))))
+(terpri)

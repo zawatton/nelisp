@@ -1049,6 +1049,10 @@ REQUIRED means the package policy selected this source over bytecode."
   (setq nemacs-runtime-dump-reinit--local-path nil
         nemacs-runtime-dump-reinit--path-matches nil)
   (prog1 nil
+    ;; The providers loaded above define GNU subrs after the prelude finalized
+    ;; the arity names; register them too, so their arity errors name them.
+    (when (fboundp (quote nelisp-subr-arity-finalize-trusted-providers))
+      (nelisp-subr-arity-finalize-trusted-providers))
     ;; Startup puts *scratch* in `lisp-interaction-mode', and the first
     ;; activation sets the parents of the Lisp syntax tables.  Do it here:
     ;; a char table written after the warm-up below makes its entry stale
