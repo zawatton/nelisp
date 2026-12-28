@@ -106,10 +106,6 @@ In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, Ne
 
 `(call-process ".")` signals `(file-error "Searching for program" "Is a directory" ".")` in GNU Emacs and `file-missing` in NeLisp.
 
-### insert-file-contents-cut-character
-
-`insert-file-contents` of a byte range that cuts a multibyte character detects a coding system for the fragment in GNU Emacs; NeLisp decodes it as UTF-8.
-
 ### forward-word-unibyte-high-byte
 
 In a unibyte buffer `forward-word` treats a byte above 127 as the Latin-1 character with that code, so `"ab\351cd"` is one word; GNU Emacs treats it as a raw byte, which is no word constituent, and stops at position 3. r187 gives the same answer.
