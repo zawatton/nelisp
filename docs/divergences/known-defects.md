@@ -91,9 +91,6 @@ The native `insert` accepts an integer past the last character: `(insert 4194304
 
 `(insert (propertize "ab" 'read-only t) "cd")` returns normally. GNU Emacs checks before each argument and signals `text-read-only` for `"cd"`; NeLisp checks once before the first.
 
-### current-column-invisible-text
-
-`(progn (insert "abcdef") (put-text-property 2 4 'invisible t) (goto-char 6) (current-column))` answers 5. GNU Emacs does not count invisible characters and answers 3.
 
 ### labeled-restriction-widen
 
