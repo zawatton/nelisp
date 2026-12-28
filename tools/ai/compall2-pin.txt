@@ -544,7 +544,6 @@ emacs-help--find-object-source-file
 emacs-help--normalize-bootstrap-symbol-file
 nemacs-loadup--ensure-global-menu-items
 nemacs-loadup--restore-gnu-source-history
-buffer-local-variables
 emacs-mark-state--deactivate-after-text-change
 emacs-mode-builtins--ensure-cc-syntax-state
 emacs-parity-misc--align-calendar-scroll-map

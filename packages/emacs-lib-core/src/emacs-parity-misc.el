@@ -92,54 +92,6 @@
       (unless (lookup-key prefix "p")
         (define-key prefix "p" 'expand-jump-to-previous-slot)))))
 
-;; GNU's batch startup leaves Mouse Wheel mode's default value on but does
-;; not install GUI scroll bindings.  The runtime may have installed them
-;; during GUI frontend setup; remove those exact bindings after initialization.
-(defun emacs-parity-misc--remove-headless-gui-bindings ()
-  "Remove GUI-only global bindings from a noninteractive map."
-  (when (and (boundp 'noninteractive) noninteractive
-             (boundp 'global-map) (keymapp global-map)
-             (fboundp 'define-key))
-    (when (and (boundp 'mouse-wheel--installed-bindings-alist)
-               mouse-wheel--installed-bindings-alist)
-      (dolist (binding mouse-wheel--installed-bindings-alist)
-        (when (eq (lookup-key global-map (car binding)) (cdr binding))
-          (define-key global-map (car binding) nil t)))
-      (setq mouse-wheel--installed-bindings-alist nil))
-    (dolist (key '([left-fringe] [right-fringe] [left-margin] [right-margin]
-                   [touchscreen-drag] [touchscreen-hold] [touchscreen-pinch]
-                   [touchscreen-restart-drag] [touchscreen-scroll]
-                   [horizontal-scroll-bar mouse-1]
-                   [vertical-scroll-bar mouse-1]))
-      (when (lookup-key global-map key)
-        (define-key global-map key nil t)))
-    ;; The GUI startup map installs wheel events in global and window chrome.
-    ;; Batch GNU has none of these map entries, including modified wheel keys.
-    (dolist (zone '(left-fringe left-margin right-fringe right-margin))
-      (when (lookup-key global-map (vector zone))
-        (define-key global-map (vector zone) nil t)))
-    (dolist (zone '(header-line horizontal-scroll-bar mode-line vertical-scroll-bar))
-      (dolist (event '("<mouse-4>" "<mouse-5>" "<mouse-6>" "<mouse-7>"
-                          "<wheel-down>" "<wheel-left>" "<wheel-right>" "<wheel-up>"))
-        (let ((key (vconcat (vector zone) (kbd event))))
-          (when (lookup-key global-map key)
-            (define-key global-map key nil t)))))
-    (dolist (modifier '("" "C-" "C-M-" "M-" "S-"))
-      (dolist (event '("<mouse-4>" "<mouse-5>" "<mouse-6>" "<mouse-7>"
-                          "<wheel-down>" "<wheel-left>" "<wheel-right>" "<wheel-up>"))
-        (let ((key (kbd (concat modifier event))))
-          (when (lookup-key global-map key)
-            (define-key global-map key nil t)))))
-    (when (null (lookup-key global-map (kbd "C-c ^")))
-      (define-key global-map (kbd "C-c ^") (make-sparse-keymap)))))
-
-(emacs-parity-misc--remove-headless-gui-bindings)
-(unless (bound-and-true-p after-init-time)
-  (when (fboundp 'add-hook)
-    (add-hook 'after-init-hook
-              #'emacs-parity-misc--remove-headless-gui-bindings)))
-
-
 (unless (boundp 'vc-ignore-dir-regexp)
   (defvar vc-ignore-dir-regexp
     (if (boundp 'locate-dominating-stop-dir-regexp)
@@ -703,22 +655,6 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
   (define-key global-map [tab-line S-wheel-down] 'tab-line-switch-to-next-tab)
   (define-key global-map [tab-line S-wheel-left] 'tab-line-switch-to-prev-tab)
   (define-key global-map [tab-line S-wheel-right] 'tab-line-switch-to-next-tab))
-
-(defun emacs-parity-misc--align-calendar-scroll-map ()
-  (when (and noninteractive (boundp 'calendar-mode-map)
-             (keymapp calendar-mode-map))
-    (define-key calendar-mode-map [vertical-scroll-bar mouse-1]
-      'calendar-scroll-left)
-    (define-key calendar-mode-map [vertical-scroll-bar drag-mouse-1]
-      'calendar-scroll-left)
-    (define-key calendar-mode-map [vertical-scroll-bar mouse-3]
-      'calendar-scroll-right)
-    (define-key calendar-mode-map [vertical-scroll-bar drag-mouse-3]
-      'calendar-scroll-right)))
-(eval-after-load 'calendar
-  '(emacs-parity-misc--align-calendar-scroll-map))
-(when (featurep 'calendar)
-  (emacs-parity-misc--align-calendar-scroll-map))
 
 (provide 'emacs-parity-misc)
 

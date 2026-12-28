@@ -538,23 +538,6 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
           (fset (car entry) (cdr entry)))))
     (when (file-readable-p subr-x)
       (nemacs-runtime-image-preload--load-source-file subr-x)))
-  ;; The image may contain an older compiled derived-mode macro.  Load the
-  ;; current source before batch modes which use its :after-hook expansion.
-  (let ((source (concat repo-root "/vendor/emacs-lisp/emacs-lisp/derived.el")))
-    (when (and (file-readable-p source)
-               (not (equal (symbol-file 'define-derived-mode 'defun) source)))
-      (nemacs-runtime-image-preload--load-source-file source)))
-  ;; Refresh the batch-loaded consumers after installing the derived-mode
-  ;; macro, so their mode functions are expanded by the same source.
-  (dolist (library '("emacs-lisp/emacs-lisp/syntax.el"
-                     "emacs-lisp/progmodes/cc-mode.el"
-                     "emacs-lisp/so-long.el"
-                     "emacs-lisp/calc/calc.el"
-                     "emacs-lisp/vc/vc-hooks.el"
-                     "emacs-lisp/tab-bar.el"))
-    (let ((source (concat repo-root "/vendor/" library)))
-      (when (file-readable-p source)
-        (nemacs-runtime-image-preload--load-source-file source))))
   (nemacs-runtime-image-preload--install-process-core)
   (require 'nemacs-main)
   (load (concat repo-root "/scripts/nemacs-runtime-frame-tab-preload.el")
@@ -670,6 +653,9 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; Keep the r147 eager cohort; deferral is a separate performance change.
   (nemacs-runtime-image-preload--load-source-file
    (nemacs-runtime-image-preload--gnu-file repo-root "emacs-lisp/tab-line.el"))
+  ;; GNU loadup reads it after menu-bar.el: it fills the Tools and File menus.
+  (nemacs-runtime-image-preload--load-source-file
+   (nemacs-runtime-image-preload--gnu-file repo-root "emacs-lisp/vc/ediff-hook.el"))
   (emacs-init--synchronize-command-surface)
   ;; Publish the default from GNU newcomment.el after the reader's early
   ;; buffer-local variable initialization has supplied a provisional value.

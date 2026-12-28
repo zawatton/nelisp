@@ -1,1 +1,1 @@
-wheel-mode=t installed=nil global-wheel=nil header-wheel=nil scroll-wheel=nil
+wheel-mode=t installed=t global-wheel=mwheel-scroll header-wheel=mwheel-scroll scroll-wheel=mwheel-scroll
