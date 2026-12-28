@@ -163,6 +163,8 @@ belongs in the native closure capture (lisp/nelisp-cc-sf-lambda.el).
 
 `process-tty-name` of a process made with `:connection-type 'pty` is nil; GNU Emacs answers the terminal's name. The spawn primitive does not return it.
 
+The prebuilt runtime may contain an older `emacs-process-posix-spawn-pty` body. Current base source in `packages/emacs-lib-core/src/emacs-process-posix-spawn.el` already stores the PTY slave name as `:tty-name`; `process-tty-name` reads that metadata, matching GNU `Fprocess_tty_name` in `src/process.c`. Load the base definition and prove the behavior in a parity test before removing this entry.
+
 ### subr-is-a-cons
 
 A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t and its `car` is the symbol `builtin`, where GNU Emacs has an opaque subr object. GNU code that asks `(consp def)` before `subrp` takes the wrong branch; `describe-function` calls `car` "a builtin" instead of "a primitive-function".
