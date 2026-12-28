@@ -4869,18 +4869,6 @@ do: not at all under `inhibit-modification-hooks', which they bind to t."
     (wrong-number-of-arguments
      (signal 'wrong-number-of-arguments (list name (length args))))))
 
-(when (emacs-buffer-builtins--standalone-p)
-  (defun emacs-buffer-builtins--checked-function-arity (native &rest args)
-  (condition-case nil
-      (apply native args)
-    (wrong-number-of-arguments
-     (signal 'wrong-number-of-arguments (list (func-arity native) (length args))))))
-
-  (when (and (emacs-buffer-builtins--standalone-p) (fboundp 'string-replace))
-  (fset 'string-replace
-        (apply-partially #'emacs-buffer-builtins--checked-function-arity
-                         (symbol-function 'string-replace)))))
-
 (unless (fboundp 'clone-indirect-buffer)
 (defun clone-indirect-buffer (newname display-flag &optional norecord)
   "Create an indirect buffer that is a twin copy of the current buffer.
