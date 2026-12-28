@@ -125,11 +125,6 @@ In a unibyte buffer `forward-word` treats a byte above 127 as the Latin-1 charac
 
 `(libxml-parse-html-region (point-min) (point-max))` and `libxml-parse-xml-region` are not defined: the runtime links no libxml2. Tests of eww that render HTML are skipped.
 
-### network-process-nowait-and-names
-
-`(process-status (make-network-process :name "c" :host 'local :service PORT :nowait t))` is `connect` in GNU Emacs until the connection completes; NeLisp connects before returning and answers `open`. Host names other than `localhost` are not resolved, and an accepted connection has no `:remote` address of its own in `process-contact`.
-
-Cause: `nelisp-net--make` and `nelisp-net--open-socket` in `packages/nelisp-process-adapter/src/nelisp-process-adapter.el` synchronously finish socket setup before exposing the process. GNU `make_network_process` in `src/process.c` keeps the socket in the event loop while connecting. Proposed design: represent DNS and connect as explicit process states, resume them from readiness events, and derive stable names from resolved socket addresses; keep the synchronous path unchanged when `:nowait` is nil.
 
 ### public-suffix-list-missing
 
