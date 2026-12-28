@@ -22,8 +22,9 @@ The native regexp compiler has its own size limits. Some patterns for which GNU 
 
 ### regexp-plain-unibyte-wide-case
 
-Under a case table that maps an ASCII character to a character past 255, GNU Emacs truncates the translated pattern of a plain regexp (one without special characters) when it searches a unibyte buffer, so `x` is never found there. NeLisp finds it. With an image between 128 and 255 GNU's backward search of `x+` in a unibyte buffer misses a match that NeLisp finds. After a failing search with a count above 1, GNU keeps the old match data for plain patterns with a non-ASCII image; NeLisp keeps those of the last match found.
-
+Cause: the plain-pattern and backward literal routes use different case-image conversions for unibyte buffers; GNU 31.1 `src/search.c` truncates the translated plain pattern and bounds its byte map.
+Function: literal and regexp search dispatch in `lisp/nelisp-stdlib-regexp.el` and native matcher units.
+Redesign: centralize GNU-compatible byte-image conversion for all plain, backward, and counted searches; measure `rxsb`, `rxla`, `rmj`, `rxscan-lines`, and `fbcf` before changing the hot matcher.
 ### regexp-class-pattern-cache
 
 Cause: class membership is recomputed against the active case table instead of reusing GNU’s cached compiled class (GNU 31.1 `src/search.c`, `compile_pattern`, 20-entry cache).
