@@ -993,7 +993,9 @@ read signals GNU's \"Read error\"."
         (buffer -1) (done 0) (got 1))
     (when (>= fd 0)
       (unwind-protect
-          (when (> (setq buffer (syscall-direct 9 0 (1+ capacity) 3 34 -1 0)) 0)
+          (progn
+            (setq buffer (syscall-direct 9 0 (1+ capacity) 3 34 -1 0))
+            (unless (> buffer 0) (signal 'memory-full nil))
             (while (> got 0)
               ;; Reserve a byte to distinguish EOF at capacity from a
               ;; growing file before growing its mapping.
