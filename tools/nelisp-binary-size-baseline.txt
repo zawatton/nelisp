@@ -733,6 +733,10 @@
 # which the GC stack map is 4.0 MB, builtins (bf_*, wf_*) 3.6 MB.  The native
 # functions are the speed work of r160-r181; the payload grew with the byte
 # code and metadata they keep.
-code-size 32074713
-payload-size 12347511
+# Raised 2026-12-28 for r189 (code-size 32074713 -> 36858005, payload-size
+# 12347511 -> 13214787; CI job 161305221730, Linux x86_64).  By symbol, .text
+# grew by 3.04 MB of natively compiled Lisp (nc_*, 2197 -> 3024 functions),
+# 1.26 MB of runtime helpers (nl_*) and 1.12 MB of GC stack map, less 0.6 MB.
+code-size 36858005
+payload-size 13214787
 slack-pct 2

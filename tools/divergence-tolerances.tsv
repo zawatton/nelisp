@@ -222,7 +222,6 @@ fuzz-disagreement/declare-equiv-charset	known-defect	bench/census/divergence-led
 fuzz-disagreement/decode-big5-char	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/decode-sjis-char	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/decompose-region	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/default-file-modes	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/default-line-height	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/default-toplevel-value	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/define-charset-alias	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
@@ -366,7 +365,6 @@ fuzz-disagreement/file-has-changed-p	known-defect	bench/census/divergence-ledger
 fuzz-disagreement/file-in-directory-p	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/file-local-copy	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/file-local-name	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/file-locked-p	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/file-modes-char-to-right	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/file-modes-char-to-who	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/file-modes-number-to-symbolic	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
@@ -524,7 +522,6 @@ fuzz-disagreement/frexp	known-defect	bench/census/divergence-ledger1-census.md#g
 fuzz-disagreement/fringe-bitmap-p	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/fringe-bitmaps-at-pos	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/full-calc	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/func-arity	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/funcall-interactively	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/funcall-with-delayed-message	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/function-documentation	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
@@ -593,7 +590,6 @@ fuzz-disagreement/hack-one-local-variable--obsolete	known-defect	bench/census/di
 fuzz-disagreement/hack-one-local-variable-eval-safep	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/hack-one-local-variable-quotep	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/handle-switch-frame	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/handler-bind-1	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/hash-table-rehash-size	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/hash-table-rehash-threshold	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/help-function-arglist	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
@@ -687,9 +683,6 @@ fuzz-disagreement/last-nonminibuffer-frame	known-defect	bench/census/divergence-
 fuzz-disagreement/ldexp	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/left-char	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/left-word	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/length<	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/length=	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/length>	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/libxml-available-p	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/line-move-visual	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/line-number-display-width	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
@@ -793,7 +786,6 @@ fuzz-disagreement/native-comp-unit-file	known-defect	bench/census/divergence-led
 fuzz-disagreement/native-comp-unit-set-file	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/network-interface-info	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/network-interface-list	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/network-lookup-address-info	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/new-fontset	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/newline	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/newline-and-indent	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
@@ -805,7 +797,6 @@ fuzz-disagreement/next-read-file-uses-dialog-p	known-defect	bench/census/diverge
 fuzz-disagreement/next-window	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/normal-backup-enable-predicate	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/not-modified	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/null-device	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/number-or-marker-p	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/obarray-clear	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/obarray-make	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
@@ -867,7 +858,6 @@ fuzz-disagreement/print--preprocess	known-defect	bench/census/divergence-ledger1
 fuzz-disagreement/process-attributes	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/process-coding-system	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/process-command	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/process-contact	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/process-datagram-address	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/process-file	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/process-id	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
@@ -1005,7 +995,6 @@ fuzz-disagreement/set-buffer-redisplay	known-defect	bench/census/divergence-ledg
 fuzz-disagreement/set-charset-plist	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/set-charset-priority	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/set-coding-system-priority	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/set-default-file-modes	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/set-default-toplevel-value	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/set-file-acl	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/set-file-extended-attributes	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
@@ -1278,7 +1267,6 @@ fuzz-disagreement/unify-charset	known-defect	bench/census/divergence-ledger1-cen
 fuzz-disagreement/uniquify-rationalize-file-buffer-names	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/unix-sync	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/unlock-buffer	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/unlock-file	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/upcase-initials-region	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/upcase-region	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/upcase-word	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
