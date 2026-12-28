@@ -1,0 +1,8 @@
+("https" t accepted)
+("other" t none)
+("expired" t none)
+("https" nil none)
+("https" t 200)
+("other" t no-response)
+("expired" t no-response)
+("https" nil no-response)
