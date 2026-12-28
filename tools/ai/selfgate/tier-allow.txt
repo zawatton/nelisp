@@ -330,3 +330,9 @@ emacs-cc-inotify-1--drain	deleted; replaced by the merged file notification lane
 emacs-cc-editfns-2--validate-region	r191: argument check of the region primitives (09a2d836a); once per command, as GNU validate_region
 nelisp--insert-file-contents-range	called only on the no-image load path; measured 0 calls in the baked image (reinit and two insert-file-contents)
 nelisp--primitive-wrapper	called only while the image is built; measured 0 calls in the baked image (reinit and two insert-file-contents)
+emacs-cc-composite-1--at	measured against r191a (tier-check 2026-12-28): byte code in both, not slower than the release before
+emacs-cc-composite-1--details	measured against r191a (tier-check 2026-12-28): byte code in both, not slower than the release before
+emacs-cc-decompress-1--check-parse-region	measured against r191a (tier-check 2026-12-28): byte code in both, not slower than the release before
+libxml-parse-html-region	measured against r191a (tier-check 2026-12-28): byte code in both, not slower than the release before
+libxml-parse-xml-region	measured against r191a (tier-check 2026-12-28): byte code in both, not slower than the release before
+zlib-decompress-region	measured against r191a (tier-check 2026-12-28): byte code in both, not slower than the release before
