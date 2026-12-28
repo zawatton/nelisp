@@ -188,10 +188,6 @@ A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t 
 ### raw-closure-environment-special-names
 
 The environment a closure captures, read raw, holds names of special variables which GNU does not show: `((a . 1) nv-s1 nv-ns1)` for `((a . 1))` (`test/par-nested-env2`, rows KD; `test/par-startup`, the "env raw" rows). `test/par-nested-env`, row "big call twice", gives `(t t nil)` for `(t t t)`; its cause is not known. All three rows differ since r187 at the latest.
-### regexp-caret-after-repetition
-
-`^` in the middle of a regexp, not at its start or at the start of a group or branch, is a literal in GNU Emacs; NeLisp still reads it as a line anchor. `(string-match ".*?^b" "a^b")` is 0 in GNU Emacs and nil in NeLisp.
-
 ### native-reader-drops-string-properties
 
 `load` keeps the properties of `#("..." ...)` literals by reading such files
