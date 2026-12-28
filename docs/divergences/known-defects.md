@@ -47,8 +47,9 @@ In unibyte text under such a table, GNU Emacs asks `[:nonascii:]` and `[:multiby
 
 ### regexp-category-pattern-cache
 
-GNU Emacs keeps a compiled pattern whose first-character map was made with the previous category table, so a search with `\cX` directly after `modify-category-entry` may still answer for the old table until the pattern leaves the cache of 20 patterns. NeLisp reads the category table at every search and answers for the current one. `test/par-rx-route-zero.el` empties the cache of GNU before such comparisons. [GNU Emacs 31.1 search.c, compile_pattern](https://github.com/emacs-mirror/emacs/blob/emacs-31.1/src/search.c)
-
+Cause: the first-character map is rebuilt from the active category table rather than retained with GNU’s compiled pattern; GNU 31.1 `src/search.c` `compile_pattern` caches that map.
+Function: regexp pattern compilation and first-character map construction in `lisp/nelisp-stdlib-regexp.el`.
+Redesign: reproduce the 20-entry compiled-pattern cache lifetime for category maps; benchmark native search rows before implementing because the map is on the matcher’s hot route.
 ### read-no-break-space
 
 GNU's reader treats U+00A0 as white space. The native reader of NeLisp reads it as part of a symbol: `(car (read-from-string "x\u00a0y"))` is `x` in GNU and a three-character symbol in NeLisp. The reader in Lisp, used for the forms the native one declines, skips it.
