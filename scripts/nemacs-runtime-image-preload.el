@@ -882,6 +882,14 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; Complete shared UTF-8 decoder preparation while baking.
   (dotimes (_ 32)
     (decode-coding-string (unibyte-string 65 230 151 165) 'utf-8))
+  (when (fboundp 'emacs-eval--install-macroexp-shortcuts)
+    (emacs-eval--install-macroexp-shortcuts))
+  ;; The hooked deletion has a harvested native row.  When a changed Lisp
+  ;; definition does not yet match that row, use the ordinary byte compiler.
+  (when (and (fboundp 'emacs-buffer-builtins--short-delete-hooked)
+             (interpreted-function-p
+              (symbol-function 'emacs-buffer-builtins--short-delete-hooked)))
+    (byte-compile 'emacs-buffer-builtins--short-delete-hooked))
   (setq load-path (nemacs-runtime-image--deduplicate-load-path load-path))
   (nemacs-runtime-image--ascii-case-table)
   (nemacs-runtime-image--record-library-paths repo-root)

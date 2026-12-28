@@ -1833,27 +1833,51 @@ nil with nothing done when the short path does not apply."
              (emacs-buffer-builtins--short-delete-do buffer beg end count))
            t))))
 
+(defvar emacs-buffer-builtins--spare-deletion-marker-table nil
+  "One detached, small, empty marker table available to a hooked deletion.")
+
 (defun emacs-buffer-builtins--short-delete-hooked (buffer beg end count)
   "`emacs-buffer-builtins--short-delete' with `before-change-functions' to run."
   (let ((point (point))
         (tick (nelisp-buffer-tick buffer))
-        ;; insdel.c keeps the start in a marker across the hooks.
-        (marker (copy-marker beg)))
-    (emacs-buffer-builtins--run-before-change beg end)
-    (if (and (eq buffer nelisp--current-buffer)
-             (= point (point))
-             (= tick (nelisp-buffer-tick buffer))
-             ;; A hook may have narrowed the buffer.
-             (<= (point-min) beg)
-             (<= end (point-max))
-             (emacs-buffer-builtins--short-conditions-p))
-        (progn (set-marker marker nil)
-               (emacs-buffer-builtins--short-delete-do buffer beg end count))
-      ;; insdel.c clips the range to the buffer current after the hooks and
-      ;; drops an empty one.
-      (let* ((from (max (marker-position marker) (point-min)))
-             (to (min (+ from (- end beg)) (point-max))))
-        (set-marker marker nil)
+        ;; insdel.c keeps the start in a marker across the hooks.  BEG is
+        ;; already validated by the short path, so chain a fresh record
+        ;; directly instead of going through the public marker operations.
+        (marker (record 'nelisp-marker buffer beg)))
+    (let ((table (aref buffer 5)))
+      (unless table
+        (setq table (or emacs-buffer-builtins--spare-deletion-marker-table
+                        (make-hash-table :test 'eq :weakness 'key)))
+        (setq emacs-buffer-builtins--spare-deletion-marker-table nil)
+        (aset buffer 5 table))
+      (puthash marker t table))
+    (emacs-buffer-builtins--walk-change-hook before-change-functions beg end)
+    (let* ((short (and (eq buffer nelisp--current-buffer)
+                       (= point (point))
+                       (= tick (nelisp-buffer-tick buffer))
+                       ;; A hook may have narrowed the buffer.
+                       (<= (point-min) beg)
+                       (<= end (point-max))
+                       (emacs-buffer-builtins--short-conditions-p)))
+           ;; insdel.c clips the range to the buffer current after the hooks.
+           (from (if short beg (max (marker-position marker) (point-min))))
+           (to (if short end (min (+ from (- end beg)) (point-max))))
+           ;; The hook may have rebuilt the marker table or switched buffers.
+           (owner (aref marker 1))
+           (table (and owner (aref owner 5))))
+      (when table (remhash marker table))
+      (aset marker 1 nil)
+      (aset marker 2 1)
+      ;; Drop the empty chain before editing, so it cannot force marker-aware
+      ;; undo recording.  Reuse only small empty tables; live or large chains
+      ;; stay with their buffer for the ordinary marker reclamation path.
+      (when table
+        (let ((meta (nelisp--hash-meta table)))
+          (when (and (zerop (aref meta 1)) (<= (aref meta 3) 64))
+            (aset owner 5 nil)
+            (setq emacs-buffer-builtins--spare-deletion-marker-table table))))
+      (if short
+          (emacs-buffer-builtins--short-delete-do buffer beg end count)
         (when (< from to)
           (emacs-buffer-builtins--public-change
            from to 0
