@@ -1327,6 +1327,17 @@ not fail for the first time on a Mac."
              (setq node `(let* ((,id (nl_dl_thread_start (data-addr ,start)
                                                          ,argument ,stack ,size)))
                            ,rest)))
+            ;; The same start where the result of clone is the argument of
+            ;; `nl_thread_spawn_after_clone', which keeps it out of a stack
+            ;; slot that parent and child would share.  A new task calls
+            ;; `nl_thread_run' itself; only the parent gets here.
+            (`(nl_thread_spawn_after_clone
+               (syscall-direct 56 ,_ (+ ,stack ,size) 0 0 0 0) ,child-env ,base)
+             (setq node `(nl_thread_spawn_after_clone
+                          (nl_dl_thread_start (data-addr nl_thread_run)
+                                              (ptr-read-u64 ,child-env 168)
+                                              ,stack ,size)
+                          ,child-env ,base)))
             ;; Native code ends a task, not the process, with number 60, as
             ;; the last act of its start function.  That one returns here.
             ('(syscall-direct 60 0 0 0 0 0 0) (setq node '(seq 0))))

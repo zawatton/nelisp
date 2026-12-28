@@ -472,6 +472,19 @@ Return (STATUS . OUTPUT)."
  files directories names descriptors locks processes signals timers time memory code
  threads sockets terminal)
 
+(ert-deftest nelisp-darwin-libsystem-rewrite-spawn-through-after-clone ()
+  ;; The result of clone as an argument, so that parent and child share no
+  ;; stack slot for it (c382fe799); the layer starts a thread instead.
+  (should (equal (nelisp-darwin-libsystem-rewrite
+                  '(nl_thread_spawn_after_clone
+                    (syscall-direct 56 768 (+ stack 67108864) 0 0 0 0)
+                    child-env stack))
+                 '(nl_thread_spawn_after_clone
+                   (nl_dl_thread_start (data-addr nl_thread_run)
+                                       (ptr-read-u64 child-env 168)
+                                       stack 67108864)
+                   child-env stack))))
+
 (ert-deftest nelisp-darwin-libsystem-rewrite-names-unknown-calls ()
   "Every call becomes one of the layer; an unknown number is an error."
   (should (equal (nelisp-darwin-libsystem-rewrite
