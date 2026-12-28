@@ -155,9 +155,11 @@ In an `emacs-lisp-mode` buffer holding `R A.`, under `(make-syntax-table emacs-l
 `(let ((i 44)) (oct--fst (oclosure-lambda (oct (fst 1) (snd 2)) () (list fst i snd))))`
 answers 1 on GNU and 44 here. `oclosure--get` indexes the closure's
 environment, and GNU (through `cconv-make-interpreted-closure`) puts the slot
-variables named by the body's leading `(if t nil SLOT...)` first; the native
-capture does not order them. Seen in oclosure-tests.el (3 tests). The fix
-belongs in the native closure capture (lisp/nelisp-cc-sf-lambda.el).
+variables named by the body's leading `(if t nil SLOT...)` first; native
+capture does not order them. Seen in oclosure-tests.el (3 tests). Owner:
+`nl_sf_lambda_w` / native closure capture. Proposed design: extract the slot
+access order from the expanded body and reorder captured slots before building
+the interpreted closure environment; avoid changing general lexical capture.
 ### load-no-eager-macroexpansion
 
 `load` of a source file expands macros only when a function is called, except in files with `loop` forms. A macro that reads the loading context therefore sees the caller's. After loading `a.el` that holds `(defmacro my-m () (list 'quote load-file-name))` and `(defun my-f () (my-m))`, `(my-f)` called from `b.el` answers `b.el`; GNU Emacs answers `a.el`. `ert-resource-directory` is such a macro, so ten tests of `calendar/icalendar-tests.el` look for their resources in the wrong directory.
