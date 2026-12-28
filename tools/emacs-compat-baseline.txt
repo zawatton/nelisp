@@ -198,7 +198,11 @@
 # transpose-regions) and lost it, because the standalone's earlier partial definition then stayed in force; seven are
 # new definitions with GNU's argument checks and results (char-to-name, get-char-code-property,
 # put-char-code-property, keymap-lookup, keymap-set, keymap-unset, provided-mode-derived-p).
-shared-shadowing 746
+# 746 -> 755 (r192-2): nine names.  Three are shortcuts which hand every case they do not prove to GNU's own definition
+# (elisp--font-lock-flush-elisp-buffers, macroexp--all-forms, macroexp-macroexpand).  Six carry GNU's behaviour where the
+# standalone's earlier definition differed: abort-recursive-edit, fetch-bytecode, hack-local-variable-regexp,
+# lisp-interaction-mode, save-window-excursion, substitute-command-keys.
+shared-shadowing 755
 # 270 -> 269 on 2026-11-05 (cl-gnu P3): the native prelude `pcase' is deleted.
 
 # 269 -> 270 on 2026-11-02: `signal' in scripts/nelisp-stdlib-prelude.el.

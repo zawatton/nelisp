@@ -1215,7 +1215,10 @@ ns-prefix-violation 2499
 # 1525 after the 362 rows of build 11); see nl-ns-inventory--generated-row-table.  No reference was removed.
 # 2026-12-27 r191: 3755 -> 3758, three references in the merged cxspeed and robust lanes.
 # and the ranged-read check which the files package calls (00ff73774).
-ns-private-escape 3768
+# 2026-12-29 r192-2: ns-private-escape 3768 -> 3783: the restore pass of the image proves its path handlers with the
+# native kernel's private helpers, the image preload installs the Font Lock flush shortcut and the macroexpander
+# shortcuts of emacs-lib-core, and the raw file reader uses the private system call wrappers (spdA, spdB).
+ns-private-escape 3783
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
 # 2026-12-26 (net3): 4727 -> 4728: the pipe-process constructor numbers a taken
 # name with `emacs-process--unique-name', as subprocesses do.
