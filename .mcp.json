@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "anvil": { "command": "bash", "args": ["tools/ai/cloud-anvil.sh"] }
+  }
+}
