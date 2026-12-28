@@ -22600,8 +22600,15 @@ remote, otherwise search locally."
               (exec-suffixes) 'file-executable-p)))
         (when (stringp result) (file-local-name result)))
     (if (boundp 'exec-path)
-        (let ((default-directory (file-name-quote default-directory 'top)))
-          (locate-file command exec-path (default-value 'exec-suffixes) 1))
+        ;; The bare runtime has neither `file-name-quote' nor file name
+        ;; handlers which it could guard against.
+        (let ((default-directory (if (fboundp 'file-name-quote)
+                                     (file-name-quote default-directory 'top)
+                                   default-directory)))
+          (locate-file command exec-path
+                       (if (boundp 'exec-suffixes) (default-value 'exec-suffixes)
+                         (nelisp--exec-suffixes))
+                       1))
       ;; The bare runtime has no `exec-path'; its search path is PATH.
       (if (string-match-p "/" command)
           (and (file-executable-p command) command)
