@@ -893,4 +893,6 @@ pinned-kernel-call scripts/nemacs-runtime-process-preload.el 27
 
 # macOS arm64 (Doc 151 section 4.3): the libSystem layer's native source, and
 # one `syscall-direct' (getpid) in the prelude where Linux reads /proc.
-pinned-kernel-call lisp/nelisp-darwin-libsystem.el 8
+# nelisp-darwin-libsystem.el 8 -> 10 (2026-12-28, 223652b73): the thread start of macOS arm64 is translated
+# (clone's stack argument, and the child's environment word); both calls are in that one translation.
+pinned-kernel-call lisp/nelisp-darwin-libsystem.el 10

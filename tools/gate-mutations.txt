@@ -1445,7 +1445,8 @@ tier-check-contract|test/fixtures/tier-contract-candidate.tsv|s/subr-fixture[[:s
 
 # delq must unlink from the list it is given (test/standalone-delq-read-smoke.el).
 # Injection: work on a copy, as the old non-destructive delq did.
-standalone-reader-delq-read-smoke|scripts/nelisp-stdlib-prelude.el|s/^(defun delq (elt list)$/(defun delq (elt list) (setq list (copy-sequence list))/|delq leaves the caller's list unchanged
+# Since r190 the prelude's delq is only the reference beside the native one, so the injection installs it as well.
+standalone-reader-delq-read-smoke|scripts/nelisp-stdlib-prelude.el|s/^(defun nelisp--delq-reference (elt list)$/& (setq list (copy-sequence list))/;s/^(unless (fboundp (quote delq))$/(progn/|delq leaves the caller's list unchanged
 
 # Special float spellings are numbers to the positioning reader
 # (test/standalone-inf-nan-compile-smoke.el).
