@@ -336,3 +336,6 @@ emacs-cc-decompress-1--check-parse-region	measured against r191a (tier-check 202
 libxml-parse-html-region	measured against r191a (tier-check 2026-12-28): byte code in both, not slower than the release before
 libxml-parse-xml-region	measured against r191a (tier-check 2026-12-28): byte code in both, not slower than the release before
 zlib-decompress-region	measured against r191a (tier-check 2026-12-28): byte code in both, not slower than the release before
+clone-indirect-buffer	a command, called once per use; interpreted is enough
+nelisp--prelude-after-load	runs while the prelude is built and when nadvice loads; not on a repeated path
+files--read-whole-linux	byte-compiled while the image is prepared (nemacs-runtime-image-preload.el); one call per file of 8 KiB and more
