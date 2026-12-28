@@ -670,3 +670,63 @@ REACHABILITY QUESTION", for the full evidence.
 =PT_GNU_RELRO= re-protection, symbol versioning/interposition beyond the
 one search order above, and =nl-ffi-loader-close= (unloading) remain out
 of scope, each independent, smaller pieces than TLS was.
+
+* nelisp-os-ioctl: ioctl(2) and fixed-address buffers
+
+=src/nelisp-os-ioctl.el= is loaded on demand and is not part of any
+preloaded image.  NeLisp on Linux x86-64 only (the system call number,
+byte order, pointer size and unaligned access are architecture
+dependent); elsewhere it signals =nelisp-os-unsupported=.  It needs no
+libffi and no C compiler: it uses =syscall-direct= and the anonymous
+mappings of =nl-ffi-memory=.
+
+** Functions
+
+- =(nelisp-os-ioctl FD REQUEST BUFFER)= returns the result (>= 0) or
+  -errno.  REQUEST is 0 to #xffffffff.  BUFFER is a live buffer (its
+  address is passed), nil (null pointer) or a fixnum passed as the
+  argument itself.
+- =(nelisp-os-buffer-make SIZE)=, =nelisp-os-buffer-free=,
+  =-size=, =-address=, =-p=, =-live-p=, and the macro
+  =(nelisp-os-with-buffer (VAR SIZE) BODY...)=.
+- =(nelisp-os-buffer-get-u8 BUF OFFSET)= and =set-u8 BUF OFFSET VALUE=,
+  likewise =u16=, =u32=, =u64=: little-endian, unsigned.
+- =(nelisp-os-buffer-set-pointer BUF OFFSET TARGET &optional TARGET-OFFSET)=
+- =(nelisp-os-buffer-copy-in BUF OFFSET UNIBYTE-STRING)=,
+  =(nelisp-os-buffer-copy-out BUF OFFSET LENGTH)=
+
+Offsets outside the buffer and values outside the width signal
+=args-out-of-range=; a wrong type, and any use of a freed buffer
+including a second free, signals =wrong-type-argument=.
+
+** Example
+
+#+begin_src elisp
+(require 'nelisp-os-ioctl)   ; packages/nl-ffi/src on load-path
+(nelisp-os-with-buffer (fds 8)
+  (syscall-direct 22 (nelisp-os-buffer-address fds) 0 0 0 0 0) ; pipe
+  (let ((r (nelisp-os-buffer-get-u32 fds 0))
+        (w (nelisp-os-buffer-get-u32 fds 4)))
+    (nelisp-os-with-buffer (data 5)
+      (nelisp-os-buffer-copy-in data 0 "hello")
+      (syscall-direct 1 w (nelisp-os-buffer-address data) 5 0 0 0))
+    (nelisp-os-with-buffer (count 4)
+      (list (nelisp-os-ioctl r #x541B count)          ; FIONREAD => 0
+            (nelisp-os-buffer-get-u32 count 0)))))    ; => 5
+#+end_src
+
+** Limits
+
+- *Leaks.* This runtime does not run finalizers: a buffer which is not
+  freed stays mapped until the process exits.
+- Each buffer is its own mapping (at least one 4096 byte page); reuse
+  buffers in loops.
+- A stored pointer does not keep its target alive or notice that it was
+  freed.  The kernel writes as many bytes as the request says: a buffer
+  smaller than the structure is not detected.
+- Byte copies are Lisp loops, meant for structures, not bulk data.
+- Accesses are ordinary, not volatile, and not for device memory.
+- -EINTR is returned, not retried.
+
+Tests (no device is opened):
+=packages/nl-ffi/test/nelisp-os-ioctl-standalone-smoke.sh=.
