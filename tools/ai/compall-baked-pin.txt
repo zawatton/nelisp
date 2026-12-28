@@ -1070,3 +1070,4 @@ executable-find
 get-file-buffer
 insert-buffer-substring-no-properties
 emacs-cc-macros-1--run-safe-hooks
+emacs-cc-macros-1--safe-remove-hook-function

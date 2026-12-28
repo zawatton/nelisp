@@ -342,7 +342,6 @@ files--read-whole-linux	byte-compiled while the image is prepared (nemacs-runtim
 emacs-buffer--native-buffer-string-around	deleted by ca27928a2: buffer-string copies the text properties in its own definition, no advice needed
 emacs-fns--require-load	one call per loaded feature, the load itself takes the time
 emacs-cc-macros-1--safe-hook-failed	only after an error in a command hook
-emacs-cc-macros-1--safe-remove-hook-function	only after an error in a command hook
 cycle-spacing	its advice keeps match data or marker positions as GNU does; the command itself is byte code as before
 halfwidth-region	its advice keeps match data or marker positions as GNU does; the command itself is byte code as before
 minibuffer-insert-file-name-at-point	its advice keeps match data or marker positions as GNU does; the command itself is byte code as before
