@@ -73,20 +73,6 @@ does not change any variable value."
                     (if (boundp symbol) (cons symbol (symbol-value symbol)) symbol)
                   (cons symbol (cdr cell)))
                 result))))
-    ;; Some native local bindings are absent from its list API.  Discover
-    ;; them from the same buffer-local predicate used by callers.
-    (mapatoms
-     (lambda (symbol)
-       (when (and (not (memq symbol seen))
-                  (not (memq symbol internal))
-                  (local-variable-p symbol buffer)
-                  (or (not (fboundp 'indirect-variable))
-                      (eq symbol (indirect-variable symbol))))
-         (push symbol seen)
-         (push (condition-case nil
-                   (cons symbol (buffer-local-value symbol buffer))
-                 (void-variable symbol))
-               result))))
     ;; The native runtime omits several special slots that GNU lists in every
     ;; fresh buffer.  Supplement only those built-in fresh-buffer locals.
     (dolist (symbol always-local)
