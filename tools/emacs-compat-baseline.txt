@@ -193,7 +193,12 @@
 # meant to win over the slower subr.el definition; an `unless (fboundp ...)'
 # guard would keep the slow one.  Compared with GNU by
 # test/par-replace-string-region-fast.el.
-shared-shadowing 734
+# 734 -> 746 (r192, differences from GNU found with the manual): 13 names added, 1 removed.  Six had a guard
+# (barf-if-buffer-read-only, buffer-last-name, char-from-name, ignore-error, replace-region-contents,
+# transpose-regions) and lost it, because the standalone's earlier partial definition then stayed in force; seven are
+# new definitions with GNU's argument checks and results (char-to-name, get-char-code-property,
+# put-char-code-property, keymap-lookup, keymap-set, keymap-unset, provided-mode-derived-p).
+shared-shadowing 746
 # 270 -> 269 on 2026-11-05 (cl-gnu P3): the native prelude `pcase' is deleted.
 
 # 269 -> 270 on 2026-11-02: `signal' in scripts/nelisp-stdlib-prelude.el.
