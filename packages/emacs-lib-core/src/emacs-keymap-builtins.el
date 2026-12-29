@@ -632,16 +632,15 @@ lower case, then with their spaces as dashes (Bug#50752)."
 (defun emacs-keymap-builtins--plain-menu-item-p (item)
   "Non-nil if ITEM of a menu key has no other spelling.
 That is, it is no symbol, or an interned one whose name is ASCII without
-capital letters and spaces."
+capital letters and spaces.  The caller binds `case-fold-search' to nil."
   (or (not (symbolp item))
-      (and (let ((case-fold-search nil))
-             (not (string-match-p "[^!-@[-~]" (symbol-name item))))
+      (and (not (string-match-p "[^!-@[-~]" (symbol-name item)))
            (eq (intern-soft (symbol-name item)) item))))
 
 (defun emacs-keymap-builtins--menu-key-symbols (key function)
   "Return KEY with FUNCTION applied to the name of each symbol in it.
 FUNCTION changes only capital letters, spaces and non-ASCII characters."
-  (let ((new (copy-sequence key)) (i (length key)))
+  (let ((case-fold-search nil) (new (copy-sequence key)) (i (length key)))
     (while (> i 0)
       (setq i (1- i))
       (let ((item (aref key i)))
@@ -661,9 +660,9 @@ FUNCTION changes only capital letters, spaces and non-ASCII characters."
   "NAME with dashes for its spaces."
   (string-replace " " "-" name))
 
-(defun emacs-keymap-builtins--plain-menu-key-p (key)
-  "Non-nil if no item of KEY has another spelling."
-  (let ((i (length key)) (plain t))
+(defun emacs-keymap-builtins--plain-menu-key-p (key count)
+  "Non-nil if none of the first COUNT items of KEY has another spelling."
+  (let ((case-fold-search nil) (i (min count (length key))) (plain t))
     (while (and plain (> i 0))
       (setq i (1- i)
             plain (emacs-keymap-builtins--plain-menu-item-p (aref key i))))
@@ -674,11 +673,12 @@ FUNCTION changes only capital letters, spaces and non-ASCII characters."
 keymap.c Flookup_key: first by the Unicode lower case, then by that of the
 current case table; Turkish downcases `I' differently."
   (if (and (eq (downcase ?I) ?i)
-           ;; No menu bar at all: every spelling stops at its first key,
-           ;; which has one spelling.  `substitute-key-definition' asks this
-           ;; for every menu item of the global map.
-           (or (eql found 1)
-               (emacs-keymap-builtins--plain-menu-key-p key)))
+           ;; A number is where the lookup stopped: every spelling stops
+           ;; there when the items up to it have one spelling.
+           ;; `substitute-key-definition' asks this for every menu item of
+           ;; the global map.
+           (emacs-keymap-builtins--plain-menu-key-p
+            key (or found (length key))))
       found
     (let (;; (SPELLING . RESULT), so that no spelling is looked up twice.
           (tried (list (cons key found)))
