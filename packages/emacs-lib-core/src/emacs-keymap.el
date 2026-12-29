@@ -1835,15 +1835,11 @@ make the call recurse into itself forever."
 ;;;###autoload
 (defun emacs-keymap-key-valid-p (keys)
   "Return non-nil iff KEYS is a valid kbd-style key description.
-Thin delegate to upstream `key-valid-p' under host Emacs.  See
-`emacs-keymap-key-parse' for why standalone NeLisp calls the local
-`emacs-keymap--standalone-key-valid-p' fallback directly instead of
-delegating through the unprefixed `key-valid-p' symbol."
-  (if (or (fboundp 'nl-write-file)
-          (fboundp 'nelisp--write-stdout-bytes)
-          (not (boundp 'emacs-version)))
-      (emacs-keymap--standalone-key-valid-p keys)
-    (key-valid-p keys)))
+This is GNU's `key-valid-p' from keymap.el; the local parser only answers
+where keymap.el is not loaded."
+  (if (fboundp 'key-valid-p)
+      (key-valid-p keys)
+    (emacs-keymap--standalone-key-valid-p keys)))
 
 ;;;###autoload
 (defun emacs-keymap-keymap-set (keymap key def)

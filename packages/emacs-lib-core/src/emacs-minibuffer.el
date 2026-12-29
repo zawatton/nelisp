@@ -477,7 +477,11 @@ minibuffer command loop; `exit-minibuffer' ends the read."
          (done nil))
     (when emacs-minibuffer-redisplay-function
       (funcall emacs-minibuffer-redisplay-function))
-    (while (not done)
+    ;; keyboard.c: a keyboard macro that ends inside the minibuffer ends
+    ;; the read too, which then answers with what was typed.
+    (while (not (or done
+                    (and (bound-and-true-p executing-kbd-macro)
+                         (not (emacs-command-loop-pending-p)))))
       (let* ((event (emacs-command-loop-read-event prompt t))
              ;; `overriding-terminal-local-map' (`set-transient-map', e.g.
              ;; `universal-argument-map') takes precedence, as in keymap.c.

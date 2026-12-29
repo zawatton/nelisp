@@ -350,3 +350,16 @@ nelisp--string-search-walk	no caller is left, native string-search took over
 nelisp--coding-region-emit	restores point and mark with unwind-protect; one call per converted region
 nelisp--princ-byte-code-text	only when a byte-code object is printed
 nemacs-runtime-dump-reinit--prove-local-path	once at startup
+buffer-local-variables	Meant for now: an :around advice in emacs-cc-census-buffer-w101.el adds the always-local slots GNU lists which the native prelude function leaves out. Open: move them into the prelude function and drop the advice.
+emacs-cc-census-buffer-w101--buffer-local-variables	New helper of the buffer-local-variables parity advice; only census-style callers reach it.
+emacs-cc-census-buffer-w101--buffer-local-variables-around	The advice function of the same buffer-local-variables parity change.
+emacs-buffer-builtins--insert-arg-length	Meant: compiled by the pins added for the insert-char layer collision; fx replaces the byte code of the same definition.
+emacs-buffer-builtins--insert-char-inherit-p	Meant: compiled by the pins added for the insert-char layer collision; fx replaces the byte code of the same definition.
+emacs-buffer-builtins--insert-char-properties	Meant: compiled by the pins added for the insert-char layer collision; fx replaces the byte code of the same definition.
+emacs-help--find-object-source-file	Advice on find-lisp-object-file-name, called only by help commands: C variables carry no integer variable-documentation, so GNU's C-source branch is not reachable from load-history.
+emacs-mode-builtins--ensure-cc-syntax-state	New function on c-mode-common-hook; runs once when a CC mode buffer is set up.
+emacs-parity-shims--install-vc-tools-menu	New function run once when vc-hooks loads, as GNU vc-hooks.el does in Lisp.
+menu-bar-ediff-menu	Menu keymap defined as a function by GNU emacs-lisp/vc/ediff-hook.el (Lisp in GNU too), loaded at the bake.
+menu-bar-ediff-merge-menu	Menu keymap defined as a function by GNU emacs-lisp/vc/ediff-hook.el (Lisp in GNU too), loaded at the bake.
+menu-bar-ediff-misc-menu	Menu keymap defined as a function by GNU emacs-lisp/vc/ediff-hook.el (Lisp in GNU too), loaded at the bake.
+menu-bar-epatch-menu	Menu keymap defined as a function by GNU emacs-lisp/vc/ediff-hook.el (Lisp in GNU too), loaded at the bake.

@@ -237,6 +237,76 @@ KIND is either `function' or `variable'."
         doc
       "Not documented.")))
 
+(defconst emacs-help--gnu-source-file-map
+  '(
+    (default defface "faces.el")
+    (bookmark-locate defun "bookmark.el")
+    (fundamental-mode defun "simple.el")
+    (command-apropos defun "apropos.el")
+    (display-time-world defun "time.el")
+    (ebuffers3 defun "ediff.el")
+    (ediff-merge-with-ancestor defun "ediff.el")
+    (edit-bookmarks defun "bookmark.el")
+    (epatch defun "ediff.el")
+    (gnus-batch-kill defun "gnus-kill.el")
+    (kmacro-end-call-mouse defun "kmacro.el")
+    (kmacro-exec-ring-item defun "kmacro.el")
+    (list-bookmarks defun "bookmark.el")
+    (pcomplete/dir defun "pcmpl-unix.el")
+    (pcomplete/vdir defun "pcmpl-unix.el")
+    (pop-tag-mark defun "etags.el")
+    (run-lua defun "lua-mode.el")
+    (shell-script-mode defun "sh-script.el")
+    (tumme defun "image-dired.el")
+    (argv defvar "startup.el")
+    (cache-long-line-scans defvar "files.el")
+    (eldoc-documentation-function defvar "eldoc.el")
+    (emacs-bzr-version defvar "version.el")
+    (even-window-heights defvar "window.el")
+    (find-file-hooks defvar "files.el")
+    (help-enable-auto-load defvar "help.el")
+    (indicate-unused-lines defvar "simple.el")
+    (inhibit-nul-byte-detection defvar "subr.el")
+    (inhibit-splash-screen defvar "startup.el")
+    (inhibit-startup-message defvar "startup.el")
+    (isearch-lazy-highlight-word defvar "isearch.el")
+    (isearch-new-word defvar "isearch.el")
+    (isearch-word defvar "isearch.el")
+    (lisp-font-lock-keywords defvar "lisp-mode.el")
+    (lisp-font-lock-keywords-1 defvar "lisp-mode.el")
+    (lisp-font-lock-keywords-2 defvar "lisp-mode.el")
+    (uniquify-after-kill-buffer-p defvar "uniquify.el")
+    (uniquify-trailing-separator-p defvar "uniquify.el")
+    (write-contents-hooks defvar "files.el")
+    (write-file-hooks defvar "files.el")
+    (x-select-enable-clipboard defvar "select.el")
+    (x-select-enable-primary defvar "select.el"))
+  "GNU 31.1 source file names missing from runtime bootstrap load history.")
+
+(defun emacs-help--find-object-source-file (original object type &optional also-c-source)
+  "Prefer GNU source-map entries, falling back to ORIGINAL."
+  (let* ((entry (assq object emacs-help--gnu-source-file-map))
+         (mapped
+          (when (and entry (eq type (cadr entry)))
+            (let* ((library (file-name-sans-extension (caddr entry)))
+                   (compiled (locate-library library))
+                   (source (and compiled
+                                (expand-file-name (caddr entry)
+                                                  (file-name-directory compiled)))))
+              (if (and source (file-readable-p source)) source compiled)))))
+    (or mapped
+        (let ((file (funcall original object type also-c-source)))
+          ;; The runtime's generated C-variable declarations look like Lisp
+          ;; definitions to `symbol-file'; GNU reports these variables as C.
+          (if (and (eq type 'defvar)
+                   (stringp file)
+                   (string-match-p "\\(?:\\`\\|/\\)emacs-c-vars-gnu\\.elc?\\'" file))
+              'C-source
+            file)))))
+
+(advice-add 'find-lisp-object-file-name :around
+            #'emacs-help--find-object-source-file)
+
 (defun emacs-help--symbol-file (symbol kind)
   "Return a source-file string for SYMBOL of KIND, or nil."
   (when (fboundp 'symbol-file)
@@ -1412,6 +1482,12 @@ STATIC-COMMAND, when non-nil, is rendered through
                   help-fns-describe-variable-functions))
     (advice-add 'help-fns--first-release-override
                 :after-until #'emacs-help--first-release)))
+(when (and (fboundp 'nelisp--write-stdout-bytes)
+           (boundp 'lisp-directory)
+           (not lisp-directory))
+  (let ((apropos-file (locate-library "apropos")))
+    (when apropos-file
+      (setq lisp-directory (file-name-directory apropos-file)))))
 
 (provide 'emacs-help)
 

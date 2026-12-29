@@ -1,4 +1,5 @@
 ;;; nelisp-regex.el --- subset POSIX/Emacs regex engine on NeLisp  -*- lexical-binding: t; -*-
+(declare-function nlre-string-match "nelisp-stdlib-regexp" (pattern string &optional start))
 
 ;; Phase 9a/9b prerequisite for `looking-at' / `search-forward' (regex mode).
 ;; Layer: extension package.
@@ -715,8 +716,12 @@ org-element actually depends on (`\\S-' = non-whitespace, e.g. in
         (when (nelisp-rx--syntax-match-p (cdr r) char) (setq hit t)))
        ((and (consp r)
              char
-             (>= char (car r))
-             (<= char (cdr r)))
+             (or (and (>= char (car r)) (<= char (cdr r)))
+                 (and case-fold-search
+                      (or (and (>= (downcase char) (car r))
+                               (<= (downcase char) (cdr r)))
+                          (and (>= (upcase char) (car r))
+                               (<= (upcase char) (cdr r)))))))
         (setq hit t))))
     (if positive hit (not hit))))
 
@@ -755,6 +760,7 @@ backtracking semantics."
       (cl-labels
           ((char-at (pos) (and (< pos slen) (aref str pos)))
            (prev-char (pos) (and (> pos 0) (aref str (1- pos))))
+
            (fail-key (sidx pos) (+ (* sidx (1+ slen)) pos))
            (walk
             (sidx pos)
@@ -1002,16 +1008,29 @@ Return the public match-data plist on success, or nil on failure."
 ;;;###autoload
 (defun nelisp-rx-string-match (pattern string &optional start)
   "Search STRING for PATTERN starting at START (default 0).
-Return a match-data plist with keys :start :end :groups, or nil if
-no match.  PATTERN can be a string (compiled + cached on the fly) or a
-pre-compiled `nelisp-rx-pattern' object."
-  (let* ((pat (nelisp-rx--compile-cached pattern))
-         (s   (or start 0)))
-    (if (and (consp pat) (eq (car pat) :rx-suffix))
-        (nelisp-rx--suffix-string-match (cdr pat) string s)
-      (let ((hit (nelisp-rx--scan pat string s)))
-        (and hit
-             (nelisp-rx--make-match-data (nth 0 hit) (nth 1 hit) (nth 2 hit)))))))
+Return match data, or nil if no match.  Use NLRE when the runtime has it."
+  (let* ((s (or start 0))
+         (native-p (and (stringp pattern) (stringp string)
+                        (fboundp 'nlre-string-match)
+                        (not (and case-fold-search (string-search "[" pattern))))))
+    (if native-p
+        (let* ((position (nlre-string-match pattern string s))
+               (caps (and (boundp 'nlre--last-caps) nlre--last-caps)))
+          (when (and (integerp position) (vectorp caps) (> (length caps) 0))
+            (let ((groups (make-vector (length caps) nil)) (i 1))
+              (while (< i (length caps))
+                (aset groups i (aref caps i))
+                (setq i (1+ i)))
+              (let ((whole (aref caps 0)))
+                (when (consp whole)
+                  (nelisp-rx--make-match-data position (cdr whole) groups))))))
+      (let* ((pat (nelisp-rx--compile-cached pattern))
+             (hit (if (and (consp pat) (eq (car pat) :rx-suffix))
+                      (nelisp-rx--suffix-string-match (cdr pat) string s)
+                    (let ((m (nelisp-rx--scan pat string s)))
+                      (and m (nelisp-rx--make-match-data
+                              (nth 0 m) (nth 1 m) (nth 2 m)))))))
+        hit))))
 
 ;;;###autoload
 (defun nelisp-rx-string-match-all (pattern string &optional start)

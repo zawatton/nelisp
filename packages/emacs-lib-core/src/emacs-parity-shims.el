@@ -420,10 +420,42 @@ BODY."
 (unless (boundp 'evil-list-view-mode-map) (defvar evil-list-view-mode-map (make-sparse-keymap)))
 (unless (boundp 'widget-text-keymap) (defvar widget-text-keymap (make-sparse-keymap)))
 (unless (boundp 'widget-link-keymap) (defvar widget-link-keymap (make-sparse-keymap)))
-(unless (boundp 'vc-menu-map) (defvar vc-menu-map (make-sparse-keymap)))
-(unless (boundp 'text-mode-abbrev-table)
-  (defvar text-mode-abbrev-table
-    (if (fboundp 'make-abbrev-table) (make-abbrev-table) nil)))
+(unless (and (boundp 'text-mode-abbrev-table) text-mode-abbrev-table)
+  (if (fboundp 'define-abbrev-table)
+      (define-abbrev-table 'text-mode-abbrev-table nil)
+    (unless (boundp 'text-mode-abbrev-table)
+      (defvar text-mode-abbrev-table
+        (if (fboundp 'make-abbrev-table) (make-abbrev-table) nil)))))
+  (when (and text-mode-abbrev-table (boundp 'abbrev-table-name-list)
+             (not (memq 'text-mode-abbrev-table abbrev-table-name-list)))
+    (push 'text-mode-abbrev-table abbrev-table-name-list))
+
+;; VC loads after this shim in some cold images; mirror vc-hooks.el then.
+(defun emacs-parity-shims--install-vc-tools-menu ()
+  (let ((tools (intern "menu-bar-tools-menu"))
+        (entry (intern "vc-menu-entry")))
+    (when (and (boundp tools) (keymapp (symbol-value tools))
+               (boundp entry) (fboundp (intern "define-key")))
+      (define-key (symbol-value tools) [vc] (symbol-value entry)))))
+(eval-after-load (intern "vc-hooks")
+  (list (intern "emacs-parity-shims--install-vc-tools-menu")))
+(when (featurep (intern "vc-hooks"))
+  (emacs-parity-shims--install-vc-tools-menu))
+
+;; The batch dump can prebind this derived-mode abbrev variable to nil before
+;; its mode definition runs. Keep GNU’s named local table discoverable.
+(let ((table (intern "messages-buffer-mode-abbrev-table")))
+  (unless (and (boundp table) (symbol-value table))
+    (if (fboundp (intern "define-abbrev-table"))
+        (funcall (symbol-function (intern "define-abbrev-table")) table nil)
+      (unless (boundp table)
+        (set table (if (fboundp (intern "make-abbrev-table"))
+                       (funcall (symbol-function (intern "make-abbrev-table")))
+                     nil)))))
+  (when (and (symbol-value table) (boundp (intern "abbrev-table-name-list"))
+             (not (memq table (symbol-value (intern "abbrev-table-name-list")))))
+    (set (intern "abbrev-table-name-list")
+         (cons table (symbol-value (intern "abbrev-table-name-list"))))))
 
 ;; scalars / regexps (stock Emacs 30.1 values)
 (unless (boundp 'meta-prefix-char) (defvar meta-prefix-char 27))

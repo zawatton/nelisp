@@ -88,14 +88,20 @@ Returns nil if the group did not participate."
     (should (equal (nelisp-regex-test--match-text m "xxbxx") "b"))))
 
 (ert-deftest nelisp-rx-test-char-class-range ()
-  (let ((m (nelisp-rx-string-match (nelisp-rx-compile "[a-z]+") "HELLOworld")))
-    (should m)
-    (should (equal (nelisp-regex-test--match-text m "HELLOworld") "world"))))
+  ;; Both answers are GNU Emacs 31.1's: a range folds with the text.
+  (dolist (case '((nil . "world") (t . "HELLOworld")))
+    (let* ((case-fold-search (car case))
+           (m (nelisp-rx-string-match (nelisp-rx-compile "[a-z]+") "HELLOworld")))
+      (should m)
+      (should (equal (nelisp-regex-test--match-text m "HELLOworld") (cdr case))))))
 
 (ert-deftest nelisp-rx-test-char-class-neg ()
-  (let ((m (nelisp-rx-string-match (nelisp-rx-compile "[^a-z]+") "abc123XYZdef")))
-    (should m)
-    (should (equal (nelisp-regex-test--match-text m "abc123XYZdef") "123XYZ"))))
+  ;; Both answers are GNU Emacs 31.1's: a range folds with the text.
+  (dolist (case '((nil . "123XYZ") (t . "123")))
+    (let* ((case-fold-search (car case))
+           (m (nelisp-rx-string-match (nelisp-rx-compile "[^a-z]+") "abc123XYZdef")))
+      (should m)
+      (should (equal (nelisp-regex-test--match-text m "abc123XYZdef") (cdr case))))))
 
 (ert-deftest nelisp-rx-test-char-class-mixed ()
   (let ((m (nelisp-rx-string-match (nelisp-rx-compile "[A-Za-z0-9]+") "  hello42!")))

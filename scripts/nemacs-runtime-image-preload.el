@@ -67,19 +67,33 @@ the other scripts' case pairs; here they are there already."
       (setq ascii-case-table down))))
 
 (defun nemacs-runtime-image--record-library-paths (repo-root)
-  "Record libraries replayed from the bytecode cache under their vendor paths.
+  "Record libraries replayed from the bytecode cache under their source paths.
 GNU's `load-history' names the library on `load-path'; `require-with-check'
 and `symbol-file' compare against that name, not a build cache."
   (dolist (history (list load-history
                          (and (boundp 'nelisp--lh-parked) nelisp--lh-parked)))
-    (dolist (entry history)
+    (dolist (entry (copy-sequence history))
       (let ((file (car entry)))
         (when (and (stringp file)
-                   (string-match "\\.el\\.bytecode/vendor/" file))
-          (let ((installed (concat repo-root "/vendor/"
-                                   (substring file (match-end 0)))))
-            (when (file-exists-p installed)
-              (setcar entry installed))))))))
+                   (string-match "\\.el\\.bytecode/" file))
+          (let* ((relative (substring file (match-end 0)))
+                 (installed (concat repo-root "/" relative)))
+            (unless (file-exists-p installed)
+              (setq installed (locate-library
+                               (file-name-sans-extension
+                                (file-name-nondirectory relative)))))
+            (when installed
+              ;; One entry for each file: `assoc' finds only the first.
+              (let ((twin (assoc installed history)))
+                (if (null twin)
+                    (setcar entry installed)
+                  (setcdr twin (append (cdr twin) (cdr entry)))
+                  (setcar entry nil)
+                  (setcdr entry nil)))))))))
+  ;; The emptied entries leave the lists.
+  (setq load-history (delete '(nil) load-history))
+  (when (boundp 'nelisp--lh-parked)
+    (setq nelisp--lh-parked (delete '(nil) nelisp--lh-parked))))
 
 (defvar lisp-directory)
 (defvar nemacs-runtime-image-preload--relative-root nil)
@@ -543,9 +557,6 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   (load (concat repo-root "/scripts/nemacs-runtime-frame-tab-preload.el")
         nil 'no-message t t)
   (nemacs-runtime-image-preload--install-daily-driver-core)
-  ;; vc-hooks.el was read before menu-bar.el's tools menu existed here.
-  (when (fboundp 'emacs-parity-shims--install-vc-tools-menu)
-    (emacs-parity-shims--install-vc-tools-menu))
   ;; The bootstrap can replay rx's definitions and feature as data,
   ;; bypassing the normal after-load callback used by a bare reader.
   (when (featurep 'rx)
@@ -653,6 +664,11 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; Keep the r147 eager cohort; deferral is a separate performance change.
   (nemacs-runtime-image-preload--load-source-file
    (nemacs-runtime-image-preload--gnu-file repo-root "emacs-lisp/tab-line.el"))
+  ;; GNU loadup reads it after menu-bar.el: it fills the Tools and File menus.
+  (nemacs-runtime-image-preload--load-source-file
+   (nemacs-runtime-image-preload--gnu-file repo-root "emacs-lisp/vc/ediff-hook.el"))
+  ;; vc-hooks.el has defined its menu entry by now.
+  (emacs-parity-shims--install-vc-tools-menu)
   (emacs-init--synchronize-command-surface)
   ;; Publish the default from GNU newcomment.el after the reader's early
   ;; buffer-local variable initialization has supplied a provisional value.

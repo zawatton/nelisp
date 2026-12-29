@@ -62,6 +62,35 @@
     "Base keymap inherited by text modes, initialized before text-mode loads."))
 
 ;;;; --- vc: vc-find-root / vc-git-root / vc-hg-root (vc-hooks/*.el) ----
+;; GNU's two-column autoload installs these prefix keys before the
+;; library itself is loaded.  Seed the same keymap in the headless image.
+(unless (and (boundp '2C-mode-map) (keymapp 2C-mode-map))
+  (defvar 2C-mode-map (make-sparse-keymap)
+    "Keymap for commands that start two-column editing."))
+(when (fboundp 'define-key)
+  (dolist (entry '(("2" . 2C-two-columns)
+                   ("<f2>" . 2C-two-columns)
+                   ("b" . 2C-associate-buffer)
+                   ("s" . 2C-split)))
+    (unless (lookup-key 2C-mode-map (kbd (car entry)))
+      (define-key 2C-mode-map (kbd (car entry)) (cdr entry))))
+  (when (and (boundp 'ctl-x-map) (keymapp ctl-x-map)
+             (null (lookup-key ctl-x-map "6")))
+    (define-key ctl-x-map "6" '2C-command))
+  (when (and (boundp 'global-map) (keymapp global-map)
+             (null (lookup-key global-map (kbd "<f2>"))))
+    (define-key global-map (kbd "<f2>") '2C-command)))
+
+;; `expand.el' declares these abbrev-expansion jump keys in `abbrev-map'.
+;; The headless preloaded C-x prefix already has the abbrev submap, so seed
+;; only the two standard holes when that submap exists.
+(when (and (boundp 'ctl-x-map) (keymapp ctl-x-map))
+  (let ((prefix (lookup-key ctl-x-map "a")))
+    (when (keymapp prefix)
+      (unless (lookup-key prefix "n")
+        (define-key prefix "n" 'expand-jump-to-next-slot))
+      (unless (lookup-key prefix "p")
+        (define-key prefix "p" 'expand-jump-to-previous-slot)))))
 
 (unless (boundp 'vc-ignore-dir-regexp)
   (defvar vc-ignore-dir-regexp
@@ -537,8 +566,8 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
              (gethash emacs-watch--symbol emacs-parity-misc--variable-watchers)))
         (when (and emacs-watch--watchers
                    (not (memq emacs-watch--symbol emacs-parity-misc--watching)))
-          (unless (or emacs-watch--where
-                      (memq emacs-watch--operation '(defvaralias makunbound)))
+          (unless (or (and emacs-watch--where (not (eq emacs-watch--where 'default)))
+                      (memq emacs-watch--operation '(defvaralias makunbound set-default)))
             ;; data.c set_internal: `set' of an automatically local
             ;; variable creates the binding in this buffer and names it.
             (when (and (fboundp 'local-variable-p)
@@ -554,7 +583,8 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
             (dolist (emacs-watch--watcher emacs-watch--watchers)
               (funcall emacs-watch--watcher emacs-watch--symbol
                        (condition-case nil emacs-watch--value (void-variable nil))
-                       emacs-watch--operation emacs-watch--where)))))
+                       (if (eq emacs-watch--operation 'set-default) 'set emacs-watch--operation)
+                       emacs-watch--where)))))
       ;; Alias mirroring follows callbacks so they retain GNU's old-value
       ;; visibility, and a callback that signals still cancels the write.
       (when (and (fboundp 'nelisp--alias-write-mirrors)
@@ -606,6 +636,27 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
 ;; `functionp' (special forms answer nil) is the prelude's GNU 31
 ;; FUNCTIONP since 71d92883f; the wrapper that used to live here is gone.
 
+;; Batch GNU installs the toolbar menu plus `tab-line.el' global events.
+;; The runtime's early image omits them, so preserve these canonical entries.
+(when (and (boundp 'global-map) (keymapp global-map))
+  (define-key global-map [tool-bar]
+    '(menu-item "tool bar" ignore :filter tool-bar-make-keymap))
+  (define-key global-map [tab-line down-mouse-3] 'tab-line-context-menu)
+  (define-key global-map [tab-line drag-mouse-1] 'tab-line-mouse-move-tab)
+  (define-key global-map [tab-line mouse-4] 'tab-line-hscroll-left)
+  (define-key global-map [tab-line mouse-5] 'tab-line-hscroll-right)
+  (define-key global-map [tab-line wheel-up] 'tab-line-hscroll-left)
+  (define-key global-map [tab-line wheel-down] 'tab-line-hscroll-right)
+  (define-key global-map [tab-line wheel-left] 'tab-line-hscroll-left)
+  (define-key global-map [tab-line wheel-right] 'tab-line-hscroll-right)
+  (define-key global-map [tab-line S-mouse-4] 'tab-line-switch-to-prev-tab)
+  (define-key global-map [tab-line S-mouse-5] 'tab-line-switch-to-next-tab)
+  (define-key global-map [tab-line S-wheel-up] 'tab-line-switch-to-prev-tab)
+  (define-key global-map [tab-line S-wheel-down] 'tab-line-switch-to-next-tab)
+  (define-key global-map [tab-line S-wheel-left] 'tab-line-switch-to-prev-tab)
+  (define-key global-map [tab-line S-wheel-right] 'tab-line-switch-to-next-tab))
+
 (provide 'emacs-parity-misc)
 
 ;;; emacs-parity-misc.el ends here
+
