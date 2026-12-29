@@ -684,7 +684,7 @@ in minibuf.c before `minibuffer-setup-hook' runs.  Returns the BODY's value."
                                        window 'minibuffer))))
                           (emacs-window-window-list)))))
           (when restore
-            (emacs-window-select-window restore))))))))
+            (emacs-window-select-window restore)))))))))
 
 ;;; GUI backend helpers
 

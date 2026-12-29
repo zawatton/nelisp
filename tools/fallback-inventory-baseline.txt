@@ -1364,3 +1364,6 @@ pinned-site silent-fallback	print-large-sexp-smoke.el	unless	d9fc124dd463 1
 # r193: ledgers after the merges of cxkeys1, cxhelp1, cxanvil1 and cxanvil2
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	unless	b69da2bcaf37 1
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	unless	e3f2648caa3a 9
+# cloud lanes display1/gnutest1-s/gui2 brought into r193b
+pinned-site bare-handler	nelisp-stdlib-prelude.el	unless	83e161fd0981 1
+pinned-site silent-fallback	nelisp-stdlib-prelude.el	unless	4bd1c065f5ba 1
