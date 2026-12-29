@@ -476,7 +476,6 @@ NEWNAME must be a nonempty string."
      (t
       (signal 'error '("rename-buffer is unavailable"))))))
 
-;;;###autoload
 (defun emacs-fileio--kill-modified-p (buffer)
   "Ask buffer.c Fkill_buffer's questions about the modified file BUFFER.
 Return nil when the user wants to keep BUFFER."
@@ -496,6 +495,7 @@ Return nil when the user wants to keep BUFFER."
           (delete-auto-save-file-if-necessary))
         t)))
 
+;;;###autoload
 (defun kill-buffer (&optional buffer-or-name)
   "Kill BUFFER-OR-NAME, defaulting to the current buffer."
   ;; buffer.c: Fkill_buffer's spec reads an existing buffer.
