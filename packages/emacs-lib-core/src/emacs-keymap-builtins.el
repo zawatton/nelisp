@@ -649,32 +649,42 @@ lower case, then with their spaces as dashes (Bug#50752)."
   "NAME with dashes for its spaces."
   (string-replace " " "-" name))
 
+(defun emacs-keymap-builtins--plain-menu-key-p (key)
+  "Non-nil if the symbols of KEY have no other spelling.
+That is, their names are ASCII without capital letters and spaces."
+  (let ((case-fold-search nil) (i (length key)) (plain t))
+    (while (and plain (> i 0))
+      (setq i (1- i))
+      (let ((item (aref key i)))
+        (when (and (symbolp item)
+                   (string-match-p "[^!-@[-~]" (symbol-name item)))
+          (setq plain nil))))
+    plain))
+
 (defun emacs-keymap-builtins--lookup-menu-key (keymap key accept-default found)
   "Look up the menu KEY in KEYMAP by its older spellings, else return FOUND.
 keymap.c Flookup_key: first by the Unicode lower case, then by that of the
 current case table; Turkish downcases `I' differently."
-  (if (and (eql found 1) (eq (aref key 0) 'menu-bar) (eq (downcase ?I) ?i))
-      ;; No menu bar at all: every spelling stops at its first key, which
-      ;; has one spelling.  `substitute-key-definition' asks this for
-      ;; every menu item of the global map.
+  (if (and (eq (downcase ?I) ?i)
+           ;; No menu bar at all: every spelling stops at its first key,
+           ;; which has one spelling.  `substitute-key-definition' asks this
+           ;; for every menu item of the global map.
+           (or (eql found 1)
+               (emacs-keymap-builtins--plain-menu-key-p key)))
       found
     (let (;; (SPELLING . RESULT), so that no spelling is looked up twice.
           (tried (list (cons key found)))
-          (folds nil) (spaced nil) (ascii t) (plain t) (i (length key)) done)
+          (folds nil) (spaced nil) (ascii t) (i (length key)) done)
       (while (> i 0)
         (setq i (1- i))
         (let ((item (aref key i)))
           (when (symbolp item)
             (let ((name (symbol-name item)))
               (when (string-search " " name) (setq spaced t))
-              (unless (= (string-bytes name) (length name)) (setq ascii nil))
-              (when (and plain (not (string= name (downcase name))))
-                (setq plain nil))))))
+              (unless (= (string-bytes name) (length name)) (setq ascii nil))))))
       ;; For ASCII names both foldings are `downcase' under the usual table.
-      ;; Lower-case names without spaces have no other spelling at all.
-      (setq folds (cond ((not (and ascii (eq (downcase ?I) ?i)))
-                         '(emacs-keymap-builtins--lower-menu-name downcase))
-                        ((or spaced (not plain)) '(downcase))))
+      (setq folds (if (and ascii (eq (downcase ?I) ?i)) '(downcase)
+                    '(emacs-keymap-builtins--lower-menu-name downcase)))
       (while (and folds (not done))
         (let* ((candidate (emacs-keymap-builtins--menu-key-symbols
                            key (pop folds)))

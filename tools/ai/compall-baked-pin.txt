@@ -1081,3 +1081,4 @@ emacs-keymap-builtins--lookup-menu-key
 emacs-keymap--plist-map-p
 emacs-keymap--overlay-map-p
 emacs-keymap--property-maps-p
+emacs-keymap-builtins--plain-menu-key-p
