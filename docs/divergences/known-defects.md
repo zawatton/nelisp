@@ -323,3 +323,14 @@ In batch mode GNU Emacs prints `Error: error ("Boo")` and one ` foo()` line per 
 
 A table made by `make-char-table` can be an eight-slot vector inside. `(funcall (byte-compile (lambda () (length (make-char-table nil)))))` is 4194304 in GNU Emacs and 8 in NeLisp (`fns-tests-length`). Declining that case in the VM's `length` leaf breaks the runtime bake: internal code reads the eight slots through `length`. It needs a char-table object type of its own, or those readers changed first.
 
+
+## r193-2-left-out
+
+### tty-face-colors
+
+On a terminal with more than 8 colors, GNU loads `term/xterm`, registers its
+colors and recalculates the faces for a color display. NeLisp keeps the faces
+of the image. Doing it at each start cost 0.40 s (load 0.04 s, face passes the
+rest). The `test/disp1-screen/faces-*.el` comparisons that need these colors
+are expected to differ. A repair has to do this at the bake, or make the face
+passes much cheaper.
