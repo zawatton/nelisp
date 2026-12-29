@@ -30,4 +30,16 @@ while IFS=$'\t' read -r package version sha licence dlls; do
     cp -R "$work/root/mingw64/share/licenses/$package" "$output/licenses/"
   fi
 done < "$list"
+# Licence texts which the packages do not carry, from the upstream releases.
+while IFS=$'\t' read -r package _ url sha files; do
+  [[ -z "$package" || "$package" == \#* || "$url" == - ]] && continue
+  file=${url##*/}
+  [[ -f "$cache/$file" ]] || curl -fsSL --max-time 600 -o "$cache/$file" "$url"
+  echo "$sha  $cache/$file" | sha256sum -c --quiet
+  rm -rf "$work/root"; mkdir "$work/root" "$output/licenses/$package"
+  tar -xf "$cache/$file" -C "$work/root" --no-same-owner
+  for name in $files; do
+    install -m 644 "$work"/root/*/"$name" "$output/licenses/$package/$name"
+  done
+done < "${list%/*}/gnutls-sources.tsv"
 printf '%s DLLs, %s bytes\n' "$(ls "$output"/*.dll | wc -l)" "$(cat "$output"/*.dll | wc -c)"

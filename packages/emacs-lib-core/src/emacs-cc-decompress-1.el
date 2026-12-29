@@ -84,8 +84,7 @@ The error names the file when it is missing or damaged."
       (require 'emacs-tls-ffi)
       (let* ((file (expand-file-name
                     "libz-1.dll"
-                    (expand-file-name (or (getenv "NELISP_GNUTLS_DIR")
-                                          invocation-directory))))
+                    (emacs-tls-ffi--windows-directory)))
              (zlib (if (file-exists-p file)
                        (emacs-tls-ffi--windows-load file)
                      (error "zlib not available: %s not found" file)))

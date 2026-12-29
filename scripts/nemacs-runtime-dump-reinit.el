@@ -613,8 +613,10 @@ the Lisp watcher registry."
   (when (and (eq system-type 'windows-nt) (boundp 'url-mime-encoding-string))
     (setq url-mime-encoding-string
           (and (file-exists-p
-                (expand-file-name "libz-1.dll" (or (getenv "NELISP_GNUTLS_DIR")
-                                                   invocation-directory)))
+                (expand-file-name
+                 "libz-1.dll"
+                 (let ((set (getenv "NELISP_GNUTLS_DIR")))
+                   (if (and set (> (length set) 0)) set invocation-directory))))
                "gzip")))
   ;; startup.el puts *scratch* in `initial-major-mode', in batch too.
   (let ((scratch (and (boundp 'initial-major-mode) (get-buffer "*scratch*"))))

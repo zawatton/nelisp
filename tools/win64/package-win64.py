@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Package a verified Win64 GUI build run as a portable ZIP.
 
-Usage: package-win64.py RUN_DIR OUTPUT_ZIP
+Usage: package-win64.py RUN_DIR OUTPUT_ZIP DLL_DIR
 
 RUN_DIR is a run directory written by tools/ai/win32-gui-regression.sh from
 this checkout; its stock smoke must have passed.  The ZIP contains the fresh
 PE, GUI DLL and stock runtime image from that run, the launcher and README
 from tools/win64/, LICENSE, and BUILD-INFO.txt recording the source revision
 the run was built from.  Wine-only test files (winsqlite3.dll) are refused.
+DLL_DIR is the output of tools/win64/fetch-gnutls-dlls.sh: the DLLs go to
+bin/, their licence texts and a list of versions and source to licenses/.
 Normally invoked by tools/win64/build-win64-zip.sh.
 """
 from datetime import datetime, timezone
@@ -51,14 +53,47 @@ def source_identity(root):
     }
 
 
+def table(path):
+    return [line.split("\t") for line in path.read_text(encoding="utf-8").splitlines()
+            if line and not line.startswith("#")]
+
+
+def third_party(tools, directory):
+    """Return the (member, bytes) pairs of the DLLs and their legal texts."""
+    packages = table(tools / "gnutls-dlls.tsv")
+    sources = {row[0]: row for row in table(tools / "gnutls-sources.tsv")}
+    members, listing = [], []
+    for package, version, _, licence, dlls in packages:
+        for dll in dlls.split():
+            members.append((f"bin/{dll}", (directory / dll).read_bytes()))
+        texts = sorted(file for file in (directory / "licenses" / package).rglob("*")
+                       if file.is_file())
+        if not texts:
+            raise SystemExit(f"No licence text for {package} in {directory}")
+        members += [(f"licenses/{file.relative_to(directory / 'licenses').as_posix()}",
+                     file.read_bytes()) for file in texts]
+        _, base, url, _, _ = sources[package]
+        listing += ["", f"{package} {version}", f"  licence: {licence}",
+                    f"  files: {dlls}",
+                    "  source: https://repo.msys2.org/mingw/sources/"
+                    f"mingw-w64-{base}-{version}.src.tar.zst"]
+        if url != "-":
+            listing.append(f"  upstream release: {url}")
+    notice = (tools / "SOURCE-OFFER.txt.in").read_text(encoding="ascii")
+    text = notice + "\n".join(listing) + "\n"
+    members.append(("licenses/DLL-SOURCE.txt", text.replace("\n", "\r\n").encode()))
+    return members
+
+
 def main():
-    if len(argv) != 3:
+    if len(argv) != 4:
         raise SystemExit(__doc__)
     run, output = Path(argv[1]).resolve(), Path(argv[2]).resolve()
     root = Path(__file__).resolve().parents[2]
     if output.exists():
         raise SystemExit(f"Output already exists: {output}")
     identity = source_identity(root)
+    extra = third_party(root / "tools/win64", Path(argv[3]).resolve())
 
     stock_result = (run / "result.log").read_text(encoding="utf-8")
     if PASS_MARKER not in stock_result:
@@ -130,6 +165,8 @@ def main():
         archive.write(root / "LICENSE", "NeLisp/LICENSE")
         for file in shipped:
             archive.write(file, f"NeLisp/{file.relative_to(dist).as_posix()}")
+        for member, data in extra:
+            archive.writestr(f"NeLisp/{member}", data)
     with ZipFile(partial) as archive:
         if archive.testzip() is not None:
             raise SystemExit("ZIP self-test failed")
@@ -138,7 +175,15 @@ def main():
         for member in REQUIRED_MEMBERS:
             if archive.read("NeLisp/" + member) != (dist / member).read_bytes():
                 raise SystemExit(f"ZIP member differs: {member}")
+        for member, data in extra:
+            if archive.read("NeLisp/" + member) != data:
+                raise SystemExit(f"ZIP member differs: {member}")
         names = archive.namelist()
+        if len(names) != len(set(names)):
+            raise SystemExit("ZIP contains duplicate members")
+        added = [archive.getinfo("NeLisp/" + member) for member, _ in extra]
+        print(f"DLLs and legal texts: {sum(i.compress_size for i in added)} bytes packed, "
+              f"{sum(i.file_size for i in added)} unpacked")
         if any(name.lower().endswith("winsqlite3.dll") for name in names):
             raise SystemExit("ZIP contains the Wine-only SQLite test DLL")
         count = len(names)

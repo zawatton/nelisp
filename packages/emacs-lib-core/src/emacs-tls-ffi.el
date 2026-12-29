@@ -160,6 +160,12 @@ the system directory only, so nothing on the search path can stand in."
        (ptr-call load name 0 (or flags #x900) 0 0 0)))))
 
 
+(defun emacs-tls-ffi--windows-directory ()
+  "Return NELISP_GNUTLS_DIR if it is set and not empty, else our directory."
+  (let ((set (getenv "NELISP_GNUTLS_DIR")))
+    (expand-file-name
+     (if (and set (> (length set) 0)) set invocation-directory))))
+
 (defun emacs-tls-ffi--windows-open ()
   "Return the list of modules which hold what TLS calls, or nil.
 The DLLs come from the directory NELISP_GNUTLS_DIR, else from the one of
@@ -167,8 +173,7 @@ the running executable; the search path is never used for GnuTLS.  They
 are loaded in the order of their imports, so that the first one which is
 missing or damaged is the one named."
   (require 'nelisp-process-adapter)
-  (let ((directory (expand-file-name
-                    (or (getenv "NELISP_GNUTLS_DIR") invocation-directory)))
+  (let ((directory (emacs-tls-ffi--windows-directory))
         (files emacs-tls-ffi--windows-files)
         (module 0) (ffi nil) (problem nil))
     (while (and files (not problem))

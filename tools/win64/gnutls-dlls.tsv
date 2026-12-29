@@ -1,6 +1,8 @@
 # Pinned DLLs of the Windows distribution, from https://repo.msys2.org/mingw/mingw64/ (MSYS2).
 # The closure of libgnutls-30.dll's imports; written 2026-12-29.  Tab separated:
 # package, version, SHA-256 of the package, licence (MSYS2's words), DLLs taken.
+# The repository's package signatures are NOT verified (no MSYS2 keyring on the
+# build host); the SHA-256 pins are of the packages as first downloaded.
 brotli	1.2.1-2	f5faf654d61ded9567e078f2976ebe31a142b9c00f84f8dbaf4632b758c49a08	MIT	libbrotlicommon.dll libbrotlidec.dll libbrotlienc.dll
 gettext-runtime	1.0-2	3eedf443f19de20214241dcf82c1791ac5c962dc01538fc2c1e17a02d71d91de	GPL-3.0-or-later AND LGPL-2.1-or-later	libintl-8.dll
 gmp	6.3.0-3	5a179a5338dedb2cf75bb231fdafea22b3305699cfa041baccb75a7247370665	LGPL-3.0-or-later AND GPL-2.0-or-later	libgmp-10.dll

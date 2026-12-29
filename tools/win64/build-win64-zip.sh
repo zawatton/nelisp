@@ -51,4 +51,6 @@ bash tools/ai/win32-gui-regression.sh "$work"
 run=$(comm -13 <(printf '%s\n' "$before") <(ls -1d "$work"/run.* | sort) | tail -1)
 test -n "$run" || { echo "no new build run under $work" >&2; exit 1; }
 echo "== package $run"
-"$python" tools/win64/package-win64.py "$run" "$output"
+rm -rf "$work/gnutls-dlls"
+bash tools/win64/fetch-gnutls-dlls.sh "$work/gnutls-dlls"
+"$python" tools/win64/package-win64.py "$run" "$output" "$work/gnutls-dlls"

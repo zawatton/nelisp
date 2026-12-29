@@ -15,3 +15,5 @@ This build was made from source revision @SOURCE_REVISION@.
 See BUILD-INFO.txt for the exact revision and build details.
 The native Windows executable and GUI library are included. The included LICENSE covers
 NeLisp and the bundled GNU Emacs libraries retain their notices.
+The GnuTLS and zlib DLLs in bin have their own licences; see the licenses
+directory, and licenses\DLL-SOURCE.txt for where their source is.
