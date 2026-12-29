@@ -653,36 +653,41 @@ lower case, then with their spaces as dashes (Bug#50752)."
   "Look up the menu KEY in KEYMAP by its older spellings, else return FOUND.
 keymap.c Flookup_key: first by the Unicode lower case, then by that of the
 current case table; Turkish downcases `I' differently."
-  (let (;; (SPELLING . RESULT), so that no spelling is looked up twice.
-        (tried (list (cons key found)))
-        (folds nil) (spaced nil) (ascii t) (i (length key)) done)
-    (while (> i 0)
-      (setq i (1- i))
-      (let ((item (aref key i)))
-        (when (symbolp item)
-          (let ((name (symbol-name item)))
-            (when (string-search " " name) (setq spaced t))
-            (unless (= (string-bytes name) (length name)) (setq ascii nil))))))
-    ;; For ASCII names both foldings are `downcase' under the usual table.
-    (setq folds (if (and ascii (eq (downcase ?I) ?i)) '(downcase)
-                  '(emacs-keymap-builtins--lower-menu-name downcase)))
-    (while (and folds (not done))
-      (let* ((candidate (emacs-keymap-builtins--menu-key-symbols
-                         key (pop folds)))
-             (dash spaced))
-        (while (and candidate (not done))
-          (let ((hit (assoc candidate tried)))
-            (unless hit
-              (setq hit (cons candidate (emacs-keymap-builtins--lookup-key-1
-                                         keymap candidate accept-default))
-                    tried (cons hit tried)))
-            (setq found (cdr hit)
-                  done (and found (not (numberp found)))))
-          (setq candidate (and dash (emacs-keymap-builtins--menu-key-symbols
-                                     candidate
-                                     'emacs-keymap-builtins--undash-menu-name))
-                dash nil))))
-    found))
+  (if (and (eql found 1) (eq (aref key 0) 'menu-bar) (eq (downcase ?I) ?i))
+      ;; No menu bar at all: every spelling stops at its first key, which
+      ;; has one spelling.  `substitute-key-definition' asks this for
+      ;; every menu item of the global map.
+      found
+    (let (;; (SPELLING . RESULT), so that no spelling is looked up twice.
+          (tried (list (cons key found)))
+          (folds nil) (spaced nil) (ascii t) (i (length key)) done)
+      (while (> i 0)
+        (setq i (1- i))
+        (let ((item (aref key i)))
+          (when (symbolp item)
+            (let ((name (symbol-name item)))
+              (when (string-search " " name) (setq spaced t))
+              (unless (= (string-bytes name) (length name)) (setq ascii nil))))))
+      ;; For ASCII names both foldings are `downcase' under the usual table.
+      (setq folds (if (and ascii (eq (downcase ?I) ?i)) '(downcase)
+                    '(emacs-keymap-builtins--lower-menu-name downcase)))
+      (while (and folds (not done))
+        (let* ((candidate (emacs-keymap-builtins--menu-key-symbols
+                           key (pop folds)))
+               (dash spaced))
+          (while (and candidate (not done))
+            (let ((hit (assoc candidate tried)))
+              (unless hit
+                (setq hit (cons candidate (emacs-keymap-builtins--lookup-key-1
+                                           keymap candidate accept-default))
+                      tried (cons hit tried)))
+              (setq found (cdr hit)
+                    done (and found (not (numberp found)))))
+            (setq candidate (and dash (emacs-keymap-builtins--menu-key-symbols
+                                       candidate
+                                       'emacs-keymap-builtins--undash-menu-name))
+                  dash nil))))
+      found)))
 
 (defun emacs-keymap-builtins--lookup-key-1 (keymap key accept-default)
   "Look up KEY in KEYMAP as spelled; see `emacs-keymap-builtins--lookup-key'."
