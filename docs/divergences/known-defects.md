@@ -278,3 +278,7 @@ Six rows came with r192-2 which record a difference. r192 differs from GNU Emacs
 ### text-change-deactivate-mark
 
 GNU Emacs 31.1 sets `deactivate-mark` on every buffer modification (`prepare_to_modify_buffer` in insdel.c). NeLisp's editing primitives do not, so it stays nil after `insert`, `delete-region` or `put-text-property` (row `par-cxkeys1-textedit`, lines `insert-local=`). Setting it from `before-change-functions` was tried and dropped: a non-nil global hook switches off the unhooked fast paths and made insert/delete about six times slower. The repair belongs in the change protocol of `emacs-buffer-builtins.el`.
+
+### mode-buffer-local-fontifier-variables
+
+The font-lock region shortcut (`emacs-font-lock-builtins.el`) makes `font-lock-fontify-syntactically-function` and `font-lock-fontify-region-function` buffer-local in modes where GNU Emacs 31.1 keeps them global, so `buffer-local-variables` lists them (row `par-cxkeys1-modes`). Keeping them global meant switching the shortcut off, which was rejected. The same row also misses `deactivate-mark` in buffers edited during mode setup (see `text-change-deactivate-mark`).
