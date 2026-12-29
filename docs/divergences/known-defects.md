@@ -274,3 +274,19 @@ Six rows came with r192-2 which record a difference. r192 differs from GNU Emacs
 ### program-file-4mib-limit
 
 A program file given to the reader on its command line is cut at 4,194,304 bytes without a message; what is left ends inside a form and signals `invalid-read-syntax`, or runs only in part. The option `--load` refuses such a file with `nelisp-file-too-large`.
+
+### help-first-release-news-index
+
+`help-fns--first-release` reads the `NEWS.*` files in `data-directory` for the line "Probably introduced at or before Emacs version N" in `describe-function` and `describe-variable`. `vendor/emacs-etc` has no NEWS files, so NeLisp leaves that line out where GNU Emacs 31.1 prints it (rows `par-cxhelp1-back`, `par-cxhelp1-key`, `par-cxhelp1-symbol` and `par-describe-variable-help` where they show it). The one exception is a fixed answer for `fill-column` (`emacs-help--first-release`). The repair is to ship the NEWS files with the runtime data.
+
+### text-change-deactivate-mark
+
+GNU Emacs 31.1 sets `deactivate-mark` on every buffer modification (`prepare_to_modify_buffer` in insdel.c). NeLisp's editing primitives do not, so it stays nil after `insert`, `delete-region` or `put-text-property` (row `par-cxkeys1-textedit`, lines `insert-local=`). Setting it from `before-change-functions` was tried and dropped: a non-nil global hook switches off the unhooked fast paths and made insert/delete about six times slower. The repair belongs in the change protocol of `emacs-buffer-builtins.el`.
+
+### mode-buffer-local-fontifier-variables
+
+The font-lock region shortcut (`emacs-font-lock-builtins.el`) makes `font-lock-fontify-syntactically-function` and `font-lock-fontify-region-function` buffer-local in modes where GNU Emacs 31.1 keeps them global, so `buffer-local-variables` lists them (row `par-cxkeys1-modes`). Keeping them global meant switching the shortcut off, which was rejected. The same row also misses `deactivate-mark` in buffers edited during mode setup (see `text-change-deactivate-mark`).
+
+### r193-recorded-rows
+
+Rows that came with r193 and still differ from GNU Emacs 31.1. They compare whole help buffers, keymaps and mode set-ups: `par-cxhelp1-apropos`, `par-cxhelp1-back`, `par-cxhelp1-bindings`, `par-cxhelp1-key`, `par-cxhelp1-menu` (107 menu items, GNU 108), `par-cxhelp1-mode`, `par-cxhelp1-source`, `par-cxhelp1-source-map`, `par-cxhelp1-symbol`, `par-cxkeys1-maps`, `par-cxkeys1-modes`, `par-cxkeys1-textedit`. Known causes: the help text names GNU's natively compiled functions as such, `text-change-deactivate-mark` and `mode-buffer-local-fontifier-variables` above, and properties of single menu entries. The remaining lines are not analysed.

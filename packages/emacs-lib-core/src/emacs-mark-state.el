@@ -76,5 +76,6 @@ apply this shared default at startup; buffer-local overrides remain intact."
       (setq mark-active t)
       nil)))
 
+
 (provide 'emacs-mark-state)
 ;;; emacs-mark-state.el ends here

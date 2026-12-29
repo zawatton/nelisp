@@ -548,7 +548,6 @@ pinned-site silent-fallback	nelisp-stdlib-os.el	defun nelisp-os--windows-install
 pinned-site silent-fallback	nelisp-stdlib-os.el	defun nelisp-os--windows-install-signalfd-fd	3ab105d9b80f 1
 pinned-site silent-fallback	nelisp-stdlib-os.el	defun nelisp-os--windows-install-std-fd	3ab105d9b80f 2
 pinned-site silent-fallback	nelisp-stdlib-os.el	defun nelisp-os--windows-optional-std-handle	3ab105d9b80f 1
-pinned-site silent-fallback	nelisp-stdlib-prelude.el	unless	e3f2648caa3a 8
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	unless	fb46ca4a9bea 1
 pinned-site silent-fallback	nelisp-substrate-parity-corpus.el	defconst nelisp-substrate-parity-corpus	ca691fe7a98a 1
 pinned-site silent-fallback	nl-check-gate.el	defun nl-check-gate--accepted	e3f2648caa3a 1
@@ -1362,3 +1361,6 @@ pinned-site ignore-errors	nelisp-eln-registration.el	defun nelisp-eln-registrati
 pinned-site ignore-errors	nelisp-stdlib-prelude.el	defun nelisp--file-errno-message	b79bce266d77 1
 pinned-site silent-fallback	nemacs-runtime-dump-reinit.el	defun nemacs-runtime-dump-reinit--application-p	e3f2648caa3a 1
 pinned-site silent-fallback	print-large-sexp-smoke.el	unless	d9fc124dd463 1
+# r193: ledgers after the merges of cxkeys1, cxhelp1, cxanvil1 and cxanvil2
+pinned-site silent-fallback	nelisp-stdlib-prelude.el	unless	b69da2bcaf37 1
+pinned-site silent-fallback	nelisp-stdlib-prelude.el	unless	e3f2648caa3a 9

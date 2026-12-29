@@ -1386,11 +1386,13 @@ the result into local keymap mutation helpers, so return a deep copy of
 the memoized value and keep the cache as a template only."
     (let ((cached (gethash item easy-menu-converted-items-table)))
       (copy-tree
-       (or cached
+       (or (and (stringp item) (string-match-p "^-+$" item)
+                (cons (make-symbol "nil") menu-bar-separator))
+           cached
            (let* ((result
                    (cond
                     ((stringp item)
-                     (let ((key (easy-menu-intern item)))
+                     (let ((key (if (string-match-p "^-+$" item) nil (easy-menu-intern item))))
                        (cons key
                              (if (string-match-p "\\`-+\\'" item)
                                  menu-bar-separator
@@ -1401,6 +1403,9 @@ the memoized value and keep the cache as a template only."
                             (active (and (> (length item) 2) (aref item 2)))
                             (props nil)
                             (i 2))
+                       ;; A keyword in slot 2 starts the property list; it is
+                       ;; not the item active predicate.
+                       (when (keywordp active) (setq active nil))
                        (while (< i (length item))
                          (let ((key (aref item i)))
                            (if (and (keywordp key) (< (1+ i) (length item)))
@@ -1486,6 +1491,16 @@ display filtering is preserved as properties but not invoked here."
           (let ((converted (easy-menu-convert-item item)))
             (when (cdr converted)
               (define-key-after menu (vector (car converted)) (cdr converted))))))
+      ;; Put runtime sparse-keymap prompts where GNU keymap inspection exposes them.
+      (let ((prompt (and (keymapp menu) (consp menu)
+                         (fboundp (intern "keymap-prompt"))
+                         (funcall (symbol-function (intern "keymap-prompt")) menu))))
+        (when (and prompt (not (equal (cadr menu) prompt)))
+          (setq menu
+                (cons (intern "keymap")
+                      (cons prompt
+                            (funcall (symbol-function (intern "delq"))
+                                     prompt (cdr menu)))))))
       (when props
         ;; Properties belong to the private function symbol, not to the
         ;; keymap/list itself (`put' only accepts symbols).

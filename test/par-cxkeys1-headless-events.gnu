@@ -1,0 +1,11 @@
+<wheel-down> => mwheel-scroll
+<wheel-up> => mwheel-scroll
+C-<wheel-down> => mouse-wheel-text-scale
+M-<wheel-up> => mwheel-scroll
+S-<wheel-left> => mwheel-scroll
+<header-line> <wheel-up> => mwheel-scroll
+<mode-line> <mouse-4> => mwheel-scroll
+<left-fringe> <wheel-down> => mwheel-scroll
+<horizontal-scroll-bar> <wheel-up> => mwheel-scroll
+<vertical-scroll-bar> <mouse-1> => scroll-bar-toolkit-scroll
+<touchscreen-pinch> => touch-screen-pinch

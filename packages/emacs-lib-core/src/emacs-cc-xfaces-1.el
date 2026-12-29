@@ -265,6 +265,11 @@ on the real frame.  Return the store, or nil."
           (maphash (lambda (name entry)
                      (puthash name (copy-sequence (cdr entry)) store))
                    face--new-frame-defaults)
+          ;; GNU's realize_default_face: a frame's default face has no
+          ;; fontset on a terminal, not an unspecified one.
+          (let ((default (gethash 'default store)))
+            (when (and default (eq (aref default 17) 'unspecified))
+              (aset default 17 nil)))
           ;; Publish before applying specs, whose setters reenter here.
           (puthash frame store emacs-cc-xfaces-1--frame-stores)
           (when (fboundp 'face-set-after-frame-default)

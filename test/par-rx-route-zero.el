@@ -5,7 +5,7 @@
 ;; construct, RZ_D=1 prints every row.
 
 ;; The sweep is split so that each test fits the gate's 180 seconds:
-;; par-rx-route-zero2 and 3 load this file with their own `rz-part'.
+;; par-rx-route-zero2, 3 and 4 load this file with their own `rz-part'.
 (defvar rz-part 1)
 (defvar rz-hash 0)
 (defvar rz-rows 0)
@@ -180,13 +180,14 @@
                    (concat "[^" (string #x3fff80) "a]+")))
 (rz-run 'any '("." "a.b" ".*" ".+?" "[^z]" "\\(.\\|\n\\)\\{3\\}"))
 (rz-run 'sets '("[a-c]+" "[A-Z_]" "[^a-c \n]+" "[]a-]" "[\u00e0-\u00ef]+" "[\u3040-\u30ff]+" "[^\u3040-\u30ffa-z]+" "[Q\u30a2]" "[x]"))
-(dolist (class '("alnum" "alpha" "blank" "cntrl" "digit" "graph" "lower" "multibyte" "nonascii"
-                 "print" "punct" "space" "unibyte" "upper" "word" "xdigit" "ascii"))
+)
+(dolist (class (cond ((eq rz-part 1) '("alnum" "alpha" "blank" "cntrl" "digit"))
+                     ((eq rz-part 4) '("graph" "lower" "multibyte" "nonascii" "print" "punct"
+                                       "space" "unibyte" "upper" "word" "xdigit" "ascii"))))
   (rz-run (intern (concat "class-" class))
           (list (format "[[:%s:]]" class) (format "[[:%s:]]+" class) (format "[^[:%s:]]" class)
                 (format "[[:%s:]A\u65e5]+" class) (format "[^[:%s:]q\u00e9]+" class)
                 (format "[[:%s:][:digit:]_]" class))))
-)
 (when (eq rz-part 2)
 (rz-run 'class-mix '("[[:nonascii:]\u65e5]" "[[:multibyte:]\u00e9]" "[[:upper:][:lower:]]+" "[[:lower:]\u0391-\u03a9]+"))
 (rz-run 'word '("\\w" "\\W" "\\w+" "\\b" "\\B" "\\<" "\\>" "\\_<" "\\_>" "\\bfoo" "a\\b" "\\<\\w+\\>" "\\_<\\(\\sw\\|\\s_\\)+\\_>"))
