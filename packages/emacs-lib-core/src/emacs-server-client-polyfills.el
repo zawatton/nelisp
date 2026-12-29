@@ -378,8 +378,12 @@ server.el."
       ;; event provider owns the name, its current wrapper already routes
       ;; network vectors to their owner; restoring the primitive would make
       ;; e.g. `process-filter' answer nil for server connections.
-      (unless (and (subrp (cdr entry))
-                   (get (car entry) 'emacs-process-events--event-owner))
+      ;; Once the network layer is installed the present definitions know
+      ;; network, child and pipe processes alike; the captured ones do not
+      ;; know pipes, and a waiting stderr pipe then ended the GUI.
+      (unless (or (get 'processp 'nelisp-net--wrapper)
+                  (and (subrp (cdr entry))
+                       (get (car entry) 'emacs-process-events--event-owner)))
         (fset (car entry) (cdr entry)))))
 
   (defun nemacs-server-start ()
