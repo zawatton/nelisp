@@ -106,7 +106,12 @@
       (signal 'error (list "Unknown stream" stream)))
     (and (fboundp 'emacs-process--native-process-p)
          (emacs-process--native-process-p process)
-         ;; A separate stderr is a pipe, not the terminal.
+         ;; A side of a mixed `:connection-type' may be a pipe, and so
+         ;; is a separate stderr; otherwise stderr goes where stdout does.
+         (not (and (eq stream 'stdin)
+                   (emacs-process--native-metadata process :stdin-pipe)))
+         (not (and (memq stream '(stdout stderr))
+                   (emacs-process--native-metadata process :stdout-pipe)))
          (not (and (eq stream 'stderr)
                    (emacs-process--native-metadata process :stderr-fd)))
          (emacs-process--native-metadata process :tty-name))))

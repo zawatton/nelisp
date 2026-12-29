@@ -353,8 +353,10 @@ skipped rather than indexed with our private vector layout."
         emacs-timer--gnu-idle-fired nil)
   (dolist (tm timer-idle-list) (when (emacs-timer-p tm) (aset tm 6 nil))))
 
-(defun emacs-timer-next-delay (maximum)
+(defun emacs-timer-next-delay (maximum &optional no-idle)
   "Return seconds until the next regular or unfired idle timer, capped at MAXIMUM.
+NO-IDLE ignores idle timers, for a session that never becomes idle: an
+overdue one would otherwise make every wait return at once.
 Frontends use this deadline to block on their input fd without delaying
 callbacks or waking continuously when no timer is scheduled."
   (let ((delay maximum) (now (emacs-timer--now))
@@ -364,7 +366,7 @@ callbacks or waking continuously when no timer is scheduled."
         (setq delay (min delay (max 0 (- (aref tm 1) now)))))
       (when (and (emacs-timer--gnu-p tm) (not (timer--triggered tm)))
         (setq delay (min delay (max 0 (- (float-time (timer--time tm)) now))))))
-    (dolist (tm timer-idle-list)
+    (dolist (tm (and (not no-idle) timer-idle-list))
       (when (and (emacs-timer-p tm) (not (aref tm 6)))
         (setq delay (min delay (max 0 (- (aref tm 5) idle)))))
       (when (and (emacs-timer--gnu-p tm)

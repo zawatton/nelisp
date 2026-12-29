@@ -2450,10 +2450,11 @@ their deadline with `float-time', which a caller may have redefined."
 (defun emacs-command-loop--now ()
   "Seconds on a clock that Lisp redefinitions of the time functions do not move.
 GNU waits on its own C clock, so `sleep-for' ends even while a caller has
-`current-time' or `float-time' redefined."
-  (if (fboundp 'nelisp--monotonic-ns)
-      (/ (nelisp--monotonic-ns) 1000000000.0)
-    (float-time)))
+`current-time' or `float-time' redefined.  Where the runtime has no such
+clock (it reads 0 on Windows), `float-time' is used, or no wait would end."
+  (let ((ns (if (fboundp 'nelisp--monotonic-ns) (nelisp--monotonic-ns) 0)))
+    (if (> ns 0) (/ ns 1000000000.0) (float-time))))
+
 
 (defvar emacs-command-loop-special-events nil
   "Special events the system delivered, oldest first, not yet handled.
@@ -2558,7 +2559,7 @@ Ready fds wake immediately."
                           maximum))
                (timer-delay
                 (and (not no-timers) (fboundp 'emacs-timer-next-delay)
-                     (emacs-timer-next-delay maximum)))
+                     (emacs-timer-next-delay maximum noninteractive)))
                (process-source
                 (or (and (fboundp 'emacs-process--native-live-processes)
                          (emacs-process--native-live-processes))

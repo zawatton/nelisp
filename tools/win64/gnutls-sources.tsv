@@ -1,0 +1,19 @@
+# Where the source of each DLL of gnutls-dlls.tsv is, and the licence texts
+# which the MSYS2 package does not carry.  Tab separated: package, name of the
+# MSYS2 source package, upstream source release (or -), its SHA-256 (or -),
+# licence files taken from that release (or -).  The hashes are of the releases
+# as fetched on 2026-12-29; upstream signatures were not checked (no keys).
+brotli	brotli	-	-	-
+gettext-runtime	gettext	-	-	-
+gmp	gmp	https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz	a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898	COPYING COPYING.LESSERv3 COPYINGv2 COPYINGv3
+gnutls	gnutls	https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.14.tar.xz	7e2d258071f5db9620aa7ff34259331d004f7beafa3eb18560cfaf60acfbf02a	COPYING COPYING.LESSERv2
+libffi	libffi	-	-	-
+libiconv	libiconv	-	-	-
+libidn2	libidn2	https://ftp.gnu.org/gnu/libidn/libidn2-2.3.8.tar.gz	f557911bf6171621e1f72ff35f5b1825bb35b52ed45325dcdee931e5d3c0787a	COPYING COPYING.LESSERv3 COPYING.unicode COPYINGv2
+libtasn1	libtasn1	-	-	-
+libunistring	libunistring	-	-	-
+libwinpthread	winpthreads	-	-	-
+nettle	nettle	https://ftp.gnu.org/gnu/nettle/nettle-4.0.tar.gz	3addbc00da01846b232fb3bc453538ea5468da43033f21bb345cb1e9073f5094	COPYING.LESSERv3 COPYINGv2 COPYINGv3
+p11-kit	p11-kit	https://github.com/p11-glue/p11-kit/releases/download/0.26.6/p11-kit-0.26.6.tar.xz	5fda95dc89964af32dbd8e01b139c166717cf96c4fee3d601bcd60bdb23d23c6	COPYING
+zlib	zlib	-	-	-
+zstd	zstd	-	-	-

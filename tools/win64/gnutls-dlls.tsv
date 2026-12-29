@@ -1,0 +1,19 @@
+# Pinned DLLs of the Windows distribution, from https://repo.msys2.org/mingw/mingw64/ (MSYS2).
+# The closure of libgnutls-30.dll's imports; written 2026-12-29.  Tab separated:
+# package, version, SHA-256 of the package, licence (MSYS2's words), DLLs taken.
+# The repository's package signatures are NOT verified (no MSYS2 keyring on the
+# build host); the SHA-256 pins are of the packages as first downloaded.
+brotli	1.2.1-2	f5faf654d61ded9567e078f2976ebe31a142b9c00f84f8dbaf4632b758c49a08	MIT	libbrotlicommon.dll libbrotlidec.dll libbrotlienc.dll
+gettext-runtime	1.0-2	3eedf443f19de20214241dcf82c1791ac5c962dc01538fc2c1e17a02d71d91de	GPL-3.0-or-later AND LGPL-2.1-or-later	libintl-8.dll
+gmp	6.3.0-3	5a179a5338dedb2cf75bb231fdafea22b3305699cfa041baccb75a7247370665	LGPL-3.0-or-later AND GPL-2.0-or-later	libgmp-10.dll
+gnutls	3.8.14-5	0974564b73f860ccee3fb4b22d020445832dd12bfe2a9907ff6f439162ab5ba9	GPL-3.0-or-later,LGPL-2.1-or-later	libgnutls-30.dll
+libffi	3.8.3-1	760633a988e63c378ca854e3d3fa474d4506efd6fca3c5f820128d8d83d965bf	MIT	libffi-8.dll
+libiconv	1.19.1-1	50e915aa36fdbe6c84acc8954e939275609ba051cdb4eeeff3884453c28efde0	LGPL-2.1-or-later,documentation:GPL-3.0-or-later	libiconv-2.dll
+libidn2	2.3.8-5	988a94544c71fd425edc9f6aea57dcd90f73057cf046a2d78c6cd5ac7d381af8	GPL-2.0-or-later,LGPL-3.0-or-later	libidn2-0.dll
+libtasn1	4.21.0-3	cb8f7c1a8b75a3a095a4aaa090d2a51394b12236253cde7f6bcb0b677aa1a1a6	GPL-3.0-or-later AND LGPL-2.1-or-later	libtasn1-6.dll
+libunistring	1.5-1	0738a318261d8c7f77e47453d97aac9039f1c7b6068e64b2037005ae9f6a5859	LGPL-3.0-or-later OR GPL-3.0-or-later	libunistring-5.dll
+libwinpthread	14.0.0.r777.g38da246f8-2	d91352e827624a80a91a11bc164453156ff51ef5628098c33ddb4d5316134d07	MIT AND BSD-3-Clause	libwinpthread-1.dll
+nettle	4.0-1	505773abfb4f3af514012e2926c11db6365299c7eda141d958a065740740dc86	GPL-2.0-or-later,LGPL-3.0-or-later	libhogweed-7.dll libnettle-9.dll
+p11-kit	0.26.6-2	9d74855a1bf4cbf49cda685245f91d48a06021caf5846c4c358dcbfe4bb7e275	BSD-3-Clause	libp11-kit-0.dll
+zlib	1.4-3	5b9d8501886814d21a621635c28855737218c21dac97701a71b66e4ae8cd5e7e	Zlib	libz-1.dll
+zstd	1.6.0-1	a923bc374cafd840cc05d7a35cafe84b3a8623469afe47c847ebc77509f82d7d	BSD-3-Clause OR GPL-2.0-or-later	libzstd.dll

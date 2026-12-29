@@ -8,10 +8,6 @@
 
 `cl-defmethod` will retain custom qualifiers at expansion and let `cl-generic-combine-methods` determine their meaning. [GNU Emacs 31.1 cl-generic.el:567–574,595–598](https://github.com/emacs-mirror/emacs/blob/emacs-31.1/lisp/emacs-lisp/cl-generic.el#L567-L598)
 
-### GNU-NETWORK-PEER-METADATA
-
-`make-network-process` will obtain the accepted peer's host and port from the socket, include both in the child name returned by `process-name`, and include the host in the GNU acceptance and open callback text. [GNU Emacs 31.1 process.c:5019–5042,5172–5180](https://github.com/emacs-mirror/emacs/blob/emacs-31.1/src/process.c#L5019-L5180)
-
 ### bare-reader-buffer-forms
 
 Buffer forms of the substrate corpus that the bare reader (no editor library) answers differently. `eval-elisp-source` without its artifact cache lacks the prelude's buffer functions. In bare `target/nelisp`, `insert` runs no change hooks, `text-properties-at` checks neither the narrowing nor a dead buffer, and `combine-after-change-execute` is missing. The editor runtime (`bin/nemacs --batch`) gives GNU's answer for forms 81, 84 and 85 (checked 2026-12-24).
@@ -106,9 +102,6 @@ In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, Ne
 
 `max-lisp-eval-depth` counts differently: with the default 1600, `(defun rec (n) (if (= n 0) 0 (1+ (rec (1- n)))))` signals `excessive-lisp-nesting` at `(rec 700)` in GNU Emacs and returns in NeLisp, and `(eval f t)` of 1700 nested `progn` forms signals only in GNU Emacs. `(copy-tree x)` of a list nested 5000 deep signals in GNU Emacs and copies in NeLisp.
 
-### call-process-directory-program
-
-`(call-process ".")` signals `(file-error "Searching for program" "Is a directory" ".")` in GNU Emacs and `file-missing` in NeLisp.
 
 ### insert-file-contents-cut-character
 
@@ -122,9 +115,6 @@ In a unibyte buffer `forward-word` treats a byte above 127 as the Latin-1 charac
 
 `(libxml-parse-html-region (point-min) (point-max))` and `libxml-parse-xml-region` are not defined: the runtime links no libxml2. Tests of eww that render HTML are skipped.
 
-### network-process-nowait-and-names
-
-`(process-status (make-network-process :name "c" :host 'local :service PORT :nowait t))` is `connect` in GNU Emacs until the connection completes; NeLisp connects before returning and answers `open`. Host names other than `localhost` are not resolved, and an accepted connection has no `:remote` address of its own in `process-contact`.
 
 ### public-suffix-list-missing
 
@@ -149,10 +139,6 @@ belongs in the native closure capture (lisp/nelisp-cc-sf-lambda.el).
 ### char-table-is-a-vector
 
 `(vectorp (make-char-table 'x))` is t; GNU Emacs answers nil. A char-table needs an object type of its own.
-
-### pty-process-tty-name
-
-`process-tty-name` of a process made with `:connection-type 'pty` is nil; GNU Emacs answers the terminal's name. The spawn primitive does not return it.
 
 ### subr-is-a-cons
 
@@ -350,3 +336,25 @@ A key vector with an uninterned symbol: GNU Emacs replaces it by the interned
 symbol of the same name in `define-key` and `lookup-key` (`reorder_modifiers`
 interns the name). NeLisp keeps the uninterned symbol, so a binding made with
 one is not found under the interned name. Older than r193.
+
+### windows-network
+
+Windows x86-64 answers differently from the Linux goldens in these rows of
+`tools/net-wine-rows.sh` (GNU Emacs on Windows was not run, so what it says
+there is not measured).
+
+- AF_UNIX (`:family local`) and seqpacket sockets do not exist, so the `unix`,
+  `unix-in-use`, `unix-missing`, `unix-host`, `datagram-local` and `seqpacket*`
+  rows of `par-network-connect` and `par-net3-sockets` signal, and
+  `network-subfeatures` answers nil for the local family.
+- Name lookup is synchronous (as in GNU on Windows), so `:nowait` lookup rows
+  of `par-net3-sockets` connect or signal at once instead of failing later.
+- A datagram socket which was not bound has no local address (nil, not
+  `[0 0 0 0 0]`).
+- The resolver's texts are Windows' own: `1.2.3.4/80` says "Name or service not
+  known" rather than "Address family for hostname not supported", and
+  "localhost" gives one address, not two.
+- The first TLS connection keeps one more file descriptor (seen under Wine;
+  it is opened once, not per connection).
+- Messages use `grave' quoting, because the quote style follows what the
+  console's code page can display.
