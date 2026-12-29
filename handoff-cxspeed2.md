@@ -521,3 +521,14 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 - GNU source is `src/cmds.c` `Fforward_line`; runtime owners are `forward-line`/`nelisp--forward-line-reference` and native `nl_gb_forward_line`. The smallest motivating case is a short buffer `"a\nb"`, point 1, `(forward-line 1)` → point 3 and return 0. Existing semantic direct checks matched 3/3. Census showed short ASCII 2.8x slower (0.0251s vs GNU 0.0091s per 200K calls), while long and multibyte scans were faster (0.8x/0.9x); current instruction profile on a short form is 1,057.5 Ir/op vs GNU 563.5.
 - Design needed: add a direct native single-line step that validates buffer/point/range once, finds the next newline with the existing gap-aware byte scan, writes the clamped point and shortfall, and declines all unsupported/error states. Expected cost is one native dispatch plus one newline scan and point write, removing the Lisp point/EOL/goto chain on the short path; preserve long/multibyte performance. Since the exact common path and output shape need a comparison row plus top-three profile before implementation, take the next function in this turn.
 - Next: `beginning-of-line`; no `forward-line` fix counted.
+
+
+## `line-number-at-pos` attempt rejected
+
+- GNU `src/fns.c` `Fline_number_at_pos` takes PT_BYTE for nil and clips it to BEGV_BYTE/ZV_BYTE unless ABSOLUTE. Runtime source owner is the prelude `line-number-at-pos`; `par-line-number-at-pos-speed3` passed 10/10 on baseline and candidate.
+- The nil-specialized Lisp branch was reverted: same-root Callgrind across short/long/multibyte was 4,494.0/4,492.2/4,494.4→6,106.1/6,105.4/6,109.3 Ir/op (+35.9% each) because the built candidate fell from FXIR into `m5_fx_run_body`. No fix counted; 23 functions remain.
+- Revisit design: native owner leaf for nil/fixnum/marker and ABSOLUTE, using existing byte-position/newline-count helpers, estimated at one native dispatch plus the existing newline scan. The current Lisp branch's generic path is rejected. Next: `count-lines`.
+
+### anvil
+
+- Used `defs-search`, `nested-defun-read`, `nested-defun-replace`, and `nested-parens-check`. A whole-section replacement missed exact source text; the first restore introduced indentation-only changes, then a source-width-preserving `nested-defun-replace` restored the original with zero diff. No Anvil patch needed.

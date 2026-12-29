@@ -538,3 +538,10 @@ The earlier `nelisp-ov--put` same-value source edit was reverted: loading the ed
 ### Same-root follow-up after executor recovery
 
 The retained first-change source completed a forced dynamic build and runtime-dump bake; `/tmp/goto-root-base.dump` matches `target/nelisp-dynamic`. With this exact build, `par-goto-char-speed2` passes 8/8 and `par-bolp-eolp-speed3` passes 7/7. I also re-ran the rejected dispatch candidate against the retained build with the same root, setup, and 3,000-call Callgrind driver: `bolp` 287.9→286.4 Ir/op (-0.52%), `eolp` 283.9→286.5 (+0.92%). The candidate remains reverted because `eolp` exceeds the 0.3% cap.
+
+
+### `line-number-at-pos` nil-argument fast-path attempt rejected
+
+GNU `src/fns.c` uses `PT_BYTE` directly for nil position, then clamps to accessible bounds unless ABSOLUTE. I split the runtime owner so nil skipped `nelisp-buffer-size` and explicit-position range validation while preserving the explicit path. `par-line-number-at-pos-speed3` matched 10/10 both on baseline and the candidate. The source-built candidate lost the prior FXIR owner and entered generic `m5_fx_run_body`: matching short/long/multibyte Callgrind changed 4,494.0/4,492.2/4,494.4 to 6,106.1/6,105.4/6,109.3 Ir/op (+35.9%/+35.9%/+35.9%). Reverted the edit. GNU's existing wall-time census is 24.9x slower than GNU only on the short query; no candidate speed fix is accepted.
+
+The next design, if this function is revisited, is an owner-level native leaf for nil/fixnum/marker plus ABSOLUTE that uses the existing buffer byte-position and newline-count helpers, preserving the FXIR route for all fallback cases. Expected common current-point cost: one native leaf dispatch, PT/BEGV or BEG selection, then the existing newline scan, avoiding repeated Lisp getter calls; estimate must be measured against GNU and the prior FXIR path.
