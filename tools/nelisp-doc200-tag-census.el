@@ -302,11 +302,20 @@ When SEQUENTIAL is non-nil, apply `let*' binding scope."
           (setq body-env (append new-bindings env))))
       (nelisp-doc200-tag-census--walk-list body enclosing body-env))))
 
+(defvar nelisp-doc200-tag-census--seen nil
+  "Table of the conses already walked in a form read with `#N=', or nil.
+Such a form can be circular; every other form is a tree.")
+
 (defun nelisp-doc200-tag-census--walk-list (forms enclosing env)
   "Walk each element of proper or dotted FORMS under ENCLOSING and ENV."
-  (while (consp forms)
+  (while (and (consp forms)
+              (not (and nelisp-doc200-tag-census--seen
+                        (gethash forms nelisp-doc200-tag-census--seen))))
+    (when nelisp-doc200-tag-census--seen
+      (puthash forms t nelisp-doc200-tag-census--seen))
     (nelisp-doc200-tag-census--walk (car forms) enclosing env)
     (setq forms (cdr forms)))
+  (when (consp forms) (setq forms nil))
   (unless (null forms)
     (nelisp-doc200-tag-census--walk forms enclosing env)))
 
@@ -369,7 +378,10 @@ Return nil on success or an error description."
                      (error "%s:%d: read failed at byte %d: %s"
                             path (line-number-at-pos start) start
                             (error-message-string read-err))))
-                  (nelisp-doc200-tag-census--walk form nil nil)))))
+                  (let ((nelisp-doc200-tag-census--seen
+                         (and (save-excursion (re-search-backward "#[0-9]+=" start t))
+                              (make-hash-table :test 'eq))))
+                    (nelisp-doc200-tag-census--walk form nil nil))))))
           nil)
       (error (format "%s: %s" path (error-message-string err))))))
 
