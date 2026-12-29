@@ -263,10 +263,6 @@ The tests added with r192 for hand-checked functions still differ from GNU Emacs
 
 Six rows came with r192-2 which record a difference. r192 differs from GNU Emacs 31.1 in the same places in five of them; `par-cxsym1-mode-line-map` stops in its helper file on r192, so it could not be compared. `par-cxelisp2-reader-symbol-escape-eof` and 244 of the 20751 rows of `par-cxelisp2-corpus` (787 with r192): a symbol which ends in a lone backslash at the end of the text, as in `(read-from-string "foo\\")`, signals `end-of-file` in GNU and is read as a symbol here. `par-cxelisp1-dotted-call`: for a call with a dotted argument list GNU signals `invalid-function`, NeLisp `void-function`. `par-cxpkg2-float-eq`: two NaN constants are `eq` here and not in GNU. `par-cxsym1-mode-line-map`: GNU prints a doc string with two line breaks inside a byte-code object. `par-cxcmd2-bovine-grammar-mode`: `semantic/bovine/grammar` is not among the vendored libraries.
 
-### program-file-4mib-limit
-
-A program file given to the reader on its command line is cut at 4,194,304 bytes without a message; what is left ends inside a form and signals `invalid-read-syntax`, or runs only in part. The option `--load` refuses such a file with `nelisp-file-too-large`.
-
 ### help-first-release-news-index
 
 `help-fns--first-release` reads the `NEWS.*` files in `data-directory` for the line "Probably introduced at or before Emacs version N" in `describe-function` and `describe-variable`. `vendor/emacs-etc` has no NEWS files, so NeLisp leaves that line out where GNU Emacs 31.1 prints it (rows `par-cxhelp1-back`, `par-cxhelp1-key`, `par-cxhelp1-symbol` and `par-describe-variable-help` where they show it). The one exception is a fixed answer for `fill-column` (`emacs-help--first-release`). The repair is to ship the NEWS files with the runtime data.
