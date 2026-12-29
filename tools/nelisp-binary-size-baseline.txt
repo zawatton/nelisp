@@ -737,6 +737,8 @@
 # 12347511 -> 13214787; CI job 161305221730, Linux x86_64).  By symbol, .text
 # grew by 3.04 MB of natively compiled Lisp (nc_*, 2197 -> 3024 functions),
 # 1.26 MB of runtime helpers (nl_*) and 1.12 MB of GC stack map, less 0.6 MB.
-code-size 36858005
+# Raised 2026-12-30 for r193-2 (code-size 36858005 -> 38417852, +4.2 %), owner
+# decision: native rows of r192 to r193-2.  payload-size is unchanged.
+code-size 38417852
 payload-size 13214787
 slack-pct 2
