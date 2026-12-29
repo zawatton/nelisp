@@ -51,6 +51,8 @@
     define-key
     ;; deliberate boot-time calls: registrars, buffer-local and obsolete
     ;; declarations, the subr marker pass, and cache priming
+    ;; advice installed once its library is loaded (r192-2)
+    nelisp--prelude-after-load
     nelisp--define-core-record make-variable-buffer-local make-obsolete
     nelisp--set-special-form-implementation nelisp--mark-lisp-primitives
     nelisp-casetab--register-standard-data

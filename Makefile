@@ -2917,6 +2917,9 @@ standalone-reader-shadow-smoke: $(if $(wildcard target/nelisp target/nelisp.exe)
 # with ROUNDS=3 it failed at 386374 -> 390374.  8 is comfortably above the
 # first and 500x below the per-round growth, so the blocker still fires on
 # anything that accumulates and ignores what does not.
+# `princ' fills a bounded memo in its first ~100 calls (the same number of
+# live blocks after 100 and after 5,000 calls), and each round prints a line:
+# the driver prints 100 lines first, so that the rounds measure retention.
 .PHONY: standalone-reader-checked-soak
 STANDALONE_CHECKED_SOAK_ROUNDS ?= 5
 STANDALONE_CHECKED_SOAK_SLACK ?= 8
@@ -2925,6 +2928,7 @@ standalone-reader-checked-soak: $(if $(wildcard target/nelisp target/nelisp.exe)
 	@mkdir -p target
 	@printf '%s\n' \
 	  '(load "scripts/nelisp-stdlib-prelude.el")' \
+	  '(let ((i 0)) (while (< i 100) (princ "warm\n") (setq i (+ i 1))))' \
 	  '(defun checked-soak-round ()' \
 	  '  (let* ((i 0) (acc nil))' \
 	  '    (while (< i 4000) (setq acc (cons (make-string 48 66) acc)) (setq i (+ i 1))))' \
@@ -4373,17 +4377,17 @@ standalone-reader-network-process-smoke: standalone-reader
 	@printf '%s\n' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_1)' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_2)' \
-	  '(let* ((lfd (nelisp-socket-listen "127.0.0.1" 55901)) (cli (make-network-process :name "cli" :host "127.0.0.1" :service 55901)) (status-immediate (process-status cli)) (sfd (nelisp-socket-accept lfd))) (process-send-string cli "ping-\346\227\245\346\234\254\350\252\236") (let ((srv-got (nelisp-socket-recv sfd 4096))) (nelisp-socket-send sfd "pong-\343\201\223\343\202\223\343\201\253\343\201\241\343\201\257") (let ((cli-got (nelisp-socket-recv (aref cli 3) 4096))) (delete-process cli) (nelisp-socket-close sfd) (nelisp-socket-close lfd) (list status-immediate (equal srv-got "ping-\346\227\245\346\234\254\350\252\236") (equal cli-got "pong-\343\201\223\343\202\223\343\201\253\343\201\241\343\201\257") (process-status cli) (process-live-p cli) (processp cli)))))' \
+	  '(let* ((lfd (nelisp-socket-listen "127.0.0.1" 25901)) (cli (make-network-process :name "cli" :host "127.0.0.1" :service 25901)) (status-immediate (process-status cli)) (sfd (nelisp-socket-accept lfd))) (process-send-string cli "ping-\346\227\245\346\234\254\350\252\236") (let ((srv-got (nelisp-socket-recv sfd 4096))) (nelisp-socket-send sfd "pong-\343\201\223\343\202\223\343\201\253\343\201\241\343\201\257") (let ((cli-got (nelisp-socket-recv (aref cli 3) 4096))) (delete-process cli) (nelisp-socket-close sfd) (nelisp-socket-close lfd) (list status-immediate (equal srv-got "ping-\346\227\245\346\234\254\350\252\236") (equal cli-got "pong-\343\201\223\343\202\223\343\201\253\343\201\241\343\201\257") (process-status cli) (process-live-p cli) (processp cli)))))' \
 	  > target/standalone-reader-network-process-smoke-roundtrip.el
 	@printf '%s\n' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_1)' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_2)' \
-	  '(list (condition-case err (progn (make-network-process :name "bad" :host "127.0.0.1" :service 1) (quote uncaught)) (file-error (car err))) (condition-case err (let ((p (make-network-process :name "x" :host "127.0.0.1" :service 80 :nowait t))) (prog1 (process-status p) (delete-process p))) (error (quote signalled))) (condition-case err (let ((p (make-network-process :name "x" :host "127.0.0.1" :service 55903 :server t))) (prog1 (process-status p) (delete-process p))) (error (quote signalled))))' \
+	  '(list (condition-case err (progn (make-network-process :name "bad" :host "127.0.0.1" :service 1) (quote uncaught)) (file-error (car err))) (condition-case err (let ((p (make-network-process :name "x" :host "127.0.0.1" :service 80 :nowait t))) (prog1 (process-status p) (delete-process p))) (error (quote signalled))) (condition-case err (let ((p (make-network-process :name "x" :host "127.0.0.1" :service 25903 :server t))) (prog1 (process-status p) (delete-process p))) (error (quote signalled))))' \
 	  > target/standalone-reader-network-process-smoke-refused.el
 	@printf '%s\n' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_1)' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_2)' \
-	  '(let* ((lfd (nelisp-socket-listen "127.0.0.1" 55902)) (net (make-network-process :name "netcli" :host "127.0.0.1" :service 55902)) (sfd (nelisp-socket-accept lfd)) msgs (sub (make-process :name "echo" :command $(PROCESS_ADAPTER_EXIT0_COMMAND) :sentinel (lambda (_p m) (push m msgs))))) (accept-process-output nil 1) (accept-process-output nil 1) (let ((result (list (car msgs) (process-status net) (process-live-p sub)))) (delete-process net) (nelisp-socket-close sfd) (nelisp-socket-close lfd) result))' \
+	  '(let* ((lfd (nelisp-socket-listen "127.0.0.1" 25902)) (net (make-network-process :name "netcli" :host "127.0.0.1" :service 25902)) (sfd (nelisp-socket-accept lfd)) msgs (sub (make-process :name "echo" :command $(PROCESS_ADAPTER_EXIT0_COMMAND) :sentinel (lambda (_p m) (push m msgs))))) (accept-process-output nil 1) (accept-process-output nil 1) (let ((result (list (car msgs) (process-status net) (process-live-p sub)))) (delete-process net) (nelisp-socket-close sfd) (nelisp-socket-close lfd) result))' \
 	  > target/standalone-reader-network-process-smoke-mixed.el
 	@red_out="$$($(STANDALONE_BIN) --load target/standalone-reader-network-process-smoke-red.el)"; \
 	roundtrip_out="$$($(STANDALONE_BIN) --load target/standalone-reader-network-process-smoke-roundtrip.el)"; \
@@ -4440,7 +4444,7 @@ standalone-reader-hosts-file-smoke: standalone-reader
 	  '(setq nelisp--etc-hosts-file "target/standalone-reader-hosts-file-smoke-fixture.txt")' \
 	  '(setq nelisp-dns-resolver-ip "127.0.0.1")' \
 	  '(setq nelisp-dns-resolver-port 1)' \
-	  '(let* ((lfd (nelisp-socket-listen "127.0.0.1" 55904)) (cli (make-network-process :name "cli" :host "localhost" :service 55904 :family (quote ipv4))) (status (process-status cli)) (sfd (nelisp-socket-accept lfd))) (process-send-string cli "via-hosts-file") (let ((got (nelisp-socket-recv sfd 4096))) (delete-process cli) (nelisp-socket-close sfd) (nelisp-socket-close lfd) (list status (equal got "via-hosts-file") (nelisp--hosts-file-lookup "nelisp-p1-fixture-alias.invalid"))))' \
+	  '(let* ((lfd (nelisp-socket-listen "127.0.0.1" 25904)) (cli (make-network-process :name "cli" :host "localhost" :service 25904 :family (quote ipv4))) (status (process-status cli)) (sfd (nelisp-socket-accept lfd))) (process-send-string cli "via-hosts-file") (let ((got (nelisp-socket-recv sfd 4096))) (delete-process cli) (nelisp-socket-close sfd) (nelisp-socket-close lfd) (list status (equal got "via-hosts-file") (nelisp--hosts-file-lookup "nelisp-p1-fixture-alias.invalid"))))' \
 	  > target/standalone-reader-hosts-file-smoke-positive.el
 	@printf '%s\n' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_1)' \
@@ -4624,7 +4628,7 @@ standalone-reader-network-process-nowait-smoke: standalone-reader
 	@printf '%s\n' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_1)' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_2)' \
-	  '(let* (msgs (lfd (nelisp-socket-listen "127.0.0.1" 56010)) (cli (make-network-process :name "cli" :host "127.0.0.1" :service 56010 :nowait t :sentinel (lambda (_p m) (push m msgs)))) (status0 (process-status cli))) (accept-process-output cli 2) (let ((result (list status0 (process-status cli) (reverse msgs)))) (delete-process cli) (nelisp-socket-close lfd) result))' \
+	  '(let* (msgs (lfd (nelisp-socket-listen "127.0.0.1" 26010)) (cli (make-network-process :name "cli" :host "127.0.0.1" :service 26010 :nowait t :sentinel (lambda (_p m) (push m msgs)))) (status0 (process-status cli))) (accept-process-output cli 2) (let ((result (list status0 (process-status cli) (reverse msgs)))) (delete-process cli) (nelisp-socket-close lfd) result))' \
 	  > target/standalone-reader-network-process-nowait-smoke-ok.el
 	@printf '%s\n' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_1)' \
@@ -4634,7 +4638,7 @@ standalone-reader-network-process-nowait-smoke: standalone-reader
 	@printf '%s\n' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_1)' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_2)' \
-	  '(let* (net-msgs sub-msgs (lfd (nelisp-socket-listen "127.0.0.1" 56011)) (net (make-network-process :name "net" :host "127.0.0.1" :service 56011 :nowait t :sentinel (lambda (_p m) (push m net-msgs)))) (sub (make-process :name "echo" :command $(PROCESS_ADAPTER_EXIT0_COMMAND) :sentinel (lambda (_p m) (push m sub-msgs))))) (accept-process-output nil 2) (accept-process-output nil 2) (let ((result (list (process-status net) (reverse net-msgs) (process-live-p sub) (reverse sub-msgs)))) (delete-process net) (nelisp-socket-close lfd) result))' \
+	  '(let* (net-msgs sub-msgs (lfd (nelisp-socket-listen "127.0.0.1" 26011)) (net (make-network-process :name "net" :host "127.0.0.1" :service 26011 :nowait t :sentinel (lambda (_p m) (push m net-msgs)))) (sub (make-process :name "echo" :command $(PROCESS_ADAPTER_EXIT0_COMMAND) :sentinel (lambda (_p m) (push m sub-msgs))))) (accept-process-output nil 2) (accept-process-output nil 2) (let ((result (list (process-status net) (reverse net-msgs) (process-live-p sub) (reverse sub-msgs)))) (delete-process net) (nelisp-socket-close lfd) result))' \
 	  > target/standalone-reader-network-process-nowait-smoke-mixed.el
 	@ok_out="$$($(STANDALONE_BIN) --load target/standalone-reader-network-process-nowait-smoke-ok.el)"; \
 	refused_out="$$($(STANDALONE_BIN) --load target/standalone-reader-network-process-nowait-smoke-refused.el)"; \
@@ -4698,7 +4702,7 @@ standalone-reader-network-process-server-smoke: standalone-reader
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_1)' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_2)' \
 	  '(defun nps-name (p) (aref p 1))' \
-	  '(let* (received log-calls (srv (make-network-process :name "srv" :server t :service 56020 :filter (lambda (p s) (push (cons (nps-name p) s) received)) :log (lambda (server client msg) (push (list (nps-name server) (nps-name client) msg) log-calls)))) (status0 (process-status srv)) (c1 (make-network-process :name "c1" :host "127.0.0.1" :service 56020)) (c2 (make-network-process :name "c2" :host "127.0.0.1" :service 56020))) (accept-process-output nil 1) (accept-process-output nil 1) (let* ((live (copy-sequence nelisp-process-adapter--live)) (children (seq-filter (lambda (p) (not (memq p (list c1 c2 srv)))) live)) (proc-count (length live))) (process-send-string c1 "hello-from-c1") (process-send-string c2 "hello-from-c2") (accept-process-output nil 1) (accept-process-output nil 1) (let* ((children-open (not (memq nil (mapcar (lambda (p) (eq (aref p 2) (quote open))) children)))) (filters-shared (not (memq nil (mapcar (lambda (p) (eq (process-get p :filter) (process-get srv :filter))) children)))) (recv-both (and (assoc-string "hello-from-c1" (mapcar (lambda (x) (cdr x)) received) t) (assoc-string "hello-from-c2" (mapcar (lambda (x) (cdr x)) received) t))) (server-status-before-delete (process-status srv))) (delete-process srv) (let* ((server-status-after (process-status srv)) (children-still-open (not (memq nil (mapcar (lambda (p) (eq (aref p 2) (quote open))) children))))) (delete-process c1) (delete-process c2) (list status0 proc-count (length children) children-open filters-shared (if recv-both t nil) (= (length log-calls) 2) server-status-before-delete server-status-after children-still-open)))))' \
+	  '(let* (received log-calls (srv (make-network-process :name "srv" :server t :service 26020 :filter (lambda (p s) (push (cons (nps-name p) s) received)) :log (lambda (server client msg) (push (list (nps-name server) (nps-name client) msg) log-calls)))) (status0 (process-status srv)) (c1 (make-network-process :name "c1" :host "127.0.0.1" :service 26020)) (c2 (make-network-process :name "c2" :host "127.0.0.1" :service 26020))) (accept-process-output nil 1) (accept-process-output nil 1) (let* ((live (copy-sequence nelisp-process-adapter--live)) (children (seq-filter (lambda (p) (not (memq p (list c1 c2 srv)))) live)) (proc-count (length live))) (process-send-string c1 "hello-from-c1") (process-send-string c2 "hello-from-c2") (accept-process-output nil 1) (accept-process-output nil 1) (let* ((children-open (not (memq nil (mapcar (lambda (p) (eq (aref p 2) (quote open))) children)))) (filters-shared (not (memq nil (mapcar (lambda (p) (eq (process-get p :filter) (process-get srv :filter))) children)))) (recv-both (and (assoc-string "hello-from-c1" (mapcar (lambda (x) (cdr x)) received) t) (assoc-string "hello-from-c2" (mapcar (lambda (x) (cdr x)) received) t))) (server-status-before-delete (process-status srv))) (delete-process srv) (let* ((server-status-after (process-status srv)) (children-still-open (not (memq nil (mapcar (lambda (p) (eq (aref p 2) (quote open))) children))))) (delete-process c1) (delete-process c2) (list status0 proc-count (length children) children-open filters-shared (if recv-both t nil) (= (length log-calls) 2) server-status-before-delete server-status-after children-still-open)))))' \
 	  > target/standalone-reader-network-process-server-smoke.el
 	@out="$$($(STANDALONE_BIN) --load target/standalone-reader-network-process-server-smoke.el)"; \
 	if [ "$$out" = "(listen 5 2 t t t t listen closed t)" ]; then \
@@ -4727,13 +4731,13 @@ standalone-reader-nonblocking-socket-smoke: standalone-reader
 	# windows-x86_64-scoped row in `tools/gate-mutations.txt'; target scoping keeps
 	# the injection from sitting unreachable on Linux (failure mode 1 there).
 	@printf '%s\n' \
-	  '(let* ((start (float-time)) (lfd (nelisp-socket-listen "127.0.0.1" 55990 t)) (cfd (nelisp-socket-connect "127.0.0.1" 55990 t)) (elapsed1 (- (float-time) start)) (ready (nelisp-socket-poll cfd t 3000)) (elapsed2 (- (float-time) start)) (cerr (nelisp-socket-connect-error cfd))) (nelisp-socket-close cfd) (nelisp-socket-close lfd) (list (< elapsed1 1.0) (integerp cfd) ready (< elapsed2 1.0) cerr))' \
+	  '(let* ((start (float-time)) (lfd (nelisp-socket-listen "127.0.0.1" 25990 t)) (cfd (nelisp-socket-connect "127.0.0.1" 25990 t)) (elapsed1 (- (float-time) start)) (ready (nelisp-socket-poll cfd t 3000)) (elapsed2 (- (float-time) start)) (cerr (nelisp-socket-connect-error cfd))) (nelisp-socket-close cfd) (nelisp-socket-close lfd) (list (< elapsed1 1.0) (integerp cfd) ready (< elapsed2 1.0) cerr))' \
 	  > target/standalone-reader-nonblocking-socket-smoke-connect-ok.el
 	@printf '%s\n' \
 	  '(let* ((start (float-time)) (cfd (nelisp-socket-connect "127.0.0.1" 1 t)) (elapsed1 (- (float-time) start)) (ready (nelisp-socket-poll cfd t $(if $(filter windows%,$(STANDALONE_GATE_TARGET)),5000,3000))) (elapsed2 (- (float-time) start)) (cerr (nelisp-socket-connect-error cfd))) (nelisp-socket-close cfd) (list (< elapsed1 1.0) (integerp cfd) ready (< elapsed2 $(if $(filter windows%,$(STANDALONE_GATE_TARGET)),3.0,1.0)) (/= cerr 0)))' \
 	  > target/standalone-reader-nonblocking-socket-smoke-connect-refused.el
 	@printf '%s\n' \
-	  '(let* ((lfd (nelisp-socket-listen "127.0.0.1" 55991 t)) (empty (nelisp-socket-accept lfd t)) (cfd (nelisp-socket-connect "127.0.0.1" 55991)) (sfd (nelisp-socket-accept lfd t))) (nelisp-socket-close cfd) (nelisp-socket-close sfd) (nelisp-socket-close lfd) (list empty (integerp sfd) (>= sfd 0)))' \
+	  '(let* ((lfd (nelisp-socket-listen "127.0.0.1" 25991 t)) (empty (nelisp-socket-accept lfd t)) (cfd (nelisp-socket-connect "127.0.0.1" 25991)) (sfd (nelisp-socket-accept lfd t))) (nelisp-socket-close cfd) (nelisp-socket-close sfd) (nelisp-socket-close lfd) (list empty (integerp sfd) (>= sfd 0)))' \
 	  > target/standalone-reader-nonblocking-socket-smoke-accept.el
 	@ok_out="$$($(STANDALONE_BIN) --load target/standalone-reader-nonblocking-socket-smoke-connect-ok.el)"; \
 	refused_out="$$($(STANDALONE_BIN) --load target/standalone-reader-nonblocking-socket-smoke-connect-refused.el)"; \
