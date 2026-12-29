@@ -1470,6 +1470,11 @@ per-form evaluator; names containing `load' are not dependency tokens."
               (setq start end)))))
       found))
 
+  (defun nelisp--load-eval-source-decoded (source)
+    "Evaluate the unibyte UTF-8 SOURCE as one decoded text."
+    (nelisp--load-eval-source-hybrid
+     (decode-coding-string source 'utf-8-unix t)))
+
   (defun nelisp--load-source-loader (source)
     "Return the preferred source evaluator for SOURCE."
     ;; A source with a `defalias' rewrite target goes through the incremental
@@ -1489,10 +1494,6 @@ per-form evaluator; names containing `load' are not dependency tokens."
             ;; The whole-source native path expands loop forms only.
             (and emacs-load-eager-expansion emacs-load--eager-loops)
             (nelisp--load-source-large-p source)
-            ;; The whole-source evaluator keeps a non-ASCII symbol name as
-            ;; bytes; the per-form reader decodes it, as GNU's reader does.
-            (and (not (multibyte-string-p source))
-                 (string-match-p "[^[:ascii:]]" source))
             ;; Dependencies may install symbolic macro aliases after this
             ;; decision.  Native whole-source eval does not recognize those
             ;; aliases; per-form evaluation expands them at their call site.
@@ -1502,6 +1503,11 @@ per-form evaluator; names containing `load' are not dependency tokens."
             (emacs-load--macro-alias-source-p source)
             (nelisp--load-rewrite-target-present-p source))
       #'nelisp--load-eval-source-incremental)
+     ;; The whole-source evaluator keeps a non-ASCII symbol name as bytes,
+     ;; so give it decoded text, as GNU's reader sees it.
+     ((and (not (multibyte-string-p source))
+           (string-match-p "[^[:ascii:]]" source))
+      #'nelisp--load-eval-source-decoded)
      (t #'nelisp--load-eval-source-hybrid)))
 
   (defun nelisp--load-artifact-source-transform (source _path)
