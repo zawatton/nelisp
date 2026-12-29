@@ -637,28 +637,49 @@ lower case, then with their spaces as dashes (Bug#50752)."
                        item))
                    key)))
 
+(defun emacs-keymap-builtins--lower-menu-name (name)
+  "NAME in lower case by the Unicode property `lowercase'."
+  (if (or (not (multibyte-string-p name))
+          ;; ASCII under the usual case table: `downcase' is the same.
+          (and (= (string-bytes name) (length name)) (eq (downcase ?I) ?i)))
+      (downcase name)
+    (concat (mapcar (lambda (char)
+                      (or (get-char-code-property char 'lowercase) char))
+                    name))))
+
+(defun emacs-keymap-builtins--undash-menu-name (name)
+  "NAME with dashes for its spaces."
+  (string-replace " " "-" name))
+
 (defun emacs-keymap-builtins--lookup-menu-key (keymap key accept-default found)
   "Look up the menu KEY in KEYMAP by its older spellings, else return FOUND.
 keymap.c Flookup_key: first by the Unicode lower case, then by that of the
 current case table; Turkish downcases `I' differently."
-  (let ((folds (list (lambda (name)
-                       (if (multibyte-string-p name)
-                           (concat (mapcar
-                                    (lambda (char)
-                                      (or (get-char-code-property char 'lowercase) char))
-                                    name))
-                         (downcase name)))
-                     #'downcase))
-        (undash (lambda (name) (string-replace " " "-" name)))
-        done)
+  (let ((folds '(emacs-keymap-builtins--lower-menu-name downcase))
+        ;; (SPELLING . RESULT), so that no spelling is looked up twice.
+        (tried (list (cons key found)))
+        (spaced nil) (i (length key)) done)
+    (while (> i 0)
+      (setq i (1- i))
+      (let ((item (aref key i)))
+        (when (and (symbolp item) (string-search " " (symbol-name item)))
+          (setq spaced t))))
     (while (and folds (not done))
-      (let ((lower (emacs-keymap-builtins--menu-key-symbols key (pop folds))))
-        (dolist (candidate (list lower (emacs-keymap-builtins--menu-key-symbols
-                                        lower undash)))
-          (unless done
-            (setq found (emacs-keymap-builtins--lookup-key-1
-                         keymap candidate accept-default)
-                  done (and found (not (numberp found))))))))
+      (let* ((candidate (emacs-keymap-builtins--menu-key-symbols
+                         key (pop folds)))
+             (dash spaced))
+        (while (and candidate (not done))
+          (let ((hit (assoc candidate tried)))
+            (unless hit
+              (setq hit (cons candidate (emacs-keymap-builtins--lookup-key-1
+                                         keymap candidate accept-default))
+                    tried (cons hit tried)))
+            (setq found (cdr hit)
+                  done (and found (not (numberp found)))))
+          (setq candidate (and dash (emacs-keymap-builtins--menu-key-symbols
+                                     candidate
+                                     'emacs-keymap-builtins--undash-menu-name))
+                dash nil))))
     found))
 
 (defun emacs-keymap-builtins--lookup-key-1 (keymap key accept-default)

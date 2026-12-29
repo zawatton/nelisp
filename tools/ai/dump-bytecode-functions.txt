@@ -289,3 +289,4 @@ emacs-keymap--property-map
 nelisp-buffer--char-boundary
 nemacs-main--setup-tty-colors
 nelisp--load-eval-source-hybrid
+recent-auto-save-p

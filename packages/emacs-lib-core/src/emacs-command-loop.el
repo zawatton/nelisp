@@ -3261,13 +3261,19 @@ after it was recorded."
                     (while (and (< i end) (not (eq (aref string i) ?\n)))
                       (setq i (1+ i)))
                     i))
-             (prompt (apply #'format-message (substring string (1+ pos) eol)
-                            (reverse shown)))
+             ;; Nothing to format for an empty prompt (`p', `P', `r').
+             (prompt (if (= eol (1+ pos)) ""
+                       (apply #'format-message (substring string (1+ pos) eol)
+                              (reverse shown))))
              (value nil) (show nil)
              ;; t: read from the terminal; nil: not worth a history entry;
              ;; a list: the form that computes the value.
              (varies t))
         (cond
+         ;; The codes of most commands come first.
+         ((or (eq code ?p) (and (eq code ?N) prefix))
+          (setq value (prefix-numeric-value prefix) varies nil))
+         ((eq code ?P) (setq value prefix varies nil))
          ((eq code ?a)
           (setq show (completing-read prompt obarray 'fboundp t nil nil nil nil)
                 value (intern show)))
@@ -3318,11 +3324,8 @@ after it was recorded."
           (emacs-command-loop--check-mark nil)
           (setq value (mark-marker) varies '(mark)))
          ((eq code ?M) (setq value (read-string prompt nil nil nil t)))
-         ((or (eq code ?p) (and (eq code ?N) prefix))
-          (setq value (prefix-numeric-value prefix) varies nil))
          ((memq code '(?n ?N))
           (setq value (read-number prompt) show (number-to-string value)))
-         ((eq code ?P) (setq value prefix varies nil))
          ((and (eq code ?R) (not (use-region-p)))
           (setq args (cons nil args) shown (cons nil shown)
                 forms (cons '(use-region-beginning) forms)
@@ -3366,14 +3369,14 @@ after it was recorded."
     ;; The markers followed changes that a minibuffer made to the buffer.
     ;; GNU leaves those of an active region (`R') alone.
     (setq args (nreverse args) forms (nreverse forms))
-    (vector (cl-mapcar (lambda (arg form)
-                         (if (and (markerp arg)
-                                  (memq (car-safe form) '(point mark region-beginning
-                                                                region-end)))
-                             (marker-position arg)
-                           arg))
-                       args forms)
-            forms tty read-only)))
+    (let ((a args) (f forms))
+      (while a
+        (when (and (markerp (car a))
+                   (memq (car-safe (car f))
+                         '(point mark region-beginning region-end)))
+          (setcar a (marker-position (car a))))
+        (setq a (cdr a) f (cdr f))))
+    (vector args forms tty read-only)))
 
 (defun emacs-command-loop--build-args (spec)
   "Build an args list from an interactive SPEC.

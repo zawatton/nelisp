@@ -1267,24 +1267,38 @@ the current buffer; it is only consulted when the 9 段 flag is on."
          (< (cdr object) (length (car object)))
          object)))
 
+(defvar nelisp--current-buffer)
+(declare-function nelisp-buffer-overlays "ext:nelisp-stdlib-prelude" (buffer))
+(declare-function nelisp-ov--native-properties-empty-p
+                  "ext:nelisp-stdlib-prelude" (buffer))
+
 (defun emacs-keymap--property-map (point property)
   "Return the keymap in PROPERTY of the buffer text or overlays at POINT.
 GNU get_local_map: the character after POINT comes first, then the
 stickiness at POINT; narrowing is ignored."
   (when (and point (fboundp 'get-char-property))
-    (save-restriction
-      (widen)
-      ;; A buffer with no overlay and no text property has no such keymap.
-      (when (and (<= (point-min) point (point-max))
-                 (or (overlays-at (point-min))
-                     (< (next-overlay-change (point-min)) (point-max))
-                     default-text-properties
-                     (text-properties-at (point-min))
-                     (next-property-change (point-min))))
-        (emacs-keymap--get-keymap
-         (or (get-char-property point property)
-             (and (fboundp 'get-pos-property)
-                  (get-pos-property point property))))))))
+    ;; A buffer with no overlay and no text property has no such keymap.
+    ;; On NeLisp ask the stores themselves; this runs twice per key.
+    (let ((buffer (and (fboundp 'nelisp-ov--native-properties-empty-p)
+                       nelisp--current-buffer)))
+      (unless (and buffer
+                   (not default-text-properties)
+                   (not (nelisp-buffer-overlays buffer))
+                   (nelisp-ov--native-properties-empty-p
+                    (or (buffer-base-buffer buffer) buffer)))
+        (if (or (> (point-min) 1) (<= (point-max) (buffer-size)))
+            (save-restriction
+              (widen)
+              (emacs-keymap--property-map-at point property))
+          (emacs-keymap--property-map-at point property))))))
+
+(defun emacs-keymap--property-map-at (point property)
+  "Return the keymap in PROPERTY at POINT of the widened buffer, or nil."
+  (when (<= (point-min) point (point-max))
+    (emacs-keymap--get-keymap
+     (or (get-char-property point property)
+         (and (fboundp 'get-pos-property)
+              (get-pos-property point property))))))
 
 (defun emacs-keymap-active-maps-at (&optional position)
   "Return active maps for POSITION, including its keymap properties.

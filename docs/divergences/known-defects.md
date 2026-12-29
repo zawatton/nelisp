@@ -335,3 +335,11 @@ passes much cheaper.
 
 A symbol with an ASCII name read from a source file that also holds non-ASCII
 text answers t to `multibyte-string-p` of its name; GNU answers nil.
+
+## r193-2-recorded-rows
+
+### par-circular-walks
+
+The error for a circular list carries a cons of the cycle. GNU Emacs and NeLisp
+name another cons of the same cycle in three lines of `test/par-circular-walks`;
+nothing else differs.
