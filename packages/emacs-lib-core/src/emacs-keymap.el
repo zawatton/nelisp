@@ -1296,14 +1296,17 @@ stickiness at POINT; narrowing is ignored."
 (defun emacs-keymap--property-map-at (point property)
   "Return the keymap in PROPERTY at POINT of the widened buffer, or nil."
   (when (and (<= (point-min) point (point-max))
-             ;; Without overlays only the two characters around POINT can
-             ;; give the property: look at their plists first, the lookup
-             ;; by name costs much more.
+             ;; With no overlay near, only the two characters around POINT
+             ;; can give the property: look at their plists first, the
+             ;; lookup by name costs much more.
              (not (and (fboundp 'nelisp-ov--native-properties-empty-p)
                        nelisp--current-buffer
                        (not default-text-properties)
                        (not char-property-alias-alist)
-                       (not (nelisp-buffer-overlays nelisp--current-buffer))
+                       (not (and (nelisp-buffer-overlays
+                                  nelisp--current-buffer)
+                                 (overlays-in (max (point-min) (1- point))
+                                              (min (point-max) (1+ point)))))
                        (emacs-keymap--plist-without-p
                         (text-properties-at point) property)
                        (or (= point (point-min))
