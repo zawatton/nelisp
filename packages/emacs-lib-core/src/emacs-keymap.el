@@ -1274,7 +1274,13 @@ stickiness at POINT; narrowing is ignored."
   (when (and point (fboundp 'get-char-property))
     (save-restriction
       (widen)
-      (when (<= (point-min) point (point-max))
+      ;; A buffer with no overlay and no text property has no such keymap.
+      (when (and (<= (point-min) point (point-max))
+                 (or (not (fboundp 'nelisp-buffer-overlays))
+                     (nelisp-buffer-overlays nelisp--current-buffer)
+                     default-text-properties
+                     (text-properties-at (point-min))
+                     (next-property-change (point-min))))
         (emacs-keymap--get-keymap
          (or (get-char-property point property)
              (and (fboundp 'get-pos-property)
