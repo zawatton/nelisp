@@ -9,6 +9,8 @@
 # The network and TLS modules are loaded from this source tree over the image.
 #
 #   WINEPREFIX               [a new directory, removed at the end]
+#   NELISP_ROW_SETUP         a form evaluated before each test
+#   NELISP_ROW_KEEP          a directory which receives the outputs
 #   NELISP_TEST_SQLITE_DLL   stand-in for the winsqlite3.dll wine lacks
 set -u
 ulimit -v 8388608
@@ -17,7 +19,7 @@ root=$(cd "$(dirname "$0")/.." && pwd) || exit 2
 bin=$(cd "$1" && pwd) || exit 2; shift
 wine=$(command -v wine64 || command -v wine) || { echo "SKIP: no wine" >&2; exit 77; }
 work=$(mktemp -d) || exit 2
-trap 'rm -rf "$work"' EXIT
+trap '[ -n "${NELISP_ROW_KEEP:-}" ] && cp "$work"/*.out "$work"/*.err "$work"/*.gnu "$NELISP_ROW_KEEP"/ 2>/dev/null; rm -rf "$work"' EXIT
 prefix=${WINEPREFIX:-$work/prefix}
 # wine gets a small environment: wine64 9.0 aborts on a very large one.
 run() { env -i HOME="$work" PATH="$PATH" NELISP_ROOT=. WINEPREFIX="$prefix" \
@@ -32,15 +34,22 @@ cd "$root" || exit 2
 mingw=$(command -v x86_64-w64-mingw32-gcc) &&
   "$mingw" -municode -O1 -o "$work/python3.exe" tools/net-wine-python.c || exit 2
 # Definitions of the tree which live in the image: an older image lacks them.
-printf ';; -*- lexical-binding: t; -*-\n' > "$work/tree.el"
+printf ';; -*- lexical-binding: t; -*-\n(defvar emacs-cc-decompress-1--zlib nil)\n' > "$work/tree.el"
 for d in packages/emacs-lib-core/src/emacs-command-loop.el:emacs-command-loop--now \
          packages/emacs-lib-core/src/emacs-cc-pipe-process-1.el:emacs-cc-pipe-process-1--core-call \
          scripts/nelisp-stdlib-prelude.el:nelisp--hash-without-helper \
-         scripts/nelisp-stdlib-prelude.el:secure-hash; do
+         scripts/nelisp-stdlib-prelude.el:secure-hash \
+         packages/emacs-lib-core/src/emacs-cc-decompress-1.el:zlib-decompress-region \
+         packages/emacs-lib-core/src/emacs-cc-decompress-1.el:emacs-cc-decompress-1--inflate-gzip \
+         packages/emacs-lib-core/src/emacs-cc-decompress-1.el:emacs-cc-decompress-1--zlib-functions \
+         packages/emacs-lib-core/src/emacs-cc-decompress-1.el:emacs-cc-decompress-1--inflate-dll \
+         packages/emacs-lib-core/src/emacs-cc-census-buffer-w205.el:zlib-available-p; do
   "${EMACS:-emacs}" -Q --batch --eval "(with-temp-buffer
       (insert-file-contents \"${d%:*}\") (re-search-forward \"^ *(defun ${d##*:} \")
       (beginning-of-line) (prin1 (read (current-buffer))) (terpri))" >> "$work/tree.el" || exit 2
 done
+# As a fresh image does at startup (nemacs-runtime-dump-reinit).
+printf '(when (boundp (quote url-mime-encoding-string)) (setq url-mime-encoding-string (and (zlib-available-p) "gzip")))\n' >> "$work/tree.el"
 failed=0
 for name; do
   { printf '(dolist (d (directory-files "Z:%s/packages" t))\n' "$root"
@@ -53,11 +62,12 @@ for name; do
     done
     printf '(load "Z:%s/tree.el" nil t)\n' "$work"
     printf '(push "Z:%s" exec-path)\n' "$work"
+    printf '%s\n' "${NELISP_ROW_SETUP:-}"
     printf '(load "Z:%s/test/%s.el" nil t)\n' "$root" "$name"
     printf '(kill-emacs 0)\n'
   } > "$work/$name.el"
   run "$bin/nelisp.exe" --cold-load-from "$bin/nemacs-win32.dump" \
-      --load "Z:$work/$name.el" < /dev/null 2> "$work/$name.err" | tr -d '\r' > "$work/$name.out"
+      --load "Z:$work/$name.el" < /dev/null 2> "$work/$name.err" | sed 's/\r$//' > "$work/$name.out"
   expected=test/$name.gnu
   if [ ! -f "$expected" ]; then
     expected=$work/$name.gnu

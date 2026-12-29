@@ -608,6 +608,14 @@ the Lisp watcher registry."
   ;; The Windows image holds the bake environment's shell; use this process's.
   (when (fboundp 'emacs-process-windows-init-shell)
     (emacs-process-windows-init-shell))
+  ;; url-vars set this during the bake, which runs before the packager puts
+  ;; libz-1.dll beside the executable.
+  (when (and (eq system-type 'windows-nt) (boundp 'url-mime-encoding-string))
+    (setq url-mime-encoding-string
+          (and (file-exists-p
+                (expand-file-name "libz-1.dll" (or (getenv "NELISP_GNUTLS_DIR")
+                                                   invocation-directory)))
+               "gzip")))
   ;; startup.el puts *scratch* in `initial-major-mode', in batch too.
   (let ((scratch (and (boundp 'initial-major-mode) (get-buffer "*scratch*"))))
     (when (and scratch (fboundp initial-major-mode))
