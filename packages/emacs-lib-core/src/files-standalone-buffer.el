@@ -3203,7 +3203,7 @@ This is indent.c check_display_width."
   "Scan the line of point to column GOAL or position END, whichever is first.
 Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
   (let* ((width (files--tab-width)) (pos (pos-bol)) (next pos)
-         (col 0) (previous 0) (table (nelisp--active-display-table))
+         (col 0) (previous 0) (last nil) (table (nelisp--active-display-table))
          (stop nil) shown)
     (while (and (not stop) (< pos end))
       (while (and (not stop) (= pos next))
@@ -3216,6 +3216,7 @@ Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
        ((>= col goal) (setq stop t))
        (t
         (setq previous col
+              last pos
               shown (files--column-display-width pos col))
         (when shown (setq col (+ col (car shown))))
         (if (and shown (> (cdr shown) pos))
@@ -3242,7 +3243,7 @@ Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
              ((= char ?\t) (setq col (* (1+ (/ col width)) width)))
              (t (setq col (+ col (files--column-char-width char)))))
             (unless stop (setq pos (1+ pos))))))))
-    (list col pos previous)))
+    (list col pos previous last)))
 
 (defun files--current-column ()
   "Return point's column as GNU's `current-column' computes it."
@@ -3386,8 +3387,10 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
           ;; indent.c Fmove_to_column: with FORCE, a tab that overshoots
           ;; COLUMN becomes spaces up to COLUMN followed by indentation to
           ;; the tab's old end, and point stays at COLUMN.
-          (when (and force (> col column) (eq (char-before p) ?\t))
-            (goto-char (1- p))
+          ;; The last character scanned: invisible text may follow it.
+          (when (and force (> col column)
+                     (eq (char-after (if scanned (nth 3 scanned) (1- p))) ?\t))
+            (goto-char (if scanned (nth 3 scanned) (1- p)))
             ;; The column before the tab, below COLUMN since the scan went on.
             (unless prev (setq prev (current-column)))
             (insert-char ?\s (- column prev) t)
