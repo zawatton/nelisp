@@ -334,3 +334,8 @@ of the image. Doing it at each start cost 0.40 s (load 0.04 s, face passes the
 rest). The `test/disp1-screen/faces-*.el` comparisons that need these colors
 are expected to differ. A repair has to do this at the bake, or make the face
 passes much cheaper.
+
+### ascii-symbol-name-multibyteness
+
+A symbol with an ASCII name read from a source file that also holds non-ASCII
+text answers t to `multibyte-string-p` of its name; GNU answers nil.
