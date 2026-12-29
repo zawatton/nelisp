@@ -541,8 +541,6 @@ nelisp--read-color-preserve-match-data
 nelisp--tabulated-list-command-preserve-match-data
 nelisp--timeclock-command-preserve-match-data
 emacs-help--find-object-source-file
-emacs-help--normalize-bootstrap-symbol-file
-emacs-mark-state--deactivate-after-text-change
 emacs-mode-builtins--ensure-cc-syntax-state
 emacs-parity-shims--install-vc-tools-menu
 emacs-cc-census-buffer-w101--buffer-local-variables

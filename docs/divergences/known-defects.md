@@ -274,3 +274,7 @@ Six rows came with r192-2 which record a difference. r192 differs from GNU Emacs
 ### help-first-release-news-index
 
 `help-fns--first-release` reads the `NEWS.*` files in `data-directory` for the line "Probably introduced at or before Emacs version N" in `describe-function` and `describe-variable`. `vendor/emacs-etc` has no NEWS files, so NeLisp leaves that line out where GNU Emacs 31.1 prints it (rows `par-cxhelp1-back`, `par-cxhelp1-key`, `par-cxhelp1-symbol` and `par-describe-variable-help` where they show it). The one exception is a fixed answer for `fill-column` (`emacs-help--first-release`). The repair is to ship the NEWS files with the runtime data.
+
+### text-change-deactivate-mark
+
+GNU Emacs 31.1 sets `deactivate-mark` on every buffer modification (`prepare_to_modify_buffer` in insdel.c). NeLisp's editing primitives do not, so it stays nil after `insert`, `delete-region` or `put-text-property` (row `par-cxkeys1-textedit`, lines `insert-local=`). Setting it from `before-change-functions` was tried and dropped: a non-nil global hook switches off the unhooked fast paths and made insert/delete about six times slower. The repair belongs in the change protocol of `emacs-buffer-builtins.el`.
