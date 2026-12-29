@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# net-wine-rows.sh WIN64-DIR NAME...
+#
+# Run test/NAME.el under wine on the Windows distribution in WIN64-DIR (the
+# NeLisp/bin of tools/win64/build-win64-zip.sh: nelisp.exe and the editor
+# image nemacs-win32.dump) and compare it, row by row, with test/NAME.gnu,
+# or with a run of GNU Emacs when there is none.  Prints the rows which differ
+# (see docs/design/194a-network-windows-survey.org for the expected ones).
+# The network and TLS modules are loaded from this source tree over the image.
+#
+#   WINEPREFIX               [a new directory, removed at the end]
+#   NELISP_TEST_SQLITE_DLL   stand-in for the winsqlite3.dll wine lacks
+set -u
+ulimit -v 8388608
+[ $# -ge 2 ] || { sed -n '2,13p' "$0" >&2; exit 2; }
+root=$(cd "$(dirname "$0")/.." && pwd) || exit 2
+bin=$(cd "$1" && pwd) || exit 2; shift
+wine=$(command -v wine64 || command -v wine) || { echo "SKIP: no wine" >&2; exit 77; }
+work=$(mktemp -d) || exit 2
+trap 'rm -rf "$work"' EXIT
+prefix=${WINEPREFIX:-$work/prefix}
+# wine gets a small environment: wine64 9.0 aborts on a very large one.
+run() { env -i HOME="$work" PATH="$PATH" NELISP_ROOT=. WINEPREFIX="$prefix" \
+          WINEDEBUG=-all NELISP_GNUTLS_DIR="${NELISP_GNUTLS_DIR:-}" \
+          timeout "${NELISP_ROW_TIMEOUT:-300}" "$wine" "$@"; }
+if [ -n "${NELISP_TEST_SQLITE_DLL:-}" ]; then
+  run wineboot -i || exit 2
+  cp "$NELISP_TEST_SQLITE_DLL" "$prefix/drive_c/windows/system32/winsqlite3.dll" || exit 2
+fi
+cd "$root" || exit 2
+failed=0
+for name; do
+  { printf '(dolist (d (directory-files "Z:%s/packages" t))\n' "$root"
+    printf '  (let ((src (expand-file-name "src" d)))\n'
+    printf '    (when (file-directory-p src) (add-to-list (quote load-path) src))))\n'
+    for f in nelisp-process-adapter/src/nelisp-process-adapter emacs-lib-core/src/emacs-tls-ffi; do
+      printf '(load "Z:%s/packages/%s.el" nil t)\n' "$root" "$f"
+    done
+    printf '(load "Z:%s/test/%s.el" nil t)\n' "$root" "$name"
+  } > "$work/$name.el"
+  run "$bin/nelisp.exe" --cold-load-from "$bin/nemacs-win32.dump" \
+      --load "Z:$work/$name.el" < /dev/null 2> "$work/$name.err" | tr -d '\r' > "$work/$name.out"
+  expected=test/$name.gnu
+  if [ ! -f "$expected" ]; then
+    expected=$work/$name.gnu
+    timeout 300 "${EMACS:-emacs}" -Q --batch -l "test/$name.el" > "$expected" 2>/dev/null
+  fi
+  if cmp -s "$work/$name.out" "$expected"; then
+    echo "PASS $name"
+  else
+    failed=1
+    echo "DIFF $name: $(diff "$work/$name.out" "$expected" | grep '^>' | awk '{print $2}' | tr '\n' ' ' | cut -c1-200)"
+    grep -a -m3 "file-missing\|uncaught" "$work/$name.err" | cut -c1-600
+  fi
+done
+exit $failed

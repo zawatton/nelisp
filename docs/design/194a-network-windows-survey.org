@@ -21,14 +21,19 @@
 | event loop: poll + 20 ms sleep     | same loop, no change of the core             | works   |
 | getaddrinfo (dlsym)                | GetProcAddress of ws2_32                     | works   |
 | getaddrinfo_a (nowait lookup)      | none: lookup is synchronous, as GNU Windows  | by design |
-| errno from the kernel              | WSAGetLastError, 9 codes mapped              | missing codes |
+| errno from the kernel              | nl_os_net_bsd_errno covers the Winsock range | works   |
 | SO_REUSEADDR on every server       | means "take over" on Windows; must not be set | wrong   |
 | AF_UNIX, SOCK_SEQPACKET            | not offered (GNU Windows has neither)        | announce neither |
 | dlopen/dlsym of libgnutls.so.30    | LoadLibraryExW/GetProcAddress, DLL directory  | missing |
 
+* Rows which differ from the GNU/Linux goldens (tools/net-wine-rows.sh, 2026-12-29)
+- Expected: AF_UNIX and seqpacket rows; no asynchronous name lookup; an unbound datagram
+  socket has no local address.  Open: default coding of a network process (iso-latin-1
+  from the ANSI code page), the message for "1.2.3.4/80" over ipv6, quote style.
+
 * Smallest design
 No new native code generation and no change of the event loop's core.
-1. Errno table: complete ~nl_socket_windows_map_errno~ (the one owner of the translation).
+1. getaddrinfo codes: a message table in the adapter (ws2_32 exports no gai_strerror).
 2. Adapter: no default SO_REUSEADDR and no ~:family local~ announcement on windows-nt.
 3. TLS: ~emacs-tls-ffi.el~ stays the one owner of GnuTLS.  Only its two platform points
    differ: opening the library and looking a name up.  Sessions, verification and the
