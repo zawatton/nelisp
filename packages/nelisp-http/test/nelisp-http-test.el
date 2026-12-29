@@ -835,3 +835,21 @@ so the http cache + robots namespaces start empty for each test."
       (should (= (length timer-list) timers-before))
       (should (= (length (directory-files "/proc/self/fd" nil "^[0-9]+$"))
                  fds-before)))))
+
+(ert-deftest nelisp-http-test/redirect-to-http-refuses-a-body ()
+  "A request body is not sent again in clear text; HEAD stays HEAD."
+  (dolist (status '(301 307 308))
+    (should-error
+     (nelisp-http--next-hop
+      (list :status status :headers '(:location "http://a.invalid/x"))
+      "POST" "https://a.invalid/" nil "secret")
+     :type 'nelisp-http-insecure-redirect))
+  ;; A 303 drops the body, so it may be followed.
+  (should (equal (car (nelisp-http--next-hop
+                       '(:status 303 :headers (:location "http://a.invalid/x"))
+                       "POST" "https://a.invalid/" nil "secret"))
+                 "GET"))
+  (should (equal (car (nelisp-http--next-hop
+                       '(:status 302 :headers (:location "http://a.invalid/x"))
+                       "HEAD" "https://a.invalid/" nil nil))
+                 "HEAD")))

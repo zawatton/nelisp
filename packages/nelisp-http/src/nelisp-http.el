@@ -317,6 +317,9 @@ A caller can put a secret under any name, so all others are dropped.")
        (plist-get (plist-get response :headers) :location)
        t))
 
+(define-error 'nelisp-http-insecure-redirect
+  "nelisp-http: not resending a request body over http")
+
 (defun nelisp-http--next-hop (response method url headers body)
   "Return (METHOD URL HEADERS BODY) for the request RESPONSE redirects to.
 METHOD, URL, HEADERS and BODY describe the request just answered.  As in
@@ -334,6 +337,11 @@ never repeated.  When the scheme, host or port changes, only
                    (not (equal method "HEAD"))))
          (kept nil))
     (nelisp-http--check-url target)
+    (when (and body (not get)
+               (string-prefix-p "https:" (downcase url))
+               (string-prefix-p "http:" (downcase target)))
+      (signal 'nelisp-http-insecure-redirect
+              (list "nelisp-http: not resending a request body over http")))
     (dolist (header headers)
       (let ((name (downcase (car header))))
         (unless (or (string-equal name "authorization")
@@ -500,6 +508,10 @@ compressed Content-Length body is not counted: url.el may have expanded it."
                  (t
                   (nelisp-http--async-deliver
                    handle nil '(error "nelisp-http: invalid HTTP response")))))
+            (nelisp-http-insecure-redirect
+             (nelisp-http--async-deliver
+              handle nil (list 'nelisp-http-insecure-redirect
+                               "nelisp-http: not resending a request body over http")))
             (error
              (nelisp-http--async-deliver
               handle nil (if (plist-get status :error)
