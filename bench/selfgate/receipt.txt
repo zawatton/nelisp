@@ -1,0 +1,568 @@
+selfgate-receipt v1
+status: FAIL
+tree: 9b8e9d8b38467595bfc8b1e3847bafc7efccedb5
+commit: 3060d82f36228be97b93349ea79d0e540c151038
+base: ff9ab066d6cfb3bc9478504b7b0efdfd1ae9f9d1
+targets: none
+date: 2026-12-29T05:34Z
+binary-sha256: 973d2052685b9e512ff59ec88ec7bb663b25418669d6bbd90484b29d142a8f91
+dump-sha256: 7050a37a16c185be78291df3b16a4b9aab107088ba94cc3b997f581be34ad731
+ok tier-static (tier-precheck: PASS callees checked=14 base=origin/lane/speed-base-r192b)
+ok check-word-address
+ok check-name-words
+ok vendor
+ok rust
+ok pins
+tier: PASS (GATE-COUNT checked=22215 findings=0 promotions=10 allowed=10)
+tier base artifacts: 7c2a701b3784ed371940891405ef48b96582e7475ca7f047f4d99a253a1b80a1 a5b20262462777dce9677d826b8faaa4fc5565e9f4bce33083cf11bd861af849 
+tier candidate artifacts: 973d2052685b9e512ff59ec88ec7bb663b25418669d6bbd90484b29d142a8f91 7050a37a16c185be78291df3b16a4b9aab107088ba94cc3b997f581be34ad731 
+ok goldens (47 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-cxcmd2-bovine-grammar-mode par-cxelisp1-dotted-call par-cxelisp2-corpus par-cxelisp2-reader-symbol-escape-eof par-cxhelp1-apropos par-cxhelp1-back par-cxhelp1-bindings par-cxhelp1-key par-cxhelp1-menu par-cxhelp1-mode par-cxhelp1-source par-cxhelp1-source-map par-cxhelp1-symbol par-cxkeys1-maps par-cxkeys1-modes par-cxkeys1-textedit par-cxman1-lists par-cxman1-numbers par-cxman1-sequences par-cxman1-strings par-cxman1-symbols par-cxman2-compile-defun par-cxman2-compile-time-macros par-cxman2-cond-malformed par-cxman2-control-calls par-cxman2-control-forms par-cxman2-default-toplevel-value par-cxman2-manual-functions par-cxman2-manual-variables par-cxman2-obsolete-functions par-cxman3-backward-prefix-chars par-cxman3-basic-positions par-cxman3-buffer-match par-cxman3-column par-cxman3-line-motion par-cxman4-abbrevs par-cxman4-call-process par-cxman4-help-commands par-cxman4-key-event-values par-cxman4-process-execution par-cxman4-process-lines-ignore par-cxman4-process-shell-command par-cxman4-process-state par-cxpkg2-float-eq par-cxsym1-mode-line-map par-intl2-file par-langs2-tools
+ok owed (222 tests, 1 skipped)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln bare-native-eln)
+ok bundle specials (files=385 functions=9415 without-source=0 lost=0)
+FAIL size: could not read the payload (make: *** [Makefile:2760: binary-size-ratchet] Error 1)
+ok unsafe (0 <= base 4)
+ir backend: pmc (vcd/prw/ldsw/pf-insert retain Callgrind)
+ir reference: historical ir-baseline.tsv
+ir rows use the shared measure-ir.sh runner
+ok Japanese Org scaling (2402359010 to 9555998192 Ir, 4.4x limit)
+ok bcm fixture compiled with /usr/local/bin/emacs-31.1
+ir-wall repeat=1 seconds=376 fixtures=11
+ir-total seconds=387
+FAIL ir: sps +3.27% (31785 vs 30779 Ir), limit +0.3%
+FAIL ir: flpy +1.06% (18612287571 vs 18416708967 Ir), limit +0.3%
+FAIL ir: aca +0.74% (172229415 vs 170961641 Ir), limit +0.3%
+FAIL ir: rmj4 +0.65% (31546237 vs 31344004 Ir), limit +0.3%
+FAIL ir: tbi +4.96% (14194452 vs 13523758 Ir), limit +0.3%
+FAIL ir: sbr +0.45% (880432 vs 876472 Ir), limit +0.3%
+FAIL ir: acf +2.54% (5688702 vs 5547736 Ir), limit +0.3%
+FAIL ir: rxf +0.91% (4113 vs 4076 Ir), limit +0.3%
+FAIL ir: rxl +0.55% (6753 vs 6716 Ir), limit +0.3%
+FAIL ir: drd +0.56% (194010551 vs 192933423 Ir), limit +0.3%
+FAIL ir: oxh +1.02% (2579806785 vs 2553801815 Ir), limit +0.3%
+FAIL ir: md +0.60% (1340 vs 1332 Ir), limit +0.3%
+FAIL ir: jpl +0.41% (113177136 vs 112711242 Ir), limit +0.3%
+FAIL ir: jpt +0.36% (1899796 vs 1892998 Ir), limit +0.3%
+FAIL ir: skn +1.72% (147214693 vs 144718983 Ir), limit +0.3%
+FAIL ir: dired-500 +0.84% (111060686 vs 110132363 Ir), limit +0.3%
+FAIL ir: rxla +1.15% (3261 vs 3224 Ir), limit +0.3%
+FAIL ir: rxsb +0.75% (2977216 vs 2955067 Ir), limit +0.3%
+FAIL ir: rxfe +0.53% (120046168 vs 119417973 Ir), limit +0.3%
+FAIL ir: rxrange-first +0.32% (2648507 vs 2640169 Ir), limit +0.3%
+FAIL ir: gft +0.30% (22189165 vs 22122673 Ir), limit +0.3%
+FAIL ir: cfl +1.64% (260171712 vs 255985410 Ir), limit +0.3%
+FAIL ir: tpput +7.73% (23806 vs 22097 Ir), limit +0.3%
+FAIL ir: orgline-substitute +3.47% (108196530 vs 104564069 Ir), limit +0.3%
+FAIL ir: rxscan-lines +0.75% (39830861 vs 39535185 Ir), limit +0.3%
+FAIL ir: rxcall-forward +1.30% (2891 vs 2854 Ir), limit +0.3%
+FAIL ir: rxcall-looking-at +1.18% (3182 vs 3145 Ir), limit +0.3%
+FAIL ir: flock-font +0.73% (269262066 vs 267319642 Ir), limit +0.3%
+FAIL ir: intern-start +0.36% (61850606 vs 61627309 Ir), limit +0.3%
+FAIL ir: rxscan-backward-hyphen +0.94% (29064314 vs 28794689 Ir), limit +0.3%
+FAIL ir: rxscan-string-suffix +0.60% (5668 vs 5634 Ir), limit +0.3%
+FAIL ir: rx-ja-class +0.66% (7807 vs 7756 Ir), limit +0.3%
+FAIL ir: rxcall-forward-word +0.42% (8644 vs 8608 Ir), limit +0.3%
+FAIL ir: rxcall-replace +0.46% (8072 vs 8035 Ir), limit +0.3%
+FAIL ir: pipe-reply +2.74% (397655 vs 387043 Ir), limit +0.3%
+ir rows: obarray-empty +0.06% vertico-empty +0.01% completion-files +0.02% mapc +0.00% la -0.01% vp +0.00% hp +0.00% sm -0.60% dv +0.04% fa +0.00% sl +0.00% pe +0.00% native-fx +0.00% df +0.00% rd +0.00% ri +0.00% sf -0.00% mc -0.00% bs +0.09% pp +0.02% fs +0.13% fl -0.66% jp +0.04% js +0.03% sk +0.00% cs +0.00% fw -0.02% bw -0.06% cap -0.00% wtb +0.01% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.00% csv +0.01% gcp +0.00% cup +0.00% ucj +0.00% pbs +0.00% pbb +0.01% ac +0.00% ap +0.00% cb +0.00% fx +0.00% sps +3.27% spsb -0.01% flel -0.06% flpy +1.06% aca +0.74% apr +0.02% fne +0.02% smf -0.02% smg -0.01% dcl +0.02% dcl-eval +0.01% dcl-elc -0.04% tadd +0.00% tsub +0.00% cpt +0.02% cpl -0.01% cic +0.03% cob -0.01% rmj -0.01% rmj4 +0.65% rcj -0.15% pps +0.01% ppc +0.01% dvr +0.00% dcn -0.01% sfa -0.00% fss +0.00% fxw +0.08% tbi +4.96% fxi +0.00% ad +0.00% cdv +0.01% cdf +0.01% cdl +0.01% trl +0.02% rhk -0.01% efd -0.01% efh +0.01% ftr -0.00% dfr -0.00% sle -0.00% eld -0.00% cdr +0.01% md5l +0.01% maw +0.06% cmdp -0.69% fsx -0.01% mle +0.01% ld400 +0.11% ld1 -0.15% rqtr +0.00% ldsw -0.03% ldn1 -0.00% ncfib +0.00% nclst +0.00% gcf +0.12% gct -0.03% sbr +0.45% nas +0.00% prl +0.01% maw2 +0.06% cmw +0.13% acw -0.12% acf +2.54% rxb +0.00% rxc -0.35% rxf +0.91% rxk -1.39% rxe -1.17% rxl +0.55% rxm -0.00% rxd +0.19% rsr +0.05% rcjs +0.01% smd +0.10% gmd -0.86% rfc +0.00% rcjb -0.38% eth -0.01% etn -0.00% fth -0.00% fta -0.01% lfj +0.01% lfs +0.15% nccc +0.00% ram -0.02% rjp +0.04% acp -0.00% gcl +0.18% acpr +0.09% rcjl +0.01% tpf -0.47% drd +0.56% tpo +0.03% cts +0.00% kbm +0.05% oxh +1.02% oag +0.19% bcm +0.01% blr +0.00% blr150 +0.00% blw +0.00% ncml -0.00% stpr +0.00% stpa +0.16% md +0.60% ctw -0.06% oep +0.13% mle-enc -0.02% prw -0.01% bcom +0.01% ogc +0.00% ofv -0.01% crgn -0.02% kbmi +0.00% mle-dec -0.04% fps -0.01% pp20 +0.00% jpl +0.41% jpt +0.36% ucl +0.03% skn +1.72% vcd +0.28% fcp +0.01% dired-500 +0.84% describe-variable +0.30% skjs -0.01% r4r +0.08% orgjp +0.04% orgen +0.11% org-ascii-300 +0.04% buffer-substring-ascii +0.00% plist-member +0.00% property-read +0.00% syntax-class -0.00% line-motion +0.00% jlt +0.27% jlo -0.41% indreg -0.00% indreg2x +0.00% dired-first-change-500 -0.02% evalx-small +0.00% evalx-macro -0.00% evalx-expand -0.00% bcf +0.00% mark1-ins -0.01% mark1-del -0.02% mark1-gc +0.25% eh +0.00% gelc +0.01% org300 -0.17% prim1-column +0.00% prim1-decode -0.00% prim1-eol +0.00% prim1-gp +0.01% prim1-marker +0.00% prim1-regexp-miss -0.03% prim1-regexp-quote +0.01% prim1-silent -0.00% prim1-skip +0.01% prim1-substring +0.01% prim1-syntax +0.02% prim1-word +0.00% rxcj +0.00% rxla +1.15% rxsb +0.75% rxpy +0.04% bci -0.03% bclep +0.00% bcgtp +0.11% orgcy +0.00% orgel +0.24% orgag +0.00% lookup-status +0.03% pf-insert +0.16% pf-delete -0.04% pf-eol +0.04% pf-markers -0.14% unc3k +0.01% ind3k +0.01% rxfe +0.53% rxfo +0.26% bls +0.00% rxos +0.02% rxoh +0.00% skc -0.00% completion-file-prefix -0.00% completion-orderless-forw +0.00% ekbd +0.00% dynamic-eval-highlight +0.04% eob -0.58% ebp +0.00% edcl -0.03% skd +0.00% rxrange-first +0.32% rxwf +0.01% orgfl -0.40% ekbl +0.00% sfx -2.80% sfi -3.18% tkr +0.01% ckr +0.01% ppj +0.00% tfe +0.02% tfo +0.01% cfe +0.02% cfo +0.01% sfe -0.00% sfo -0.07% lto +0.04% lco +0.01% lso -0.06% lst -0.00% gft +0.30% gfs -0.01% mbe +0.03% stm -0.14% aso -0.30% cps -0.03% ubm +0.04% syw -0.14% hcc +0.05% hct -0.11% huw -0.17% qfn +0.22% nrw +0.01% cfl +1.64% pfl -0.30% sfl -0.94% tpn -0.02% stsw -0.18% ssx +0.00% tpput +7.73% tpsame +0.00% tpedit +0.00% ifj +0.00% sbk +0.05% fme -0.00% dlcf +0.01% bpcf +0.07% svcf -0.14% svgl -1.59% fbcf -0.24% cbcf -0.31% ptcf -0.07% atcf -0.07% rxcls-word +0.03% rxcls-boundary +0.00% rxcls-symbol +0.02% rxcls-category +0.07% rxcls-break -0.57% rxcls-alnum +0.04% rxcls-range +0.04% rxcls-fill-en +0.06% rxcls-fill-ja +0.01% call1-bc1 +0.00% call1-bc3 +0.00% call1-fib +0.00% rxstr-replace -0.00% rxstr-split -0.01% rxstr-match +0.01% orgline-positions +0.01% orgline-substitute +3.47% rxscan-buffer-miss +0.02% rxscan-string-miss +0.10% rxscan-nested-miss -0.00% rxscan-alternation +0.09% rxscan-defun +0.00% rxscan-lines +0.75% rxscan-backward-bol +0.02% rxscan-range -1.02% fmt-s-string -0.06% fmt-s-symbol +0.00% fmt-s-number -0.02% fmt-d -0.11% fmt-f -0.01% fmt-f-plain -0.01% fmt-f-decline +0.09% fmt-fields -0.02% fmt-S -0.01% fmt-S-number +0.00% fmt-percent +0.07% fmt-c +0.05% fmt-x -0.03% fmt-o +0.00% fmt-order -0.00% fmt-template-props +0.02% fmt-arg-props -0.02% fmt-message -0.02% fmt-number +0.00% fmt-prin-number +0.02% fmt-prin-string +0.06% fmt-prin-symbol -0.03% fmt-prin-list +0.01% fmt-concat +0.11% fmt-pad -0.03% fmt2-three -0.03% fmt2-plain +0.07% fmt2-byte +0.09% rxcall-forward +1.30% rxcall-backward +0.00% rxcall-looking-at +1.18% rxcall-string-hit +0.00% rxcall-string-miss +0.00% rxcall-string-p +0.00% prim1-ptr-read +0.00% prim1-ptr-aref +0.00% prim1-concat-aref +0.00% prim1-ptr-substring +0.00% prim1-concat-substring +0.16% prim1-ptr-search +0.00% prim1-concat-search -0.00% prim1-ash-right +0.00% prim1-ash-left +0.00% prim1-logand +0.00% prim1-logior +0.00% prim1-logxor +0.00% prim1-lognot +0.00% prim1-logcount +0.00% prim1-lsh +0.00% sexp1-el-forward-word +0.00% sexp1-el-backward-word +0.00% sexp1-el-forward-sexp -0.00% sexp1-el-backward-sexp +0.00% sexp1-el-scan-lists -0.00% sexp1-el-scan-sexps +0.00% sexp1-el-skip-syntax-forward +0.02% sexp1-el-skip-syntax-backward +0.02% sexp1-el-skip-chars-forward -0.15% sexp1-el-skip-chars-backward +0.15% sexp1-el-forward-comment +0.00% sexp1-tx-forward-word -0.04% sexp1-tx-backward-word -0.04% sexp1-tx-forward-sexp +0.00% sexp1-tx-backward-sexp +0.01% sexp1-tx-scan-lists +0.00% sexp1-tx-scan-sexps -0.01% sexp1-tx-skip-syntax-forward +0.02% sexp1-tx-skip-syntax-backward -0.08% sexp1-tx-skip-chars-forward +0.08% sexp1-tx-skip-chars-backward +0.00% sexp1-tx-forward-comment +0.01% type1-insert-fundamental +0.01% type1-insert-elisp +0.00% type1-kill-yank-fundamental -0.01% type1-kill-yank-elisp -0.00% hs1-hash +0.00% hs1-sort -0.01% hs1-lines +0.00% hs1-rem +0.00% valrep-init -0.01% natentry-available +0.00% flock-font +0.73% flock-comment +0.00% flock-indent -0.00% flock-org -0.00% intern-start +0.36% intern-cold-start +0.02% natcall-empty +0.00% natcall-add +0.00% natcall-bytecall +0.00% natcall-nativecall +0.00% natcall-cons +0.00% natcall-bind +0.00% natcall-handler +0.00% undo2-plain -0.12% undo2-undo +0.02% undo2-hook +0.01% undo2-properties +0.01% undo2-font-lock -1.03% call1-excursion +0.00% call1-unwind +0.00% call1-match-data -0.02% call1-current-buffer +0.00% call1-with-current-buffer +0.00% call1-restriction +0.00% call1-restriction-narrowed +0.00% call1-apply +0.00% call1-advised +0.01% call1-mapcar -0.01% call1-mapc +0.01% call1-tree +0.00% call1-advised-before +0.00% call1-advised-after -0.01% call1-advised-around +0.00% call1-dolist +0.02% call1-seq-do +0.01% call1-cl-loop-list -0.02% rxstr-match-data +0.00% rxstr-replace-match +0.00% natcall-varref +0.00% natcall-symbol-value +0.00% natcall-varset +0.00% type1-direct-insert-fundamental +0.03% type1-direct-insert-elisp +0.00% jp1-num -0.00% jp1-lsp +0.01% jb1-num -0.05% jb1-lsp -0.01% js1-num -0.05% js1-lsp +0.04% ji1-num +0.15% ji1-lsp +0.04% rxscan-backward-hyphen +0.94% rxscan-negated-line -0.46% rxscan-string-suffix +0.60% fill-region-el +0.04% rx-sentence-end +0.00% rx-ja-class +0.66% str-mb-aref-walk +0.00% fill-paragraph-ja +0.01% forward-sentence +0.10% type1-direct-delete-elisp -0.00% type1-direct-newline-elisp -0.00% type1-direct-newline-fundamental +0.06% type1-direct-kill-yank-fundamental -0.00% prin1-lsp -0.00% princ-buffer +0.00% evaltop-empty +0.00% evaltop-push -0.00% evaltop-while +0.00% evaltop-string +0.01% evaltop-hash +0.00% evaltop-word -0.01% evaltop-load-empty -0.02% evaltop-load-push +0.01% evaltop-load-while +0.00% evaltop-load-string -0.01% evaltop-load-hash +0.00% evaltop-load-word +0.01% rxcall-forward-matched +0.00% rxcall-backward-matched +0.00% rxcall-string-p-miss +0.00% rxcall-looking-at-p +0.00% rxcall-forward-symbol -0.48% rxcall-forward-word +0.42% rxcall-forward-kana +0.00% rxcall-forward-japanese-word +0.00% rxcall-forward-emoji-ascii +0.00% rxcall-forward-emoji-word +0.00% rxcall-replace +0.46% replm-literal -0.01% replm-regexp -0.00% replm-case +0.01% bufmodp +0.00% flush-lines-el +0.02% gbpos-jump +0.00% sort-lines-el -0.00% replace-range +0.02% fill-paragraphs +0.11% pipe-reply +2.74% first-odd-write -0.01% replace-string-in-region +0.07% 
+ir-table:
+  obarray-empty	38401273	38422856	+0.06
+  vertico-empty	315674576	315707910	+0.01
+  completion-files	12346001	12348986	+0.02
+  mapc	78184	78186	+0.00
+  la	7539	7538	-0.01
+  vp	1273	1273	+0.00
+  hp	1303	1303	+0.00
+  sm	5480	5447	-0.60
+  dv	6711	6714	+0.04
+  fa	104745	104749	+0.00
+  sl	1920	1920	+0.00
+  pe	255206	255208	+0.00
+  native-fx	3346	3346	+0.00
+  df	445035	445046	+0.00
+  rd	27501036206	27501037750	+0.00
+  ri	1455732181	1455732865	+0.00
+  sf	533416537	533415070	-0.00
+  mc	47689663	47689502	-0.00
+  bs	1314417	1315632	+0.09
+  pp	1363819	1364063	+0.02
+  fs	9467081	9479087	+0.13
+  fl	111437160	110704873	-0.66
+  jp	3522208	3523525	+0.04
+  js	1706573	1707107	+0.03
+  sk	639486521	639499154	+0.00
+  cs	3517	3517	+0.00
+  fw	11647	11645	-0.02
+  bw	11969	11962	-0.06
+  cap	405796	405783	-0.00
+  wtb	782811	782868	+0.01
+  blv	7430	7430	+0.00
+  dfv	8333	8333	+0.00
+  wlp	10179	10179	+0.00
+  to	2241	2241	+0.00
+  spp	5129	5129	+0.00
+  cmps	26341	26341	+0.00
+  csv	56279	56285	+0.01
+  gcp	24661	24661	+0.00
+  cup	27393	27393	+0.00
+  ucj	7155	7155	+0.00
+  pbs	236331	236332	+0.00
+  pbb	5823475	5824030	+0.01
+  ac	3590	3590	+0.00
+  ap	1720	1720	+0.00
+  cb	176	176	+0.00
+  fx	2981	2981	+0.00
+  sps	30779	31785	+3.27
+  spsb	32754	32752	-0.01
+  flel	697741571	697312162	-0.06
+  flpy	18416708967	18612287571	+1.06
+  aca	170961641	172229415	+0.74
+  apr	9894530	9896508	+0.02
+  fne	54086	54096	+0.02
+  smf	6262	6261	-0.02
+  smg	7308	7307	-0.01
+  dcl	1102648	1102832	+0.02
+  dcl-eval	1398972	1399103	+0.01
+  dcl-elc	37196508	37179882	-0.04
+  tadd	48456	48457	+0.00
+  tsub	46475	46477	+0.00
+  cpt	2760403	2760865	+0.02
+  cpl	14009784	14008315	-0.01
+  cic	8854632	8856864	+0.03
+  cob	35061661	35059255	-0.01
+  rmj	7896017	7895015	-0.01
+  rmj4	31344004	31546237	+0.65
+  rcj	289984	289539	-0.15
+  pps	3024208	3024632	+0.01
+  ppc	9656274	9657474	+0.01
+  dvr	17815	17815	+0.00
+  dcn	17887	17886	-0.01
+  sfa	121989	121983	-0.00
+  fss	319778	319782	+0.00
+  fxw	8485140	8491828	+0.08
+  tbi	13523758	14194452	+4.96
+  fxi	90681757	90685405	+0.00
+  ad	11854	11854	+0.00
+  cdv	94833	94845	+0.01
+  cdf	376319	376364	+0.01
+  cdl	44510318	44513320	+0.01
+  trl	181439106	181474557	+0.02
+  rhk	116018	116012	-0.01
+  efd	21405	21403	-0.01
+  efh	24750	24752	+0.01
+  ftr	96670	96669	-0.00
+  dfr	847065	847051	-0.00
+  sle	865596	865570	-0.00
+  eld	12945532	12945448	-0.00
+  cdr	87531	87544	+0.01
+  md5l	42210404	42214768	+0.01
+  maw	38502390	38525400	+0.06
+  cmdp	5722260	5682874	-0.69
+  fsx	19170403	19168929	-0.01
+  mle	5263051	5263360	+0.01
+  ld400	22766303	22792049	+0.11
+  ld1	606274	605337	-0.15
+  rqtr	542843593	542857829	+0.00
+  ldsw	750938	750696	-0.03
+  ldn1	3248711786	3248609422	-0.00
+  ncfib	165830301	165832782	+0.00
+  nclst	2701793	2701830	+0.00
+  gcf	427488579	427986899	+0.12
+  gct	17035525	17030659	-0.03
+  sbr	876472	880432	+0.45
+  nas	143881	143883	+0.00
+  prl	46036953	46041161	+0.01
+  maw2	38503014	38525879	+0.06
+  cmw	126325725	126490875	+0.13
+  acw	39086616	39039222	-0.12
+  acf	5547736	5688702	+2.54
+  rxb	2897	2897	+0.00
+  rxc	14394	14343	-0.35
+  rxf	4076	4113	+0.91
+  rxk	2671	2634	-1.39
+  rxe	3169	3132	-1.17
+  rxl	6716	6753	+0.55
+  rxm	1042819	1042774	-0.00
+  rxd	5386395	5396406	+0.19
+  rsr	17869219	17878370	+0.05
+  rcjs	7612	7613	+0.01
+  smd	2078	2080	+0.10
+  gmd	4637	4597	-0.86
+  rfc	174225	174225	+0.00
+  rcjb	1192006	1187426	-0.38
+  eth	30283	30281	-0.01
+  etn	161244	161243	-0.00
+  fth	164200	164195	-0.00
+  fta	100963	100956	-0.01
+  lfj	106136169	106142842	+0.01
+  lfs	986032	987477	+0.15
+  nccc	314734	314737	+0.00
+  ram	110219499	110194662	-0.02
+  rjp	6160790	6163014	+0.04
+  acp	96937698	96935869	-0.00
+  gcl	386466432	387171192	+0.18
+  acpr	14083966	14096810	+0.09
+  rcjl	69292434	69301842	+0.01
+  tpf	47740816	47515467	-0.47
+  drd	192933423	194010551	+0.56
+  tpo	249888970	249965916	+0.03
+  cts	9866	9866	+0.00
+  kbm	192369369	192461962	+0.05
+  oxh	2553801815	2579806785	+1.02
+  oag	150692232	150981065	+0.19
+  bcm	1695513	1695602	+0.01
+  blr	360	360	+0.00
+  blr150	360	360	+0.00
+  blw	423	423	+0.00
+  ncml	3930386	3930369	-0.00
+  stpr	2919	2919	+0.00
+  stpa	13141	13162	+0.16
+  md	1332	1340	+0.60
+  ctw	1777	1776	-0.06
+  oep	200344054	200612853	+0.13
+  mle-enc	4850	4849	-0.02
+  prw	15083783	15082420	-0.01
+  bcom	234148	234171	+0.01
+  ogc	490016380	490017081	+0.00
+  ofv	236702766	236684437	-0.01
+  crgn	34290693	34282192	-0.02
+  kbmi	236278613	236289438	+0.00
+  mle-dec	22438	22429	-0.04
+  fps	13113637	13112855	-0.01
+  pp20	104212094	104212113	+0.00
+  jpl	112711242	113177136	+0.41
+  jpt	1892998	1899796	+0.36
+  ucl	744171519	744390399	+0.03
+  skn	144718983	147214693	+1.72
+  vcd	153856244	154280875	+0.28
+  fcp	38917684	38923253	+0.01
+  dired-500	110132363	111060686	+0.84
+  describe-variable	68119249	68323363	+0.30
+  skjs	116741778	116734782	-0.01
+  r4r	12450183	12460308	+0.08
+  orgjp	7988279	7991793	+0.04
+  orgen	7072088	7079620	+0.11
+  org-ascii-300	1875868896	1876617429	+0.04
+  buffer-substring-ascii	3026	3026	+0.00
+  plist-member	6485	6485	+0.00
+  property-read	22149	22149	+0.00
+  syntax-class	25097	25096	-0.00
+  line-motion	12859	12859	+0.00
+  jlt	1975464	1980872	+0.27
+  jlo	154148231	153519036	-0.41
+  indreg	428191948	428184375	-0.00
+  indreg2x	834737723	834749796	+0.00
+  dired-first-change-500	109461582	109443579	-0.02
+  evalx-small	8771	8771	+0.00
+  evalx-macro	240641	240635	-0.00
+  evalx-expand	497247	497240	-0.00
+  bcf	1716714031	1716734681	+0.00
+  mark1-ins	35378	35376	-0.01
+  mark1-del	34001	33995	-0.02
+  mark1-gc	6529	6545	+0.25
+  eh	8473	8473	+0.00
+  gelc	105892263	105903776	+0.01
+  org300	1045047534	1043274612	-0.17
+  prim1-column	11982	11982	+0.00
+  prim1-decode	44036	44035	-0.00
+  prim1-eol	10990	10990	+0.00
+  prim1-gp	10968	10969	+0.01
+  prim1-marker	21386	21386	+0.00
+  prim1-regexp-miss	54077	54059	-0.03
+  prim1-regexp-quote	25177	25179	+0.01
+  prim1-silent	65836	65834	-0.00
+  prim1-skip	17501	17503	+0.01
+  prim1-substring	10013	10014	+0.01
+  prim1-syntax	11452	11454	+0.02
+  prim1-word	63548	63551	+0.00
+  rxcj	5531	5531	+0.00
+  rxla	3224	3261	+1.15
+  rxsb	2955067	2977216	+0.75
+  rxpy	61601928	61627017	+0.04
+  bci	6444	6442	-0.03
+  bclep	2535	2535	+0.00
+  bcgtp	1833	1835	+0.11
+  orgcy	468712778	468712999	+0.00
+  orgel	740371511	742120299	+0.24
+  orgag	7700038453	7700398015	+0.00
+  lookup-status	3880	3881	+0.03
+  pf-insert	6085	6095	+0.16
+  pf-delete	16821	16814	-0.04
+  pf-eol	2527	2528	+0.04
+  pf-markers	35432	35381	-0.14
+  unc3k	3380724169	3381139775	+0.01
+  ind3k	4850089676	4850548563	+0.01
+  rxfe	119417973	120046168	+0.53
+  rxfo	2769602657	2776882329	+0.26
+  bls	238704631	238706520	+0.00
+  rxos	165089	165120	+0.02
+  rxoh	5037	5037	+0.00
+  skc	1027414	1027387	-0.00
+  completion-file-prefix	30469875	30468423	-0.00
+  completion-orderless-forw	359338378	359340982	+0.00
+  ekbd	233691985	233694172	+0.00
+  dynamic-eval-highlight	27323075	27334845	+0.04
+  eob	41548281	41307087	-0.58
+  ebp	4940	4940	+0.00
+  edcl	3374	3373	-0.03
+  skd	569101885	569104071	+0.00
+  rxrange-first	2640169	2648507	+0.32
+  rxwf	2308188	2308421	+0.01
+  orgfl	540034738	537868605	-0.40
+  ekbl	670993199	670995048	+0.00
+  sfx	24603	23914	-2.80
+  sfi	54439	52708	-3.18
+  tkr	2694305	2694544	+0.01
+  ckr	1870579	1870811	+0.01
+  ppj	7075682	7075684	+0.00
+  tfe	9029177	9031212	+0.02
+  tfo	9442233	9442902	+0.01
+  cfe	4501444	4502324	+0.02
+  cfo	4423262	4423755	+0.01
+  sfe	36979913	36979226	-0.00
+  sfo	28905518	28886434	-0.07
+  lto	10656169	10660561	+0.04
+  lco	4425971	4426542	+0.01
+  lso	29880025	29860688	-0.06
+  lst	21565974	21565381	-0.00
+  gft	22122673	22189165	+0.30
+  gfs	217201654	217186451	-0.01
+  mbe	7532395	7534994	+0.03
+  stm	4942143	4935009	-0.14
+  aso	2558764	2551049	-0.30
+  cps	1717460	1716931	-0.03
+  ubm	7828776	7832038	+0.04
+  syw	3563652	3558529	-0.14
+  hcc	1043526	1044001	+0.05
+  hct	1331597	1330150	-0.11
+  huw	1891219	1888003	-0.17
+  qfn	1758121	1761916	+0.22
+  nrw	8321762	8322194	+0.01
+  cfl	255985410	260171712	+1.64
+  pfl	39770196	39652128	-0.30
+  sfl	22042654	21836438	-0.94
+  tpn	332807	332746	-0.02
+  stsw	54614	54516	-0.18
+  ssx	3639340	3639395	+0.00
+  tpput	22097	23806	+7.73
+  tpsame	15903	15903	+0.00
+  tpedit	175695	175695	+0.00
+  ifj	8449293	8449511	+0.00
+  sbk	920608	921088	+0.05
+  fme	4859683	4859636	-0.00
+  dlcf	8055	8056	+0.01
+  bpcf	1473	1474	+0.07
+  svcf	1458	1456	-0.14
+  svgl	2892	2846	-1.59
+  fbcf	1265	1262	-0.24
+  cbcf	1598	1593	-0.31
+  ptcf	4086	4083	-0.07
+  atcf	1520	1519	-0.07
+  rxcls-word	1438801	1439256	+0.03
+  rxcls-boundary	2680594	2680601	+0.00
+  rxcls-symbol	1589106	1589354	+0.02
+  rxcls-category	283097	283305	+0.07
+  rxcls-break	645236	641560	-0.57
+  rxcls-alnum	509822	510046	+0.04
+  rxcls-range	463249	463450	+0.04
+  rxcls-fill-en	12013494	12020848	+0.06
+  rxcls-fill-ja	30891510	30893816	+0.01
+  call1-bc1	314	314	+0.00
+  call1-bc3	335	335	+0.00
+  call1-fib	70406603	70407543	+0.00
+  rxstr-replace	107760	107759	-0.00
+  rxstr-split	7596	7595	-0.01
+  rxstr-match	33074	33077	+0.01
+  orgline-positions	8863	8864	+0.01
+  orgline-substitute	104564069	108196530	+3.47
+  rxscan-buffer-miss	1418693	1418987	+0.02
+  rxscan-string-miss	1416619	1418056	+0.10
+  rxscan-nested-miss	384121856	384115842	-0.00
+  rxscan-alternation	16239766	16253570	+0.09
+  rxscan-defun	9337865	9337950	+0.00
+  rxscan-lines	39535185	39830861	+0.75
+  rxscan-backward-bol	4427625	4428622	+0.02
+  rxscan-range	172510867	170758807	-1.02
+  fmt-s-string	1570	1569	-0.06
+  fmt-s-symbol	1720	1720	+0.00
+  fmt-s-number	4753	4752	-0.02
+  fmt-d	1901	1899	-0.11
+  fmt-f	14844	14842	-0.01
+  fmt-f-plain	14662	14661	-0.01
+  fmt-f-decline	113883	113987	+0.09
+  fmt-fields	8073	8071	-0.02
+  fmt-S	7525	7524	-0.01
+  fmt-S-number	6674	6674	+0.00
+  fmt-percent	1523	1524	+0.07
+  fmt-c	3663	3665	+0.05
+  fmt-x	3836	3835	-0.03
+  fmt-o	3999	3999	+0.00
+  fmt-order	174476	174475	-0.00
+  fmt-template-props	197394	197435	+0.02
+  fmt-arg-props	124260	124236	-0.02
+  fmt-message	5552	5551	-0.02
+  fmt-number	1039	1039	+0.00
+  fmt-prin-number	6483	6484	+0.02
+  fmt-prin-string	3615	3617	+0.06
+  fmt-prin-symbol	3824	3823	-0.03
+  fmt-prin-list	8247	8248	+0.01
+  fmt-concat	913	914	+0.11
+  fmt-pad	2963	2962	-0.03
+  fmt2-three	3337	3336	-0.03
+  fmt2-plain	2896	2898	+0.07
+  fmt2-byte	2146	2148	+0.09
+  rxcall-forward	2854	2891	+1.30
+  rxcall-backward	2774	2774	+0.00
+  rxcall-looking-at	3145	3182	+1.18
+  rxcall-string-hit	3274	3274	+0.00
+  rxcall-string-miss	3366	3366	+0.00
+  rxcall-string-p	3358	3358	+0.00
+  prim1-ptr-read	8111600	8111689	+0.00
+  prim1-ptr-aref	142	142	+0.00
+  prim1-concat-aref	142	142	+0.00
+  prim1-ptr-substring	624	624	+0.00
+  prim1-concat-substring	624	625	+0.16
+  prim1-ptr-search	78003575	78006007	+0.00
+  prim1-concat-search	78006732	78005040	-0.00
+  prim1-ash-right	205	205	+0.00
+  prim1-ash-left	210	210	+0.00
+  prim1-logand	196	196	+0.00
+  prim1-logior	201	201	+0.00
+  prim1-logxor	202	202	+0.00
+  prim1-lognot	182	182	+0.00
+  prim1-logcount	805	805	+0.00
+  prim1-lsh	1981	1981	+0.00
+  sexp1-el-forward-word	118740	118740	+0.00
+  sexp1-el-backward-word	106834	106838	+0.00
+  sexp1-el-forward-sexp	82643	82642	-0.00
+  sexp1-el-backward-sexp	108194	108197	+0.00
+  sexp1-el-scan-lists	83243	83240	-0.00
+  sexp1-el-scan-sexps	79536	79537	+0.00
+  sexp1-el-skip-syntax-forward	10471	10473	+0.02
+  sexp1-el-skip-syntax-backward	10869	10871	+0.02
+  sexp1-el-skip-chars-forward	2628	2624	-0.15
+  sexp1-el-skip-chars-backward	2654	2658	+0.15
+  sexp1-el-forward-comment	52164	52164	+0.00
+  sexp1-tx-forward-word	14199	14193	-0.04
+  sexp1-tx-backward-word	13087	13082	-0.04
+  sexp1-tx-forward-sexp	38601	38601	+0.00
+  sexp1-tx-backward-sexp	42704	42707	+0.01
+  sexp1-tx-scan-lists	39201	39201	+0.00
+  sexp1-tx-scan-sexps	35495	35493	-0.01
+  sexp1-tx-skip-syntax-forward	5919	5920	+0.02
+  sexp1-tx-skip-syntax-backward	6067	6062	-0.08
+  sexp1-tx-skip-chars-forward	2624	2626	+0.08
+  sexp1-tx-skip-chars-backward	2656	2656	+0.00
+  sexp1-tx-forward-comment	10572	10573	+0.01
+  type1-insert-fundamental	92238	92250	+0.01
+  type1-insert-elisp	414179	414197	+0.00
+  type1-kill-yank-fundamental	594153	594109	-0.01
+  type1-kill-yank-elisp	1981672	1981619	-0.00
+  hs1-hash	811	811	+0.00
+  hs1-sort	14450929	14448890	-0.01
+  hs1-lines	113085979	113086099	+0.00
+  hs1-rem	634	634	+0.00
+  valrep-init	1055523860	1055400222	-0.01
+  natentry-available	3083	3083	+0.00
+  flock-font	267319642	269262066	+0.73
+  flock-comment	70635786	70636427	+0.00
+  flock-indent	322992919	322988097	-0.00
+  flock-org	158275631	158272392	-0.00
+  intern-start	61627309	61850606	+0.36
+  intern-cold-start	17283297	17286019	+0.02
+  natcall-empty	217	217	+0.00
+  natcall-add	268	268	+0.00
+  natcall-bytecall	2630	2630	+0.00
+  natcall-nativecall	3171	3171	+0.00
+  natcall-cons	1603	1603	+0.00
+  natcall-bind	83606	83606	+0.00
+  natcall-handler	53221	53221	+0.00
+  undo2-plain	16989	16968	-0.12
+  undo2-undo	36449	36458	+0.02
+  undo2-hook	96103	96110	+0.01
+  undo2-properties	221975	221991	+0.01
+  undo2-font-lock	407923	403713	-1.03
+  call1-excursion	2012	2012	+0.00
+  call1-unwind	2199	2199	+0.00
+  call1-match-data	5808	5807	-0.02
+  call1-current-buffer	1557	1557	+0.00
+  call1-with-current-buffer	3026	3026	+0.00
+  call1-restriction	1294	1294	+0.00
+  call1-restriction-narrowed	23671	23671	+0.00
+  call1-apply	2705	2705	+0.00
+  call1-advised	7555	7556	+0.01
+  call1-mapcar	4629014	4628366	-0.01
+  call1-mapc	3351773	3352017	+0.01
+  call1-tree	7364	7364	+0.00
+  call1-advised-before	8863	8863	+0.00
+  call1-advised-after	8876	8875	-0.01
+  call1-advised-around	7202	7202	+0.00
+  call1-dolist	3240486	3241213	+0.02
+  call1-seq-do	3351855	3352220	+0.01
+  call1-cl-loop-list	4528243	4527176	-0.02
+  rxstr-match-data	2291	2291	+0.00
+  rxstr-replace-match	35000	35001	+0.00
+  natcall-varref	3971	3971	+0.00
+  natcall-symbol-value	3979	3979	+0.00
+  natcall-varset	10619	10619	+0.00
+  type1-direct-insert-fundamental	52072	52086	+0.03
+  type1-direct-insert-elisp	373660	373668	+0.00
+  jp1-num	2118858	2118764	-0.00
+  jp1-lsp	18279968	18281900	+0.01
+  jb1-num	2122960	2121794	-0.05
+  jb1-lsp	17934180	17933049	-0.01
+  js1-num	1269575	1268993	-0.05
+  js1-lsp	9393979	9397645	+0.04
+  ji1-num	1452424	1454609	+0.15
+  ji1-lsp	9057877	9061335	+0.04
+  rxscan-backward-hyphen	28794689	29064314	+0.94
+  rxscan-negated-line	31068	30924	-0.46
+  rxscan-string-suffix	5634	5668	+0.60
+  fill-region-el	200720757	200792262	+0.04
+  rx-sentence-end	9901	9901	+0.00
+  rx-ja-class	7756	7807	+0.66
+  str-mb-aref-walk	718	718	+0.00
+  fill-paragraph-ja	11362431	11363282	+0.01
+  forward-sentence	147465	147611	+0.10
+  type1-direct-delete-elisp	278972	278960	-0.00
+  type1-direct-newline-elisp	410229	410209	-0.00
+  type1-direct-newline-fundamental	92202	92255	+0.06
+  type1-direct-kill-yank-fundamental	489757	489736	-0.00
+  prin1-lsp	1866584	1866536	-0.00
+  princ-buffer	72611	72611	+0.00
+  evaltop-empty	4964	4964	+0.00
+  evaltop-push	20977	20976	-0.00
+  evaltop-while	2481	2481	+0.00
+  evaltop-string	6796	6797	+0.01
+  evaltop-hash	9024	9024	+0.00
+  evaltop-word	14151	14150	-0.01
+  evaltop-load-empty	5013	5012	-0.02
+  evaltop-load-push	10917	10918	+0.01
+  evaltop-load-while	2486	2486	+0.00
+  evaltop-load-string	6872	6871	-0.01
+  evaltop-load-hash	9114	9114	+0.00
+  evaltop-load-word	15473	15474	+0.01
+  rxcall-forward-matched	2750	2750	+0.00
+  rxcall-backward-matched	2734	2734	+0.00
+  rxcall-string-p-miss	2263	2263	+0.00
+  rxcall-looking-at-p	2574	2574	+0.00
+  rxcall-forward-symbol	7659	7622	-0.48
+  rxcall-forward-word	8608	8644	+0.42
+  rxcall-forward-kana	5532	5532	+0.00
+  rxcall-forward-japanese-word	13417	13417	+0.00
+  rxcall-forward-emoji-ascii	3874	3874	+0.00
+  rxcall-forward-emoji-word	9610	9610	+0.00
+  rxcall-replace	8035	8072	+0.46
+  replm-literal	436435	436404	-0.01
+  replm-regexp	23465	23464	-0.00
+  replm-case	493467	493510	+0.01
+  bufmodp	4685	4685	+0.00
+  flush-lines-el	370587	370668	+0.02
+  gbpos-jump	3039	3039	+0.00
+  sort-lines-el	130171	130165	-0.00
+  replace-range	25600	25604	+0.02
+  fill-paragraphs	2683581	2686502	+0.11
+  pipe-reply	387043	397655	+2.74
+  first-odd-write	5138235	5137677	-0.01
+  replace-string-in-region	10162435	10169918	+0.07
