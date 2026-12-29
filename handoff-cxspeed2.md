@@ -503,3 +503,14 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - Used `file-read`, `file-read-regexp`, and `file-replace-string`; `nested-defun-read` with a test filename that had no top-level defun returned no definition. `file-replace-string` on the whole long section failed due an exact-text mismatch; title replacement and appended evidence succeeded. No patches written.
+
+
+## `forward-char` review after goto-char
+
+- GNU owner read: `$GNU_SRC/src/cmds.c`, `Fforward_char` delegates to `move_point`. Runtime owner read: `forward-char` delegates to `nelisp--motion-forward-char`; an existing ID 67 native leaf calls `nl_buf_forward_char`.
+- `par-forward-char-speed3` passes 7/7 on the retained build. A prior in-range reuse edit was already reverted after same-binary profiles rose 385.6→388.1 Ir/op (+0.65%); GNU was 121.9 Ir/op in that test's empty-loop-subtracted bytecode driver. No `forward-char` fix is counted. Current extra zero-distance shape profiles were 383.6/386.6/388.1 for short/long/multibyte setups; they are not comparable with the earlier nonzero driver and are not used as a speed claim.
+- Totals remain 50 comparison rows / 568 outputs, 13 fixed functions, 23 left. Next: `forward-line`, reading its GNU owner and profiling the existing motion path before editing.
+
+### anvil
+
+- `defs-search`, `nested-defun-read`, `file-read`, and `file-read-regexp` were used. The row file has top-level expressions, so `nested-defun-read` correctly found no named test function; `file-read` supplied its corner cases. No tool patch needed.
