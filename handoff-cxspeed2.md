@@ -619,3 +619,9 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ## `compare-buffer-substrings` design recorded
 
 - Same 1,024-character ASCII slice comparison on a persistent buffer: 75,231.0 Ir/op. Top `m5_string_compare_range` 47,210, `nl_gb_substring` 4,566, `m5_fx_run_body` 4,010. Current package owner copies both buffer slices before string comparison. GNU `src/editfns.c` validates both ranges, maps char to byte positions once, and compares direct buffer characters. Needed native range comparator: O(min(lengths)), no temporary strings; preserve case-folding, multibyte/unibyte ordering, and GNU errors. No GNU Ir collected, no code fix. This requires a new native primitive design; next complete handoff with remaining exact blockers.
+
+## Final gate correction
+
+- Reran the requested setup after `git fetch`/checkout; setup completed. Its default Valgrind memcheck probe reports no memcheck binary, but Callgrind is installed and worked. `tier-precheck.py origin/lane/cloud-base-r188d` passed (18 callees).
+- Full gates first found the branch's two changed intentional namespace collisions: `beginning-of-line` (prelude no-movement owner plus package/stub fallbacks) and `subst-char-in-region` (prelude multibyte correctness path plus package backend). Updated the exact `pinned-collision` identities in `tools/ns-inventory-baseline.txt` with per-entry reasons, and regenerated the accepted key set with per-entry notes in `scripts/nl-ns-accepted.el`. This is a documented baseline refresh; it does not permit new definitions beyond these named layered implementations.
+- Rerun `make -s ns-gate` and `make -s ns-inventory`: pass. Full `tools/ai/preflight.sh`: all 12 gates clear. First preflight failed only those two stale collision identities; no runtime/test gate failed. `make unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, and `native-inventory` passed in the first parallel gate run.

@@ -1671,7 +1671,8 @@ pinned-collision ns-collision-divergent	and-let*	packages/emacs-lib-core/src/ema
 pinned-collision ns-collision-divergent	assoc-default	packages/emacs-lib-core/src/emacs-subr-extras.el packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el	2ae7bcb3f720
 pinned-collision ns-collision-divergent	assoc-string	packages/emacs-lib-core/src/emacs-string.el scripts/nelisp-stdlib-prelude.el	e141a64a3734
 # 2026-11-17: autoload-do-load re-pinned (839b94897348 -> a1b95fb17113): the prelude definition became a thin dispatcher over nelisp--autoload-do-load-1 so its common path is adopted as bytecode; the divergence from emacs-eval.el is unchanged in kind.
-pinned-collision ns-collision-divergent	beginning-of-line	packages/emacs-lib-core/src/emacs-line-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	fd2227b47959
+# 2026-12-26: refreshed after the prelude no-movement leaf; package and stub copies remain intentional build-stage fallbacks.
+pinned-collision ns-collision-divergent	beginning-of-line	packages/emacs-lib-core/src/emacs-line-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	e9df5e1c6b73
 pinned-collision ns-collision-divergent	bobp	packages/emacs-lib-core/src/emacs-line-builtins.el packages/emacs-lib-core/src/emacs-stub.el	497067980b3c
 pinned-collision ns-collision-divergent	bolp	packages/emacs-lib-core/src/emacs-line-builtins.el packages/emacs-lib-core/src/emacs-stub.el	1f7bd68e20f8
 pinned-collision ns-collision-divergent	boundp	packages/emacs-lib-core/src/emacs-cc-variable-alias-1.el packages/emacs-lib-core/src/emacs-parity-makunbound.el	8d72022953e0
@@ -1972,7 +1973,8 @@ pinned-collision ns-collision-divergent	string-search	lisp/nelisp-stdlib-plist-s
 pinned-collision ns-collision-divergent	string-split	packages/emacs-lib-core/src/emacs-string.el scripts/nelisp-stdlib-prelude.el	09e6a42eb2b1
 pinned-collision ns-collision-divergent	string-to-number	lisp/nelisp-stdlib-plist-str.el scripts/nelisp-stdlib-prelude.el	757ff57c3af0
 pinned-collision ns-collision-divergent	string-to-syntax	packages/emacs-lib-core/src/emacs-syntax-table.el scripts/nelisp-stdlib-prelude.el	ba327ca575b8
-pinned-collision ns-collision-divergent	subst-char-in-region	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	97afc6b1e06c
+# 2026-12-26: refreshed after the GNU-compatible equal-width multibyte substitution fix; package and prelude retain separate buffer backends.
+pinned-collision ns-collision-divergent	subst-char-in-region	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	1471355105a2
 pinned-collision ns-collision-divergent	substitute-command-keys	lisp/nelisp-substitute-command-keys.el packages/emacs-lib-core/src/emacs-mode-builtins.el	f6ede595dee6
 pinned-collision ns-collision-divergent	switch-to-buffer-preserve-window-point	packages/emacs-lib-core/src/emacs-fileio.el packages/emacs-lib-core/src/emacs-server-client-polyfills.el	8ce9a7133666
 pinned-collision ns-collision-divergent	sxhash	lisp/nelisp-stdlib.el packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	367685e5d090
