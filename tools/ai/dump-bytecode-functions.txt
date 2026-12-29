@@ -290,3 +290,5 @@ nelisp-buffer--char-boundary
 nemacs-main--setup-tty-colors
 nelisp--load-eval-source-hybrid
 recent-auto-save-p
+emacs-keymap-builtins--lower-menu-name
+emacs-keymap-builtins--undash-menu-name
