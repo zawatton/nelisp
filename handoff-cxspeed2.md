@@ -564,3 +564,12 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 - Comparison: `par-beginning-of-line-speed3` 7/7; neighbors `bolp/eolp` 7/7, `forward-char` 7/7, `count-lines` 8/8, `line-number-at-pos` 10/10.
 - Profile (persistent current buffer, point at BOL): short/long/multibyte 2,451.5/2,453.3/2,452.8→2,427.9/2,426.4/2,427.3 Ir/op (-0.96/-1.10/-1.04%); GNU short 357.0. Top three after are `wf_bytecode_w_local_cell` 302, `emacs-cc-search-1--beginning-of-line` 286, `wf_bytecode_w_varref` 254. Same-root neighbor profiles showed no increase over 0.3%; the largest rises were below +0.02%.
 - Count one additional accepted speed improvement (14 improvements total, 22 functions left), but this function remains slower than GNU by 6.8x on the measured case; more work is required for parity. Next: inspect the largest remaining instruction gap, not a new `beginning-of-line` guess.
+
+## `insert-char` candidate rejected
+
+- Compared one attempted `make-string` construction against saved baseline and GNU 31.1; `par-insert-char-speed3` is 8/8, but Callgrind candidate vs baseline was 77,963.3 vs 77,965.2 (short), 284,423.3 vs 115,612.7 (long ASCII), and 421,552.9 vs 257,211.7 (long multibyte) Ir/op. GNU measured 6,588.0 / 77,365.5 / 130,078.7. The large-shape regression fails the instruction-count goal. Reverted the source optimization; semantic unibyte truncation coverage remains in the row. No speed improvement counted. GNU `src/editfns.c` uses encoded stack-buffer chunks, so next candidate should reuse/extend a native insert-char entry rather than build an N-character Lisp string.
+- Current handoff counts: 50 compared rows / 568 equal outputs, 14 accepted speed improvements, 22 functions still left; this attempted candidate is rejected. Next: `insert-and-inherit`, beginning with owner/source and no-inherited-properties profile.
+
+### anvil
+
+- Used `nested-defun-read` and `nested-defun-replace` for the `insert-char` source, `nested-parens-check` for its row, and `anvil-golden` for the GNU oracle. `run-par-dump-rows.py` passed 8/8 with the candidate override. No tool failure requiring a patch; no anvil patch written.

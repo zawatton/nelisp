@@ -34,3 +34,10 @@
       (list zero negative (buffer-string) (point))))))
 (ic3-row "type error" (lambda () (insert-char "x" 2)))
 (ic3-row "count type error" (lambda () (insert-char ?x "2")))
+
+(ic3-row "unibyte truncation" (lambda ()
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert-char 233 3)
+    (list (buffer-string) (buffer-size) (point))))
+)
