@@ -629,13 +629,25 @@ lower case, then with their spaces as dashes (Bug#50752)."
         (emacs-keymap-builtins--lookup-menu-key keymap key accept-default found)
       found)))
 
+(defun emacs-keymap-builtins--plain-menu-item-p (item)
+  "Non-nil if ITEM of a menu key has no other spelling.
+That is, it is no symbol, or an interned one whose name is ASCII without
+capital letters and spaces."
+  (or (not (symbolp item))
+      (and (let ((case-fold-search nil))
+             (not (string-match-p "[^!-@[-~]" (symbol-name item))))
+           (eq (intern-soft (symbol-name item)) item))))
+
 (defun emacs-keymap-builtins--menu-key-symbols (key function)
-  "Return KEY with FUNCTION applied to the name of each symbol in it."
-  (vconcat (mapcar (lambda (item)
-                     (if (symbolp item)
-                         (intern (funcall function (symbol-name item)))
-                       item))
-                   key)))
+  "Return KEY with FUNCTION applied to the name of each symbol in it.
+FUNCTION changes only capital letters, spaces and non-ASCII characters."
+  (let ((new (copy-sequence key)) (i (length key)))
+    (while (> i 0)
+      (setq i (1- i))
+      (let ((item (aref key i)))
+        (unless (emacs-keymap-builtins--plain-menu-item-p item)
+          (aset new i (intern (funcall function (symbol-name item)))))))
+    new))
 
 (defun emacs-keymap-builtins--lower-menu-name (name)
   "NAME in lower case by the Unicode property `lowercase'."
@@ -650,15 +662,11 @@ lower case, then with their spaces as dashes (Bug#50752)."
   (string-replace " " "-" name))
 
 (defun emacs-keymap-builtins--plain-menu-key-p (key)
-  "Non-nil if the symbols of KEY have no other spelling.
-That is, their names are ASCII without capital letters and spaces."
-  (let ((case-fold-search nil) (i (length key)) (plain t))
+  "Non-nil if no item of KEY has another spelling."
+  (let ((i (length key)) (plain t))
     (while (and plain (> i 0))
-      (setq i (1- i))
-      (let ((item (aref key i)))
-        (when (and (symbolp item)
-                   (string-match-p "[^!-@[-~]" (symbol-name item)))
-          (setq plain nil))))
+      (setq i (1- i)
+            plain (emacs-keymap-builtins--plain-menu-item-p (aref key i))))
     plain))
 
 (defun emacs-keymap-builtins--lookup-menu-key (keymap key accept-default found)
