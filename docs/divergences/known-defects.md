@@ -343,3 +343,10 @@ text answers t to `multibyte-string-p` of its name; GNU answers nil.
 The error for a circular list carries a cons of the cycle. GNU Emacs and NeLisp
 name another cons of the same cycle in three lines of `test/par-circular-walks`;
 nothing else differs.
+
+## menu-key-uninterned-symbols
+
+A key vector with an uninterned symbol: GNU Emacs replaces it by the interned
+symbol of the same name in `define-key` and `lookup-key` (`reorder_modifiers`
+interns the name). NeLisp keeps the uninterned symbol, so a binding made with
+one is not found under the interned name. Older than r193.
