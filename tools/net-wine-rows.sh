@@ -50,6 +50,7 @@ for d in packages/emacs-lib-core/src/emacs-command-loop.el:emacs-command-loop--n
 done
 # As a fresh image does at startup (nemacs-runtime-dump-reinit).
 printf '(when (boundp (quote url-mime-encoding-string)) (setq url-mime-encoding-string (and (zlib-available-p) "gzip")))\n' >> "$work/tree.el"
+printf "(setq default-process-coding-system (cons 'utf-8-unix 'utf-8-unix))\n" >> "$work/tree.el"
 failed=0
 for name; do
   { printf '(dolist (d (directory-files "Z:%s/packages" t))\n' "$root"

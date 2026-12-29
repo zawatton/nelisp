@@ -84,6 +84,7 @@ Return the number of callbacks and whether the last one was an error."
       (progn
         ;; Descriptors and timers that are made once are not leaks.
         (par-net1--stage port "http://127.0.0.1:%d/ok" 20 nil)
+        (par-net1--stage port "https://127.0.0.1:%d/" 20 t)
         (setq census (par-net1--census))
         (dolist (stage '(("http://127.0.0.1:%d/body" 20 t)
                          ("https://127.0.0.1:%d/" 20 t)

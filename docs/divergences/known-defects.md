@@ -256,3 +256,25 @@ The tests added with r192 for hand-checked functions still differ from GNU Emacs
 ### r192-2-recorded-rows
 
 Six rows came with r192-2 which record a difference. r192 differs from GNU Emacs 31.1 in the same places in five of them; `par-cxsym1-mode-line-map` stops in its helper file on r192, so it could not be compared. `par-cxelisp2-reader-symbol-escape-eof` and 244 of the 20751 rows of `par-cxelisp2-corpus` (787 with r192): a symbol which ends in a lone backslash at the end of the text, as in `(read-from-string "foo\\")`, signals `end-of-file` in GNU and is read as a symbol here. `par-cxelisp1-dotted-call`: for a call with a dotted argument list GNU signals `invalid-function`, NeLisp `void-function`. `par-cxpkg2-float-eq`: two NaN constants are `eq` here and not in GNU. `par-cxsym1-mode-line-map`: GNU prints a doc string with two line breaks inside a byte-code object. `par-cxcmd2-bovine-grammar-mode`: `semantic/bovine/grammar` is not among the vendored libraries.
+
+### windows-network
+
+Windows x86-64 answers differently from the Linux goldens in these rows of
+`tools/net-wine-rows.sh` (GNU Emacs on Windows was not run, so what it says
+there is not measured).
+
+- AF_UNIX (`:family local`) and seqpacket sockets do not exist, so the `unix`,
+  `unix-in-use`, `unix-missing`, `unix-host`, `datagram-local` and `seqpacket*`
+  rows of `par-network-connect` and `par-net3-sockets` signal, and
+  `network-subfeatures` answers nil for the local family.
+- Name lookup is synchronous (as in GNU on Windows), so `:nowait` lookup rows
+  of `par-net3-sockets` connect or signal at once instead of failing later.
+- A datagram socket which was not bound has no local address (nil, not
+  `[0 0 0 0 0]`).
+- The resolver's texts are Windows' own: `1.2.3.4/80` says "Name or service not
+  known" rather than "Address family for hostname not supported", and
+  "localhost" gives one address, not two.
+- The first TLS connection keeps one more file descriptor (seen under Wine;
+  it is opened once, not per connection).
+- Messages use `grave' quoting, because the quote style follows what the
+  console's code page can display.

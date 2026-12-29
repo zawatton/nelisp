@@ -572,6 +572,11 @@ the Lisp watcher registry."
     (setq-default buffer-file-coding-system 'utf-8-unix)
     (setq default-process-coding-system (cons 'utf-8-unix 'utf-8-unix)
           keyboard-coding-system 'utf-8-unix))
+  ;; GNU on Windows replaces the code page coding of processes by `undecided'
+  ;; in `before-init-hook' (w32-fns.el), which sends characters as they are.
+  ;; utf-8 does that here; the bake's iso-latin-1 would lose characters.
+  (when (eq system-type 'windows-nt)
+    (setq default-process-coding-system (cons 'utf-8-unix 'utf-8-unix)))
   (when (fboundp 'nelisp--initialize-native-cache-path)
     (nelisp--initialize-native-cache-path))
   ;; files.el caches the HOME regexp in `abbreviated-home-dir' on first
