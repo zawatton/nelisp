@@ -48,3 +48,17 @@ No new native code generation and no change of the event loop's core.
   no sha1/sha2/sha3 without a helper program (GnuTLS now serves it).
 - par-cxnet1-tls, par-net1-tls-default, par-net3-tls are equal under wine.  par-net3-https
   differs in one row: no ~Accept-encoding: gzip~, as zlib needs a gzip program here.
+  (Repaired since: zlib comes from the shipped libz-1.dll.)
+
+* The monotonic clock (open, needs a full Windows build)
+- The native clock is chosen in scripts/nelisp-standalone-build.el,
+  ~nelisp-standalone--monotonic-ns-text~ (the body of ~nl_os_monotonic_ns~): the
+  ~windows-x86_64~ / ~windows-aarch64~ case is ~xor eax,eax; ret~, so it reads 0.
+- Repair: give that case a body which calls KERNEL32 through the unit's IAT thunk, as
+  ~nelisp-standalone--float-time-unit-windows-x86_64~ does for
+  ~GetSystemTimeAsFileTime~, with the new imports added to
+  ~nelisp-standalone--windows-reader-imports~ and the unit's relocations.
+- ~QueryPerformanceCounter~ with ~QueryPerformanceFrequency~ (ns = count * 10^9 /
+  frequency, multiplied in 128 bits) is preferred: sub-microsecond and what GNU on
+  Windows uses.  ~GetTickCount64~ * 10^6 is one import and simpler, but steps by
+  10-16 ms.
