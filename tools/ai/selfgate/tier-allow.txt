@@ -376,3 +376,6 @@ emacs-redisplay--margin-strings	window margin rendering, loaded from source; onl
 emacs-redisplay--may-extend-p	terminal row extension, loaded from source; runs on rebuilt rows of a buffer with properties or overlays; no native pin yet
 emacs-redisplay--window-margin-columns	window margin rendering, loaded from source; only for a window with margins; no native pin yet
 emacs-window--batch-below-menu-bar	batch menu bar geometry in window split, loaded from source; no native pin yet
+emacs-keymap-builtins--lookup-menu-key	new in r193-2; body changed after the last full build, so its native row is stale; pinned, native again with the next build; orgline-substitute +6.6 % measured in this state
+emacs-keymap-builtins--plain-menu-item-p	new in r193-2; body changed after the last full build, so its native row is stale; pinned, native again with the next build; orgline-substitute +6.6 % measured in this state
+emacs-keymap-builtins--plain-menu-key-p	new in r193-2; body changed after the last full build, so its native row is stale; pinned, native again with the next build; orgline-substitute +6.6 % measured in this state
