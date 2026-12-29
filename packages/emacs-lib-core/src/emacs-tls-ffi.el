@@ -105,10 +105,93 @@ PID detects a heap image that was saved by another process.")
 
 (defun emacs-tls-ffi--with-name (name function)
   "Call FUNCTION with the address of a temporary C string NAME."
-  (let ((owner (nl-ffi-memory-cstring name)))
-    (unwind-protect
-        (funcall function (nl-ffi-memory-address owner))
-      (nl-ffi-memory-release owner))))
+  (if (eq system-type 'windows-nt)
+      (nelisp-net--with-cstring name function)
+    (let ((owner (nl-ffi-memory-cstring name)))
+      (unwind-protect
+          (funcall function (nl-ffi-memory-address owner))
+        (nl-ffi-memory-release owner)))))
+
+
+(defun emacs-tls-ffi--unix-open ()
+  "Return the dlopen handle of GnuTLS, or nil."
+  (let ((names emacs-tls-ffi-library-names) (handle 0))
+    (while (and names (eql handle 0))
+      (setq handle
+            (condition-case nil
+                (emacs-tls-ffi--with-name
+                 (car names)
+                 ;; RTLD_NOW, local scope.
+                 (lambda (name) (or (nl-ffi-call "dlopen" name 2) 0)))
+              (nelisp-unsupported-primitive 0)))
+      (setq names (cdr names)))
+    (and (not (eql handle 0)) handle)))
+
+(defvar emacs-tls-ffi--problem nil
+  "Why GnuTLS could not be opened, or nil.")
+
+(defconst emacs-tls-ffi--windows-files
+  '("libwinpthread-1.dll" "libz-1.dll" "libzstd.dll" "libbrotlicommon.dll"
+    "libbrotlidec.dll" "libbrotlienc.dll" "libgmp-10.dll" "libnettle-9.dll"
+    "libhogweed-7.dll" "libtasn1-6.dll" "libffi-8.dll" "libiconv-2.dll"
+    "libintl-8.dll" "libunistring-5.dll" "libidn2-0.dll" "libp11-kit-0.dll"
+    "libgnutls-30.dll")
+  "The DLLs of GnuTLS on Windows, each after those it imports.")
+(defun emacs-tls-ffi--windows-symbol (module name)
+  "Return the address of NAME in the Windows MODULE, or 0."
+  (or (emacs-tls-ffi--with-name
+       name (lambda (string) (nl-ffi-call "GetProcAddress" module string)))
+      0))
+
+(defun emacs-tls-ffi--windows-load (file &optional flags)
+  "Load the DLL FILE with the LoadLibraryExW FLAGS.  Return its module or 0.
+FLAGS defaults to 0x900: what FILE imports is looked for beside it and in
+the system directory only, so nothing on the search path can stand in."
+  (let* ((wide (lambda (string)
+                 (concat (encode-coding-string string 'utf-16le)
+                         (unibyte-string 0))))
+         (kernel (emacs-tls-ffi--with-name
+                  (funcall wide "kernel32.dll")
+                  (lambda (name) (nl-ffi-call "GetModuleHandleW" name))))
+         (load (emacs-tls-ffi--windows-symbol kernel "LoadLibraryExW")))
+    (emacs-tls-ffi--with-name
+     (funcall wide (subst-char-in-string ?/ ?\\ file))
+     (lambda (name)
+       (ptr-call load name 0 (or flags #x900) 0 0 0)))))
+
+
+(defun emacs-tls-ffi--windows-open ()
+  "Return the list of modules which hold what TLS calls, or nil.
+The DLLs come from the directory NELISP_GNUTLS_DIR, else from the one of
+the running executable; the search path is never used for GnuTLS.  They
+are loaded in the order of their imports, so that the first one which is
+missing or damaged is the one named."
+  (require 'nelisp-process-adapter)
+  (let ((directory (expand-file-name
+                    (or (getenv "NELISP_GNUTLS_DIR") invocation-directory)))
+        (files emacs-tls-ffi--windows-files)
+        (module 0) (ffi nil) (problem nil))
+    (while (and files (not problem))
+      (let ((file (expand-file-name (car files) directory)))
+        (if (not (file-exists-p file))
+            (setq problem (concat file " not found"))
+          (setq module (emacs-tls-ffi--windows-load file))
+          (cond ((eql module 0)
+                 (setq problem (concat file " could not be loaded")))
+                ((equal (car files) "libffi-8.dll") (setq ffi module)))))
+      (setq files (cdr files)))
+    (if (not problem)
+        (progn
+          (setq emacs-tls-ffi--problem nil)
+          ;; GnuTLS is the last one; 0x800 is the system directory only.
+          (delq 0 (list module ffi
+                        (emacs-tls-ffi--windows-load "msvcrt.dll" #x800))))
+      (unless (equal problem emacs-tls-ffi--problem)
+        (setq emacs-tls-ffi--problem problem)
+        (message "GnuTLS not available: %s" problem))
+      nil)))
+
+
 
 (defun emacs-tls-ffi-library ()
   "Open GnuTLS if necessary.  Return the library vector, or nil."
@@ -118,21 +201,15 @@ PID detects a heap image that was saved by another process.")
     (setq emacs-tls-ffi--library nil)
     (when (and (fboundp 'nl-ffi-call) (fboundp 'ptr-call)
                (fboundp 'ptr-read-bytes) (fboundp 'nelisp-portable-syscall)
-               (eq system-type 'gnu/linux)
+               (memq system-type '(gnu/linux windows-nt))
                (string-match-p "\\`x86_64" system-configuration))
-      (let ((names emacs-tls-ffi-library-names) (handle 0))
-        (while (and names (eql handle 0))
-          (setq handle
-                (condition-case nil
-                    (emacs-tls-ffi--with-name
-                     (car names)
-                     ;; RTLD_NOW, local scope.
-                     (lambda (name) (or (nl-ffi-call "dlopen" name 2) 0)))
-                  (nelisp-unsupported-primitive 0)))
-          (setq names (cdr names)))
-        (unless (eql handle 0)
+      (let ((handle (if (eq system-type 'windows-nt)
+                        (emacs-tls-ffi--windows-open)
+                      (emacs-tls-ffi--unix-open))))
+        (when handle
           (setq emacs-tls-ffi--library
-                (vector (emacs-pid) handle (make-hash-table :test 'equal))))))))
+                (vector (emacs-pid) handle
+                        (make-hash-table :test 'equal))))))))
 
 (defun emacs-tls-ffi-available-p ()
   "Non-nil when GnuTLS can be used; opens the library."
@@ -142,12 +219,23 @@ PID detects a heap image that was saved by another process.")
   "Return the address of C symbol NAME in GnuTLS or its dependencies.
 Zero when it does not exist."
   (let ((library (emacs-tls-ffi-library)))
-    (unless library (error "GnuTLS not available"))
+    (unless library
+      (error "GnuTLS not available%s"
+             (if emacs-tls-ffi--problem
+                 (concat ": " emacs-tls-ffi--problem)
+               "")))
     (or (gethash name (aref library 2))
         (puthash name
-                 (emacs-tls-ffi--with-name
-                  name (lambda (string)
-                         (nl-ffi-call "dlsym" (aref library 1) string)))
+                 (if (eq system-type 'windows-nt)
+                     (let ((modules (aref library 1)) (address 0))
+                       (while (and modules (eql address 0))
+                         (setq address (emacs-tls-ffi--windows-symbol
+                                        (car modules) name)
+                               modules (cdr modules)))
+                       address)
+                   (emacs-tls-ffi--with-name
+                    name (lambda (string)
+                           (nl-ffi-call "dlsym" (aref library 1) string))))
                  (aref library 2)))))
 
 (defun emacs-tls-ffi-call (name &optional a b c d e f)
@@ -181,7 +269,7 @@ Zero when it does not exist."
     (unwind-protect
         (funcall function)
       (dolist (entry emacs-tls-ffi--allocations)
-        (emacs-tls-ffi-call "explicit_bzero" (car entry) (cdr entry))
+        (emacs-tls-ffi-call "gnutls_memset" (car entry) 0 (cdr entry))
         (emacs-tls-ffi-call "free" (car entry))))))
 
 (defun emacs-tls-ffi-allocate (size)
@@ -261,7 +349,7 @@ Return the bytes it wrote, or nil on failure."
          (ptr-write-u64 values (* 8 index) argument)
          (ptr-write-u64 pointers (* 8 index) (+ values (* 8 index)))
          (setq index (1+ index)))
-       ;; 2 is FFI_UNIX64.
+       ;; 2 is FFI_UNIX64, and FFI_GNUW64 on Windows.
        (unless (eql 0 (emacs-tls-ffi-int
                        "ffi_prep_cif" cif 2 count
                        (emacs-tls-ffi-address "ffi_type_sint32") types))

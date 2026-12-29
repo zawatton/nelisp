@@ -33284,7 +33284,15 @@ output."
       out)))
 
 (unless (fboundp 'secure-hash)
-  (defun secure-hash (algorithm object &optional start end binary)
+  (defun nelisp--hash-without-helper (algorithm text)
+  "Return the hex digest ALGORITHM of TEXT from GnuTLS, or signal an error."
+  (let ((digest (and (fboundp 'gnutls-available-p) (gnutls-available-p)
+                     (gnutls-hash-digest
+                      (intern (upcase (symbol-name algorithm))) text))))
+    (unless digest (error "Hash helper unavailable: %s" algorithm))
+    (mapconcat (lambda (byte) (format "%02x" byte)) digest "")))
+
+(defun secure-hash (algorithm object &optional start end binary)
   "Return ALGORITHM's digest of string or buffer OBJECT.
 START and END select the text.  BINARY requests a unibyte digest."
   (unless (symbolp algorithm)
@@ -33315,9 +33323,11 @@ START and END select the text.  BINARY requests a unibyte digest."
                   (or (< (length text) 16384)
                       (null (nelisp--hash-program 'md5))))
              (nelisp--md5-hex text))
+            ;; No helper program (Windows): GnuTLS, when it can be used.
+            ((not (nelisp--hash-program algorithm))
+             (nelisp--hash-without-helper algorithm text))
             (t
              (let ((spec (nelisp--hash-program algorithm)))
-               (unless spec (error "Hash helper unavailable: %s" algorithm))
                (let* ((command (car spec)) (width (cdr spec))
                       (bytes text)
                       (tmp (make-temp-file "nelisp-secure-hash-")) result)

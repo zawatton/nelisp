@@ -28,6 +28,18 @@ if [ -n "${NELISP_TEST_SQLITE_DLL:-}" ]; then
   cp "$NELISP_TEST_SQLITE_DLL" "$prefix/drive_c/windows/system32/winsqlite3.dll" || exit 2
 fi
 cd "$root" || exit 2
+# The tests' servers are python3 programs of the host.
+mingw=$(command -v x86_64-w64-mingw32-gcc) &&
+  "$mingw" -municode -O1 -o "$work/python3.exe" tools/net-wine-python.c || exit 2
+# Definitions of the tree which live in the image: an older image lacks them.
+printf ';; -*- lexical-binding: t; -*-\n' > "$work/tree.el"
+for d in packages/emacs-lib-core/src/emacs-command-loop.el:emacs-command-loop--now \
+         scripts/nelisp-stdlib-prelude.el:nelisp--hash-without-helper \
+         scripts/nelisp-stdlib-prelude.el:secure-hash; do
+  "${EMACS:-emacs}" -Q --batch --eval "(with-temp-buffer
+      (insert-file-contents \"${d%:*}\") (re-search-forward \"^ *(defun ${d##*:} \")
+      (beginning-of-line) (prin1 (read (current-buffer))) (terpri))" >> "$work/tree.el" || exit 2
+done
 failed=0
 for name; do
   { printf '(dolist (d (directory-files "Z:%s/packages" t))\n' "$root"
@@ -36,7 +48,10 @@ for name; do
     for f in nelisp-process-adapter/src/nelisp-process-adapter emacs-lib-core/src/emacs-tls-ffi; do
       printf '(load "Z:%s/packages/%s.el" nil t)\n' "$root" "$f"
     done
+    printf '(load "Z:%s/tree.el" nil t)\n' "$work"
+    printf '(push "Z:%s" exec-path)\n' "$work"
     printf '(load "Z:%s/test/%s.el" nil t)\n' "$root" "$name"
+    printf '(kill-emacs 0)\n'
   } > "$work/$name.el"
   run "$bin/nelisp.exe" --cold-load-from "$bin/nemacs-win32.dump" \
       --load "Z:$work/$name.el" < /dev/null 2> "$work/$name.err" | tr -d '\r' > "$work/$name.out"

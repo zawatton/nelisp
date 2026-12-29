@@ -38,3 +38,13 @@ No new native code generation and no change of the event loop's core.
 3. TLS: ~emacs-tls-ffi.el~ stays the one owner of GnuTLS.  Only its two platform points
    differ: opening the library and looking a name up.  Sessions, verification and the
    socket transport are shared; the system trust list reads the Windows certificate store.
+
+* TLS (2026-12-29)
+- GnuTLS comes from the pinned DLLs (tools/win64/gnutls-dlls.tsv), loaded by full path in
+  import order from NELISP_GNUTLS_DIR or the executable's directory.  A missing or damaged
+  one is named in the error (tools/net-wine-dll-errors.sh).
+- Also needed: ~sleep-for~ never returned (~nelisp--monotonic-ns~ reads 0 on Windows; Lisp
+  falls back to ~float-time~, the native clock is still to be fixed), and ~secure-hash~ had
+  no sha1/sha2/sha3 without a helper program (GnuTLS now serves it).
+- par-cxnet1-tls, par-net1-tls-default, par-net3-tls are equal under wine.  par-net3-https
+  differs in one row: no ~Accept-encoding: gzip~, as zlib needs a gzip program here.
