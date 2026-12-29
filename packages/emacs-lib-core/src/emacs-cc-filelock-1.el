@@ -23,7 +23,12 @@ current buffer is not visiting a file, or is not locked.  Handles file
 system errors by calling `display-warning' and continuing as if the
 error did not occur."
     (when (and (buffer-modified-p) (stringp buffer-file-truename))
-      (unlock-file buffer-file-truename))
+      (condition-case err
+          (unlock-file buffer-file-truename)
+        (file-error
+         (display-warning '(unlock-file)
+                          (format "%s, ignored" (error-message-string err))
+                          :warning))))
     nil))
 
 (provide 'emacs-cc-filelock-1)

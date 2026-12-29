@@ -11416,7 +11416,8 @@ A lock of a dead process on this host is removed."
       nil)))
 (unless (fboundp 'unlock-file)
   (defun unlock-file (filename)
-    "Remove this process's lock on FILENAME."
+    "Remove this process's lock on FILENAME.
+File system errors are reported with `display-warning' and ignored."
     (nelisp--check-string filename)
     (let ((handler (and (fboundp 'find-file-name-handler)
                         (find-file-name-handler filename 'unlock-file))))
@@ -11425,9 +11426,15 @@ A lock of a dead process on this host is removed."
       (save-match-data
         (if handler
             (funcall handler 'unlock-file filename)
-          (let ((lfname (nelisp--lock-file-name (expand-file-name filename))))
-            (when (and lfname (eq (nelisp--lock-owner lfname) t))
-              (nelisp--syscall-path 87 lfname)))))
+          (condition-case err
+              (let ((lfname (nelisp--lock-file-name
+                             (expand-file-name filename))))
+                (when (and lfname (eq (nelisp--lock-owner lfname) t))
+                  (nelisp--syscall-path 87 lfname)))
+            (file-error
+             (display-warning '(unlock-file)
+                              (format "%s, ignored" (error-message-string err))
+                              :warning)))))
       nil)))
 (unless (fboundp 'file-locked-p)
   (defun file-locked-p (filename)
