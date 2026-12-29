@@ -342,7 +342,9 @@
 # gnutls-peer-status, libgnutls-version, ...) count as violations; the one earlier violation,
 # emacs-cc-gnutls-1--processp, is gone.  GNU owns these names, so they cannot be renamed.
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
-ns-collision 563
+# 2026-12-29 r193-2 repair: 563 -> 564, the two copies of nelisp--coding-region-emit are now alike (moved here from
+# ns-collision-divergent).
+ns-collision 564
 ns-collision 571
 # 354 -> 344 on 2026-11-05 (cl-gnu P3): native pcase deleted; GNU pcase.el is the only pcase.
 # Removed only the 10 pinned rows for pcase-defmacro, pcase, pcase--flip and nelisp-pcase--*.
@@ -1218,7 +1220,10 @@ ns-prefix-violation 2499
 # 2026-12-29 r192-2: ns-private-escape 3768 -> 3783: the restore pass of the image proves its path handlers with the
 # native kernel's private helpers, the image preload installs the Font Lock flush shortcut and the macroexpander
 # shortcuts of emacs-lib-core, and the raw file reader uses the private system call wrappers (spdA, spdB).
-ns-private-escape 3783
+# 2026-12-29 r193-2 repair: 3783 -> 3801, references of the C replacements and terminal repairs taken over from the lanes:
+# buffer-swap-text (buffer record, marks, save ticks, multibyte flag, interval tree iterator), the command loop helpers used by
+# the builtins and read-char, the overlay builders, window margins, the environment lookup at tty start, current-buffer readers.
+ns-private-escape 3801
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
 # 2026-12-26 (net3): 4727 -> 4728: the pipe-process constructor numbers a taken
 # name with `emacs-process--unique-name', as subprocesses do.
