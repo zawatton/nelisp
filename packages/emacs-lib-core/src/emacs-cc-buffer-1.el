@@ -72,14 +72,14 @@ and modification state."
 (defun emacs-cc-buffer-1--adopt-text (buffer)
   "Make the markers and overlays in BUFFER's record belong to BUFFER."
   (when (nelisp-buffer-markers buffer)
-    (maphash (lambda (marker _) (setf (nelisp-marker-buffer marker) buffer))
+    (maphash (lambda (marker _) (aset marker 1 buffer))
              (nelisp-buffer-markers buffer)))
   (when (nelisp-buffer-overlays buffer)
     (let ((it (nelisp-itree--iter-start (nelisp-buffer-overlays buffer)
                                         -1 most-positive-fixnum 1))
           node)
       (while (setq node (nelisp-itree--iter-next it))
-        (setf (nelisp-ov--buffer (aref node 0)) buffer)))))
+        (aset (aref node 0) 2 buffer)))))
 
 (unless (fboundp 'buffer-swap-text)
   (defun buffer-swap-text (buffer)
