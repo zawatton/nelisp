@@ -573,3 +573,12 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - Used `nested-defun-read` and `nested-defun-replace` for the `insert-char` source, `nested-parens-check` for its row, and `anvil-golden` for the GNU oracle. `run-par-dump-rows.py` passed 8/8 with the candidate override. No tool failure requiring a patch; no anvil patch written.
+
+## `insert-and-inherit` empty-property guard rejected
+
+- Tried skipping the source per-character property walk when inherited properties are nil. The comparison row passed 7/7, but persistent-buffer 4,096-ASCII pair profiling was 102,819.2 Ir/op before vs 102,845.5 after (noise-level worse); dominant cost is insertion units, not the property walk. Source edit reverted. No GNU instruction figure was taken for this no-gain candidate; this does not satisfy the speed objective. Design if revisited: batch insertion through a native entry while preserving sticky-property decisions. Next: `subst-char-in-region`, find active owner and measure its actual native profile first.
+- Counts remain 50 compared rows / 568 equal outputs / 14 accepted speed improvements / 22 left.
+
+### anvil
+
+- `defs-search`, `nested-defun-read`, and `file-replace-string` found/tested the actual `insert-and-inherit` owner and made the temporary guard. `nested-parens-check` was invoked with an unsupported `name` field once; rerun with only `file` passed. No Anvil patch written.
