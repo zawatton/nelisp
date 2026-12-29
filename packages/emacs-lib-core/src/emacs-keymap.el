@@ -1268,6 +1268,7 @@ the current buffer; it is only consulted when the 9 段 flag is on."
          object)))
 
 (defvar nelisp--current-buffer)
+(defvar char-property-alias-alist)
 (declare-function nelisp-buffer-overlays "ext:nelisp-stdlib-prelude" (buffer))
 (declare-function nelisp-ov--native-properties-empty-p
                   "ext:nelisp-stdlib-prelude" (buffer))
@@ -1294,11 +1295,30 @@ stickiness at POINT; narrowing is ignored."
 
 (defun emacs-keymap--property-map-at (point property)
   "Return the keymap in PROPERTY at POINT of the widened buffer, or nil."
-  (when (<= (point-min) point (point-max))
+  (when (and (<= (point-min) point (point-max))
+             ;; Without overlays only the two characters around POINT can
+             ;; give the property: look at their plists first, the lookup
+             ;; by name costs much more.
+             (not (and (fboundp 'nelisp-ov--native-properties-empty-p)
+                       nelisp--current-buffer
+                       (not default-text-properties)
+                       (not char-property-alias-alist)
+                       (not (nelisp-buffer-overlays nelisp--current-buffer))
+                       (emacs-keymap--plist-without-p
+                        (text-properties-at point) property)
+                       (or (= point (point-min))
+                           (emacs-keymap--plist-without-p
+                            (text-properties-at (1- point)) property)))))
     (emacs-keymap--get-keymap
      (or (get-char-property point property)
          (and (fboundp 'get-pos-property)
               (get-pos-property point property))))))
+
+(defun emacs-keymap--plist-without-p (plist property)
+  "Non-nil if PLIST cannot give PROPERTY, by itself or by a category."
+  (not (and plist
+            (or (plist-member plist property)
+                (plist-member plist 'category)))))
 
 (defun emacs-keymap-active-maps-at (&optional position)
   "Return active maps for POSITION, including its keymap properties.
