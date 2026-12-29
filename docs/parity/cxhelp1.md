@@ -39,6 +39,6 @@ These groups classify the 171 unequal census cases by the first differing help-t
 
 ## Evidence and status
 
-The 400-case raw sweep is `test/cxhelp1-census-sweep.el` and the GNU output is `test/cxhelp1-census-sweep.gnu`. Cases serialize full captured help state as base64 rows. Text path/address redaction remaps property and button offsets; two GNU runs were byte-identical. The dedicated row helper is `test/cxhelp1-help-snapshot.el`; 18/18 dedicated rows pass the selfgate. Dedicated selfgate rows: `test/par-cxhelp1-menu.el`, `test/par-cxhelp1-source.el`.
+The 400-case raw sweep (`test/cxhelp1-census-sweep.el`) was taken out: its golden came from a GNU without native compilation, and no gate ran it. It is in the history before this line changed.
 
 Remaining requested command families are not yet measured or fixed. The dynamic build succeeded, but its binary rejected the old runtime dump format. The prescribed runtime with changed Lisp sources was used for comparisons. ERT execution through anvil failed because the GNU Emacs subprocess cannot load runtime-only `nelisp-emacs`; this test setup needs a runtime-specific invocation before its result can be claimed.
