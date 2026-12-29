@@ -2558,7 +2558,7 @@ Ready fds wake immediately."
                           maximum))
                (timer-delay
                 (and (not no-timers) (fboundp 'emacs-timer-next-delay)
-                     (emacs-timer-next-delay maximum)))
+                     (emacs-timer-next-delay maximum noninteractive)))
                (process-source
                 (or (and (fboundp 'emacs-process--native-live-processes)
                          (emacs-process--native-live-processes))
