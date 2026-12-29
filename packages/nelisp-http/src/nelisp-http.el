@@ -1205,7 +1205,7 @@ Returns (:status INT :headers ALIST :body STRING :cached BOOL)."
           response)))))
 
 (cl-defun nelisp-http-get (url &key headers timeout cache-ttl auth)
-  "Fetch URL through GNU URL and return text body.
+  "Fetch URL through the Doc 44 curl bridge and return text body.
 
 Returns (:status INT :headers ALIST :body STRING :cached BOOL)."
   (let* ((resp (nelisp-http-get-binary
