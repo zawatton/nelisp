@@ -1075,3 +1075,6 @@ emacs-cc-process-1--ipv4
 emacs-keymap-builtins--lookup-menu-key
 files--modified-kind
 emacs-fileio--kill-modified-p
+emacs-keymap-builtins--lookup-key-1
+emacs-keymap-builtins--lookup-key
+emacs-keymap-builtins--lookup-menu-key
