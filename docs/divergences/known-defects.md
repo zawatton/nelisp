@@ -282,3 +282,7 @@ GNU Emacs 31.1 sets `deactivate-mark` on every buffer modification (`prepare_to_
 ### mode-buffer-local-fontifier-variables
 
 The font-lock region shortcut (`emacs-font-lock-builtins.el`) makes `font-lock-fontify-syntactically-function` and `font-lock-fontify-region-function` buffer-local in modes where GNU Emacs 31.1 keeps them global, so `buffer-local-variables` lists them (row `par-cxkeys1-modes`). Keeping them global meant switching the shortcut off, which was rejected. The same row also misses `deactivate-mark` in buffers edited during mode setup (see `text-change-deactivate-mark`).
+
+### r193-recorded-rows
+
+Rows that came with r193 and still differ from GNU Emacs 31.1. They compare whole help buffers, keymaps and mode set-ups: `par-cxhelp1-apropos`, `par-cxhelp1-back`, `par-cxhelp1-bindings`, `par-cxhelp1-key`, `par-cxhelp1-mode`, `par-cxhelp1-source`, `par-cxhelp1-source-map`, `par-cxhelp1-symbol`, `par-cxkeys1-maps`, `par-cxkeys1-modes`, `par-cxkeys1-textedit`. Known causes: the help text names GNU's natively compiled functions as such, `text-change-deactivate-mark` and `mode-buffer-local-fontifier-variables` above, and properties of single menu entries. The remaining lines are not analysed.
