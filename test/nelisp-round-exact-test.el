@@ -21,8 +21,9 @@
                               "scripts/nelisp-stdlib-prelude.el" "round"))))
     (setcar (cdr form) 'nelisp-test--round)
     ;; Helpers: floor-div from the prelude, plus guard stubs.
-    (eval (nelisp-round-test--extract "scripts/nelisp-stdlib-prelude.el"
-                                      "nelisp--int-floor-div") t)
+    (dolist (name '("nelisp--int-floor-div" "nelisp--exact-quotient"))
+      (eval (nelisp-round-test--extract "scripts/nelisp-stdlib-prelude.el" name)
+            t))
     (unless (fboundp 'nelisp--check-number)
       (defalias 'nelisp--check-number
         (lambda (x) (unless (numberp x) (signal 'wrong-type-argument (list 'numberp x))) x)))
