@@ -73868,11 +73868,11 @@ correctly."
                                 ;; (3edc5b180).
                                 (sexp-write-str-lit src "(signal 'file-missing (list \"Cannot open load file\" \"No such file or directory\" (car nelisp-standalone-argv)))")
                               (if (= (nl_cli_read_cap_hit_p n) 1)
-                           ;; `fbuf' is full, so FILE may be longer: read
-                           ;; all of it instead of running a cut program.
-                           (if (= (nl_cli_read_whole_file path src) 1)
-                               0
-                             (sexp-write-str-lit src "(signal 'nelisp-file-too-large (list (car nelisp-standalone-argv)))"))
+                                  ;; `fbuf' is full, so FILE may be longer: read
+                                  ;; all of it instead of running a cut program.
+                                  (if (= (nl_cli_read_whole_file path src) 1)
+                                      0
+                                    (sexp-write-str-lit src "(signal 'nelisp-file-too-large (list (car nelisp-standalone-argv)))"))
 	                        (nl_alloc_str fbuf n src))))))))))))
            ;; --- reader path (M8): read+eval EVERY top-level form, keep the last
            ;; value.  parse_one advances the shared cursor; it returns 1 per form
