@@ -639,9 +639,7 @@ lower case, then with their spaces as dashes (Bug#50752)."
 
 (defun emacs-keymap-builtins--lower-menu-name (name)
   "NAME in lower case by the Unicode property `lowercase'."
-  (if (or (not (multibyte-string-p name))
-          ;; ASCII under the usual case table: `downcase' is the same.
-          (and (= (string-bytes name) (length name)) (eq (downcase ?I) ?i)))
+  (if (not (multibyte-string-p name))
       (downcase name)
     (concat (mapcar (lambda (char)
                       (or (get-char-code-property char 'lowercase) char))
@@ -655,15 +653,19 @@ lower case, then with their spaces as dashes (Bug#50752)."
   "Look up the menu KEY in KEYMAP by its older spellings, else return FOUND.
 keymap.c Flookup_key: first by the Unicode lower case, then by that of the
 current case table; Turkish downcases `I' differently."
-  (let ((folds '(emacs-keymap-builtins--lower-menu-name downcase))
-        ;; (SPELLING . RESULT), so that no spelling is looked up twice.
+  (let (;; (SPELLING . RESULT), so that no spelling is looked up twice.
         (tried (list (cons key found)))
-        (spaced nil) (i (length key)) done)
+        (folds nil) (spaced nil) (ascii t) (i (length key)) done)
     (while (> i 0)
       (setq i (1- i))
       (let ((item (aref key i)))
-        (when (and (symbolp item) (string-search " " (symbol-name item)))
-          (setq spaced t))))
+        (when (symbolp item)
+          (let ((name (symbol-name item)))
+            (when (string-search " " name) (setq spaced t))
+            (unless (= (string-bytes name) (length name)) (setq ascii nil))))))
+    ;; For ASCII names both foldings are `downcase' under the usual table.
+    (setq folds (if (and ascii (eq (downcase ?I) ?i)) '(downcase)
+                  '(emacs-keymap-builtins--lower-menu-name downcase)))
     (while (and folds (not done))
       (let* ((candidate (emacs-keymap-builtins--menu-key-symbols
                          key (pop folds)))
