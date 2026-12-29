@@ -368,3 +368,11 @@ emacs-cc-read-character-1--ascii-event	deleted; read-char uses emacs-command-loo
 emacs-command-loop--mouse-area-position	deleted; folded into the event reduction of read-key-sequence
 emacs-command-loop--translate-keys	deleted; emacs-command-loop--scan-translations applies GNU's translation maps
 nelisp--lock-attacker	filelock.c's owner description now comes with nelisp--lock-owner's cons answer; only lock-file used it
+emacs-redisplay--extend-face	terminal row extension, loaded from source; runs on rebuilt rows of a buffer with properties or overlays; no native pin yet
+emacs-redisplay--extend-rows	terminal row extension, loaded from source; runs on rebuilt rows of a buffer with properties or overlays; no native pin yet
+emacs-redisplay--margin-glyphs	window margin rendering, loaded from source; only for a window with margins; no native pin yet
+emacs-redisplay--margin-rows	window margin rendering, loaded from source; only for a window with margins; no native pin yet
+emacs-redisplay--margin-strings	window margin rendering, loaded from source; only for a window with margins; no native pin yet
+emacs-redisplay--may-extend-p	terminal row extension, loaded from source; runs on rebuilt rows of a buffer with properties or overlays; no native pin yet
+emacs-redisplay--window-margin-columns	window margin rendering, loaded from source; only for a window with margins; no native pin yet
+emacs-window--batch-below-menu-bar	batch menu bar geometry in window split, loaded from source; no native pin yet
