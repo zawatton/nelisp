@@ -556,3 +556,11 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - `defs-search` and `nested-defun-read` found the active `emacs-cc-search-1--beginning-of-line` owner and native `nl_gm_line` helper. `nested-defun-replace`, `nested-parens-check`, and `tools/regen-native-pins.sh` were used. No Anvil patch written.
+
+
+## `beginning-of-line` result
+
+- Build and matching dump completed after 25m; first dump bake hit its 300s timeout, and a second bake produced `/tmp/bol-after.dump`, validated by the row runner.
+- Comparison: `par-beginning-of-line-speed3` 7/7; neighbors `bolp/eolp` 7/7, `forward-char` 7/7, `count-lines` 8/8, `line-number-at-pos` 10/10.
+- Profile (persistent current buffer, point at BOL): short/long/multibyte 2,451.5/2,453.3/2,452.8→2,427.9/2,426.4/2,427.3 Ir/op (-0.96/-1.10/-1.04%); GNU short 357.0. Top three after are `wf_bytecode_w_local_cell` 302, `emacs-cc-search-1--beginning-of-line` 286, `wf_bytecode_w_varref` 254. Same-root neighbor profiles showed no increase over 0.3%; the largest rises were below +0.02%.
+- Count one additional accepted speed improvement (14 improvements total, 22 functions left), but this function remains slower than GNU by 6.8x on the measured case; more work is required for parity. Next: inspect the largest remaining instruction gap, not a new `beginning-of-line` guess.
