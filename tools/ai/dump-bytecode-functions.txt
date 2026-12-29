@@ -283,3 +283,9 @@ nelisp-nadvice-substrate--stage-cl-macs
 nelisp-nadvice-substrate--stage-classes
 nelisp-nadvice-substrate--stage-forms
 nemacs-main--handle-hangup
+emacs-cc-buffer-1--adopt-text
+emacs-cc-indent-1--compute-motion
+emacs-command-loop--interactive-arguments
+emacs-keymap--property-map
+nelisp-buffer--char-boundary
+nemacs-main--setup-tty-colors
