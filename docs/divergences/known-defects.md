@@ -270,3 +270,7 @@ The tests added with r192 for hand-checked functions still differ from GNU Emacs
 ### r192-2-recorded-rows
 
 Six rows came with r192-2 which record a difference. r192 differs from GNU Emacs 31.1 in the same places in five of them; `par-cxsym1-mode-line-map` stops in its helper file on r192, so it could not be compared. `par-cxelisp2-reader-symbol-escape-eof` and 244 of the 20751 rows of `par-cxelisp2-corpus` (787 with r192): a symbol which ends in a lone backslash at the end of the text, as in `(read-from-string "foo\\")`, signals `end-of-file` in GNU and is read as a symbol here. `par-cxelisp1-dotted-call`: for a call with a dotted argument list GNU signals `invalid-function`, NeLisp `void-function`. `par-cxpkg2-float-eq`: two NaN constants are `eq` here and not in GNU. `par-cxsym1-mode-line-map`: GNU prints a doc string with two line breaks inside a byte-code object. `par-cxcmd2-bovine-grammar-mode`: `semantic/bovine/grammar` is not among the vendored libraries.
+
+### program-file-4mib-limit
+
+A program file given to the reader on its command line is cut at 4,194,304 bytes without a message; what is left ends inside a form and signals `invalid-read-syntax`, or runs only in part. The option `--load` refuses such a file with `nelisp-file-too-large`.

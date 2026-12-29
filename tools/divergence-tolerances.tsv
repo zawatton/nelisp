@@ -371,7 +371,6 @@ fuzz-disagreement/file-modes-number-to-symbolic	known-defect	bench/census/diverg
 fuzz-disagreement/file-modes-rights-to-number	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/file-modes-symbolic-to-number	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/file-name-all-completions	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/file-name-base	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/file-name-completion	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/file-name-history--add	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/file-name-non-special	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline

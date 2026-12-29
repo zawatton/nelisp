@@ -180,6 +180,8 @@ and splitting it on the POSIX separator measures the split, not the probe."
           (nelisp-xfnd-test--with-path directory 'gnu/linux ":"
             (should (null (funcall find "hasher"))))
           (set-file-modes plain #o755)
+          ;; A Windows host has no execute bit to set.
+          (skip-unless (file-executable-p plain))
           (nelisp-xfnd-test--with-path directory 'gnu/linux ":"
             (should (equal plain (funcall find "hasher")))
             (should (null (funcall find "absent"))))

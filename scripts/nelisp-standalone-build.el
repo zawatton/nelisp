@@ -84444,6 +84444,9 @@ so the check has to run there, which means loading the assembler as source."
         (progn
           (with-temp-file tmp
             (insert (nelisp-standalone--prelude-source-with-list-accessors))
+            ;; The reader cuts a program file at 4 MiB (known-defects.md,
+            ;; program-file-4mib-limit); the comments are not needed here.
+            (flush-lines "^[ \t]*;" (point-min) (point-max))
             (goto-char (point-max))
             (insert-file-contents
              (expand-file-name "lisp/nelisp-asm-arm64.el" root))
