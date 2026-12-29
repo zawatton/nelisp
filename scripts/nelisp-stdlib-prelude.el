@@ -30637,7 +30637,7 @@ nil when both are integers already or one is not finite."
         (nelisp--check-number div)
         (when (= div 0) (signal 'arith-error nil))
         (let ((exact (and (or (floatp x) (floatp div))
-                     (nelisp--exact-quotient x div))))
+                          (nelisp--exact-quotient x div))))
           (when exact (setq x (car exact) div (cdr exact)))))
       (cond
        ((null div) (nelisp--native-floor x))
@@ -30656,7 +30656,7 @@ A half is rounded to the even neighbour, as in Emacs."
     (nelisp--check-number div)
     (when (= div 0) (signal 'arith-error nil))
     (let ((exact (and (or (floatp x) (floatp div))
-                 (nelisp--exact-quotient x div))))
+                      (nelisp--exact-quotient x div))))
       (when exact (setq x (car exact) div (cdr exact)))))
   (if (and div (integerp x) (integerp div))
       ;; Exact integer path: floor quotient, remainder has the sign of DIV.
@@ -30686,7 +30686,7 @@ A half is rounded to the even neighbour, as in Emacs."
         (nelisp--check-number div)
         (when (= div 0) (signal 'arith-error nil))
         (let ((exact (and (or (floatp x) (floatp div))
-                     (nelisp--exact-quotient x div))))
+                          (nelisp--exact-quotient x div))))
           (when exact (setq x (car exact) div (cdr exact)))))
       (cond
        ((null div) (nelisp--native-ceiling x))
@@ -30704,7 +30704,7 @@ A half is rounded to the even neighbour, as in Emacs."
         (nelisp--check-number div)
         (when (= div 0) (signal 'arith-error nil))
         (let ((exact (and (or (floatp x) (floatp div))
-                     (nelisp--exact-quotient x div))))
+                          (nelisp--exact-quotient x div))))
           (when exact (setq x (car exact) div (cdr exact)))))
       (cond
        ((null div) (nelisp--native-truncate x))
