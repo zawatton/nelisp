@@ -12308,15 +12308,22 @@ exact, Emacs-31.1-verified DESTINATION contract."
         (goto-char pos)))
     (length converted))
    (t
-    (let* ((saved-point (copy-marker (point) (>= (point) end)))
+    ;; A unibyte buffer gets the bytes of the internal representation.
+    ;; Point and mark outside the region stay at their text (coding.c).
+    (let* ((text (if (nelisp--buffer-multibyte-p nelisp--current-buffer)
+                     converted
+                   (string-as-unibyte converted)))
+           (from (min start end))
+           (to (max start end))
+           (saved-point (copy-marker (point) (>= (point) to)))
            (saved-mark (and (mark t)
-                            (copy-marker (mark t) (>= (mark t) end))))
+                            (copy-marker (mark t) (>= (mark t) to))))
            (saved-mark-active mark-active))
       (unwind-protect
           (progn
-            (delete-region start end)
-            (goto-char start)
-            (insert converted)
+            (delete-region from to)
+            (goto-char from)
+            (insert text)
             (goto-char saved-point)
             (when saved-mark (set-mark saved-mark))
             (setq mark-active saved-mark-active)
