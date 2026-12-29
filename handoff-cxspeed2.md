@@ -489,3 +489,4 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - Source reads and edits used nested-defun-read, nested-defun-replace, file-replace-string, nested-parens-check, and defs-references. anvil-affected missed the native change, so comparison rows were run explicitly. file-replace-string was also used to revert the shared-dispatch experiment after its measured neighboring regression. No Anvil patch was written.
+- Environment recovery: the old same-root baseline log stops during boot-image preparation; it has no build digest, binary-installed line, or runtime dump, so the baseline did not complete. The refreshed executor now runs the requested setup and is on cloud/cxspeed2. Restart the forced first-change build, then bake and compare the neighboring leaf rows. No claim that the 0.3% limit passes yet.
