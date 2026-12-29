@@ -4172,22 +4172,22 @@ With HIDE, the end of the row is hidden, so its text is longer than its glyphs."
               with fold = (and hide (car (overlays-in start end)))
               for point from start below end do
               (ert-info ((format "point %d" point))
-                (should
-                 (equal (cons 1 (or (cl-position-if
-                                     (lambda (glyph)
-                                       (let ((position
-                                              (and glyph
-                                                   (emacs-redisplay--effective-buf-pos
-                                                    row glyph))))
-                                         (and position
-                                              (>= position
-                                                  (if (and fold
-                                                           (< point (overlay-end fold)))
-                                                      (min point (overlay-start fold))
-                                                    point)))))
-                                     vec)
-                                    used))
-                        (emacs-redisplay--cursor-for-point matrix point)))))))
+                        (should
+                         (equal (cons 1 (or (cl-position-if
+                                             (lambda (glyph)
+                                               (let ((position
+                                                      (and glyph
+                                                           (emacs-redisplay--effective-buf-pos
+                                                            row glyph))))
+                                                 (and position
+                                                      (>= position
+                                                          (if (and fold
+                                                                   (< point (overlay-end fold)))
+                                                              (min point (overlay-start fold))
+                                                            point)))))
+                                             vec)
+                                            used))
+                                (emacs-redisplay--cursor-for-point matrix point)))))))
        (kill-buffer b)))))
 
 (defun gui-incremental--font-lock-rows (edits fresh)

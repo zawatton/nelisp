@@ -799,7 +799,7 @@ The backend SGR layer dispatches on the descriptor shape."
     (when (and (emacs-redisplay--gnu-color-frame-p frame)
                (fboundp 'face-attribute))
       (dolist (attr '(:foreground :background :weight :slant :underline
-                      :overline :strike-through :inverse-video :box :family))
+                                  :overline :strike-through :inverse-video :box :family))
         (let ((value (condition-case nil
                          (face-attribute sym attr frame nil)
                        (error 'unspecified))))
@@ -807,8 +807,8 @@ The backend SGR layer dispatches on the descriptor shape."
                       (and (memq attr '(:foreground :background)) (null value)))
             (setq attrs (plist-put attrs attr value))))))
     (let ((defaults
-        (when (and (emacs-redisplay--gnu-color-frame-p frame)
-                   (fboundp 'face-default-spec)
+           (when (and (emacs-redisplay--gnu-color-frame-p frame)
+                      (fboundp 'face-default-spec)
                       (fboundp 'face-spec-choose))
              (condition-case nil
                  (let ((spec (face-default-spec sym)))
@@ -9865,267 +9865,267 @@ tokenized again rather than spliced."
     (buffer window matrix old-fp new-fp width height)
   "Update one visible row after a printable single-character insertion."
   (let ((silent nil) (overlay-range nil))
-  (when (and (emacs-redisplay--standard-buffer-p buffer)
-             old-fp new-fp (> (length old-fp) 39)
-             (= (length old-fp) (length new-fp))
-             (eq (aref old-fp 0) buffer)
-             (eq window (emacs-window-selected-window))
-             (eq buffer (emacs-window-window-buffer window))
-             (= 1 (- (aref new-fp 1) (aref old-fp 1)))
-             (= 1 (- (aref new-fp 2) (aref old-fp 2)))
-             (= 1 (- (aref new-fp 4) (aref old-fp 4)))
-             (integerp (aref old-fp 5)) (integerp (aref new-fp 5))
-             (integerp (aref old-fp 39)) (integerp (aref new-fp 39))
-             (or (emacs-redisplay--visible-insert-ticks-ok-p
-                  buffer (- (aref new-fp 5) (aref old-fp 5))
-                  (- (aref new-fp 39) (aref old-fp 39)))
-                 (setq silent (emacs-redisplay--visible-insert-silent-region
-                               buffer old-fp new-fp)))
-             (or (= 1 (- (aref new-fp 7) (aref old-fp 7)))
-                 ;; The selected buffer point can advance before the window
-                 ;; record is synchronized by the command loop.  Accept that
-                 ;; one-character stale-window-point case and sync it below.
-                 (and (= (aref new-fp 7) (aref old-fp 7))
-                      (= (aref new-fp 2) (1+ (aref old-fp 2)))))
-             (= (aref old-fp 6) (aref new-fp 6))
-             (or (= (aref new-fp 2) (aref new-fp 7))
-                 (and (= (aref new-fp 7) (aref old-fp 7))
-                      (= (aref new-fp 2) (1+ (aref old-fp 2)))))
-             (or (emacs-redisplay--insert-fingerprints-equal-p old-fp new-fp)
-                 ;; Pending input-method keys shown as an overlay string.
-                 (and (> (length old-fp) 49)
-                      (emacs-redisplay--fingerprints-equal-except-indices
-                       old-fp new-fp '(1 2 4 5 7 23 39 49 51))
-                      (or (<= (length old-fp) 51)
-                          (equal (aref old-fp 51) (aref new-fp 51))
-                          (emacs-redisplay--buffer-state-modified-only-p
-                           (aref old-fp 51) (aref new-fp 51)))
-                      (setq overlay-range
-                            (emacs-redisplay--overlay-snapshot-string-change
-                             (aref old-fp 49) (aref new-fp 49) (aref old-fp 2) 1)))))
-    (let* ((old-point (aref old-fp 2))
-           (new-point (aref new-fp 2))
-           (inserted (with-current-buffer buffer
-                       (buffer-substring-no-properties old-point new-point)))
-           (cursor (emacs-redisplay--cursor-for-point matrix old-point))
-           (row-index (car-safe cursor))
-           (rows (emacs-redisplay-glyph-matrix-rows matrix))
-           (row (and (integerp row-index) (>= row-index 0)
-                     (< row-index (length rows)) (aref rows row-index)))
-           (row-start (and row (emacs-redisplay-glyph-row-start-pos row)))
-           (old-row-end (and row (emacs-redisplay-glyph-row-end-pos row)))
-           (new-row-end (and (integerp old-row-end) (1+ old-row-end)))
-           (simple-layout
-            (and
-                 ;; A wrapped continuation row is safe when tokenization below
-                 ;; proves the insertion still occupies exactly this rendered
-                 ;; row.  Numbered rows are rebuilt with the same local slice.
-                 (not (emacs-redisplay--ml-local 'line-prefix buffer nil))
-                 (not (emacs-redisplay--ml-local 'wrap-prefix buffer nil))
-                 (not (emacs-redisplay--right-divider-p window))
-                 (not (emacs-redisplay--window-margin-columns window))
-                 (or (not (fboundp 'window-hscroll))
-                     (zerop (emacs-redisplay--window-hscroll window)))
-                 (not (eq (emacs-redisplay--explicit-buffer-paragraph-direction buffer)
-                          'right-to-left)))))
-      (when (and (= (length inserted) 1)
-                 (emacs-redisplay--visible-insert-char-p (aref inserted 0))
-                 ;; The typed character shows.  Hidden text may follow it, as
-                 ;; at the end of a folded heading; its row ends after it.
-                 (not (emacs-redisplay--point-hidden-p buffer old-point))
-                 row (integerp row-start) (integerp old-row-end)
-                 (<= row-start old-point) (<= old-point old-row-end)
-                 (eq (emacs-redisplay-glyph-row-direction row) 'left-to-right)
-                 ;; A truncated row is rejected below whatever the new
-                 ;; tokens are; test it before tokenizing a long line.
-                 (not (emacs-redisplay-glyph-row-left-truncated-p row))
-                 (not (emacs-redisplay-glyph-row-right-truncated-p row))
-                 simple-layout
-                 ;; Changed overlay strings stay inside this row.
-                 (or (null overlay-range)
-                     (and (>= (car overlay-range) row-start)
-                          (<= (cdr overlay-range) new-row-end)))
-                 ;; A silent property change must stay inside the row that
-                 ;; is tokenized again below.
-                 (or (null silent)
-                     (and (>= (aref silent 2) row-start)
-                          (<= (aref silent 3) new-row-end)
-                          (or (emacs-redisplay--text-outside-row-unchanged-p
-                               window buffer (aref old-fp 5) row-start old-row-end)
-                              (emacs-redisplay--edit-properties-confined-p
-                               buffer matrix silent row-start new-row-end
-                               (emacs-redisplay--confinement-lines
-                                window (aref old-fp 5)))))))
-        (let* ((numbers
-                (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
-               (margin (if numbers
-                           (emacs-redisplay--line-number-columns buffer)
-                         0))
-               (reserved
-                (emacs-window-window-parameter
-                 window 'emacs-redisplay-native-body-columns-reserved))
-               (body-width
-                (max 1 (- width
-                          margin
-                          (if (and (integerp reserved) (> reserved 0)) reserved 0))))
-               ;; Only this row is drawn again.  One character more on each
-               ;; side finds the strings that end or start at its edges.  A
-               ;; folded buffer has thousands of overlays further down.
-               (overlays (emacs-redisplay--overlays-in
-                          (max (aref new-fp 3) (1- row-start))
-                          (min (aref new-fp 4) (1+ new-row-end))
-                          buffer))
-               (text (with-current-buffer buffer
-                       (buffer-substring-no-properties row-start new-row-end)))
-               ;; Glyphs of a row of its own height carry its font size.
-               (emacs-redisplay--pixel-variable-row-height-p
-                (or emacs-redisplay--pixel-variable-row-height-p
-                    (and (emacs-redisplay-glyph-row-pixel-height row) t)))
-               (emacs-redisplay--rebuild-pixel-face-cache
-                (or emacs-redisplay--rebuild-pixel-face-cache
-                    (and emacs-redisplay--pixel-variable-row-height-p
-                         (make-hash-table :test #'equal))))
-               (spliced
-                (and (null numbers) (null silent) (null overlays)
-                     (null overlay-range)
-                     (eq buffer (current-buffer))
-                     ;; Splicing builds an ASCII glyph; others are tokenized.
-                     (<= (aref inserted 0) 126)
-                     (emacs-redisplay--splice-inserted-glyph
-                      row old-point row-start new-row-end (aref inserted 0)
-                      buffer body-width)))
-               (entries
-                (if spliced
-                    (list (list spliced row-start new-row-end nil nil nil nil
-                                nil nil))
-                  (emacs-redisplay--token-rows
-                   (emacs-redisplay--display-tokens
-                    text row-start buffer overlays)
-                   row-start new-row-end body-width buffer)))
-               (_numbered
-                (when numbers
-                  (setq entries
-                        (emacs-redisplay--numbered-rows
-                         entries buffer width margin new-point))))
-               (entry (car entries))
-               (tail (cadr entries))
-               (single-row-p
-                (and entry (= (nth 1 entry) row-start)
-                     (= (nth 2 entry) new-row-end)
-                     (or (null tail)
-                         (emacs-redisplay--visible-insert-empty-tail-p
-                          tail new-row-end))
-                     (not (emacs-redisplay--overlay-string-enters-row-p
-                           overlays buffer row-start old-point new-point)))))
-          (when (and single-row-p
-                     (not (nth 7 entry)) (not (nth 8 entry))
-                     (not (emacs-redisplay--contains-rtl-strong-p text))
-                     ;; Another font can draw a non-ASCII character: the row
-                     ;; keeps its height only when its tallest glyph is the
-                     ;; same and it does not become a tall row of Japanese
-                     ;; text, or the row and those below would move.
-                     (or (<= (aref inserted 0) 126)
-                         (and (equal (emacs-redisplay--glyph-vector-pixel-height
-                                      (car entry) 0)
-                                     (emacs-redisplay--glyph-vector-pixel-height
-                                      (emacs-redisplay-glyph-row-glyphs row) 0))
-                              (or (not (emacs-redisplay--tall-fallback-text-p
-                                        buffer old-point new-point))
-                                  (emacs-redisplay--tall-fallback-text-p
-                                   buffer row-start old-point)
-                                  (emacs-redisplay--tall-fallback-text-p
-                                   buffer new-point new-row-end)))))
-            ;; A terminal newline emits an empty sentinel row; the previous
-            ;; painted row remains the sole changed row.
-            (setf (nth 3 entry)
-                  (emacs-redisplay-glyph-row-continuation-p row))
-            (let* ((vec (car entry))
-                   (old-hash (emacs-redisplay-glyph-row-hash row))
-                   (key (or (nth 4 entry)
-                            (if spliced
-                                (emacs-redisplay--spliced-row-input-key
-                                 (aref (emacs-redisplay-glyph-matrix-line-cache
-                                        matrix)
-                                       row-index)
-                                 vec (- old-point row-start) row-start)
-                              (emacs-redisplay--row-input-key vec row-start))))
-                   (line-spans nil))
-              (if spliced
-                  (emacs-redisplay--fill-spliced-row
-                   row vec (- old-point row-start) width row-start new-row-end)
-                (emacs-redisplay--fill-row row vec width row-start new-row-end))
-              (when numbers
-                (emacs-redisplay--record-line-number-row-state
-                 row (nth 9 entry) (nth 10 entry) (nth 11 entry) (nth 12 entry)))
-              (setf (emacs-redisplay-glyph-row-continuation-p row) (nth 3 entry)
-                    (emacs-redisplay-glyph-row-direction row) 'left-to-right
-                    (emacs-redisplay-glyph-row-left-truncated-p row) (nth 7 entry)
-                    (emacs-redisplay-glyph-row-right-truncated-p row) (nth 8 entry)
-                    (emacs-redisplay-glyph-row-hash row)
-                    (logxor (emacs-redisplay-glyph-row-hash row)
-                            (if (nth 7 entry) #x40000000 0)
-                            (if (nth 8 entry) #x80000000 0)))
-              (aset (emacs-redisplay-glyph-matrix-line-cache matrix) row-index key)
-              (aset (emacs-redisplay-glyph-matrix-dirty-set matrix) row-index
-                    (/= old-hash (emacs-redisplay-glyph-row-hash row)))
-              (let ((index (1+ row-index)))
-                (while (< index (length rows))
-                  (let* ((after (aref rows index))
-                         (after-start (emacs-redisplay-glyph-row-start-pos after))
-                         (after-end (emacs-redisplay-glyph-row-end-pos after)))
-                    (when (and (integerp after-start) (integerp after-end)
-                               (>= after-start old-row-end))
-                      (emacs-redisplay--shift-row-positions
-                       after 1 (1+ after-start) (1+ after-end))))
-                  (setq index (1+ index))))
-              (let ((old-window-end
-                     (emacs-window-window-parameter
-                      window 'emacs-redisplay-window-end)))
-                (when (and (integerp old-window-end) (>= old-window-end old-point))
-                  (emacs-window-set-window-parameter
-                   window 'emacs-redisplay-window-end (1+ old-window-end))))
-              (unless (= (aref new-fp 7) new-point)
-                (emacs-window-set-window-point window new-point)
-                (aset new-fp 7 new-point))
-              (setq line-spans
-                    (if (emacs-redisplay--visible-insert-line-spans-stable-p
-                         window buffer (aref old-fp 23) width old-point new-point)
-                        (aref old-fp 23)
-                      (emacs-redisplay--snapshot-line-spans
-                       window buffer width (aref old-fp 23))))
-              (unless (equal (aref old-fp 23) line-spans)
-                (emacs-redisplay--refresh-cursor-only-lines
-                 matrix window buffer width height line-spans))
-              (aset new-fp 23 line-spans)
-              (let ((fold (emacs-window-window-parameter
-                           window 'emacs-redisplay-fold-line-spans)))
-                (when (eq (car-safe fold) :fold)
-                  (emacs-window-set-window-parameter
-                   window 'emacs-redisplay-fold-line-spans
-                   (and (eql (cadr fold) (aref old-fp 5))
-                        (cons :fold
-                              (cons (aref new-fp 5)
-                                    (emacs-redisplay--fold-line-spans-after-insert
-                                     (cddr fold) buffer old-point overlays)))))))
-              (when silent
-                (emacs-redisplay--record-text-outside-row
-                 window buffer rows (aref old-fp 5) (aref new-fp 5)
-                 row-start new-row-end)
-                ;; Keep later cached lines at their new positions so the
-                ;; next silent insert can verify them again.
-                (emacs-window-set-window-parameter
-                 window 'emacs-redisplay-token-cache
-                 (emacs-redisplay--token-cache-outside-edit
+    (when (and (emacs-redisplay--standard-buffer-p buffer)
+               old-fp new-fp (> (length old-fp) 39)
+               (= (length old-fp) (length new-fp))
+               (eq (aref old-fp 0) buffer)
+               (eq window (emacs-window-selected-window))
+               (eq buffer (emacs-window-window-buffer window))
+               (= 1 (- (aref new-fp 1) (aref old-fp 1)))
+               (= 1 (- (aref new-fp 2) (aref old-fp 2)))
+               (= 1 (- (aref new-fp 4) (aref old-fp 4)))
+               (integerp (aref old-fp 5)) (integerp (aref new-fp 5))
+               (integerp (aref old-fp 39)) (integerp (aref new-fp 39))
+               (or (emacs-redisplay--visible-insert-ticks-ok-p
+                    buffer (- (aref new-fp 5) (aref old-fp 5))
+                    (- (aref new-fp 39) (aref old-fp 39)))
+                   (setq silent (emacs-redisplay--visible-insert-silent-region
+                                 buffer old-fp new-fp)))
+               (or (= 1 (- (aref new-fp 7) (aref old-fp 7)))
+                   ;; The selected buffer point can advance before the window
+                   ;; record is synchronized by the command loop.  Accept that
+                   ;; one-character stale-window-point case and sync it below.
+                   (and (= (aref new-fp 7) (aref old-fp 7))
+                        (= (aref new-fp 2) (1+ (aref old-fp 2)))))
+               (= (aref old-fp 6) (aref new-fp 6))
+               (or (= (aref new-fp 2) (aref new-fp 7))
+                   (and (= (aref new-fp 7) (aref old-fp 7))
+                        (= (aref new-fp 2) (1+ (aref old-fp 2)))))
+               (or (emacs-redisplay--insert-fingerprints-equal-p old-fp new-fp)
+                   ;; Pending input-method keys shown as an overlay string.
+                   (and (> (length old-fp) 49)
+                        (emacs-redisplay--fingerprints-equal-except-indices
+                         old-fp new-fp '(1 2 4 5 7 23 39 49 51))
+                        (or (<= (length old-fp) 51)
+                            (equal (aref old-fp 51) (aref new-fp 51))
+                            (emacs-redisplay--buffer-state-modified-only-p
+                             (aref old-fp 51) (aref new-fp 51)))
+                        (setq overlay-range
+                              (emacs-redisplay--overlay-snapshot-string-change
+                               (aref old-fp 49) (aref new-fp 49) (aref old-fp 2) 1)))))
+      (let* ((old-point (aref old-fp 2))
+             (new-point (aref new-fp 2))
+             (inserted (with-current-buffer buffer
+                         (buffer-substring-no-properties old-point new-point)))
+             (cursor (emacs-redisplay--cursor-for-point matrix old-point))
+             (row-index (car-safe cursor))
+             (rows (emacs-redisplay-glyph-matrix-rows matrix))
+             (row (and (integerp row-index) (>= row-index 0)
+                       (< row-index (length rows)) (aref rows row-index)))
+             (row-start (and row (emacs-redisplay-glyph-row-start-pos row)))
+             (old-row-end (and row (emacs-redisplay-glyph-row-end-pos row)))
+             (new-row-end (and (integerp old-row-end) (1+ old-row-end)))
+             (simple-layout
+              (and
+               ;; A wrapped continuation row is safe when tokenization below
+               ;; proves the insertion still occupies exactly this rendered
+               ;; row.  Numbered rows are rebuilt with the same local slice.
+               (not (emacs-redisplay--ml-local 'line-prefix buffer nil))
+               (not (emacs-redisplay--ml-local 'wrap-prefix buffer nil))
+               (not (emacs-redisplay--right-divider-p window))
+               (not (emacs-redisplay--window-margin-columns window))
+               (or (not (fboundp 'window-hscroll))
+                   (zerop (emacs-redisplay--window-hscroll window)))
+               (not (eq (emacs-redisplay--explicit-buffer-paragraph-direction buffer)
+                        'right-to-left)))))
+        (when (and (= (length inserted) 1)
+                   (emacs-redisplay--visible-insert-char-p (aref inserted 0))
+                   ;; The typed character shows.  Hidden text may follow it, as
+                   ;; at the end of a folded heading; its row ends after it.
+                   (not (emacs-redisplay--point-hidden-p buffer old-point))
+                   row (integerp row-start) (integerp old-row-end)
+                   (<= row-start old-point) (<= old-point old-row-end)
+                   (eq (emacs-redisplay-glyph-row-direction row) 'left-to-right)
+                   ;; A truncated row is rejected below whatever the new
+                   ;; tokens are; test it before tokenizing a long line.
+                   (not (emacs-redisplay-glyph-row-left-truncated-p row))
+                   (not (emacs-redisplay-glyph-row-right-truncated-p row))
+                   simple-layout
+                   ;; Changed overlay strings stay inside this row.
+                   (or (null overlay-range)
+                       (and (>= (car overlay-range) row-start)
+                            (<= (cdr overlay-range) new-row-end)))
+                   ;; A silent property change must stay inside the row that
+                   ;; is tokenized again below.
+                   (or (null silent)
+                       (and (>= (aref silent 2) row-start)
+                            (<= (aref silent 3) new-row-end)
+                            (or (emacs-redisplay--text-outside-row-unchanged-p
+                                 window buffer (aref old-fp 5) row-start old-row-end)
+                                (emacs-redisplay--edit-properties-confined-p
+                                 buffer matrix silent row-start new-row-end
+                                 (emacs-redisplay--confinement-lines
+                                  window (aref old-fp 5)))))))
+          (let* ((numbers
+                  (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
+                 (margin (if numbers
+                             (emacs-redisplay--line-number-columns buffer)
+                           0))
+                 (reserved
                   (emacs-window-window-parameter
-                   window 'emacs-redisplay-token-cache)
-                  old-point new-point 1)))
-              (setf (emacs-redisplay-glyph-matrix-cursor matrix)
-                    ;; In a spliced row point follows the new glyph.
-                    (if (and spliced (eql (cdr cursor) (- old-point row-start)))
-                        (cons row-index (1+ (cdr cursor)))
-                      (emacs-redisplay--cursor-for-point matrix new-point))
-                    (emacs-redisplay-glyph-matrix-fingerprint matrix) new-fp)
-              t))))))))
+                   window 'emacs-redisplay-native-body-columns-reserved))
+                 (body-width
+                  (max 1 (- width
+                            margin
+                            (if (and (integerp reserved) (> reserved 0)) reserved 0))))
+                 ;; Only this row is drawn again.  One character more on each
+                 ;; side finds the strings that end or start at its edges.  A
+                 ;; folded buffer has thousands of overlays further down.
+                 (overlays (emacs-redisplay--overlays-in
+                            (max (aref new-fp 3) (1- row-start))
+                            (min (aref new-fp 4) (1+ new-row-end))
+                            buffer))
+                 (text (with-current-buffer buffer
+                         (buffer-substring-no-properties row-start new-row-end)))
+                 ;; Glyphs of a row of its own height carry its font size.
+                 (emacs-redisplay--pixel-variable-row-height-p
+                  (or emacs-redisplay--pixel-variable-row-height-p
+                      (and (emacs-redisplay-glyph-row-pixel-height row) t)))
+                 (emacs-redisplay--rebuild-pixel-face-cache
+                  (or emacs-redisplay--rebuild-pixel-face-cache
+                      (and emacs-redisplay--pixel-variable-row-height-p
+                           (make-hash-table :test #'equal))))
+                 (spliced
+                  (and (null numbers) (null silent) (null overlays)
+                       (null overlay-range)
+                       (eq buffer (current-buffer))
+                       ;; Splicing builds an ASCII glyph; others are tokenized.
+                       (<= (aref inserted 0) 126)
+                       (emacs-redisplay--splice-inserted-glyph
+                        row old-point row-start new-row-end (aref inserted 0)
+                        buffer body-width)))
+                 (entries
+                  (if spliced
+                      (list (list spliced row-start new-row-end nil nil nil nil
+                                  nil nil))
+                    (emacs-redisplay--token-rows
+                     (emacs-redisplay--display-tokens
+                      text row-start buffer overlays)
+                     row-start new-row-end body-width buffer)))
+                 (_numbered
+                  (when numbers
+                    (setq entries
+                          (emacs-redisplay--numbered-rows
+                           entries buffer width margin new-point))))
+                 (entry (car entries))
+                 (tail (cadr entries))
+                 (single-row-p
+                  (and entry (= (nth 1 entry) row-start)
+                       (= (nth 2 entry) new-row-end)
+                       (or (null tail)
+                           (emacs-redisplay--visible-insert-empty-tail-p
+                            tail new-row-end))
+                       (not (emacs-redisplay--overlay-string-enters-row-p
+                             overlays buffer row-start old-point new-point)))))
+            (when (and single-row-p
+                       (not (nth 7 entry)) (not (nth 8 entry))
+                       (not (emacs-redisplay--contains-rtl-strong-p text))
+                       ;; Another font can draw a non-ASCII character: the row
+                       ;; keeps its height only when its tallest glyph is the
+                       ;; same and it does not become a tall row of Japanese
+                       ;; text, or the row and those below would move.
+                       (or (<= (aref inserted 0) 126)
+                           (and (equal (emacs-redisplay--glyph-vector-pixel-height
+                                        (car entry) 0)
+                                       (emacs-redisplay--glyph-vector-pixel-height
+                                        (emacs-redisplay-glyph-row-glyphs row) 0))
+                                (or (not (emacs-redisplay--tall-fallback-text-p
+                                          buffer old-point new-point))
+                                    (emacs-redisplay--tall-fallback-text-p
+                                     buffer row-start old-point)
+                                    (emacs-redisplay--tall-fallback-text-p
+                                     buffer new-point new-row-end)))))
+              ;; A terminal newline emits an empty sentinel row; the previous
+              ;; painted row remains the sole changed row.
+              (setf (nth 3 entry)
+                    (emacs-redisplay-glyph-row-continuation-p row))
+              (let* ((vec (car entry))
+                     (old-hash (emacs-redisplay-glyph-row-hash row))
+                     (key (or (nth 4 entry)
+                              (if spliced
+                                  (emacs-redisplay--spliced-row-input-key
+                                   (aref (emacs-redisplay-glyph-matrix-line-cache
+                                          matrix)
+                                         row-index)
+                                   vec (- old-point row-start) row-start)
+                                (emacs-redisplay--row-input-key vec row-start))))
+                     (line-spans nil))
+                (if spliced
+                    (emacs-redisplay--fill-spliced-row
+                     row vec (- old-point row-start) width row-start new-row-end)
+                  (emacs-redisplay--fill-row row vec width row-start new-row-end))
+                (when numbers
+                  (emacs-redisplay--record-line-number-row-state
+                   row (nth 9 entry) (nth 10 entry) (nth 11 entry) (nth 12 entry)))
+                (setf (emacs-redisplay-glyph-row-continuation-p row) (nth 3 entry)
+                      (emacs-redisplay-glyph-row-direction row) 'left-to-right
+                      (emacs-redisplay-glyph-row-left-truncated-p row) (nth 7 entry)
+                      (emacs-redisplay-glyph-row-right-truncated-p row) (nth 8 entry)
+                      (emacs-redisplay-glyph-row-hash row)
+                      (logxor (emacs-redisplay-glyph-row-hash row)
+                              (if (nth 7 entry) #x40000000 0)
+                              (if (nth 8 entry) #x80000000 0)))
+                (aset (emacs-redisplay-glyph-matrix-line-cache matrix) row-index key)
+                (aset (emacs-redisplay-glyph-matrix-dirty-set matrix) row-index
+                      (/= old-hash (emacs-redisplay-glyph-row-hash row)))
+                (let ((index (1+ row-index)))
+                  (while (< index (length rows))
+                    (let* ((after (aref rows index))
+                           (after-start (emacs-redisplay-glyph-row-start-pos after))
+                           (after-end (emacs-redisplay-glyph-row-end-pos after)))
+                      (when (and (integerp after-start) (integerp after-end)
+                                 (>= after-start old-row-end))
+                        (emacs-redisplay--shift-row-positions
+                         after 1 (1+ after-start) (1+ after-end))))
+                    (setq index (1+ index))))
+                (let ((old-window-end
+                       (emacs-window-window-parameter
+                        window 'emacs-redisplay-window-end)))
+                  (when (and (integerp old-window-end) (>= old-window-end old-point))
+                    (emacs-window-set-window-parameter
+                     window 'emacs-redisplay-window-end (1+ old-window-end))))
+                (unless (= (aref new-fp 7) new-point)
+                  (emacs-window-set-window-point window new-point)
+                  (aset new-fp 7 new-point))
+                (setq line-spans
+                      (if (emacs-redisplay--visible-insert-line-spans-stable-p
+                           window buffer (aref old-fp 23) width old-point new-point)
+                          (aref old-fp 23)
+                        (emacs-redisplay--snapshot-line-spans
+                         window buffer width (aref old-fp 23))))
+                (unless (equal (aref old-fp 23) line-spans)
+                  (emacs-redisplay--refresh-cursor-only-lines
+                   matrix window buffer width height line-spans))
+                (aset new-fp 23 line-spans)
+                (let ((fold (emacs-window-window-parameter
+                             window 'emacs-redisplay-fold-line-spans)))
+                  (when (eq (car-safe fold) :fold)
+                    (emacs-window-set-window-parameter
+                     window 'emacs-redisplay-fold-line-spans
+                     (and (eql (cadr fold) (aref old-fp 5))
+                          (cons :fold
+                                (cons (aref new-fp 5)
+                                      (emacs-redisplay--fold-line-spans-after-insert
+                                       (cddr fold) buffer old-point overlays)))))))
+                (when silent
+                  (emacs-redisplay--record-text-outside-row
+                   window buffer rows (aref old-fp 5) (aref new-fp 5)
+                   row-start new-row-end)
+                  ;; Keep later cached lines at their new positions so the
+                  ;; next silent insert can verify them again.
+                  (emacs-window-set-window-parameter
+                   window 'emacs-redisplay-token-cache
+                   (emacs-redisplay--token-cache-outside-edit
+                    (emacs-window-window-parameter
+                     window 'emacs-redisplay-token-cache)
+                    old-point new-point 1)))
+                (setf (emacs-redisplay-glyph-matrix-cursor matrix)
+                      ;; In a spliced row point follows the new glyph.
+                      (if (and spliced (eql (cdr cursor) (- old-point row-start)))
+                          (cons row-index (1+ (cdr cursor)))
+                        (emacs-redisplay--cursor-for-point matrix new-point))
+                      (emacs-redisplay-glyph-matrix-fingerprint matrix) new-fp)
+                t))))))))
 
 (defun emacs-redisplay--overlay-string-row-only-p
     (buffer window matrix old-fp new-fp width height)
@@ -16166,7 +16166,7 @@ replacement ranges render once, and overlay strings contribute to row width."
                (emacs-redisplay--cursor-for-point matrix point))))
     (when tab-height
       (emacs-window-set-window-parameter window 'emacs-redisplay-tab-line-height
-                                        (cons row-height tab-height)))
+                                         (cons row-height tab-height)))
     (unless (= start slice-start)
       (setq start slice-start)
       (emacs-window-set-window-start window start)
@@ -16205,16 +16205,16 @@ replacement ranges render once, and overlay strings contribute to row width."
             (and
              (not cut)
              (or cursor-at-visible-end
-                (and (not emacs-redisplay--xcb-window-p)
-                     (condition-case nil
-                         (pos-visible-in-window-p nil window)
-                       (error nil)))
-                ;; The XCB shared window backend does not own GNU's native
-                ;; pos-visible cache.  The rendered rows are authoritative
-                ;; after edits and prevent needless recentering of a point
-                ;; that remains inside the visible viewport.
-                (emacs-redisplay--source-entries-contain-point-p
-                 entries point full-rows))))
+                 (and (not emacs-redisplay--xcb-window-p)
+                      (condition-case nil
+                          (pos-visible-in-window-p nil window)
+                        (error nil)))
+                 ;; The XCB shared window backend does not own GNU's native
+                 ;; pos-visible cache.  The rendered rows are authoritative
+                 ;; after edits and prevent needless recentering of a point
+                 ;; that remains inside the visible viewport.
+                 (emacs-redisplay--source-entries-contain-point-p
+                  entries point full-rows))))
            (center-key (list buffer point width text-height))
            (center-eligible
             (and (emacs-redisplay--standard-buffer-p buffer)
@@ -16323,10 +16323,10 @@ replacement ranges render once, and overlay strings contribute to row width."
 		 (relative-numbers-p (eq numbers 'relative))
 		 (number-columns (if relative-numbers-p (or (nth 9 entry) 0) 0))
 		 (body-glyphs (if (> number-columns 0)
-                              (cl-subseq vec number-columns) vec))
+                                  (cl-subseq vec number-columns) vec))
 		 (key (and entry (or (nth 4 entry)
-                             (emacs-redisplay--row-input-key
-                              body-glyphs row-start))))
+                                     (emacs-redisplay--row-input-key
+                                      body-glyphs row-start))))
                  (current-key (aref cache (+ header-rows r)))
 		 (reuse-state (and (or relative-numbers-p shift-owned)
                                    key (not (equal key current-key))
@@ -16343,18 +16343,18 @@ replacement ranges render once, and overlay strings contribute to row width."
 		                (emacs-redisplay--glyph-row-state-layout-compatible-p
 		                 reuse-state entry body-glyphs bidi-enabled)))))
 		 (reuse (and entry (not fresh-matrix-p)
-	                       (if relative-numbers-p
-	                           (and (or (equal key current-key) reuse-state)
-	                                reuse-layout-ok
-	                                (= number-columns
-	                                   (or state-columns
-	                                       (emacs-redisplay-glyph-row-number-columns
-	                                        row))))
-	                         (or (and (equal key current-key)
-	                                  (or (not numbers)
-	                                      (emacs-redisplay--row-number-prefix-equal-p
-	                                       row entry)))
-	                             (and shift-owned reuse-state reuse-layout-ok)))))
+	                     (if relative-numbers-p
+	                         (and (or (equal key current-key) reuse-state)
+	                              reuse-layout-ok
+	                              (= number-columns
+	                                 (or state-columns
+	                                     (emacs-redisplay-glyph-row-number-columns
+	                                      row))))
+	                       (or (and (equal key current-key)
+	                                (or (not numbers)
+	                                    (emacs-redisplay--row-number-prefix-equal-p
+	                                     row entry)))
+	                           (and shift-owned reuse-state reuse-layout-ok)))))
 	         (dir (if reuse
                           (if reuse-state (aref reuse-state 7)
                             (emacs-redisplay-glyph-row-direction row))
@@ -16387,7 +16387,7 @@ replacement ranges render once, and overlay strings contribute to row width."
                           (emacs-redisplay--restore-glyph-row-state-for-entry
                            reuse-state row entry numbers))
                   (aset dirty index t)))
-	               (relative-numbers-p
+	       (relative-numbers-p
                 (when (eq 'gutter-changed
                           (emacs-redisplay--restore-glyph-row-state-for-entry
                            (emacs-redisplay--glyph-row-state row t)

@@ -7076,7 +7076,7 @@ text beyond could change it.  Errors are left to Lisp."
          ((< status 2)
           (setq result
                 (if (or (and (> lo (point-min)) (< count 0)
-                         (or (= status 1) (< (aref state 0) (+ lo 3))))
+                             (or (= status 1) (< (aref state 0) (+ lo 3))))
                         (and (< hi (point-max)) (> count 0)
                              (or (= status 1) (> (aref state 0) (- hi 3)))))
                     t
@@ -12355,13 +12355,13 @@ reproduce of Emacs's coding-region/buffer-multibyte interaction.
       (signal 'coding-system-error (list coding-system)))
     (let* ((raw (buffer-substring start end))
            (bytes (cond
-                              ;; coding.c reads the other characters of a
-                              ;; multibyte source as they are.
-                              ((and (fboundp 'coding-system-type) (multibyte-string-p raw)
-                                    (eq (coding-system-type coding-system) 'iso-2022))
-                               raw)
-                              ((fboundp 'string-as-unibyte) (string-as-unibyte raw))
-                              (t raw)))
+                   ;; coding.c reads the other characters of a
+                   ;; multibyte source as they are.
+                   ((and (fboundp 'coding-system-type) (multibyte-string-p raw)
+                         (eq (coding-system-type coding-system) 'iso-2022))
+                    raw)
+                   ((fboundp 'string-as-unibyte) (string-as-unibyte raw))
+                   (t raw)))
            (decoded (decode-coding-string
                      bytes (nelisp--coding-region-alias coding-system))))
       ;; A region is always decoded, so ASCII line ends are reported too,
@@ -14066,9 +14066,9 @@ An empty range answers nil: an insertion moves markers by their type."
   (let ((moves nil) (buffer nelisp--current-buffer))
     (when (and (< b e) (nelisp-buffer-markers buffer))
       (nelisp-buffer--do-markers (marker buffer)
-        (let ((pos (aref marker 2)))
-          (when (and (<= b pos) (<= pos e))
-            (push (cons marker (>= pos e)) moves)))))
+                                 (let ((pos (aref marker 2)))
+                                   (when (and (<= b pos) (<= pos e))
+                                     (push (cons marker (>= pos e)) moves)))))
     moves))
 
 (defun nelisp--markers-place (moves b end)
@@ -14102,9 +14102,9 @@ The caller owns the change hooks and may own the undo records."
       ;; decides (insdel.c adjust_markers_for_replace with no old characters).
       (when (and (< b e) (nelisp-buffer-markers buffer))
         (nelisp-buffer--do-markers (marker buffer)
-          (let ((pos (aref marker 2)))
-            (when (and (<= b pos) (<= pos e))
-              (push (cons marker (cond ((>= pos e) (+ b new)) (t b))) moves)))))
+                                   (let ((pos (aref marker 2)))
+                                     (when (and (<= b pos) (<= pos e))
+                                       (push (cons marker (cond ((>= pos e) (+ b new)) (t b))) moves)))))
       (if (nelisp-buffer-overlays buffer)
           (nelisp-ov--replace-range buffer b e replacement)
         (goto-char b)
@@ -30632,16 +30632,16 @@ nil when both are integers already or one is not finite."
   (if (and (null div) (numberp x))
       (nelisp--native-floor x)
     (progn
-  (nelisp--check-number x)
-  (when div
-    (nelisp--check-number div)
-    (when (= div 0) (signal 'arith-error nil))
-    (let ((exact (nelisp--exact-quotient x div)))
-      (when exact (setq x (car exact) div (cdr exact)))))
-  (cond
-   ((null div) (nelisp--native-floor x))
-   ((and (integerp x) (integerp div)) (nelisp--int-floor-div x div))
-   (t (nelisp--native-floor (/ x div)))))))
+      (nelisp--check-number x)
+      (when div
+        (nelisp--check-number div)
+        (when (= div 0) (signal 'arith-error nil))
+        (let ((exact (nelisp--exact-quotient x div)))
+          (when exact (setq x (car exact) div (cdr exact)))))
+      (cond
+       ((null div) (nelisp--native-floor x))
+       ((and (integerp x) (integerp div)) (nelisp--int-floor-div x div))
+       (t (nelisp--native-floor (/ x div)))))))
 
 ;; `round' was missing entirely, next to `floor'/`ceiling'/`truncate'.
 ;; Emacs rounds halves to EVEN, not away from zero: (round 0.5)=0 and
@@ -30679,33 +30679,33 @@ A half is rounded to the even neighbour, as in Emacs."
   (if (and (null div) (numberp x))
       (nelisp--native-ceiling x)
     (progn
-  (nelisp--check-number x)
-  (when div
-    (nelisp--check-number div)
-    (when (= div 0) (signal 'arith-error nil))
-    (let ((exact (nelisp--exact-quotient x div)))
-      (when exact (setq x (car exact) div (cdr exact)))))
-  (cond
-   ((null div) (nelisp--native-ceiling x))
-   ((and (integerp x) (integerp div))
-    (- (nelisp--int-floor-div (- x) div)))
-   (t (nelisp--native-ceiling (/ x div)))))))
+      (nelisp--check-number x)
+      (when div
+        (nelisp--check-number div)
+        (when (= div 0) (signal 'arith-error nil))
+        (let ((exact (nelisp--exact-quotient x div)))
+          (when exact (setq x (car exact) div (cdr exact)))))
+      (cond
+       ((null div) (nelisp--native-ceiling x))
+       ((and (integerp x) (integerp div))
+        (- (nelisp--int-floor-div (- x) div)))
+       (t (nelisp--native-ceiling (/ x div)))))))
 
 (defun truncate (x &optional div)
   "Truncate X (1-arg) or X/DIV (2-arg) toward zero."
   (if (and (null div) (numberp x))
       (nelisp--native-truncate x)
     (progn
-  (nelisp--check-number x)
-  (when div
-    (nelisp--check-number div)
-    (when (= div 0) (signal 'arith-error nil))
-    (let ((exact (nelisp--exact-quotient x div)))
-      (when exact (setq x (car exact) div (cdr exact)))))
-  (cond
-   ((null div) (nelisp--native-truncate x))
-   ((and (integerp x) (integerp div)) (/ x div))
-   (t (nelisp--native-truncate (/ x div)))))))
+      (nelisp--check-number x)
+      (when div
+        (nelisp--check-number div)
+        (when (= div 0) (signal 'arith-error nil))
+        (let ((exact (nelisp--exact-quotient x div)))
+          (when exact (setq x (car exact) div (cdr exact)))))
+      (cond
+       ((null div) (nelisp--native-truncate x))
+       ((and (integerp x) (integerp div)) (/ x div))
+       (t (nelisp--native-truncate (/ x div)))))))
 
 ;; Rust-min batch 6l (2026-05-06): `mod' migrated from Rust to
 ;; elisp.  Reproduces the previous `bi_mod' contract exactly:

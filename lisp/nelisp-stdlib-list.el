@@ -104,20 +104,20 @@ the new ACC.  Signals `wrong-type-argument' for improper-list cons
 or non-sequence atom."
   (cond
    ((null seq) acc)
-	((consp seq)
-	 ;; GNU concat_to_list: copy the first cell, then FOR_EACH_TAIL's Brent
-	 ;; walk from the second; a cycle names the cell where it was found.
-	 (let ((cur (cdr seq)) (slow (cdr seq)) (power 2) (left 2))
-	   (setq acc (cons (car seq) acc))
-	   (while (consp cur)
-	     (setq acc (cons (car cur) acc))
-	     (setq cur (cdr cur) left (1- left))
-	     (if (= left 0)
-		 (setq power (* power 2) left power slow cur)
-	       (when (and (consp cur) (eq cur slow))
-		 (signal 'circular-list (list cur)))))
-	   (when cur (signal 'wrong-type-argument (list 'listp cur)))
-	   acc))
+   ((consp seq)
+    ;; GNU concat_to_list: copy the first cell, then FOR_EACH_TAIL's Brent
+    ;; walk from the second; a cycle names the cell where it was found.
+    (let ((cur (cdr seq)) (slow (cdr seq)) (power 2) (left 2))
+      (setq acc (cons (car seq) acc))
+      (while (consp cur)
+	(setq acc (cons (car cur) acc))
+	(setq cur (cdr cur) left (1- left))
+	(if (= left 0)
+	    (setq power (* power 2) left power slow cur)
+	  (when (and (consp cur) (eq cur slow))
+	    (signal 'circular-list (list cur)))))
+      (when cur (signal 'wrong-type-argument (list 'listp cur)))
+      acc))
    ((vectorp seq)
     (let ((i 0)
           (n (length seq)))

@@ -152,15 +152,15 @@
              (if (if (= c 92) (if (= d 124) 1 (= d 41)) 0)
                  (setq more 0)
                (let* ((special (if (= c 46) 1
-                                (if (= c 94) (nl_rxc_begline_p x i)
-                                  (if (= c 36) (nl_rxc_endline_p x i)
-                                    (if (= c 91) 1 (= c 92))))))
+                                 (if (= c 94) (nl_rxc_begline_p x i)
+                                   (if (= c 36) (nl_rxc_endline_p x i)
+                                     (if (= c 91) 1 (= c 92))))))
                       (dec (if (= special 0) (nl_rxc_dec x i) 0))
                       (next (+ i (logand dec 7)))
                       (q (nl_rxc_b x next))
                       (plain (if (= special 1) 0
                                (if (= q 42) 0 (if (= q 43) 0 (if (= q 63) 0
-                                 (/= q 92)))))))
+                                                               (/= q 92)))))))
                  (if (= plain 1)
                      (let* ((k (nl_rxc_node x 1 (sar dec 3) 0)))
                        (seq (if (= tail 0) (nl_rxc_setf x seqn 8 k)
@@ -168,7 +168,7 @@
                             (setq tail k)
                             (nl_rxc_p x 16 next)))
                    (setq tail (nl_rxc_piece x seqn tail))))))))
-         seqn))
+        seqn))
     (defun nl_rxc_append (x seqn tail k)
       (seq (if (= tail 0) (nl_rxc_setf x seqn 8 k) (nl_rxc_setf x tail 24 k))
            k))

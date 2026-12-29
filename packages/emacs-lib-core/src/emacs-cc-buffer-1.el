@@ -124,8 +124,8 @@ results, see Info node `(elisp)Swapping Text'."
           (emacs-cc-buffer-1--swap-entries (symbol-value symbol) here other)))
       (emacs-cc-buffer-1--swap-entries nelisp--buffer-multibyte-table here other)
       (dolist (symbol '(buffer-undo-list mark-active bidi-display-reordering
-                        bidi-paragraph-direction bidi-paragraph-separate-re
-                        bidi-paragraph-start-re))
+                                         bidi-paragraph-direction bidi-paragraph-separate-re
+                                         bidi-paragraph-start-re))
         (let ((a (buffer-local-value symbol here)) (b (buffer-local-value symbol other)))
           (unless (eq a b)
             (set (make-local-variable symbol) b)

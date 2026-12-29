@@ -96,9 +96,9 @@ Categories and exposed interval plists remain conservative positives."
         (when (and root (not found))
           (let ((low 0) (high (aref root 4)))
             (nelisp--tp-do-span (node start root low high stop)
-              (let ((plist (aref node 3)))
-                (when (or (plist-get plist 'field) (plist-get plist 'category))
-                  (setq found t stop t))))))
+                                (let ((plist (aref node 3)))
+                                  (when (or (plist-get plist 'field) (plist-get plist 'category))
+                                    (setq found t stop t))))))
         (when (and (not found) tree
                    (not (= 0 (logand (aref tree 3) 8))))
           ;; Tree flags are monotone. After a removal, inspect the surviving

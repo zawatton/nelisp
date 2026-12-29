@@ -1314,7 +1314,7 @@ Non-nil KEEP-MARGINS preserves WINDOW's current margins."
                            (if (and (eq w (emacs-window-selected-window))
                                     (nelisp-ec-buffer-name old))
                                (nelisp-ec-with-current-buffer old
-                                 (nelisp-ec-point))
+                                                              (nelisp-ec-point))
                              (emacs-window-point w))))
                (assq-delete-all old (emacs-window-window-prev-buffers w))))
         (emacs-window-set-window-next-buffers w nil))
@@ -1323,13 +1323,13 @@ Non-nil KEEP-MARGINS preserves WINDOW's current margins."
       ;; to be extended with its text.
       (unless (eq old b)
         (dolist (parameter '(ccore-hscroll ccore-min-hscroll
-                             emacs-redisplay-source-cache))
+                                           emacs-redisplay-source-cache))
           (setf (emacs-window-parameters w)
                 (assq-delete-all parameter (emacs-window-parameters w))))))
     (setf (emacs-window-buffer w) b
           (emacs-window-point  w) (if (nelisp-ec-buffer-p b)
-                                     (nelisp-ec-buffer-point b)
-                                   (with-current-buffer b (point)))
+                                      (nelisp-ec-buffer-point b)
+                                    (with-current-buffer b (point)))
           (emacs-window-start  w) 1)
     (unless keep-margins
       (emacs-window--apply-buffer-margins w b)

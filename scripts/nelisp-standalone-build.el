@@ -50063,72 +50063,72 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             7))))
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun bf_read_one_from_string_native_inner_w (args env _pad)
-  (let* ((src (wf_arg_ptr args 0))
-         (hint (let* ((w (wf_arg_word args 1))) (if (= (nl_val_tag w) 7) w 0)))
-         (start (if (/= hint 0) (sar (nl_cons_car_word hint) 2) (wf_argval args 1)))
-         (end (wf_argval args 2)) (byte-len (bf_str_len src))
-         (hint-byte (if (/= hint 0)
-                        (bf_read_one_hint_start src (nl_cons_cdr_word hint) start byte-len)
-                      -1))
-         (byte-start (if (>= hint-byte 0) hint-byte (bf_read_one_cb src start byte-len)))
-         (byte-end (if (>= hint-byte 0) byte-len
-                     (if (<= end start) byte-start (bf_read_one_cb src end byte-len))))
-         (view (alloc-bytes 32 8)) (cursor (alloc-bytes 32 8))
-         (context (if (= (wf_arg_word args 3) (nl_imm_int 2)) 3
-                    (bf_read_load_file_name_w env 0)))
-         (limit (let* ((n (* 4 (- byte-end byte-start))))
-                  (if (< n 256) 256 (if (> n 4194304) 4194304 n))))
-         (cap (if (> limit 256) 256 limit))
-         (pool (frame-alloc-or-heap 8192))
-         (mapped 0)
-         (word 0) (byte-pos 0) (again 1) (prevcap (heap-read-u64 268436448 0)))
-    (seq
-     ;; The parser reads the scratch header before it clears the used
-     ;; slots. The recursive read has no evaluation safepoint and returns
-     ;; only a Lisp word, never a pointer into this workspace.
-     (nl_alloc_zero_fill pool 0 128)
-     ;; Byte 1 marks a view over external UTF-8 file bytes (the source
-     ;; loader's modes t and 2): its non-ASCII symbol names are multibyte.
-     (ptr-write-u64 view 0
-                    (if (and (= (bf_string_unibyte_p src) 1)
-                             (/= (wf_arg_word args 3) (nl_imm_int 1)))
-                        (if (or (= (wf_arg_word args 3) 7)
-                                (= (wf_arg_word args 3) (nl_imm_int 2)))
-                            270 14)
-                      5))
-     (ptr-write-u64 view 8 byte-end)
-     (ptr-write-u64 view 16 (bf_str_ptr src)) (ptr-write-u64 view 24 byte-end)
-     (while (= again 1)
-       (seq (ptr-write-u64 cursor 0 2) (ptr-write-u64 cursor 8 byte-start)
-            (ptr-write-u64 268436448 0 cap)
-            (setq word (nelisp_reader_parse_one_with_load_file_name_w
-                        view cursor 0 pool 0 context))
-            (setq byte-pos (heap-sexp-payload cursor))
-            (if (or (/= word 0) (>= cap limit))
-                (setq again 0)
-              (seq (ptr-write-u64 268435472 0 0)
-                   (if (/= mapped 0) (nl_os_free_chunk mapped (* cap 32)) 0)
-                   (setq cap (if (> (* cap 8) limit) limit (* cap 8)))
-                   (setq mapped (nl_string_alloc_mapping (* cap 32)))
-                   (setq pool (if (= mapped 0) (alloc-bytes (* cap 32) 8) mapped))))))
-     (if (/= mapped 0) (nl_os_free_chunk mapped (* cap 32)) 0)
-     (if (and (/= word 0) (/= word 2)
-              (= (bf_read_one_native_compatible_p src byte-start byte-pos 0) 1))
-         (let* ((position (+ start (bf_read_one_bytes_to_chars src byte-start byte-pos))))
-           (seq (if (if (= (sexp-tag src) 5) (>= start 0) 0)
-                    (nl_aref_cache_store (heap-read-u64 src 16) byte-len
-                       (+ (* position 4294967296) byte-pos)) 0)
-                ;; Advance the caller's hint.  Both words are fixnums, so no
-                ;; heap box is installed into the old cons: no `wf_dirty'.
-                (if (if (/= hint 0) (= (sexp-tag src) 5) 0)
-                    (let* ((cell (nl_cons_cdr_word hint)))
-                      (seq (cons-set-car cell (nl_imm_int position))
-                           (cons-set-cdr cell (nl_imm_int byte-pos))))
-                  0)
-                (ptr-write-u64 268436448 0 prevcap)
-                (nelisp_cons_construct_w word (nl_imm_int position) 0)))
-       (seq (ptr-write-u64 268435472 0 0)
-            (ptr-write-u64 268436448 0 prevcap) 3)))))
+      (let* ((src (wf_arg_ptr args 0))
+             (hint (let* ((w (wf_arg_word args 1))) (if (= (nl_val_tag w) 7) w 0)))
+             (start (if (/= hint 0) (sar (nl_cons_car_word hint) 2) (wf_argval args 1)))
+             (end (wf_argval args 2)) (byte-len (bf_str_len src))
+             (hint-byte (if (/= hint 0)
+                            (bf_read_one_hint_start src (nl_cons_cdr_word hint) start byte-len)
+                          -1))
+             (byte-start (if (>= hint-byte 0) hint-byte (bf_read_one_cb src start byte-len)))
+             (byte-end (if (>= hint-byte 0) byte-len
+                         (if (<= end start) byte-start (bf_read_one_cb src end byte-len))))
+             (view (alloc-bytes 32 8)) (cursor (alloc-bytes 32 8))
+             (context (if (= (wf_arg_word args 3) (nl_imm_int 2)) 3
+                        (bf_read_load_file_name_w env 0)))
+             (limit (let* ((n (* 4 (- byte-end byte-start))))
+                      (if (< n 256) 256 (if (> n 4194304) 4194304 n))))
+             (cap (if (> limit 256) 256 limit))
+             (pool (frame-alloc-or-heap 8192))
+             (mapped 0)
+             (word 0) (byte-pos 0) (again 1) (prevcap (heap-read-u64 268436448 0)))
+        (seq
+         ;; The parser reads the scratch header before it clears the used
+         ;; slots. The recursive read has no evaluation safepoint and returns
+         ;; only a Lisp word, never a pointer into this workspace.
+         (nl_alloc_zero_fill pool 0 128)
+         ;; Byte 1 marks a view over external UTF-8 file bytes (the source
+         ;; loader's modes t and 2): its non-ASCII symbol names are multibyte.
+         (ptr-write-u64 view 0
+                        (if (and (= (bf_string_unibyte_p src) 1)
+                                 (/= (wf_arg_word args 3) (nl_imm_int 1)))
+                            (if (or (= (wf_arg_word args 3) 7)
+                                    (= (wf_arg_word args 3) (nl_imm_int 2)))
+                                270 14)
+                          5))
+         (ptr-write-u64 view 8 byte-end)
+         (ptr-write-u64 view 16 (bf_str_ptr src)) (ptr-write-u64 view 24 byte-end)
+         (while (= again 1)
+           (seq (ptr-write-u64 cursor 0 2) (ptr-write-u64 cursor 8 byte-start)
+                (ptr-write-u64 268436448 0 cap)
+                (setq word (nelisp_reader_parse_one_with_load_file_name_w
+                            view cursor 0 pool 0 context))
+                (setq byte-pos (heap-sexp-payload cursor))
+                (if (or (/= word 0) (>= cap limit))
+                    (setq again 0)
+                  (seq (ptr-write-u64 268435472 0 0)
+                       (if (/= mapped 0) (nl_os_free_chunk mapped (* cap 32)) 0)
+                       (setq cap (if (> (* cap 8) limit) limit (* cap 8)))
+                       (setq mapped (nl_string_alloc_mapping (* cap 32)))
+                       (setq pool (if (= mapped 0) (alloc-bytes (* cap 32) 8) mapped))))))
+         (if (/= mapped 0) (nl_os_free_chunk mapped (* cap 32)) 0)
+         (if (and (/= word 0) (/= word 2)
+                  (= (bf_read_one_native_compatible_p src byte-start byte-pos 0) 1))
+             (let* ((position (+ start (bf_read_one_bytes_to_chars src byte-start byte-pos))))
+               (seq (if (if (= (sexp-tag src) 5) (>= start 0) 0)
+                        (nl_aref_cache_store (heap-read-u64 src 16) byte-len
+                                             (+ (* position 4294967296) byte-pos)) 0)
+                    ;; Advance the caller's hint.  Both words are fixnums, so no
+                    ;; heap box is installed into the old cons: no `wf_dirty'.
+                    (if (if (/= hint 0) (= (sexp-tag src) 5) 0)
+                        (let* ((cell (nl_cons_cdr_word hint)))
+                          (seq (cons-set-car cell (nl_imm_int position))
+                               (cons-set-cdr cell (nl_imm_int byte-pos))))
+                      0)
+                    (ptr-write-u64 268436448 0 prevcap)
+                    (nelisp_cons_construct_w word (nl_imm_int position) 0)))
+           (seq (ptr-write-u64 268435472 0 0)
+                (ptr-write-u64 268436448 0 prevcap) 3)))))
     (defun bf_read_one_from_string_native (args env out)
       (nl_abi_word_to_rc (bf_read_one_from_string_native_w args env 0) out))
     ;; length that also handles vectors (tag 8) -> vector-len; else m5_length.
@@ -71458,15 +71458,15 @@ correctly."
                                        "exec-runtime-image")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_runtime_image_cache_kind
                                        "--cache-kind")
-	    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_compile_elisp_artifact
-	                                       "compile-elisp-artifact")
-	    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_compile_elisp_artifacts
-	                                       "compile-elisp-artifacts")
-	    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_compile_runtime_image
-	                                       "compile-runtime-image")
-	    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_audit_elisp_artifacts
-	                                       "audit-elisp-artifacts")
-	    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_exec_elisp_artifact
+    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_compile_elisp_artifact
+	                               "compile-elisp-artifact")
+    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_compile_elisp_artifacts
+	                               "compile-elisp-artifacts")
+    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_compile_runtime_image
+	                               "compile-runtime-image")
+    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_audit_elisp_artifacts
+	                               "audit-elisp-artifacts")
+    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_exec_elisp_artifact
                                        "exec-elisp-artifact")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_eval_elisp_artifact
                                        "eval-elisp-artifact")
@@ -71647,14 +71647,14 @@ correctly."
     ,(nelisp-standalone--copy-lit-defun
       'nl_cli_eval_prefix
       "(let ((v (progn\n")
-	    ,(nelisp-standalone--copy-lit-defun
-	      'nl_cli_eval_suffix
-	      "))) (nelisp--write-stdout-bytes (nelisp--repr v)) (nelisp--write-stdout-bytes (unibyte-string 10)) 0)\n0\n")
+    ,(nelisp-standalone--copy-lit-defun
+      'nl_cli_eval_suffix
+      "))) (nelisp--write-stdout-bytes (nelisp--repr v)) (nelisp--write-stdout-bytes (unibyte-string 10)) 0)\n0\n")
     ,(nelisp-standalone--copy-lit-defun
       'nl_cli_version_text (nelisp-standalone--version-line))
     ,(nelisp-standalone--copy-lit-defun
       'nl_cli_help_text
-	      "Usage: nelisp [-L DIR]... [-Q|-q|--batch|--no-site-file|--no-init-file|--no-splash]... [--help|--version] [--repl [--no-prompt] [--no-print]] [(--eval EXPR|--load FILE|-l FILE|-f FUNCTION)... [-- ARG...]] [--neln-selftest] [FILE]\nArguments:\n  -L DIR, --directory DIR        Prepend DIR to load-path (repeatable); must precede any action\n  -Q -q --batch --no-site-file --no-init-file --no-splash\n                                 No init files; --batch suppresses return-value printing\n  --no-runtime-dump              Bootstrap without the editor runtime dump (also NELISP_NO_RUNTIME_DUMP=1)\n  --help                         Show this argument list\n  --version                      Print runtime version and exit\n  --eval EXPR                    Evaluate EXPR; prints the value only when it is the sole action\n  --load FILE, -l FILE           Load FILE; prints the last value only when it is the sole action\n  -f FUNCTION                    Call (funcall (intern FUNCTION)); no value printed\n                                 --eval/--load/-l/-f may repeat and run in argv order (no auto-print once more than one action is given); -- ends actions, rest is command-line-args-left\n  --neln-selftest                Run the embedded native exec self-test\n  --repl [--no-prompt] [--no-print]\n                                 Start the REPL\n  FILE                           Load FILE as a source file\nCommands:\n  dump-runtime-image FILE [--load SRC]... FORM...\n  extend-runtime-image IMAGE OUT [--load SRC]... FORM...\n  eval-runtime-image IMAGE FORM...\n  exec-runtime-image IMAGE FORM...\n  compile-runtime-image --kind nelc|neln|auto --input FILE.nlri --output FILE\n  compile-elisp-artifact --kind nelc|neln|elc --input FILE.el --output FILE\n  compile-elisp-artifacts --kind nelc|neln|auto FILE.el|DIR...\n  audit-elisp-artifacts [--required] FILE.el|FILE.neln|DIR...\n  exec-elisp-artifact FILE.nelc|FILE.neln|FILE.elc FORM...\n  eval-elisp-artifact FILE.nelc|FILE.neln|FILE.elc FORM...\n  load-elisp-source [--auto-compile] [--kind nelc|neln] FILE.el\n  eval-elisp-source [--auto-compile] [--kind nelc|neln] FILE.el FORM...\n  native-exec-elisp-artifact FILE.neln SYMBOL ARG...\n  inspect-elisp-artifact FILE.nelc|FILE.neln|FILE.elc\n")
+      "Usage: nelisp [-L DIR]... [-Q|-q|--batch|--no-site-file|--no-init-file|--no-splash]... [--help|--version] [--repl [--no-prompt] [--no-print]] [(--eval EXPR|--load FILE|-l FILE|-f FUNCTION)... [-- ARG...]] [--neln-selftest] [FILE]\nArguments:\n  -L DIR, --directory DIR        Prepend DIR to load-path (repeatable); must precede any action\n  -Q -q --batch --no-site-file --no-init-file --no-splash\n                                 No init files; --batch suppresses return-value printing\n  --no-runtime-dump              Bootstrap without the editor runtime dump (also NELISP_NO_RUNTIME_DUMP=1)\n  --help                         Show this argument list\n  --version                      Print runtime version and exit\n  --eval EXPR                    Evaluate EXPR; prints the value only when it is the sole action\n  --load FILE, -l FILE           Load FILE; prints the last value only when it is the sole action\n  -f FUNCTION                    Call (funcall (intern FUNCTION)); no value printed\n                                 --eval/--load/-l/-f may repeat and run in argv order (no auto-print once more than one action is given); -- ends actions, rest is command-line-args-left\n  --neln-selftest                Run the embedded native exec self-test\n  --repl [--no-prompt] [--no-print]\n                                 Start the REPL\n  FILE                           Load FILE as a source file\nCommands:\n  dump-runtime-image FILE [--load SRC]... FORM...\n  extend-runtime-image IMAGE OUT [--load SRC]... FORM...\n  eval-runtime-image IMAGE FORM...\n  exec-runtime-image IMAGE FORM...\n  compile-runtime-image --kind nelc|neln|auto --input FILE.nlri --output FILE\n  compile-elisp-artifact --kind nelc|neln|elc --input FILE.el --output FILE\n  compile-elisp-artifacts --kind nelc|neln|auto FILE.el|DIR...\n  audit-elisp-artifacts [--required] FILE.el|FILE.neln|DIR...\n  exec-elisp-artifact FILE.nelc|FILE.neln|FILE.elc FORM...\n  eval-elisp-artifact FILE.nelc|FILE.neln|FILE.elc FORM...\n  load-elisp-source [--auto-compile] [--kind nelc|neln] FILE.el\n  eval-elisp-source [--auto-compile] [--kind nelc|neln] FILE.el FORM...\n  native-exec-elisp-artifact FILE.neln SYMBOL ARG...\n  inspect-elisp-artifact FILE.nelc|FILE.neln|FILE.elc\n")
     ,(nelisp-standalone--copy-lit-defun
       'nl_repl_eval_prefix
       "(let ((v (nelisp--repl-input (progn\n")
@@ -71678,8 +71678,8 @@ correctly."
       'nl_repl_pump_body
       "(nelisp--repl-idle-pump)")
     ,@(nelisp-standalone--copy-lit-u64-defuns
-      'nl_repl_prelude_source
-      (nelisp-standalone--prelude-copy-text))
+       'nl_repl_prelude_source
+       (nelisp-standalone--prelude-copy-text))
     (defun nl_runtime_image_command_p (ptr)
       (if (= (nl_cstr_eq_dump_runtime_image ptr) 1)
           1
@@ -71691,23 +71691,23 @@ correctly."
     (defun nl_artifact_command_p (ptr)
       (if (= (nl_cstr_eq_compile_elisp_artifact ptr) 1)
           1
-	        (if (= (nl_cstr_eq_compile_elisp_artifacts ptr) 1)
+	(if (= (nl_cstr_eq_compile_elisp_artifacts ptr) 1)
+	    1
+	  (if (= (nl_cstr_eq_compile_runtime_image ptr) 1)
+	      1
+	    (if (= (nl_cstr_eq_audit_elisp_artifacts ptr) 1)
+	        1
+	      (if (= (nl_cstr_eq_exec_elisp_artifact ptr) 1)
+	          1
+	        (if (= (nl_cstr_eq_eval_elisp_artifact ptr) 1)
 	            1
-	          (if (= (nl_cstr_eq_compile_runtime_image ptr) 1)
+	          (if (= (nl_cstr_eq_load_elisp_source ptr) 1)
 	              1
-	            (if (= (nl_cstr_eq_audit_elisp_artifacts ptr) 1)
+	            (if (= (nl_cstr_eq_eval_elisp_source ptr) 1)
 	                1
-	              (if (= (nl_cstr_eq_exec_elisp_artifact ptr) 1)
+	              (if (= (nl_cstr_eq_native_exec_elisp_artifact ptr) 1)
 	                  1
-	                (if (= (nl_cstr_eq_eval_elisp_artifact ptr) 1)
-	                    1
-	                  (if (= (nl_cstr_eq_load_elisp_source ptr) 1)
-	                      1
-	                    (if (= (nl_cstr_eq_eval_elisp_source ptr) 1)
-	                        1
-	                      (if (= (nl_cstr_eq_native_exec_elisp_artifact ptr) 1)
-	                          1
-	                        (nl_cstr_eq_inspect_elisp_artifact ptr)))))))))))
+	                (nl_cstr_eq_inspect_elisp_artifact ptr)))))))))))
     (defun nl_artifact_runtime_cache_command_p (ptr)
       (if (= (nl_cstr_eq_load_elisp_source ptr) 1)
           1
@@ -71797,7 +71797,7 @@ correctly."
           (if (= (if (= option 0) (nl_cstr_eq_no_runtime_dump word)
                    (nl_cstr_eq_batch word)) 1) 1
             (nl_cli_leading_option_p sp0
-              (+ idx (if (= (nl_cli_ldir_flag_p word) 1) 2 1)) limit option)))))
+                                     (+ idx (if (= (nl_cli_ldir_flag_p word) 1) 2 1)) limit option)))))
     ;; The entry stack holds an envp only on ELF targets.  On Windows SP0 is an
     ;; argv block built by `nl_os_argv_init', so reading past it faults; there
     ;; only the --no-runtime-dump option counts.
@@ -72017,15 +72017,15 @@ correctly."
          (setq off (nl_runtime_image_copy_argv_forms sp argc 3 fbuf off))
          (setq off (nl_runtime_image_success_suffix fbuf off))
          (nl_alloc_str fbuf off src))))
-	    (defun nl_runtime_image_eval_source (sp argc fbuf src)
-	      (let* ((off (nl_runtime_image_read_image_into_source_buf sp fbuf)))
-	        (seq
-	         (ptr-write-u8 fbuf off 10)
-	         (setq off (+ off 1))
-	         (setq off (nl_runtime_image_eval_prefix fbuf off))
-	         (setq off (nl_runtime_image_copy_argv_forms sp argc 3 fbuf off))
-	         (setq off (nl_runtime_image_eval_suffix fbuf off))
-	         (nl_alloc_str fbuf off src))))
+    (defun nl_runtime_image_eval_source (sp argc fbuf src)
+      (let* ((off (nl_runtime_image_read_image_into_source_buf sp fbuf)))
+	(seq
+	 (ptr-write-u8 fbuf off 10)
+	 (setq off (+ off 1))
+	 (setq off (nl_runtime_image_eval_prefix fbuf off))
+	 (setq off (nl_runtime_image_copy_argv_forms sp argc 3 fbuf off))
+	 (setq off (nl_runtime_image_eval_suffix fbuf off))
+	 (nl_alloc_str fbuf off src))))
     (defun nl_cli_source_from_bytes (bytes n out)
       ;; GNU decodes ASCII argv source as unibyte and non-ASCII as text.
       ;; Do this before any syntax precheck can intern a canonical name.
@@ -72399,7 +72399,7 @@ correctly."
                      (seq
                       ,@(nelisp-standalone--byte-write-forms 'idle-name-buf "<repl>")
                       (nl_eval_source_all src cursor result pool out ctx builtin_sym 2
-                                           idle-name-buf ,(length (encode-coding-string "<repl>" 'utf-8 t)))))
+                                          idle-name-buf ,(length (encode-coding-string "<repl>" 'utf-8 t)))))
                    (if (= (heap-read-u64 268435464 0) 0) 0
                      (setq done 1)))
                 (seq
@@ -72423,7 +72423,7 @@ correctly."
                     ;; (exit N)/(kill-emacs N) from REPL-evaluated code keeps
                     ;; working unchanged.
                     (nl_eval_source_all src cursor result pool out ctx builtin_sym 2
-                                         repl-name-buf ,(length (encode-coding-string "<repl>" 'utf-8 t)))
+                                        repl-name-buf ,(length (encode-coding-string "<repl>" 'utf-8 t)))
                     ;; The REPL keeps a conservative stack pin on every GC, so
                     ;; the moving compaction (which bumps the epoch) never
                     ;; runs and each line's wrapped form and expansion stay
@@ -72566,7 +72566,7 @@ correctly."
     ,(nelisp-standalone--copy-lit-defun 'nl_ldir_suffix
                                         ") load-path))\n")
     (defun nl_cli_ldir_apply (sp0 base_idx eff_idx dd_value fbuf src cursor
-                                   result pool out ctx builtin_sym)
+                                  result pool out ctx builtin_sym)
       (if (= base_idx eff_idx)
           0
         (let* ((off (nl_ldir_prefix fbuf 0))
@@ -72583,9 +72583,9 @@ correctly."
            ;; hypothetical failure here should not mask the user's own
            ;; `--load'/`--eval' with a confusing internal diagnostic.
            (nl_eval_source_all src cursor result pool out ctx builtin_sym 0
-                                name-buf
-                                ,(length (encode-coding-string "<load-path>"
-                                                                'utf-8 t)))))))
+                               name-buf
+                               ,(length (encode-coding-string "<load-path>"
+                                                              'utf-8 t)))))))
     ;; feat/cli-emacs-flags: `-l FILE' / `--load FILE' / `-f FUNCTION' /
     ;; `--eval EXPR' running IN ARGV ORDER as a sequence, matching Emacs's
     ;; own `command-line-1' loop (measured against host Emacs 31.1: `-Q
@@ -72619,11 +72619,11 @@ correctly."
     ;; flag/argument are left untouched, verbatim, in argv order.
     (defun nl_cli_cla_omit_p (ptr)
       (if (= (nl_cstr_eq_no_runtime_dump ptr) 1) 1
-      (if (= (if (= (nl_cstr_eq_dash_Q ptr) 1) 1 (nl_cstr_eq_quick ptr)) 1) 1
-        (if (= (nl_cstr_eq_dash_q ptr) 1) 1
-          (if (= (nl_cstr_eq_batch ptr) 1) 1
-            (if (= (nl_cstr_eq_no_site_file ptr) 1) 1
-              (nl_cstr_eq_no_init_file ptr)))))))
+        (if (= (if (= (nl_cstr_eq_dash_Q ptr) 1) 1 (nl_cstr_eq_quick ptr)) 1) 1
+          (if (= (nl_cstr_eq_dash_q ptr) 1) 1
+            (if (= (nl_cstr_eq_batch ptr) 1) 1
+              (if (= (nl_cstr_eq_no_site_file ptr) 1) 1
+                (nl_cstr_eq_no_init_file ptr)))))))
     (defun nl_cla_list_from (argc sp i out)
       (if (= i argc)
           (wf_write_nil out)
@@ -72675,7 +72675,7 @@ correctly."
          (nl_argv_list_from argc sp0 from_idx v)
          (nl_env_set_value ctx clal_sym v))))
     (defun nl_cli_action_loop (sp0 argc i dd_value fbuf src cursor result
-                                    pool out ctx builtin_sym clal_sym)
+                                   pool out ctx builtin_sym clal_sym)
       (if (>= i argc)
           (seq (nl_cli_set_clal ctx clal_sym argc sp0 argc) 0)
         (let* ((tok (nl_argv_word sp0 i)))
@@ -72686,17 +72686,17 @@ correctly."
             (seq
              (nl_cli_set_clal ctx clal_sym argc sp0 (+ i 2))
              (nl_cli_action_run_load sp0 argc i dd_value fbuf src cursor
-                                      result pool out ctx builtin_sym clal_sym)))
+                                     result pool out ctx builtin_sym clal_sym)))
            ((and (= (nl_cstr_eq_dash_f tok) 1) (< (+ i 1) argc))
             (seq
              (nl_cli_set_clal ctx clal_sym argc sp0 (+ i 2))
              (nl_cli_action_run_funcall sp0 argc i dd_value fbuf src cursor
-                                         result pool out ctx builtin_sym clal_sym)))
+                                        result pool out ctx builtin_sym clal_sym)))
            ((and (= (nl_cli_eval_command_p tok) 1) (< (+ i 1) argc))
             (seq
              (nl_cli_set_clal ctx clal_sym argc sp0 (+ i 2))
              (nl_cli_action_run_eval sp0 argc i dd_value fbuf src cursor
-                                      result pool out ctx builtin_sym clal_sym)))
+                                     result pool out ctx builtin_sym clal_sym)))
            ;; A file name after the actions.  The rest of the command line is
            ;; what the actions left in `command-line-args-left' (a `-f'
            ;; function may have consumed it); Lisp handles it as GNU's
@@ -72705,12 +72705,12 @@ correctly."
             (seq
              (nl_alloc_str fbuf (nl_cli_rest_source fbuf 0) src)
              (nl_eval_source_all src cursor result pool out ctx builtin_sym 1
-                                  tok (nl_cstr_len tok))
+                                 tok (nl_cstr_len tok))
              (if (= (heap-read-u64 268435464 0) 0) 0
                (- (heap-read-u64 268435464 0) 1))))
            (t 2)))))
     (defun nl_cli_action_run_load (sp0 argc i dd_value fbuf src cursor result
-                                        pool out ctx builtin_sym clal_sym)
+                                       pool out ctx builtin_sym clal_sym)
       (let* ((file_ptr (nl_argv_word sp0 (+ i 1)))
              (n (nl_os_read_file_cpath
                  file_ptr fbuf ,nelisp-standalone--reader-read-cap)))
@@ -72751,15 +72751,15 @@ correctly."
                        (nl_val_clone_into lfn_old (+ lfn_roots 8))))
                 (nl_env_set_value ctx lfn_sym lfn_path)
                 (nl_eval_source_all src cursor result pool out ctx builtin_sym 4
-                                     file_ptr (nl_cstr_len file_ptr))
+                                    file_ptr (nl_cstr_len file_ptr))
                 (nl_env_set_value ctx lfn_sym lfn_old)
                 (nl_root_release ctx lfn_mark)))
              (if (= (heap-read-u64 268435464 0) 0)
                  (nl_cli_action_loop sp0 argc (+ i 2) dd_value fbuf src cursor
-                                      result pool out ctx builtin_sym clal_sym)
+                                     result pool out ctx builtin_sym clal_sym)
                (- (heap-read-u64 268435464 0) 1)))))))
     (defun nl_cli_action_run_funcall (sp0 argc i dd_value fbuf src cursor result
-                                           pool out ctx builtin_sym clal_sym)
+                                          pool out ctx builtin_sym clal_sym)
       (let* ((fn_ptr (nl_argv_word sp0 (+ i 1)))
              (fn_len (nl_cstr_len fn_ptr))
              (fn_str (alloc-bytes 32 8))
@@ -72770,13 +72770,13 @@ correctly."
                 (off3 (nl_cli_funcall_suffix fbuf off2)))
            (nl_alloc_str fbuf off3 src))
          (nl_eval_source_all src cursor result pool out ctx builtin_sym 1
-                              fn_ptr fn_len)
+                             fn_ptr fn_len)
          (if (= (heap-read-u64 268435464 0) 0)
              (nl_cli_action_loop sp0 argc (+ i 2) dd_value fbuf src cursor
-                                  result pool out ctx builtin_sym clal_sym)
+                                 result pool out ctx builtin_sym clal_sym)
            (- (heap-read-u64 268435464 0) 1)))))
     (defun nl_cli_action_run_eval (sp0 argc i dd_value fbuf src cursor result
-                                        pool out ctx builtin_sym clal_sym)
+                                       pool out ctx builtin_sym clal_sym)
       (let* ((expr_ptr (nl_argv_word sp0 (+ i 1)))
              (expr_len (nl_cstr_len expr_ptr)))
         (if (>= (+ expr_len 8) ,nelisp-standalone--reader-read-cap)
@@ -72789,13 +72789,13 @@ correctly."
           (seq
            (nl_cli_source_from_bytes expr_ptr expr_len src)
            (nl_eval_source_all src cursor result pool out ctx builtin_sym 1
-                                expr_ptr expr_len)
+                               expr_ptr expr_len)
            (if (= (heap-read-u64 268435464 0) 0)
                (nl_cli_action_loop sp0 argc (+ i 2) dd_value fbuf src cursor
-                                    result pool out ctx builtin_sym clal_sym)
+                                   result pool out ctx builtin_sym clal_sym)
              (- (heap-read-u64 268435464 0) 1))))))
     (defun nl_cli_action_sequence (sp0 argc base_idx eff_idx dd_value fbuf src
-                                        cursor result pool out ctx builtin_sym _cl)
+                                       cursor result pool out ctx builtin_sym _cl)
       ;; fix/standalone-agent-cla-every-invocation: `command-line-args'
       ;; itself is now bound unconditionally in `driver', before this
       ;; function is ever reached (every invocation shape needs it, not
@@ -72819,1051 +72819,1051 @@ correctly."
                      'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
            0)
          (nl_cli_ldir_apply sp0 base_idx eff_idx dd_value fbuf src cursor
-                             result pool out ctx builtin_sym)
+                            result pool out ctx builtin_sym)
          (let* ((clal_sym_buf (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words "command-line-args-left"))) 1)))
            (seq
             ,@(nelisp-standalone--byte-write-forms 'clal_sym_buf "command-line-args-left")
             (nl_alloc_symbol clal_sym_buf
-                              ,(length (encode-coding-string "command-line-args-left" 'utf-8 t))
-                              clal_sym)
+                             ,(length (encode-coding-string "command-line-args-left" 'utf-8 t))
+                             clal_sym)
             (let* ((clal_rc (nl_cli_action_loop sp0 argc eff_idx dd_value fbuf src cursor result
                                                 pool out ctx builtin_sym clal_sym)))
               (seq (nl_root_release ctx clal_mark) clal_rc)))))))
     (defun driver (sp)
       (nl_prof_driver_done (nl_prof_driver sp)))
     (defun nl_prof_driver (sp)
-     (let* ((_phase_entry (nl_boot_phase_mark 0 0)) ; Doc 235 BOOT_ENTRY, first thing
-            (arena (nl_arena_init))
-            ;; N5: before prelude/file/image I/O, ignore SIGPIPE like GNU.
-            ;; Reinstall on every startup, independent of saved heap state.
-            (_sigpipe (nl_os_sigpipe 1))
-            ;; Increment 2 (`--cold-load-from PATH'): argv parsing moved UP,
-            ;; ahead of the cold-load gate below, so the gate can recognize an
-            ;; explicit override path (previously this block ran AFTER the
-            ;; gate, since the gate only ever consulted the fixed marker
-            ;; file).  Nothing here depends on the arena beyond `nl_arena_init'
-            ;; already having run (`nl_os_argv_init' is the identity on
-            ;; Linux/`sp'-passthrough, no allocation).
-            (sp0 (nl_cli_split_options (nl_os_argv_init sp)))
-            (argc (if (= sp0 0) 1 (logand (heap-read-u64 sp0 0) 4294967295)))
-            ;; A program that carries an application (docs/executables.org).
-            ;; Its command line belongs to the application, so no word of it
-            ;; is an option here: BASE_IDX0 below starts after the last one.
-            (app (if (= sp0 0) 0 (nl_boot_application sp0)))
-            (slot0 (if (= sp0 0) 0 (heap-read-u64 sp0 8)))
-            (slot1 (if (= sp0 0) 0 (heap-read-u64 sp0 16)))
-            (slot2 (if (= sp0 0) 0 (heap-read-u64 sp0 24)))
-            (slot3 (if (= sp0 0) 0 (heap-read-u64 sp0 32)))
-            (argv_shifted_p (if (= app 0) (nl_cli_argv_shifted_p argc slot0 slot1) 0))
-            ;; Normal layout: [argc argv0 argv1 argv2 argv3].
-            ;; Some macOS LC_MAIN entries expose argv+1 in the start shim:
-            ;; [argc argv1 argv2 argv3 ...].  Select the shared logical view.
-            ;; feat/standalone-agent-loadpath: BASE_IDX is where `path' used
-            ;; to be read from unconditionally (slot0 shifted / slot1
-            ;; normal, in `nl_argv_word' index terms); EFF_IDX skips zero or
-            ;; more leading `-L DIR' pairs from there.  `path'/`arg2'/`arg3'
-            ;; below are now read at EFF_IDX (+0/+1/+2) instead of the fixed
-            ;; slot0..slot3 -- when no `-L' is given EFF_IDX == BASE_IDX and
-            ;; every one of these three reads is byte-for-byte the same
-            ;; value the old slot0..slot3 expressions produced (verified: on
-            ;; the normal/unshifted layout slot1/slot2/slot3 ARE
-            ;; `nl_argv_word' at index 1/2/3, which is BASE_IDX+0/+1/+2 when
-            ;; BASE_IDX=1; on the shifted layout slot0/slot1/slot2 are
-            ;; `nl_argv_word' at index 0/1/2 = BASE_IDX+0/+1/+2 when
-            ;; BASE_IDX=0 -- the two `if (> argc N) ... 0' bounds checks the
-            ;; unshifted arm already had are now applied uniformly to both
-            ;; layouts, which only matters when argc is too small to hold
-            ;; arg2/arg3 -- there `nl_argv_word' would otherwise read the
-            ;; kernel's `argv[argc] == NULL' slot anyway, so the value was
-            ;; already 0).  `slot0'..`slot3' stay as-is: `argv_shifted_p'
-            ;; above and the sp0 shift-back writeback further down (used by
-            ;; the runtime-image/artifact FORM scanners, which start at a
-            ;; fixed physical offset and are out of scope for `-L') still
-            ;; need them.
-            (base_idx0 (if (/= app 0) argc (if (= argv_shifted_p 1) 0 1)))
-            ;; `--cold-load-from PATH' as the LEADING pair is a boot option,
-            ;; not a command: it is consumed here and the rest of argv is
-            ;; dispatched exactly as if the pair were absent, so
-            ;; `--cold-load-from IMG --eval EXPR' / `--load FILE' / `-l' /
-            ;; `-f' / `-L DIR ...' / bare FILE all run on the loaded image
-            ;; (previously only the REPL did).  With no further argument the
-            ;; shifted `path' is argv[argc] = NULL -> the REPL branch, the
-            ;; old behavior.  A bare `--cold-load-from' without PATH is not
-            ;; consumed and still reaches the usage error below.
-            (cold_override (if (< (+ base_idx0 1) argc)
-                               (if (= (nl_cstr_eq_cold_load_from
-                                       (nl_argv_word sp0 base_idx0)) 1)
-                                   (nl_argv_word sp0 (+ base_idx0 1))
-                                 0)
-                             0))
-            ;; `--cold-load-from IMG --no-prompt' / `--no-print' keeps its
-            ;; old meaning (REPL on the image, options read as arg3): the
-            ;; pair is left in place and the `--cold-load-from' branch of
-            ;; the dispatch below runs the REPL.
-            (cold_repl_opt_p (if (= cold_override 0) 0
-                               (if (< (+ base_idx0 2) argc)
-                                   (let ((w (nl_argv_word sp0 (+ base_idx0 2))))
-                                     (if (= (nl_cstr_eq_no_prompt w) 1) 1
-                                       (nl_cstr_eq_no_print w)))
-                                 0)))
-            (base_idx (if (= cold_override 0) base_idx0
-                        (if (= cold_repl_opt_p 1) base_idx0 (+ base_idx0 2))))
-            ;; argc as seen by the command after the consumed boot pair.
-            (cmd_argc (- argc (- base_idx base_idx0)))
-            (eff_idx (nl_cli_ldir_index sp0 argc base_idx))
-            (path (nl_argv_word sp0 eff_idx))
-            (arg2 (if (< (+ eff_idx 1) argc) (nl_argv_word sp0 (+ eff_idx 1)) 0))
-            (arg3 (if (< (+ eff_idx 2) argc) (nl_argv_word sp0 (+ eff_idx 2)) 0))
-            ;; Like GNU emacs.c:2226-2284, answer before image/prelude I/O.
-            (_version
-             (if (= (nl_cli_version_option_p sp0 argc base_idx0) 1)
-                 (let* ((text (alloc-bytes
-                               ,(length (encode-coding-string
-                                         (nelisp-standalone--version-line) 'utf-8 t)) 1))
-                        (n (nl_cli_version_text text 0)))
-                   (seq (nl_os_write_stdout text n) (nl_os_exit_process 0)))
-               0))
-            ;; Ordinary commands restore the executable's own companion.
-            ;; Artifact/runtime-image commands own separate bootstrap paths;
-            ;; --embedded intentionally retains its bare-native test context.
-            ;; 1 = restore BINARY.artifact.cold (substrate heap image) for an
-            ;; artifact/source command and run only its dispatch tail.  Never
-            ;; with an explicit `--cold-load-from' image.
-            (_abi ,(if (nelisp-standalone--cold-mapped-p)
-                       '(if (/= cold_override 0) 0
-                          (if (= path 0) 0 (nl_artifact_boot_image_p path sp0 argc)))
-                     0))
-            (runtime_image app)
-            (cold_image
-             (if (/= app 0) app
-             (if (/= cold_override 0) cold_override
-               (if (= path 0)
-                   (seq
-                    (if (or (= (nl_cli_leading_option_p sp0 base_idx eff_idx 0) 1)
-                            (= (nl_cli_no_runtime_dump_env_p sp0 argc) 1)) 0
-                      (setq runtime_image (nl_boot_runtime_companion)))
-                    (if (= runtime_image 0) (nl_boot_image_companion) runtime_image))
-                 (if (= _abi 1) (nl_boot_artifact_companion)
-                 (if (or (= (nl_cli_help_command_p path) 1)
-                         (= (nl_cstr_eq_embedded path) 1)
-                         (= (nl_cstr_eq_neln_selftest path) 1)
-                         ;; eval/exec-runtime-image restore the companion
-                         ;; cold image (the prelude is then already in the
-                         ;; heap); dump-/extend-runtime-image and the
-                         ;; `--cache-kind' path keep their own bootstrap.
-                         ,(if (nelisp-standalone--cold-mapped-p)
-                              '(if (= (nl_runtime_image_eval_exec_command_p path) 1)
-                                   (or (= (nl_runtime_image_cache_eval_p sp0 argc) 1)
-                                       (= (nl_cold_ri_slow_p sp0 argc) 1))
-                                 (= (nl_runtime_image_command_p path) 1))
-                            '(= (nl_runtime_image_command_p path) 1))
-                         (= (nl_artifact_command_p path) 1))
-                     0
-                   (seq
-                    (if (or (= (nl_cli_leading_option_p sp0 base_idx eff_idx 0) 1)
-                            (= (nl_cli_no_runtime_dump_env_p sp0 argc) 1)) 0
-                      (setq runtime_image (nl_boot_runtime_companion)))
-                    (if (= runtime_image 0) (nl_boot_image_companion) runtime_image))))))))
-            ;; flat-arena cold loader: BEFORE any boot alloc, if the marker image
-            ;; exists (or `--cold-load-from PATH' named an image), load it into
-            ;; the arena + bump the cursor past it so every following alloc
-            ;; lands after the image (no clobber).  -1 = no marker / no flag.
-            ;; Doc 242 S2: the cold loader reads NELISP_COLD_FORCE_RELOCATE
-            ;; through the envp stash (+144), which is otherwise installed after
-            ;; the load (M11 env inherit, below).  Install the entry-stack envp
-            ;; first; the later write stores the same value.
-            (_envp ,(if (nelisp-standalone--cold-mapped-p)
-                        '(ptr-write-u64 268435600 0
-                                        (if (= sp0 0) 0 (+ sp0 (* (+ argc 2) 8))))
+      (let* ((_phase_entry (nl_boot_phase_mark 0 0)) ; Doc 235 BOOT_ENTRY, first thing
+             (arena (nl_arena_init))
+             ;; N5: before prelude/file/image I/O, ignore SIGPIPE like GNU.
+             ;; Reinstall on every startup, independent of saved heap state.
+             (_sigpipe (nl_os_sigpipe 1))
+             ;; Increment 2 (`--cold-load-from PATH'): argv parsing moved UP,
+             ;; ahead of the cold-load gate below, so the gate can recognize an
+             ;; explicit override path (previously this block ran AFTER the
+             ;; gate, since the gate only ever consulted the fixed marker
+             ;; file).  Nothing here depends on the arena beyond `nl_arena_init'
+             ;; already having run (`nl_os_argv_init' is the identity on
+             ;; Linux/`sp'-passthrough, no allocation).
+             (sp0 (nl_cli_split_options (nl_os_argv_init sp)))
+             (argc (if (= sp0 0) 1 (logand (heap-read-u64 sp0 0) 4294967295)))
+             ;; A program that carries an application (docs/executables.org).
+             ;; Its command line belongs to the application, so no word of it
+             ;; is an option here: BASE_IDX0 below starts after the last one.
+             (app (if (= sp0 0) 0 (nl_boot_application sp0)))
+             (slot0 (if (= sp0 0) 0 (heap-read-u64 sp0 8)))
+             (slot1 (if (= sp0 0) 0 (heap-read-u64 sp0 16)))
+             (slot2 (if (= sp0 0) 0 (heap-read-u64 sp0 24)))
+             (slot3 (if (= sp0 0) 0 (heap-read-u64 sp0 32)))
+             (argv_shifted_p (if (= app 0) (nl_cli_argv_shifted_p argc slot0 slot1) 0))
+             ;; Normal layout: [argc argv0 argv1 argv2 argv3].
+             ;; Some macOS LC_MAIN entries expose argv+1 in the start shim:
+             ;; [argc argv1 argv2 argv3 ...].  Select the shared logical view.
+             ;; feat/standalone-agent-loadpath: BASE_IDX is where `path' used
+             ;; to be read from unconditionally (slot0 shifted / slot1
+             ;; normal, in `nl_argv_word' index terms); EFF_IDX skips zero or
+             ;; more leading `-L DIR' pairs from there.  `path'/`arg2'/`arg3'
+             ;; below are now read at EFF_IDX (+0/+1/+2) instead of the fixed
+             ;; slot0..slot3 -- when no `-L' is given EFF_IDX == BASE_IDX and
+             ;; every one of these three reads is byte-for-byte the same
+             ;; value the old slot0..slot3 expressions produced (verified: on
+             ;; the normal/unshifted layout slot1/slot2/slot3 ARE
+             ;; `nl_argv_word' at index 1/2/3, which is BASE_IDX+0/+1/+2 when
+             ;; BASE_IDX=1; on the shifted layout slot0/slot1/slot2 are
+             ;; `nl_argv_word' at index 0/1/2 = BASE_IDX+0/+1/+2 when
+             ;; BASE_IDX=0 -- the two `if (> argc N) ... 0' bounds checks the
+             ;; unshifted arm already had are now applied uniformly to both
+             ;; layouts, which only matters when argc is too small to hold
+             ;; arg2/arg3 -- there `nl_argv_word' would otherwise read the
+             ;; kernel's `argv[argc] == NULL' slot anyway, so the value was
+             ;; already 0).  `slot0'..`slot3' stay as-is: `argv_shifted_p'
+             ;; above and the sp0 shift-back writeback further down (used by
+             ;; the runtime-image/artifact FORM scanners, which start at a
+             ;; fixed physical offset and are out of scope for `-L') still
+             ;; need them.
+             (base_idx0 (if (/= app 0) argc (if (= argv_shifted_p 1) 0 1)))
+             ;; `--cold-load-from PATH' as the LEADING pair is a boot option,
+             ;; not a command: it is consumed here and the rest of argv is
+             ;; dispatched exactly as if the pair were absent, so
+             ;; `--cold-load-from IMG --eval EXPR' / `--load FILE' / `-l' /
+             ;; `-f' / `-L DIR ...' / bare FILE all run on the loaded image
+             ;; (previously only the REPL did).  With no further argument the
+             ;; shifted `path' is argv[argc] = NULL -> the REPL branch, the
+             ;; old behavior.  A bare `--cold-load-from' without PATH is not
+             ;; consumed and still reaches the usage error below.
+             (cold_override (if (< (+ base_idx0 1) argc)
+                                (if (= (nl_cstr_eq_cold_load_from
+                                        (nl_argv_word sp0 base_idx0)) 1)
+                                    (nl_argv_word sp0 (+ base_idx0 1))
+                                  0)
+                              0))
+             ;; `--cold-load-from IMG --no-prompt' / `--no-print' keeps its
+             ;; old meaning (REPL on the image, options read as arg3): the
+             ;; pair is left in place and the `--cold-load-from' branch of
+             ;; the dispatch below runs the REPL.
+             (cold_repl_opt_p (if (= cold_override 0) 0
+                                (if (< (+ base_idx0 2) argc)
+                                    (let ((w (nl_argv_word sp0 (+ base_idx0 2))))
+                                      (if (= (nl_cstr_eq_no_prompt w) 1) 1
+                                        (nl_cstr_eq_no_print w)))
+                                  0)))
+             (base_idx (if (= cold_override 0) base_idx0
+                         (if (= cold_repl_opt_p 1) base_idx0 (+ base_idx0 2))))
+             ;; argc as seen by the command after the consumed boot pair.
+             (cmd_argc (- argc (- base_idx base_idx0)))
+             (eff_idx (nl_cli_ldir_index sp0 argc base_idx))
+             (path (nl_argv_word sp0 eff_idx))
+             (arg2 (if (< (+ eff_idx 1) argc) (nl_argv_word sp0 (+ eff_idx 1)) 0))
+             (arg3 (if (< (+ eff_idx 2) argc) (nl_argv_word sp0 (+ eff_idx 2)) 0))
+             ;; Like GNU emacs.c:2226-2284, answer before image/prelude I/O.
+             (_version
+              (if (= (nl_cli_version_option_p sp0 argc base_idx0) 1)
+                  (let* ((text (alloc-bytes
+                                ,(length (encode-coding-string
+                                          (nelisp-standalone--version-line) 'utf-8 t)) 1))
+                         (n (nl_cli_version_text text 0)))
+                    (seq (nl_os_write_stdout text n) (nl_os_exit_process 0)))
+                0))
+             ;; Ordinary commands restore the executable's own companion.
+             ;; Artifact/runtime-image commands own separate bootstrap paths;
+             ;; --embedded intentionally retains its bare-native test context.
+             ;; 1 = restore BINARY.artifact.cold (substrate heap image) for an
+             ;; artifact/source command and run only its dispatch tail.  Never
+             ;; with an explicit `--cold-load-from' image.
+             (_abi ,(if (nelisp-standalone--cold-mapped-p)
+                        '(if (/= cold_override 0) 0
+                           (if (= path 0) 0 (nl_artifact_boot_image_p path sp0 argc)))
                       0))
-            (_cl (nl_cold_load_arena cold_image))
-            ;; Only the executable's own companion image may fall back to a
-            ;; normal boot; an explicitly named one is fatal, as in GNU.
-            (_cl_fatal (if (>= _cl 0) 0
-                         (if (/= app 0) (nl_boot_application_fatal)
-                           (if (= cold_override 0) 0 (nl_cold_load_fatal cold_override)))))
-            ;; 1 = the substrate image really restored: the dispatch tail alone
-            ;; is the command source.  Any failure (-1) keeps the full source.
-            (_tail (if (= _abi 1) (if (< _cl 0) 0 1) 0))
-            ;; A restored image must use this process's signal disposition.
-            (_sigpipe_image (nl_os_sigpipe 1))
-            ;; Doc 152 §11.21 root-coverage fix (2026-07-04): capture
-            ;; STACK_TOP here, AFTER `nl_cold_load_arena' has run, instead of
-            ;; right after `nl_arena_init' (the original position).  When a
-            ;; cold-loaded image does not fit the initial chunk-0
-            ;; reservation, `nl_cold_load_arena' calls `nl_cold_grow_chunk0',
-            ;; which mmaps a brand-new (larger) chunk and REPOINTS
-            ;; `nl_arena_base' at it (`nl_cold_grow_chunk0' writes `newbase'
-            ;; to `(data-addr nl_arena_base)').  Every fixed control-global
-            ;; access (including 268436456 = STACK_TOP) is rebased through
-            ;; the CURRENT value of `nl_arena_base', so capturing STACK_TOP
-            ;; BEFORE this relocation writes into the OLD (now-abandoned)
-            ;; chunk-0 mapping; every later read (`nl_gc_conserv_maybe')
-            ;; instead sees byte-zero from the fresh, never-written mmap at
-            ;; the NEW base.  `nl_gc_conserv_maybe' treats STACK_TOP==0 as
-            ;; "uninitialised" and silently skips the conservative
-            ;; native-stack scan for the rest of the process, even though the
-            ;; scan-enable flag (268436464) is correctly on.  That reopens the
-            ;; eval root-coverage gap (Doc 146 §2) the scan exists to close: a
-            ;; form-boundary GC that fires from a nested runtime `(load
-            ;; ...)'/`(require ...)' call deep inside a large interpreted body
-            ;; (e.g. org-mode's `define-derived-mode' expansion) can then free
-            ;; a cons cell that is reachable only via an ancestor
-            ;; `progn'/`let' continuation sitting in native call-stack frames
-            ;; -- observed as a deterministic SIGSEGV in `nl_kw_is_keyword'
-            ;; (NULL `str-byte-at'/`sexp-tag' deref) on `--cold-load-from'
-            ;; images whose payload forced chunk-0 growth.  Capturing
-            ;; STACK_TOP here instead (after `nl_arena_base' has settled to
-            ;; its final value for this process, cold-loaded or not) makes
-            ;; the scan sound again; functionally a no-op relocation of the
-            ;; same capture for normal (non-cold, non-growing) boot, where
-            ;; `nl_arena_base' never changes after `nl_arena_init'.
-            (_sptop (ptr-write-u64 268436456 0 (aot-current-sp)))
-            ;; Driver locals are permanent boot storage.  Image holes remain
-            ;; collectable after restore, so do not put these allocations in
-            ;; the restored free lists before freezing the boot watermark.
-            (_boot_bump (ptr-write-u64 268435624 0 1))
-            (globals (alloc-bytes 32 8)) (frames (alloc-bytes 32 8)) (unbound (alloc-bytes 32 8))
-            (ctx (alloc-bytes 184 8))
-            (builtin_buf (alloc-bytes 8 1)) (builtin_sym (alloc-bytes 32 8))
-            (src (alloc-bytes 32 8)) (cursor (alloc-bytes 32 8))
-            (app_src (alloc-bytes 32 8))
-            ;; Doc 147 Phase 1.5 Group P — RAW parse-pool buffer (32768*32
-            ;; bytes); `pool' IS the base, slot N @ pool+N*32.
-            (result (alloc-bytes 32 8)) (pool (alloc-bytes (* 32768 32) 8)) (out (alloc-bytes 32 8))
-            (argv_list (alloc-bytes 32 8))
-            (argv_sym_buf (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words "nelisp-standalone-argv"))) 1))
-            (argv_sym (alloc-bytes 32 8))
-            ;; fix/windows-env-inherit: startup population of the pure-elisp
-            ;; `getenv'/`setenv' polyfill's backing alist (`nelisp--environment',
-            ;; scripts/nelisp-stdlib-prelude.el).  Bound HERE via `nl_env_set_value'
-            ;; at the SAME shallow depth as `nelisp-standalone-argv' just above --
-            ;; see the Doc 152 artifact-cli-silent-noop comment below for why a
-            ;; deep `if'-nested `nl_env_set_value' call silently loses the binding.
-            (environ_list (alloc-bytes 32 8))
-            (environ_sym_buf (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words "nelisp--environment"))) 1))
-            (environ_sym (alloc-bytes 32 8))
-            (dd_sym_buf (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words "default-directory"))) 1))
-            (dd_sym (alloc-bytes 32 8))
-            (dd_value (alloc-bytes 32 8))
-            (version_sym_buf (alloc-bytes 32 1))
-            (version_sym (alloc-bytes 32 8))
-            (cli_version_sym_buf (alloc-bytes 32 1))
-            (cli_version_sym (alloc-bytes 32 8))
-            (version_value (alloc-bytes 32 8))
-            ;; feat/standalone-agent-loadpath: `noninteractive' / `invocation-
-            ;; name' / `invocation-directory', same shallow-`let*'-then-
-            ;; `nl_env_set_value'-in-the-`seq'-body idiom as `default-
-            ;; directory' just above (see the Doc 152 artifact-cli-silent-
-            ;; noop comment further down for why these must NOT be set from
-            ;; deep inside the `path' dispatch `cond').
-            (noninteractive_sym_buf (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words "noninteractive"))) 1))
-            (noninteractive_sym (alloc-bytes 32 8))
-            (noninteractive_value (alloc-bytes 32 8))
-            (invname_sym_buf (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words "invocation-name"))) 1))
-            (invname_sym (alloc-bytes 32 8))
-            (invname_value (alloc-bytes 32 8))
-            (invdir_sym_buf (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words "invocation-directory"))) 1))
-            (invdir_sym (alloc-bytes 32 8))
-            (invdir_value (alloc-bytes 32 8))
-            ;; fix/standalone-agent-cla-every-invocation: `command-line-args'
-            ;; used to be bound only inside `nl_cli_action_sequence' (the
-            ;; `-l'/`-f'/multi-action path), so a lone `--eval EXPR'/`--load
-            ;; FILE', a bare positional FILE, or `--repl'/no-args left it
-            ;; `void-variable' -- measured against host Emacs 31.1, where it
-            ;; is bound before ANY user code runs, in every invocation shape.
-            ;; Same shallow-`let*'-then-`nl_env_set_value'-in-the-`seq'-body
-            ;; idiom as `noninteractive'/`invocation-name' above, for the
-            ;; same Doc 152 artifact-cli-silent-noop reason: computed here,
-            ;; once, unconditionally, instead of from inside the `path'
-            ;; dispatch `cond' below.  `nl_cli_action_sequence' used to
-            ;; compute this itself (redundant now, removed there) -- moving
-            ;; it here instead of duplicating it keeps the unsafe-inventory
-            ;; total unchanged (same alloc-bytes/ptr-write-u64 call sites,
-            ;; relocated, not added).
-            (cla_sym_buf (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words "command-line-args"))) 1))
-            (cla_sym (alloc-bytes 32 8))
-            (argv0_str (alloc-bytes 32 8))
-            (cla_rest (alloc-bytes 32 8))
-            (cla_value (alloc-bytes 32 8))
-            (prompt_p (if (= (nl_cstr_eq_no_prompt arg2) 1)
+             (runtime_image app)
+             (cold_image
+              (if (/= app 0) app
+                (if (/= cold_override 0) cold_override
+                  (if (= path 0)
+                      (seq
+                       (if (or (= (nl_cli_leading_option_p sp0 base_idx eff_idx 0) 1)
+                               (= (nl_cli_no_runtime_dump_env_p sp0 argc) 1)) 0
+                         (setq runtime_image (nl_boot_runtime_companion)))
+                       (if (= runtime_image 0) (nl_boot_image_companion) runtime_image))
+                    (if (= _abi 1) (nl_boot_artifact_companion)
+                      (if (or (= (nl_cli_help_command_p path) 1)
+                              (= (nl_cstr_eq_embedded path) 1)
+                              (= (nl_cstr_eq_neln_selftest path) 1)
+                              ;; eval/exec-runtime-image restore the companion
+                              ;; cold image (the prelude is then already in the
+                              ;; heap); dump-/extend-runtime-image and the
+                              ;; `--cache-kind' path keep their own bootstrap.
+                              ,(if (nelisp-standalone--cold-mapped-p)
+                                   '(if (= (nl_runtime_image_eval_exec_command_p path) 1)
+                                        (or (= (nl_runtime_image_cache_eval_p sp0 argc) 1)
+                                            (= (nl_cold_ri_slow_p sp0 argc) 1))
+                                      (= (nl_runtime_image_command_p path) 1))
+                                 '(= (nl_runtime_image_command_p path) 1))
+                              (= (nl_artifact_command_p path) 1))
                           0
-                        (if (= (nl_cstr_eq_no_prompt arg3) 1) 0 1)))
-            (print_p (if (= (nl_cstr_eq_no_print arg2) 1)
-                         0
-                       (if (= (nl_cstr_eq_no_print arg3) 1) 0 1)))
-            ;; raw read buffer (bypasses the Rust UTF-8 layer)
-            (fbuf (alloc-bytes ,(nelisp-standalone--reader-fbuf-size) 1))
-            (linebuf (alloc-bytes ,nelisp-standalone--reader-read-cap 1)))
-       (seq
-        (nl_bootstrap_make_mirror globals frames unbound)
-        ;; cold path: replace the fresh empty globals with the loaded image's
-        ;; globals Record (frames/unbound stay fresh).  -1 = normal boot.
-        (if (< _cl 0) 0
-          (seq (nl_cold_overwrite_globals globals cold_image)
-               ;; Doc 235 BOOT_STATE_RESTORED (cold image path).
-               (nl_boot_phase_mark 1 1)
-               (nl_function_epoch_restore)))
-        ;; Doc 226 D9 stage 3: the mirror record root names this process's
-        ;; globals record, fresh or restored from the image.
-        (nl_symcells_attach globals)
-        ;; Doc 226 D9 stage 3.1: the shared unbound view that new symbol objects' void cells point at.
-        (nl_sym_unbound)
-        (if (= app 0) 0 (nl_boot_application_source app app_src))
-        (if (= cold_override 0) (nl_boot_image_release cold_image) 0)
-        ;; Doc 221 M03/M17: static symbol ids (GNU lispsym) for dispatch.
-        (nl_static_syms_init)
-        (ptr-write-u64 builtin_buf 0 31078196194145634)
-        (nl_alloc_symbol builtin_buf 7 builtin_sym)
-        ;; PERF (2026-07-03): populate the two shared frame-push-scratch
-        ;; Symbol Sexp boxes ONCE, here, before the BOOT WATERMARK write
-        ;; below -- see `nelisp-standalone--arena-base-slot-unit' for the
-        ;; sharing-safety argument.  Re-populating on the cold-load path
-        ;; (`_cl >= 0') is harmless (idempotent overwrite of the same two
-        ;; constant symbols) so no `_cl' gate is needed here.
-        (nl_frame_scratch_write_lexframe_sym (nl_frame_push_sym0_ptr))
-        (nl_frame_scratch_write_hashsym (nl_frame_push_sym1_ptr))
-        ;; cold path: the loaded image's mirror already carries every native
-        ;; builtin (registered by the dumping process) AND the prelude OVERRIDES
-        ;; of them (A1 floor, A20 eq string-identity, ...).  Re-running
-        ;; install-builtins over the image would overwrite each of those mirror
-        ;; entries back to the bare native builtin, silently reverting every
-        ;; prelude native-override -- verified: cold (floor 7 2) => 7 (native)
-        ;; vs 3 (A1 override) before this gate, and (symbol-function 'floor)
-        ;; reverted to the native subr.  User defuns (no builtin entry) already
-        ;; survive.  Skip on cold path; normal boot (_cl < 0) installs them.
-        (if (< _cl 0)
-            (seq ,@(nelisp-standalone--reader-install-builtins-forms))
-          0)
-        ,@(let ((i 0)
-                (forms nil))
-            (dolist (word (nelisp-standalone--name-words "nelisp-standalone-argv"))
-              (push `(ptr-write-u64 argv_sym_buf ,(* i 8) ,word) forms)
-              (setq i (1+ i)))
-            (nreverse forms))
-        (nl_alloc_symbol argv_sym_buf ,(length (encode-coding-string "nelisp-standalone-argv" 'utf-8 t)) argv_sym)
-        ,@(nelisp-standalone--byte-write-forms 'environ_sym_buf "nelisp--environment")
-        (nl_alloc_symbol environ_sym_buf ,(length (encode-coding-string "nelisp--environment" 'utf-8 t)) environ_sym)
-        ,@(nelisp-standalone--byte-write-forms 'dd_sym_buf "default-directory")
-        (nl_alloc_symbol dd_sym_buf ,(length (encode-coding-string "default-directory" 'utf-8 t)) dd_sym)
-        ,@(nelisp-standalone--byte-write-forms 'noninteractive_sym_buf "noninteractive")
-        (nl_alloc_symbol noninteractive_sym_buf ,(length (encode-coding-string "noninteractive" 'utf-8 t)) noninteractive_sym)
-        ,@(nelisp-standalone--byte-write-forms 'invname_sym_buf "invocation-name")
-        (nl_alloc_symbol invname_sym_buf ,(length (encode-coding-string "invocation-name" 'utf-8 t)) invname_sym)
-        ,@(nelisp-standalone--byte-write-forms 'invdir_sym_buf "invocation-directory")
-        (nl_alloc_symbol invdir_sym_buf ,(length (encode-coding-string "invocation-directory" 'utf-8 t)) invdir_sym)
-        (nl_sexp_clone_into globals (+ ctx 0))
-        (nl_sexp_clone_into frames (+ ctx 32))
-        (nl_sexp_clone_into unbound (+ ctx 64))
-        ;; Doc 226 D5: forwarded built-ins (max-lisp-eval-depth, ...).
-        (nl_sym_fwd_init ctx)
-        ;; Doc 152 (artifact-cli-silent-noop fix): publish `nelisp-standalone-argv'
-        ;; HERE, at shallow nesting depth, right after `ctx' is fully built --
-        ;; NOT from deep inside the `path' dispatch `if' chain below.  Root cause
-        ;; (git log fix/artifact-cli-silent-noop): `nl_env_set_value ctx argv_sym
-        ;; argv_list' silently failed to publish a visible binding when called
-        ;; from ~10 `if' levels deep in that chain (a code-generation issue with
-        ;; this compiler for deeply nested forms) -- the write was lost/never
-        ;; observed by `boundp'/variable references in the SAME `ctx' evaluated
-        ;; moments later by `nl_eval_source_all', even though the identical
-        ;; primitive call at THIS shallow depth publishes a binding that is
-        ;; correctly visible.  Every artifact/runtime-image CLI subcommand
-        ;; (compile-elisp-artifact, eval-elisp-artifact, ...) silently no-op'd
-        ;; because of this: the dispatch `cond' in the generated source always
-        ;; saw `nelisp-standalone-argv' as unbound and fell through.  Building
-        ;; the list unconditionally here is cheap (nil for non-artifact/
-        ;; runtime-image commands) and sidesteps the deep-nesting bug entirely.
-        (nl_argv_list_from argc sp0 (if (= app 0) 1 argc) argv_list)
-        (nl_env_set_value ctx argv_sym argv_list)
-        ;; Doc 138 socket slice 1: the Windows implementation requires one
-        ;; successful WSAStartup before any other WS2_32 call.  This splice is
-        ;; emitted only for windows-x86_64 and runs exactly once at process
-        ;; startup, at the same shallow depth as `nl_os_environ_init'.
-        ,@(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
-              '((nl_socket_init))
-            nil)
-        ;; fix/windows-env-inherit: `nl_os_environ_init' is the real
-        ;; GetEnvironmentStringsW-backed populator on Windows and a
-        ;; `wf_write_nil' no-op (POSIX unchanged) everywhere else -- same
-        ;; per-target-real/per-target-identity idiom as `nl_os_argv_init' above.
-        (nl_os_environ_init sp0 environ_list)
-        (nl_prof_startup ctx)
-        (nl_env_set_value ctx environ_sym environ_list)
-        ;; `default-directory' was never bound, so every relative name
-        ;; resolved against nothing: `(expand-file-name "a")' answered "/a".
-        ;; getcwd(2) answers it here, with the trailing slash Emacs keeps.
-        (nl_os_getcwd dd_value)
-        (nl_env_set_value ctx dd_sym dd_value)
-        ,@(nelisp-standalone--byte-write-forms 'version_sym_buf "nelisp-version")
-        (nl_alloc_symbol version_sym_buf 14 version_sym)
-        ,@(nelisp-standalone--byte-write-forms 'cli_version_sym_buf "nelisp--cli-version")
-        (nl_alloc_symbol cli_version_sym_buf 19 cli_version_sym)
-        (sexp-write-str-lit version_value ,(nelisp-standalone--version))
-        (nl_env_set_value ctx version_sym version_value)
-        (nl_env_set_value ctx cli_version_sym version_value)
-        ;; feat/standalone-agent-loadpath: this standalone CLI is always
-        ;; batch (no TTY interaction loop other than `--repl''s own line
-        ;; reader, which does not consult `noninteractive'), so `t'
-        ;; unconditionally -- matching `emacs --batch''s value, which is
-        ;; what every one of this segment's callers runs against.
-        (wf_write_t noninteractive_value)
-        (nl_env_set_value ctx noninteractive_sym noninteractive_value)
-        (nl_cli_compute_invocation slot0 dd_value invname_value invdir_value)
-        (nl_env_set_value ctx invname_sym invname_value)
-        (nl_env_set_value ctx invdir_sym invdir_value)
-        ;; fix/standalone-agent-cla-every-invocation: `command-line-args' =
-        ;; (PROGRAM-NAME . ARGS), matching Emacs's own C startup layer, which
-        ;; builds it before any Lisp runs and strips exactly `-Q'/`-q'/
-        ;; `--batch'/`--no-site-file'/`--no-init-file' (`nl_cli_cla_omit_p')
-        ;; -- `-L'/`--directory' and every action flag/argument survive
-        ;; verbatim, in argv order (`nl_cla_list_from', already used by
-        ;; `nl_cli_action_sequence' before this fix; unchanged here).  SP0/
-        ;; ARGC are read pre-`argv_shifted_p'-writeback, exactly like
-        ;; `nelisp-standalone-argv' (ARGV_LIST) just above.
-        ,@(nelisp-standalone--byte-write-forms 'cla_sym_buf "command-line-args")
-        (nl_alloc_symbol cla_sym_buf
+                        (seq
+                         (if (or (= (nl_cli_leading_option_p sp0 base_idx eff_idx 0) 1)
+                                 (= (nl_cli_no_runtime_dump_env_p sp0 argc) 1)) 0
+                           (setq runtime_image (nl_boot_runtime_companion)))
+                         (if (= runtime_image 0) (nl_boot_image_companion) runtime_image))))))))
+             ;; flat-arena cold loader: BEFORE any boot alloc, if the marker image
+             ;; exists (or `--cold-load-from PATH' named an image), load it into
+             ;; the arena + bump the cursor past it so every following alloc
+             ;; lands after the image (no clobber).  -1 = no marker / no flag.
+             ;; Doc 242 S2: the cold loader reads NELISP_COLD_FORCE_RELOCATE
+             ;; through the envp stash (+144), which is otherwise installed after
+             ;; the load (M11 env inherit, below).  Install the entry-stack envp
+             ;; first; the later write stores the same value.
+             (_envp ,(if (nelisp-standalone--cold-mapped-p)
+                         '(ptr-write-u64 268435600 0
+                                         (if (= sp0 0) 0 (+ sp0 (* (+ argc 2) 8))))
+                       0))
+             (_cl (nl_cold_load_arena cold_image))
+             ;; Only the executable's own companion image may fall back to a
+             ;; normal boot; an explicitly named one is fatal, as in GNU.
+             (_cl_fatal (if (>= _cl 0) 0
+                          (if (/= app 0) (nl_boot_application_fatal)
+                            (if (= cold_override 0) 0 (nl_cold_load_fatal cold_override)))))
+             ;; 1 = the substrate image really restored: the dispatch tail alone
+             ;; is the command source.  Any failure (-1) keeps the full source.
+             (_tail (if (= _abi 1) (if (< _cl 0) 0 1) 0))
+             ;; A restored image must use this process's signal disposition.
+             (_sigpipe_image (nl_os_sigpipe 1))
+             ;; Doc 152 §11.21 root-coverage fix (2026-07-04): capture
+             ;; STACK_TOP here, AFTER `nl_cold_load_arena' has run, instead of
+             ;; right after `nl_arena_init' (the original position).  When a
+             ;; cold-loaded image does not fit the initial chunk-0
+             ;; reservation, `nl_cold_load_arena' calls `nl_cold_grow_chunk0',
+             ;; which mmaps a brand-new (larger) chunk and REPOINTS
+             ;; `nl_arena_base' at it (`nl_cold_grow_chunk0' writes `newbase'
+             ;; to `(data-addr nl_arena_base)').  Every fixed control-global
+             ;; access (including 268436456 = STACK_TOP) is rebased through
+             ;; the CURRENT value of `nl_arena_base', so capturing STACK_TOP
+             ;; BEFORE this relocation writes into the OLD (now-abandoned)
+             ;; chunk-0 mapping; every later read (`nl_gc_conserv_maybe')
+             ;; instead sees byte-zero from the fresh, never-written mmap at
+             ;; the NEW base.  `nl_gc_conserv_maybe' treats STACK_TOP==0 as
+             ;; "uninitialised" and silently skips the conservative
+             ;; native-stack scan for the rest of the process, even though the
+             ;; scan-enable flag (268436464) is correctly on.  That reopens the
+             ;; eval root-coverage gap (Doc 146 §2) the scan exists to close: a
+             ;; form-boundary GC that fires from a nested runtime `(load
+             ;; ...)'/`(require ...)' call deep inside a large interpreted body
+             ;; (e.g. org-mode's `define-derived-mode' expansion) can then free
+             ;; a cons cell that is reachable only via an ancestor
+             ;; `progn'/`let' continuation sitting in native call-stack frames
+             ;; -- observed as a deterministic SIGSEGV in `nl_kw_is_keyword'
+             ;; (NULL `str-byte-at'/`sexp-tag' deref) on `--cold-load-from'
+             ;; images whose payload forced chunk-0 growth.  Capturing
+             ;; STACK_TOP here instead (after `nl_arena_base' has settled to
+             ;; its final value for this process, cold-loaded or not) makes
+             ;; the scan sound again; functionally a no-op relocation of the
+             ;; same capture for normal (non-cold, non-growing) boot, where
+             ;; `nl_arena_base' never changes after `nl_arena_init'.
+             (_sptop (ptr-write-u64 268436456 0 (aot-current-sp)))
+             ;; Driver locals are permanent boot storage.  Image holes remain
+             ;; collectable after restore, so do not put these allocations in
+             ;; the restored free lists before freezing the boot watermark.
+             (_boot_bump (ptr-write-u64 268435624 0 1))
+             (globals (alloc-bytes 32 8)) (frames (alloc-bytes 32 8)) (unbound (alloc-bytes 32 8))
+             (ctx (alloc-bytes 184 8))
+             (builtin_buf (alloc-bytes 8 1)) (builtin_sym (alloc-bytes 32 8))
+             (src (alloc-bytes 32 8)) (cursor (alloc-bytes 32 8))
+             (app_src (alloc-bytes 32 8))
+             ;; Doc 147 Phase 1.5 Group P — RAW parse-pool buffer (32768*32
+             ;; bytes); `pool' IS the base, slot N @ pool+N*32.
+             (result (alloc-bytes 32 8)) (pool (alloc-bytes (* 32768 32) 8)) (out (alloc-bytes 32 8))
+             (argv_list (alloc-bytes 32 8))
+             (argv_sym_buf (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words "nelisp-standalone-argv"))) 1))
+             (argv_sym (alloc-bytes 32 8))
+             ;; fix/windows-env-inherit: startup population of the pure-elisp
+             ;; `getenv'/`setenv' polyfill's backing alist (`nelisp--environment',
+             ;; scripts/nelisp-stdlib-prelude.el).  Bound HERE via `nl_env_set_value'
+             ;; at the SAME shallow depth as `nelisp-standalone-argv' just above --
+             ;; see the Doc 152 artifact-cli-silent-noop comment below for why a
+             ;; deep `if'-nested `nl_env_set_value' call silently loses the binding.
+             (environ_list (alloc-bytes 32 8))
+             (environ_sym_buf (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words "nelisp--environment"))) 1))
+             (environ_sym (alloc-bytes 32 8))
+             (dd_sym_buf (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words "default-directory"))) 1))
+             (dd_sym (alloc-bytes 32 8))
+             (dd_value (alloc-bytes 32 8))
+             (version_sym_buf (alloc-bytes 32 1))
+             (version_sym (alloc-bytes 32 8))
+             (cli_version_sym_buf (alloc-bytes 32 1))
+             (cli_version_sym (alloc-bytes 32 8))
+             (version_value (alloc-bytes 32 8))
+             ;; feat/standalone-agent-loadpath: `noninteractive' / `invocation-
+             ;; name' / `invocation-directory', same shallow-`let*'-then-
+             ;; `nl_env_set_value'-in-the-`seq'-body idiom as `default-
+             ;; directory' just above (see the Doc 152 artifact-cli-silent-
+             ;; noop comment further down for why these must NOT be set from
+             ;; deep inside the `path' dispatch `cond').
+             (noninteractive_sym_buf (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words "noninteractive"))) 1))
+             (noninteractive_sym (alloc-bytes 32 8))
+             (noninteractive_value (alloc-bytes 32 8))
+             (invname_sym_buf (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words "invocation-name"))) 1))
+             (invname_sym (alloc-bytes 32 8))
+             (invname_value (alloc-bytes 32 8))
+             (invdir_sym_buf (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words "invocation-directory"))) 1))
+             (invdir_sym (alloc-bytes 32 8))
+             (invdir_value (alloc-bytes 32 8))
+             ;; fix/standalone-agent-cla-every-invocation: `command-line-args'
+             ;; used to be bound only inside `nl_cli_action_sequence' (the
+             ;; `-l'/`-f'/multi-action path), so a lone `--eval EXPR'/`--load
+             ;; FILE', a bare positional FILE, or `--repl'/no-args left it
+             ;; `void-variable' -- measured against host Emacs 31.1, where it
+             ;; is bound before ANY user code runs, in every invocation shape.
+             ;; Same shallow-`let*'-then-`nl_env_set_value'-in-the-`seq'-body
+             ;; idiom as `noninteractive'/`invocation-name' above, for the
+             ;; same Doc 152 artifact-cli-silent-noop reason: computed here,
+             ;; once, unconditionally, instead of from inside the `path'
+             ;; dispatch `cond' below.  `nl_cli_action_sequence' used to
+             ;; compute this itself (redundant now, removed there) -- moving
+             ;; it here instead of duplicating it keeps the unsafe-inventory
+             ;; total unchanged (same alloc-bytes/ptr-write-u64 call sites,
+             ;; relocated, not added).
+             (cla_sym_buf (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words "command-line-args"))) 1))
+             (cla_sym (alloc-bytes 32 8))
+             (argv0_str (alloc-bytes 32 8))
+             (cla_rest (alloc-bytes 32 8))
+             (cla_value (alloc-bytes 32 8))
+             (prompt_p (if (= (nl_cstr_eq_no_prompt arg2) 1)
+                           0
+                         (if (= (nl_cstr_eq_no_prompt arg3) 1) 0 1)))
+             (print_p (if (= (nl_cstr_eq_no_print arg2) 1)
+                          0
+                        (if (= (nl_cstr_eq_no_print arg3) 1) 0 1)))
+             ;; raw read buffer (bypasses the Rust UTF-8 layer)
+             (fbuf (alloc-bytes ,(nelisp-standalone--reader-fbuf-size) 1))
+             (linebuf (alloc-bytes ,nelisp-standalone--reader-read-cap 1)))
+        (seq
+         (nl_bootstrap_make_mirror globals frames unbound)
+         ;; cold path: replace the fresh empty globals with the loaded image's
+         ;; globals Record (frames/unbound stay fresh).  -1 = normal boot.
+         (if (< _cl 0) 0
+           (seq (nl_cold_overwrite_globals globals cold_image)
+                ;; Doc 235 BOOT_STATE_RESTORED (cold image path).
+                (nl_boot_phase_mark 1 1)
+                (nl_function_epoch_restore)))
+         ;; Doc 226 D9 stage 3: the mirror record root names this process's
+         ;; globals record, fresh or restored from the image.
+         (nl_symcells_attach globals)
+         ;; Doc 226 D9 stage 3.1: the shared unbound view that new symbol objects' void cells point at.
+         (nl_sym_unbound)
+         (if (= app 0) 0 (nl_boot_application_source app app_src))
+         (if (= cold_override 0) (nl_boot_image_release cold_image) 0)
+         ;; Doc 221 M03/M17: static symbol ids (GNU lispsym) for dispatch.
+         (nl_static_syms_init)
+         (ptr-write-u64 builtin_buf 0 31078196194145634)
+         (nl_alloc_symbol builtin_buf 7 builtin_sym)
+         ;; PERF (2026-07-03): populate the two shared frame-push-scratch
+         ;; Symbol Sexp boxes ONCE, here, before the BOOT WATERMARK write
+         ;; below -- see `nelisp-standalone--arena-base-slot-unit' for the
+         ;; sharing-safety argument.  Re-populating on the cold-load path
+         ;; (`_cl >= 0') is harmless (idempotent overwrite of the same two
+         ;; constant symbols) so no `_cl' gate is needed here.
+         (nl_frame_scratch_write_lexframe_sym (nl_frame_push_sym0_ptr))
+         (nl_frame_scratch_write_hashsym (nl_frame_push_sym1_ptr))
+         ;; cold path: the loaded image's mirror already carries every native
+         ;; builtin (registered by the dumping process) AND the prelude OVERRIDES
+         ;; of them (A1 floor, A20 eq string-identity, ...).  Re-running
+         ;; install-builtins over the image would overwrite each of those mirror
+         ;; entries back to the bare native builtin, silently reverting every
+         ;; prelude native-override -- verified: cold (floor 7 2) => 7 (native)
+         ;; vs 3 (A1 override) before this gate, and (symbol-function 'floor)
+         ;; reverted to the native subr.  User defuns (no builtin entry) already
+         ;; survive.  Skip on cold path; normal boot (_cl < 0) installs them.
+         (if (< _cl 0)
+             (seq ,@(nelisp-standalone--reader-install-builtins-forms))
+           0)
+         ,@(let ((i 0)
+                 (forms nil))
+             (dolist (word (nelisp-standalone--name-words "nelisp-standalone-argv"))
+               (push `(ptr-write-u64 argv_sym_buf ,(* i 8) ,word) forms)
+               (setq i (1+ i)))
+             (nreverse forms))
+         (nl_alloc_symbol argv_sym_buf ,(length (encode-coding-string "nelisp-standalone-argv" 'utf-8 t)) argv_sym)
+         ,@(nelisp-standalone--byte-write-forms 'environ_sym_buf "nelisp--environment")
+         (nl_alloc_symbol environ_sym_buf ,(length (encode-coding-string "nelisp--environment" 'utf-8 t)) environ_sym)
+         ,@(nelisp-standalone--byte-write-forms 'dd_sym_buf "default-directory")
+         (nl_alloc_symbol dd_sym_buf ,(length (encode-coding-string "default-directory" 'utf-8 t)) dd_sym)
+         ,@(nelisp-standalone--byte-write-forms 'noninteractive_sym_buf "noninteractive")
+         (nl_alloc_symbol noninteractive_sym_buf ,(length (encode-coding-string "noninteractive" 'utf-8 t)) noninteractive_sym)
+         ,@(nelisp-standalone--byte-write-forms 'invname_sym_buf "invocation-name")
+         (nl_alloc_symbol invname_sym_buf ,(length (encode-coding-string "invocation-name" 'utf-8 t)) invname_sym)
+         ,@(nelisp-standalone--byte-write-forms 'invdir_sym_buf "invocation-directory")
+         (nl_alloc_symbol invdir_sym_buf ,(length (encode-coding-string "invocation-directory" 'utf-8 t)) invdir_sym)
+         (nl_sexp_clone_into globals (+ ctx 0))
+         (nl_sexp_clone_into frames (+ ctx 32))
+         (nl_sexp_clone_into unbound (+ ctx 64))
+         ;; Doc 226 D5: forwarded built-ins (max-lisp-eval-depth, ...).
+         (nl_sym_fwd_init ctx)
+         ;; Doc 152 (artifact-cli-silent-noop fix): publish `nelisp-standalone-argv'
+         ;; HERE, at shallow nesting depth, right after `ctx' is fully built --
+         ;; NOT from deep inside the `path' dispatch `if' chain below.  Root cause
+         ;; (git log fix/artifact-cli-silent-noop): `nl_env_set_value ctx argv_sym
+         ;; argv_list' silently failed to publish a visible binding when called
+         ;; from ~10 `if' levels deep in that chain (a code-generation issue with
+         ;; this compiler for deeply nested forms) -- the write was lost/never
+         ;; observed by `boundp'/variable references in the SAME `ctx' evaluated
+         ;; moments later by `nl_eval_source_all', even though the identical
+         ;; primitive call at THIS shallow depth publishes a binding that is
+         ;; correctly visible.  Every artifact/runtime-image CLI subcommand
+         ;; (compile-elisp-artifact, eval-elisp-artifact, ...) silently no-op'd
+         ;; because of this: the dispatch `cond' in the generated source always
+         ;; saw `nelisp-standalone-argv' as unbound and fell through.  Building
+         ;; the list unconditionally here is cheap (nil for non-artifact/
+         ;; runtime-image commands) and sidesteps the deep-nesting bug entirely.
+         (nl_argv_list_from argc sp0 (if (= app 0) 1 argc) argv_list)
+         (nl_env_set_value ctx argv_sym argv_list)
+         ;; Doc 138 socket slice 1: the Windows implementation requires one
+         ;; successful WSAStartup before any other WS2_32 call.  This splice is
+         ;; emitted only for windows-x86_64 and runs exactly once at process
+         ;; startup, at the same shallow depth as `nl_os_environ_init'.
+         ,@(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
+               '((nl_socket_init))
+             nil)
+         ;; fix/windows-env-inherit: `nl_os_environ_init' is the real
+         ;; GetEnvironmentStringsW-backed populator on Windows and a
+         ;; `wf_write_nil' no-op (POSIX unchanged) everywhere else -- same
+         ;; per-target-real/per-target-identity idiom as `nl_os_argv_init' above.
+         (nl_os_environ_init sp0 environ_list)
+         (nl_prof_startup ctx)
+         (nl_env_set_value ctx environ_sym environ_list)
+         ;; `default-directory' was never bound, so every relative name
+         ;; resolved against nothing: `(expand-file-name "a")' answered "/a".
+         ;; getcwd(2) answers it here, with the trailing slash Emacs keeps.
+         (nl_os_getcwd dd_value)
+         (nl_env_set_value ctx dd_sym dd_value)
+         ,@(nelisp-standalone--byte-write-forms 'version_sym_buf "nelisp-version")
+         (nl_alloc_symbol version_sym_buf 14 version_sym)
+         ,@(nelisp-standalone--byte-write-forms 'cli_version_sym_buf "nelisp--cli-version")
+         (nl_alloc_symbol cli_version_sym_buf 19 cli_version_sym)
+         (sexp-write-str-lit version_value ,(nelisp-standalone--version))
+         (nl_env_set_value ctx version_sym version_value)
+         (nl_env_set_value ctx cli_version_sym version_value)
+         ;; feat/standalone-agent-loadpath: this standalone CLI is always
+         ;; batch (no TTY interaction loop other than `--repl''s own line
+         ;; reader, which does not consult `noninteractive'), so `t'
+         ;; unconditionally -- matching `emacs --batch''s value, which is
+         ;; what every one of this segment's callers runs against.
+         (wf_write_t noninteractive_value)
+         (nl_env_set_value ctx noninteractive_sym noninteractive_value)
+         (nl_cli_compute_invocation slot0 dd_value invname_value invdir_value)
+         (nl_env_set_value ctx invname_sym invname_value)
+         (nl_env_set_value ctx invdir_sym invdir_value)
+         ;; fix/standalone-agent-cla-every-invocation: `command-line-args' =
+         ;; (PROGRAM-NAME . ARGS), matching Emacs's own C startup layer, which
+         ;; builds it before any Lisp runs and strips exactly `-Q'/`-q'/
+         ;; `--batch'/`--no-site-file'/`--no-init-file' (`nl_cli_cla_omit_p')
+         ;; -- `-L'/`--directory' and every action flag/argument survive
+         ;; verbatim, in argv order (`nl_cla_list_from', already used by
+         ;; `nl_cli_action_sequence' before this fix; unchanged here).  SP0/
+         ;; ARGC are read pre-`argv_shifted_p'-writeback, exactly like
+         ;; `nelisp-standalone-argv' (ARGV_LIST) just above.
+         ,@(nelisp-standalone--byte-write-forms 'cla_sym_buf "command-line-args")
+         (nl_alloc_symbol cla_sym_buf
                           ,(length (encode-coding-string "command-line-args" 'utf-8 t))
                           cla_sym)
-        (nl_argv_cstr_to_str (nl_argv_word sp0 0) argv0_str)
-        (if (= app 0) (nl_cla_list_from argc sp0 1 cla_rest)
-          (nl_argv_list_from argc sp0 1 cla_rest))
-        (nelisp_cons_construct argv0_str cla_rest cla_value)
-        (nl_env_set_value ctx cla_sym cla_value)
-        ;; rec_max 16000: Doc 152 Stage 3 rooting adds root-depth 3N+6 per
-        ;; non-tail recursion.  The 4 MiB region has 131072 entries, so the
-        ;; guard fires near N=8000/root-depth=24006 with 107066 entries free.
-;; the non-tail recursion-guard probe holds three root entries per open call
-;; Root-depth=3N+6 means N=10000 uses 30006 entries and N=15000 uses
-;; 45006 entries, both below the current 131072-entry region.  At the
-;; previously measured ~2 rec increments per user call, 16000 fires near
-;; N=8000/root-depth=24006.  The previous rec_max 100000 and the first 50000
-;; recalibration both allowed the native/root ceilings to be reached first.
-;; This also remains below the 1 GiB native stack ceiling measured 2026-08-16:
-;; mmap'd native stack is ~136k rec levels, not the ~404k this comment used to
-;; claim -- a self-recursive elisp function survives depth 65000 and SIGSEGVs by
-;; 72000 (~2 rec increments per call).  rec_max 300000 therefore sat ABOVE the
-;; ceiling, so deep recursion died as a silent exit 127 instead of signalling
-;; `excessive-lisp-nesting': the guard could never fire.  The budget remains
-;; best-effort: re-measure both root and native stack use when eval frames grow.
-(ptr-write-u64 ctx 176 0)
-(ptr-write-u64 ctx 96 0) (ptr-write-u64 ctx 104 16000)
-        ;; M11 env inherit: POSIX entry stacks carry envp immediately after
-        ;; argv, while macOS `nl_os_environ_init' has already installed the
-        ;; KERN_PROCARGS2-derived envp in the same ABI slot.  Do not overwrite
-        ;; that pointer with an offset into the synthetic macOS argv vector.
-        ,@(if (eq (nelisp-standalone-arena-rewrite-target) 'macos-aarch64)
-              nil
-            '((ptr-write-u64 268435600 0
+         (nl_argv_cstr_to_str (nl_argv_word sp0 0) argv0_str)
+         (if (= app 0) (nl_cla_list_from argc sp0 1 cla_rest)
+           (nl_argv_list_from argc sp0 1 cla_rest))
+         (nelisp_cons_construct argv0_str cla_rest cla_value)
+         (nl_env_set_value ctx cla_sym cla_value)
+         ;; rec_max 16000: Doc 152 Stage 3 rooting adds root-depth 3N+6 per
+         ;; non-tail recursion.  The 4 MiB region has 131072 entries, so the
+         ;; guard fires near N=8000/root-depth=24006 with 107066 entries free.
+         ;; the non-tail recursion-guard probe holds three root entries per open call
+         ;; Root-depth=3N+6 means N=10000 uses 30006 entries and N=15000 uses
+         ;; 45006 entries, both below the current 131072-entry region.  At the
+         ;; previously measured ~2 rec increments per user call, 16000 fires near
+         ;; N=8000/root-depth=24006.  The previous rec_max 100000 and the first 50000
+         ;; recalibration both allowed the native/root ceilings to be reached first.
+         ;; This also remains below the 1 GiB native stack ceiling measured 2026-08-16:
+         ;; mmap'd native stack is ~136k rec levels, not the ~404k this comment used to
+         ;; claim -- a self-recursive elisp function survives depth 65000 and SIGSEGVs by
+         ;; 72000 (~2 rec increments per call).  rec_max 300000 therefore sat ABOVE the
+         ;; ceiling, so deep recursion died as a silent exit 127 instead of signalling
+         ;; `excessive-lisp-nesting': the guard could never fire.  The budget remains
+         ;; best-effort: re-measure both root and native stack use when eval frames grow.
+         (ptr-write-u64 ctx 176 0)
+         (ptr-write-u64 ctx 96 0) (ptr-write-u64 ctx 104 16000)
+         ;; M11 env inherit: POSIX entry stacks carry envp immediately after
+         ;; argv, while macOS `nl_os_environ_init' has already installed the
+         ;; KERN_PROCARGS2-derived envp in the same ABI slot.  Do not overwrite
+         ;; that pointer with an offset into the synthetic macOS argv vector.
+         ,@(if (eq (nelisp-standalone-arena-rewrite-target) 'macos-aarch64)
+               nil
+             '((ptr-write-u64 268435600 0
                               (if (= sp0 0)
                                   0
                                 (+ sp0 (* (+ argc 2) 8))))))
-        (ptr-write-u64 268436448 0 32768)                       ; Doc 147 P1.5 — store the RAW parse-pool cap (32768 slots) for the GC pool arms.  Raised from 8192 after vendored eucjp-ms' 2069-entry generated alist exceeded the flat-list tail depth; 32768 => MAX_DEPTH ~8191 for the current 3+4*MAX_DEPTH reader slot shape.
-        (ptr-write-u64 268436464 0 1)  ; Doc 152 §11.21: CONSERVATIVE native-stack scan ON — closes the eval root-coverage gap (Doc 146 §2) so a collection never frees/blanks a still-referenced in-flight box.  Pairs with compaction OFF (mark+sweep) below; verified to stop the anvil-pkg suite SIGSEGV (suite-readiness now completes cleanly).
-        ;; GC trigger: collect at a form boundary once the bump offset
-        ;; crosses this threshold.  Initial 512 MiB keeps small *and*
-        ;; moderate programs GC-free (zero overhead) — crucially the full
-        ;; 14k-line nelisp-aot-compiler.el load (420 top-level forms,
-        ;; peak arena only ~53 MB) never crosses it, so loading the whole
-        ;; AOT toolchain is O(N) (one mark+sweep per form, each over the
-        ;; GROWING live set, was O(N^2): a 4 MiB trigger made the load
-        ;; collect on nearly every form past form ~40 and blow past 240s).
-        ;; After each collection the trigger is re-armed as a bump offset:
-        ;; max(live*3 + 1 MiB, bump + 512 MiB).  `live' is currently
-        ;; advisory (nl_gc_sweep returns 0), so the conservative 512 MiB
-        ;; stride keeps GC out of small/moderate loads while still avoiding
-        ;; the old arena-base rearm bug that pushed the trigger past the
-        ;; mapped arena.
-        ;; The free-list reuse independently bounds long single-form compute.
-        (ptr-write-u64 268435560 0 16777216)  ; GC trigger = 16 MiB growth-reserved
-        ;; ---- Doc 146 §5: compacting GC is ON BY DEFAULT (flag 268435608 = 1). ----
-        ;; The moving/compacting collector (phase 2 forward -> 4 move -> 6 munmap)
-        ;; supersedes mark+sweep: full 319-file vendor-load peak 1.80GB -> 850MB
-        ;; (-53%), 20/20 soak runs deterministic at 850MB with zero crashes.  Set
-        ;; this to 0 as an ESCAPE HATCH to fall back to mark+sweep should any
-        ;; workload ever trip a moving-GC root-coverage gap (Doc 146 §2).
-        ;; Doc 152 §11.18-20 (2026-06-15): the anvil-pkg suite trips a
-        ;; root-coverage gap, BUT the escape hatch does NOT help it — with
-        ;; compaction off (mark+sweep) the suite still crashes (a collection
-        ;; frees a still-referenced cons, blanking a progn body form ->
-        ;; nl_kw_is_keyword(NULL)).  So the gap must be fixed at the root
-        ;; (Doc 146 §2 root coverage); flipping this flag only changes the
-        ;; manifestation (move+munmap dangling vs free+reuse blanking) and
-        ;; regresses vendor-load RSS, so it stays at 1 (compaction ON).
-        ;; Doc 152 §11.21: 0 (mark+sweep).  The moving GC has a root-coverage
-        ;; gap (§11.18-19) that is UNSOUND on the suite; mark+sweep + the
-        ;; conservative stack scan above is sound on all workloads.  Trade-off:
-        ;; peak RSS rises (no compaction).  FUTURE: pin conservatively-found
-        ;; blocks so compaction can be re-enabled (RSS) while staying sound.
-        (ptr-write-u64 268435608 0 0)
-        ;; ---- Doc 149: tag-4/5 String clone ALIASING is ON (flag 268435648 = 1). ----
-        ;; nl_sci_dispatch shares the char buffer on clone instead of deep
-        ;; copying it (strings/symbols are immutable in the reader; tracing
-        ;; GC keeps shared buffers alive).  Kills the O(len)-per-access arena
-        ;; cost that OOM'd the nemacs bridge on large buffer strings.
-        ;; Set to 0 as an ESCAPE HATCH to restore the legacy deep copy.
-        (ptr-write-u64 268435648 0 1)
-        ;; ---- Doc 150 P1: immediate-result arg-slot recycling ON (268435680 = 1). ----
-        ;; nl_eval_arg_list_walk pushes arg slots whose value became an
-        ;; immediate word back onto the free-list at the cons-construct
-        ;; site (the slot provably never escapes).  0 = legacy (leak the
-        ;; slot until the next form-boundary GC).
-        (ptr-write-u64 268435680 0 1)
-        ;; BOOT WATERMARK: freeze the absolute address up to which everything
-        ;; was allocated during install + driver setup (the mirror, all 60
-        ;; builtins, the env/frame records, the fixed driver scratch slots).
-        ;; The GC never frees blocks below this line — the boot image is live
-        ;; for the whole program, so this is a sound "permanent generation"
-        ;; (leaks only a few KB of install-time scratch) that sidesteps the
-        ;; need to enumerate every boot-internal raw-pointer edge precisely.
-        ;; Per-form eval garbage (allocated ABOVE the line) is fully collected.
-        (ptr-write-u64 268435664 0 (+ 268435456 (heap-read-u64 268435456 0)))
-        ;; The start/hole metadata of the image is built by the first
-        ;; collection (`nl_gc_index_prepare'): the walk over every boot
-        ;; header was 70% of a start, and most short commands never collect.
-        ;; Boot blocks are never freed, so the later walk sees the same
-        ;; blocks.  Marking code that runs without an index builds it itself.
-        (ptr-write-u64 268435624 0 0)
-        ;; Allocation-debt accounting starts after the boot image is frozen.
-        ;; Boot allocations are permanent and must not consume the first
-        ;; post-boot debt budget or make the first diagnostic form collect
-        ;; before its forced arena growth.  A later sweep arms the threshold
-        ;; from its measured live set.
-        (ptr-write-u64 (data-addr nl_gc_stats) 0 0)
-        (ptr-write-u64 (data-addr nl_gc_stats) 8 0)
-        (ptr-write-u64 (data-addr nl_gc_until_base) 0 0)
-        (ptr-write-u64 (data-addr nl_gc_until) 0 0)
-        ;; Doc 152 Stage 5: mid-form collection is ON by default, but only
-        ;; after the permanent-generation watermark above has made collection
-        ;; sound.  `nl_arena_init' seeded chunk-bytes-reserved@268436184 and
-        ;; every boot-time chunk allocation maintained it, so it is meaningful
-        ;; here.  Match `(nelisp--debug-switch 5)' exactly: enable, defer the
-        ;; first collection until another 16 MiB is reserved, and start the
-        ;; fired counter at zero.  Switch 6 remains the runtime escape hatch.
-        (ptr-write-u64 (data-addr nl_gc_loop_ctx) 8 1)
-        (ptr-write-u64 (data-addr nl_gc_loop_ctx) 56 (heap-read-u64 268436184 0))
-        (ptr-write-u64 (data-addr nl_gc_loop_ctx) 40
-                       (+ (heap-read-u64 268436184 0) 16777216))
-        (ptr-write-u64 (data-addr nl_gc_loop_ctx) 32 0)
-        ;; cold path: GC is now ENABLED over the cold-loaded image (no override
-        ;; here, so base+160 = 0 from `nl_arena_init').  This is sound because
-        ;; relocation is COMPLETE (nl_fa_slot mirrors nl_gc_mark_slot exactly, so
-        ;; every reachable pointer the mark walk follows was relocated) and the
-        ;; BOOT WATERMARK set just above (268435664 = base+bump, AFTER the load +
-        ;; all boot allocs) puts the whole loaded image + boot generation BELOW
-        ;; the watermark, where `nl_gc_sweep_merge_chunk' keeps it live and never frees
-        ;; it.  So a form-boundary collection (the trigger at 268435560=16 MiB is
-        ;; below the loaded ~30 MiB bump, so it fires on the first form) marks the
-        ;; relocated graph (safe) and only reclaims per-form garbage ABOVE the
-        ;; watermark -- exactly as in a normal boot.  Validated at PARITY with
-        ;; gate-OFF: cold fib(20)=6765, fib(23)=28657, sumto(50000)=1250025000
-        ;; all run GC-active to correct results with no SIGSEGV; fib(25) OOMs
-        ;; (SIGKILL) in BOTH cold and normal -- a pre-existing single-form limit
-        ;; (no mid-form collection for one deeply-recursive top-level form), not
-        ;; a cold-load regression.
-        ;; Final boot boundary: install the policy after startup scratch and
-        ;; cold reinitialization. A sweep replaces the initial image-size
-        ;; estimate with the measured live heap.
-        ;; cold boot: re-derive the environment-dependent prelude globals
-        ;; the image froze (see `nelisp-standalone--cold-boot-reinit-source').
-        (if (< _cl 0) 0
-          (seq
-           ;; PERF: the 16 MiB trigger above sits far below the loaded image, so
-           ;; the first form boundary would run a full ~0.5 s mark+sweep that
-           ;; frees nothing (the image is permanent and its garbage is already
-           ;; on the free lists).  Arm the first collection 16 MiB past the
-           ;; CURRENT reservation instead, as a normal post-GC re-arm does.
-           (ptr-write-u64 268435560 0 (+ (heap-read-u64 268436184 0) 16777216))
-           ,@(nelisp-standalone--reader-cold-reinit-forms
-              'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym)
-           ;; The runtime dump has additional editor state. Explicit image
-           ;; users retain their existing reinit policy and timing.
-           (if (= runtime_image 0) 0
-             (seq
-              (sexp-write-str-lit
-               src ,(prin1-to-string
-                     '(progn
-                        (let ((exe (file-symlink-p "/proc/self/exe")))
-                          (when exe
-                            (setq invocation-directory (file-name-directory exe)
-                                  invocation-name (file-name-nondirectory exe))))
-                        (nemacs-runtime-dump-reinit)
-                        ;; The editor shim records warnings in a buffer. Batch
-                        ;; checkers need GNU's file/line/column stderr stream.
-                        ;; A moved dump without its Lisp tree still runs.
-                        (when (or (member "--batch" nelisp-standalone-argv)
-                                  (member "-batch" nelisp-standalone-argv))
-                          (load "warnings" t t)))))
-              (nl_eval_source_all src cursor result pool out ctx builtin_sym 0 0 0)))
-           ;; Doc 235 BOOT_REINIT_COMPLETE (cold image path).
-           (nl_boot_phase_mark 2 0)))
-        (ptr-write-u64 (data-addr nl_gc_stats) 0 0)
-        (ptr-write-u64 (data-addr nl_gc_stats) 8 0)
-        (ptr-write-u64 (data-addr nl_gc_until_base) 0 0)
-        (ptr-write-u64 (data-addr nl_gc_until) 0 0)
-        (let ((end (heap-read-u64 (data-addr nl_gc_stats) 56)))
-          (if (> end (heap-read-u64 268435568 0))
-              (ptr-write-u64 (data-addr nl_gc_stats) 16
-                             (- end (heap-read-u64 268435568 0)))
-            0))
-        (ptr-write-u64 (data-addr nl_gc_policy) 24 1)
-        (nl_gc_policy_reset)
-        (ptr-write-u64 (data-addr nl_gc_stats) 8 (nl_gc_policy_limit 0))
-        (nl_gc_budget_refill)
-        (if (= argv_shifted_p 1)
-            (seq
-             (ptr-write-u64 sp0 40 slot3)
-             (ptr-write-u64 sp0 32 slot2)
-             (ptr-write-u64 sp0 24 slot1)
-             (ptr-write-u64 sp0 16 slot0))
-          0)
-        (cond
-         ((/= app 0)
-          (let ((app_name (alloc-bytes 16 1)))
-            (seq
-             ,@(nelisp-standalone--byte-write-forms 'app_name "<application>")
-             (nl_eval_source_all app_src cursor result pool out ctx builtin_sym 1
-                                 app_name ,(length "<application>"))
-             (if (= (heap-read-u64 268435464 0) 0) 0
-               (- (heap-read-u64 268435464 0) 1)))))
-         ((and (= path 0)
-               (= (nl_cli_leading_option_p sp0 base_idx eff_idx 1) 1)) 0)
-         ((= path 0)
-          (if (= (nl_repl_usage_error_p cmd_argc arg2 arg3) 1)
-              (seq (nl_cli_write_help fbuf) 2)
-            (seq
-             ;; cold path: the loaded image already carries the prelude; skip the
-             ;; redundant (and free/reuse-risky) re-eval.  Normal boot runs it.
-             (if (< _cl 0)
-                 (seq
-                  ,@(nelisp-standalone--reader-repl-prelude-forms
-                     'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
-               0)
-             (nl_cli_ldir_apply sp0 base_idx eff_idx dd_value fbuf src cursor
-                                 result pool out ctx builtin_sym)
-             (ptr-write-u64 268436216 0 0)
-             (nl_repl_loop prompt_p print_p linebuf fbuf src cursor result pool out ctx builtin_sym)
-             (ptr-write-u64 268436216 0 1)
-             (if (= (heap-read-u64 268435464 0) 0)
-                 0
-               (- (heap-read-u64 268435464 0) 1)))))
-         ((= (nl_cli_help_command_p path) 1)
-          (if (= arg2 0)
-              (seq (nl_cli_write_help fbuf) 0)
-            (seq (nl_cli_write_help fbuf) 2)))
-         ((= (nl_cstr_eq_dash_l path) 1)
-          (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value fbuf src
-                                   cursor result pool out ctx builtin_sym _cl))
-         ((= (nl_cstr_eq_dash_f path) 1)
-          (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value fbuf src
-                                   cursor result pool out ctx builtin_sym _cl))
-         ((= (nl_cli_leading_option_p sp0 base_idx eff_idx 1) 1)
-          (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value fbuf src
-                                   cursor result pool out ctx builtin_sym _cl))
-         ((= (nl_cli_eval_command_p path) 1)
-          (if (= (nl_cli_source_args_p arg2 arg3) 1)
-              (let* ((expr-str (alloc-bytes 32 8)))
-                (seq
-                 (nl_cli_source_from_bytes arg2 (nl_cstr_len arg2) expr-str)
-                 (if (>= (+ (nl_cstr_len arg2) 256)
-                         ,nelisp-standalone--reader-read-cap)
-                     ;; `nl_cli_eval_expr_check' below validates EXPR
-                     ;; through its own pool, sized from EXPR's real
-                     ;; length -- that step is safe at any size.  What is
-                     ;; NOT safe is `nl_cli_eval_source' next, which copies
-                     ;; EXPR (plus ~100 bytes of `(let ((v (progn ...)))'
-                     ;; wrapper) into `fbuf', a FIXED `nelisp-standalone--
-                     ;; reader-read-cap'-byte buffer, with no bounds check
-                     ;; on the copy: an EXPR near that many bytes would
-                     ;; overflow `fbuf' rather than merely truncate.  Same
-                     ;; wall as `--load' / bare FILE (see `nl_cli_stash_
-                     ;; source_too_large' above); reject by name only.
-                     (seq
-                      (nl_cli_stash_source_too_large expr-str)
-                      ;; Pre-read failure -- no top-level form was ever
-                      ;; reached, so FILE/N/OFFSET/LINE are all the Doc 180
-                      ;; Phase 1 sentinel (0 = "no location").
-                      (nl_eval_source_report_error 0 0 0 0 0)
-                      (- (heap-read-u64 268435464 0) 1))
-                 (if (= (nl_cli_eval_expr_check expr-str) 1)
-                     (seq
-                      ;; Doc 143: run the stdlib prelude before the user EXPR so
-                      ;; the same library available in the REPL is available
-                      ;; under `eval' (read-from-string, prin1-to-string, the
-                      ;; list/string library, etc.).  Without this `eval' saw
-                      ;; only the bare builtins.
-                      ;; cold path: the loaded image already ran this prelude in
-                      ;; the dumping process, so its definitions are live in the
-                      ;; loaded globals.  RE-evaluating it over the cold image is
-                      ;; both redundant and unsafe (re-defining a stdlib function
-                      ;; frees/reuses the previous definition's blocks, which sit
-                      ;; inside the loaded image -> corruption -> SIGSEGV).
-                      ;; Skipping it is exactly the cold-load win: the expensive
-                      ;; library setup is already baked into the image.  Normal
-                      ;; boot (_cl < 0) runs the prelude.
-                      (if (< _cl 0)
-                          (seq
-                           ,@(nelisp-standalone--reader-repl-prelude-forms
-                              'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
-                        0)
-                      (nl_cli_ldir_apply sp0 base_idx eff_idx dd_value fbuf
-                                         src cursor result pool out ctx
-                                         builtin_sym)
-                      (nl_cli_eval_source arg2 fbuf src)
-                      ;; Doc 180 Phase 1: allocate+write "<eval>" HERE, not
-                      ;; earlier -- the `if (< _cl 0) ...' prelude-priming
-                      ;; call just above runs a full top-level parse+eval
-                      ;; loop over hundreds of prelude forms (form-boundary
-                      ;; GC can fire between them), and a raw `alloc-bytes'
-                      ;; buffer written before that gap and read only after
-                      ;; it read back garbage in testing (a stray interned
-                      ;; symbol's name, not "<eval>") -- unlike a GC ROOT,
-                      ;; nothing protects it from reclaim/reuse across a
-                      ;; span that evaluates arbitrary code.  Every other
-                      ;; Phase 1 name literal (prelude-priming's own
-                      ;; "<prelude>", --embedded's "<embedded>") already
-                      ;; matches this shape: alloc, write, use, with no
-                      ;; evaluation in between.
-                      (let* ((eval-name-buf (alloc-bytes 8 1)))
-                        (seq
-                         ,@(nelisp-standalone--byte-write-forms 'eval-name-buf "<eval>")
-                         (nl_eval_source_all src cursor result pool out ctx builtin_sym 1
-                                              eval-name-buf ,(length (encode-coding-string "<eval>" 'utf-8 t)))))
-                      (if (= (heap-read-u64 268435464 0) 0)
-                          0
-                        (- (heap-read-u64 268435464 0) 1)))
-                   ;; EXPR itself did not check out (not exactly one
-                   ;; well-formed form) -- report the diagnostic
-                   ;; `nl_cli_eval_expr_check' already stashed and exit
-                   ;; nonzero without ever touching the wrapper.  Pre-read
-                   ;; failure, same Doc 180 Phase 1 sentinel as above.
-                   (seq
-                    (nl_eval_source_report_error 0 0 0 0 0)
-                    (- (heap-read-u64 268435464 0) 1))))))
-            ;; feat/cli-emacs-flags: more than one action (ARG3 is itself a
-            ;; recognized `-l'/`--load'/`-f'/`--eval') routes to the
-            ;; sequence loop instead of the old usage error; a single
-            ;; `--eval EXPR [-- ARG...]' (ARG3 absent or `--') is
-            ;; unaffected -- `nl_cli_source_args_p' above still matches it
-            ;; first and its print-the-value behaviour is unchanged.
-            (if (= (nl_cli_action_flag_p arg3) 1)
-                (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value
-                                         fbuf src cursor result pool out ctx
-                                         builtin_sym _cl)
-              (seq (nl_cli_write_help fbuf) 2))))
-         ((= (nl_cstr_eq_load path) 1)
-          (if (= (nl_cli_source_args_p arg2 arg3) 1)
+         (ptr-write-u64 268436448 0 32768)                       ; Doc 147 P1.5 — store the RAW parse-pool cap (32768 slots) for the GC pool arms.  Raised from 8192 after vendored eucjp-ms' 2069-entry generated alist exceeded the flat-list tail depth; 32768 => MAX_DEPTH ~8191 for the current 3+4*MAX_DEPTH reader slot shape.
+         (ptr-write-u64 268436464 0 1)  ; Doc 152 §11.21: CONSERVATIVE native-stack scan ON — closes the eval root-coverage gap (Doc 146 §2) so a collection never frees/blanks a still-referenced in-flight box.  Pairs with compaction OFF (mark+sweep) below; verified to stop the anvil-pkg suite SIGSEGV (suite-readiness now completes cleanly).
+         ;; GC trigger: collect at a form boundary once the bump offset
+         ;; crosses this threshold.  Initial 512 MiB keeps small *and*
+         ;; moderate programs GC-free (zero overhead) — crucially the full
+         ;; 14k-line nelisp-aot-compiler.el load (420 top-level forms,
+         ;; peak arena only ~53 MB) never crosses it, so loading the whole
+         ;; AOT toolchain is O(N) (one mark+sweep per form, each over the
+         ;; GROWING live set, was O(N^2): a 4 MiB trigger made the load
+         ;; collect on nearly every form past form ~40 and blow past 240s).
+         ;; After each collection the trigger is re-armed as a bump offset:
+         ;; max(live*3 + 1 MiB, bump + 512 MiB).  `live' is currently
+         ;; advisory (nl_gc_sweep returns 0), so the conservative 512 MiB
+         ;; stride keeps GC out of small/moderate loads while still avoiding
+         ;; the old arena-base rearm bug that pushed the trigger past the
+         ;; mapped arena.
+         ;; The free-list reuse independently bounds long single-form compute.
+         (ptr-write-u64 268435560 0 16777216)  ; GC trigger = 16 MiB growth-reserved
+         ;; ---- Doc 146 §5: compacting GC is ON BY DEFAULT (flag 268435608 = 1). ----
+         ;; The moving/compacting collector (phase 2 forward -> 4 move -> 6 munmap)
+         ;; supersedes mark+sweep: full 319-file vendor-load peak 1.80GB -> 850MB
+         ;; (-53%), 20/20 soak runs deterministic at 850MB with zero crashes.  Set
+         ;; this to 0 as an ESCAPE HATCH to fall back to mark+sweep should any
+         ;; workload ever trip a moving-GC root-coverage gap (Doc 146 §2).
+         ;; Doc 152 §11.18-20 (2026-06-15): the anvil-pkg suite trips a
+         ;; root-coverage gap, BUT the escape hatch does NOT help it — with
+         ;; compaction off (mark+sweep) the suite still crashes (a collection
+         ;; frees a still-referenced cons, blanking a progn body form ->
+         ;; nl_kw_is_keyword(NULL)).  So the gap must be fixed at the root
+         ;; (Doc 146 §2 root coverage); flipping this flag only changes the
+         ;; manifestation (move+munmap dangling vs free+reuse blanking) and
+         ;; regresses vendor-load RSS, so it stays at 1 (compaction ON).
+         ;; Doc 152 §11.21: 0 (mark+sweep).  The moving GC has a root-coverage
+         ;; gap (§11.18-19) that is UNSOUND on the suite; mark+sweep + the
+         ;; conservative stack scan above is sound on all workloads.  Trade-off:
+         ;; peak RSS rises (no compaction).  FUTURE: pin conservatively-found
+         ;; blocks so compaction can be re-enabled (RSS) while staying sound.
+         (ptr-write-u64 268435608 0 0)
+         ;; ---- Doc 149: tag-4/5 String clone ALIASING is ON (flag 268435648 = 1). ----
+         ;; nl_sci_dispatch shares the char buffer on clone instead of deep
+         ;; copying it (strings/symbols are immutable in the reader; tracing
+         ;; GC keeps shared buffers alive).  Kills the O(len)-per-access arena
+         ;; cost that OOM'd the nemacs bridge on large buffer strings.
+         ;; Set to 0 as an ESCAPE HATCH to restore the legacy deep copy.
+         (ptr-write-u64 268435648 0 1)
+         ;; ---- Doc 150 P1: immediate-result arg-slot recycling ON (268435680 = 1). ----
+         ;; nl_eval_arg_list_walk pushes arg slots whose value became an
+         ;; immediate word back onto the free-list at the cons-construct
+         ;; site (the slot provably never escapes).  0 = legacy (leak the
+         ;; slot until the next form-boundary GC).
+         (ptr-write-u64 268435680 0 1)
+         ;; BOOT WATERMARK: freeze the absolute address up to which everything
+         ;; was allocated during install + driver setup (the mirror, all 60
+         ;; builtins, the env/frame records, the fixed driver scratch slots).
+         ;; The GC never frees blocks below this line — the boot image is live
+         ;; for the whole program, so this is a sound "permanent generation"
+         ;; (leaks only a few KB of install-time scratch) that sidesteps the
+         ;; need to enumerate every boot-internal raw-pointer edge precisely.
+         ;; Per-form eval garbage (allocated ABOVE the line) is fully collected.
+         (ptr-write-u64 268435664 0 (+ 268435456 (heap-read-u64 268435456 0)))
+         ;; The start/hole metadata of the image is built by the first
+         ;; collection (`nl_gc_index_prepare'): the walk over every boot
+         ;; header was 70% of a start, and most short commands never collect.
+         ;; Boot blocks are never freed, so the later walk sees the same
+         ;; blocks.  Marking code that runs without an index builds it itself.
+         (ptr-write-u64 268435624 0 0)
+         ;; Allocation-debt accounting starts after the boot image is frozen.
+         ;; Boot allocations are permanent and must not consume the first
+         ;; post-boot debt budget or make the first diagnostic form collect
+         ;; before its forced arena growth.  A later sweep arms the threshold
+         ;; from its measured live set.
+         (ptr-write-u64 (data-addr nl_gc_stats) 0 0)
+         (ptr-write-u64 (data-addr nl_gc_stats) 8 0)
+         (ptr-write-u64 (data-addr nl_gc_until_base) 0 0)
+         (ptr-write-u64 (data-addr nl_gc_until) 0 0)
+         ;; Doc 152 Stage 5: mid-form collection is ON by default, but only
+         ;; after the permanent-generation watermark above has made collection
+         ;; sound.  `nl_arena_init' seeded chunk-bytes-reserved@268436184 and
+         ;; every boot-time chunk allocation maintained it, so it is meaningful
+         ;; here.  Match `(nelisp--debug-switch 5)' exactly: enable, defer the
+         ;; first collection until another 16 MiB is reserved, and start the
+         ;; fired counter at zero.  Switch 6 remains the runtime escape hatch.
+         (ptr-write-u64 (data-addr nl_gc_loop_ctx) 8 1)
+         (ptr-write-u64 (data-addr nl_gc_loop_ctx) 56 (heap-read-u64 268436184 0))
+         (ptr-write-u64 (data-addr nl_gc_loop_ctx) 40
+                        (+ (heap-read-u64 268436184 0) 16777216))
+         (ptr-write-u64 (data-addr nl_gc_loop_ctx) 32 0)
+         ;; cold path: GC is now ENABLED over the cold-loaded image (no override
+         ;; here, so base+160 = 0 from `nl_arena_init').  This is sound because
+         ;; relocation is COMPLETE (nl_fa_slot mirrors nl_gc_mark_slot exactly, so
+         ;; every reachable pointer the mark walk follows was relocated) and the
+         ;; BOOT WATERMARK set just above (268435664 = base+bump, AFTER the load +
+         ;; all boot allocs) puts the whole loaded image + boot generation BELOW
+         ;; the watermark, where `nl_gc_sweep_merge_chunk' keeps it live and never frees
+         ;; it.  So a form-boundary collection (the trigger at 268435560=16 MiB is
+         ;; below the loaded ~30 MiB bump, so it fires on the first form) marks the
+         ;; relocated graph (safe) and only reclaims per-form garbage ABOVE the
+         ;; watermark -- exactly as in a normal boot.  Validated at PARITY with
+         ;; gate-OFF: cold fib(20)=6765, fib(23)=28657, sumto(50000)=1250025000
+         ;; all run GC-active to correct results with no SIGSEGV; fib(25) OOMs
+         ;; (SIGKILL) in BOTH cold and normal -- a pre-existing single-form limit
+         ;; (no mid-form collection for one deeply-recursive top-level form), not
+         ;; a cold-load regression.
+         ;; Final boot boundary: install the policy after startup scratch and
+         ;; cold reinitialization. A sweep replaces the initial image-size
+         ;; estimate with the measured live heap.
+         ;; cold boot: re-derive the environment-dependent prelude globals
+         ;; the image froze (see `nelisp-standalone--cold-boot-reinit-source').
+         (if (< _cl 0) 0
+           (seq
+            ;; PERF: the 16 MiB trigger above sits far below the loaded image, so
+            ;; the first form boundary would run a full ~0.5 s mark+sweep that
+            ;; frees nothing (the image is permanent and its garbage is already
+            ;; on the free lists).  Arm the first collection 16 MiB past the
+            ;; CURRENT reservation instead, as a normal post-GC re-arm does.
+            (ptr-write-u64 268435560 0 (+ (heap-read-u64 268436184 0) 16777216))
+            ,@(nelisp-standalone--reader-cold-reinit-forms
+               'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym)
+            ;; The runtime dump has additional editor state. Explicit image
+            ;; users retain their existing reinit policy and timing.
+            (if (= runtime_image 0) 0
               (seq
-               ;; Run the stdlib prelude before the user file so `--load file.el'
-               ;; has the same library (defun / defmacro / when / dash / s / ht /
-               ;; cl-lib macros) as the REPL and `eval' paths, not just the bare
-               ;; native builtins.  Without this, a loaded file that does
-               ;; `(defun ...)' / `(when ...)' aborts (void-function), which blocks
-               ;; runtime loading of any real elisp package.
-               ;; cold path: the loaded image already carries the prelude; skip the
-               ;; redundant (and free/reuse-risky) re-eval.  Normal boot runs it.
-               (if (< _cl 0)
-                   (seq
-                    ,@(nelisp-standalone--reader-repl-prelude-forms
-                       'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
-                 0)
-               (nl_cli_ldir_apply sp0 base_idx eff_idx dd_value fbuf src
-                                   cursor result pool out ctx builtin_sym)
-               (let* ((n (nl_os_read_file_cpath
-                          arg2 fbuf
-                          ,nelisp-standalone--reader-read-cap)))
-                 (if (< n 0)
-                     ;; A `--load' of a path `nl_os_read_file_cpath' could
-                     ;; not open used to dump the ENTIRE --help usage text
-                     ;; and exit 2 without ever naming the file.  `--eval
-                     ;; '(load "...")'' already reports this correctly
-                     ;; (`bf_load' -> `bf_require_file_missing', fixed in
-                     ;; 21cc84650) because it goes through the real `load'
-                     ;; primitive; this path read the file directly and
-                     ;; never called it.  Reuse the exact same signal
-                     ;; surface instead of a second, worse one: stash the
-                     ;; same `file-missing' condition naming this file, then
-                     ;; report it through the same diagnostic + nonzero-exit
-                     ;; path every other reader/eval failure in `driver' uses.
-                     ;; Pre-read failure (file never opened) -- Doc 180
-                     ;; Phase 1 sentinel, same as the --eval reject-by-name
-                     ;; branches above.
-                     (let* ((path-str (alloc-bytes 32 8)))
-                       (seq
-                        (nl_alloc_str arg2 (nl_cstr_len arg2) path-str)
-                        (bf_require_file_missing path-str)
-                        (nl_eval_source_report_error 0 0 0 0 0)
-                        (- (heap-read-u64 268435464 0) 1)))
-                   (if (= (nl_cli_read_cap_hit_p n) 1)
-                       ;; Read exactly the buffer's max -- the file may be
-                       ;; larger and silently truncated.  Reject by name,
-                       ;; not by content (see `nl_cli_stash_source_too_
-                       ;; large' above for why).  Pre-read failure -- same
-                       ;; Doc 180 Phase 1 sentinel.
-                       (let* ((path-str (alloc-bytes 32 8)))
-                         (seq
-                          (nl_alloc_str arg2 (nl_cstr_len arg2) path-str)
-                          (nl_cli_stash_source_too_large path-str)
-                          (nl_eval_source_report_error 0 0 0 0 0)
-                          (- (heap-read-u64 268435464 0) 1)))
-                     (seq
-                      (nl_alloc_str fbuf n src)
-                      ;; Doc 180 Phase 1: the file really was read, so
-                      ;; ARG2 (the raw C path pointer already on hand) and
-                      ;; its length are the real, dynamic FILE_PTR/FILE_LEN
-                      ;; -- no literal buffer needed, unlike --eval/--repl/
-                      ;; --embedded/prelude-priming's static names.
-                      ;;
-                      ;; feat/standalone-agent-compat: bind `load-file-name'
-                      ;; (to the ABSOLUTE path, see `nl_cli_expand_load_path')
-                      ;; around the eval, save/restore style, exactly as
-                      ;; `bf_load_with_lfn' does for the `load' primitive --
-                      ;; this CLI entry point never goes through `load' so it
-                      ;; never got that binding otherwise (v1.2.0 parity gap).
-                      ;; Not an `unwind-protect': same reasoning as
-                      ;; `bf_load_with_lfn' -- a signal here is a flag+stash,
-                      ;; not a stack unwind, so the restore below always runs.
-                      ;; unsafe-inventory: one `alloc-bytes' call for all
-                      ;; three 32-byte Sexp scratch slots (offsets 0/32/64
-                      ;; into the same 96-byte block) instead of three,
-                      ;; same idiom `ctx' itself uses just above (a single
-                      ;; allocation sliced by `(+ ptr OFFSET)').
-                      (let* ((lfn_scratch (alloc-bytes 96 8))
-                             (lfn_path (+ lfn_scratch 0))
-                             (lfn_sym (+ lfn_scratch 32))
-                             (lfn_old (+ lfn_scratch 64))
-                             ;; Rooted for the whole eval, as at the other
-                             ;; --load site (GNU readevalloop keeps its state
-                             ;; reachable through specbind and the stack).
-                             (lfn_mark (nl_root_mark ctx))
-                             (lfn_roots (nl_root_frame ctx 2)))
+               (sexp-write-str-lit
+                src ,(prin1-to-string
+                      '(progn
+                         (let ((exe (file-symlink-p "/proc/self/exe")))
+                           (when exe
+                             (setq invocation-directory (file-name-directory exe)
+                                   invocation-name (file-name-nondirectory exe))))
+                         (nemacs-runtime-dump-reinit)
+                         ;; The editor shim records warnings in a buffer. Batch
+                         ;; checkers need GNU's file/line/column stderr stream.
+                         ;; A moved dump without its Lisp tree still runs.
+                         (when (or (member "--batch" nelisp-standalone-argv)
+                                   (member "-batch" nelisp-standalone-argv))
+                           (load "warnings" t t)))))
+               (nl_eval_source_all src cursor result pool out ctx builtin_sym 0 0 0)))
+            ;; Doc 235 BOOT_REINIT_COMPLETE (cold image path).
+            (nl_boot_phase_mark 2 0)))
+         (ptr-write-u64 (data-addr nl_gc_stats) 0 0)
+         (ptr-write-u64 (data-addr nl_gc_stats) 8 0)
+         (ptr-write-u64 (data-addr nl_gc_until_base) 0 0)
+         (ptr-write-u64 (data-addr nl_gc_until) 0 0)
+         (let ((end (heap-read-u64 (data-addr nl_gc_stats) 56)))
+           (if (> end (heap-read-u64 268435568 0))
+               (ptr-write-u64 (data-addr nl_gc_stats) 16
+                              (- end (heap-read-u64 268435568 0)))
+             0))
+         (ptr-write-u64 (data-addr nl_gc_policy) 24 1)
+         (nl_gc_policy_reset)
+         (ptr-write-u64 (data-addr nl_gc_stats) 8 (nl_gc_policy_limit 0))
+         (nl_gc_budget_refill)
+         (if (= argv_shifted_p 1)
+             (seq
+              (ptr-write-u64 sp0 40 slot3)
+              (ptr-write-u64 sp0 32 slot2)
+              (ptr-write-u64 sp0 24 slot1)
+              (ptr-write-u64 sp0 16 slot0))
+           0)
+         (cond
+          ((/= app 0)
+           (let ((app_name (alloc-bytes 16 1)))
+             (seq
+              ,@(nelisp-standalone--byte-write-forms 'app_name "<application>")
+              (nl_eval_source_all app_src cursor result pool out ctx builtin_sym 1
+                                  app_name ,(length "<application>"))
+              (if (= (heap-read-u64 268435464 0) 0) 0
+                (- (heap-read-u64 268435464 0) 1)))))
+          ((and (= path 0)
+                (= (nl_cli_leading_option_p sp0 base_idx eff_idx 1) 1)) 0)
+          ((= path 0)
+           (if (= (nl_repl_usage_error_p cmd_argc arg2 arg3) 1)
+               (seq (nl_cli_write_help fbuf) 2)
+             (seq
+              ;; cold path: the loaded image already carries the prelude; skip the
+              ;; redundant (and free/reuse-risky) re-eval.  Normal boot runs it.
+              (if (< _cl 0)
+                  (seq
+                   ,@(nelisp-standalone--reader-repl-prelude-forms
+                      'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
+                0)
+              (nl_cli_ldir_apply sp0 base_idx eff_idx dd_value fbuf src cursor
+                                 result pool out ctx builtin_sym)
+              (ptr-write-u64 268436216 0 0)
+              (nl_repl_loop prompt_p print_p linebuf fbuf src cursor result pool out ctx builtin_sym)
+              (ptr-write-u64 268436216 0 1)
+              (if (= (heap-read-u64 268435464 0) 0)
+                  0
+                (- (heap-read-u64 268435464 0) 1)))))
+          ((= (nl_cli_help_command_p path) 1)
+           (if (= arg2 0)
+               (seq (nl_cli_write_help fbuf) 0)
+             (seq (nl_cli_write_help fbuf) 2)))
+          ((= (nl_cstr_eq_dash_l path) 1)
+           (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value fbuf src
+                                   cursor result pool out ctx builtin_sym _cl))
+          ((= (nl_cstr_eq_dash_f path) 1)
+           (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value fbuf src
+                                   cursor result pool out ctx builtin_sym _cl))
+          ((= (nl_cli_leading_option_p sp0 base_idx eff_idx 1) 1)
+           (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value fbuf src
+                                   cursor result pool out ctx builtin_sym _cl))
+          ((= (nl_cli_eval_command_p path) 1)
+           (if (= (nl_cli_source_args_p arg2 arg3) 1)
+               (let* ((expr-str (alloc-bytes 32 8)))
+                 (seq
+                  (nl_cli_source_from_bytes arg2 (nl_cstr_len arg2) expr-str)
+                  (if (>= (+ (nl_cstr_len arg2) 256)
+                          ,nelisp-standalone--reader-read-cap)
+                      ;; `nl_cli_eval_expr_check' below validates EXPR
+                      ;; through its own pool, sized from EXPR's real
+                      ;; length -- that step is safe at any size.  What is
+                      ;; NOT safe is `nl_cli_eval_source' next, which copies
+                      ;; EXPR (plus ~100 bytes of `(let ((v (progn ...)))'
+                      ;; wrapper) into `fbuf', a FIXED `nelisp-standalone--
+                      ;; reader-read-cap'-byte buffer, with no bounds check
+                      ;; on the copy: an EXPR near that many bytes would
+                      ;; overflow `fbuf' rather than merely truncate.  Same
+                      ;; wall as `--load' / bare FILE (see `nl_cli_stash_
+                      ;; source_too_large' above); reject by name only.
+                      (seq
+                       (nl_cli_stash_source_too_large expr-str)
+                       ;; Pre-read failure -- no top-level form was ever
+                       ;; reached, so FILE/N/OFFSET/LINE are all the Doc 180
+                       ;; Phase 1 sentinel (0 = "no location").
+                       (nl_eval_source_report_error 0 0 0 0 0)
+                       (- (heap-read-u64 268435464 0) 1))
+                    (if (= (nl_cli_eval_expr_check expr-str) 1)
                         (seq
-                         (nl_cli_expand_load_path arg2 dd_value lfn_path)
-                         (bf_load_file_name_symbol lfn_sym)
-                         (if (= (nelisp_env_lookup_value (+ ctx 0) (+ ctx 32) lfn_sym lfn_old) 0)
+                         ;; Doc 143: run the stdlib prelude before the user EXPR so
+                         ;; the same library available in the REPL is available
+                         ;; under `eval' (read-from-string, prin1-to-string, the
+                         ;; list/string library, etc.).  Without this `eval' saw
+                         ;; only the bare builtins.
+                         ;; cold path: the loaded image already ran this prelude in
+                         ;; the dumping process, so its definitions are live in the
+                         ;; loaded globals.  RE-evaluating it over the cold image is
+                         ;; both redundant and unsafe (re-defining a stdlib function
+                         ;; frees/reuses the previous definition's blocks, which sit
+                         ;; inside the loaded image -> corruption -> SIGSEGV).
+                         ;; Skipping it is exactly the cold-load win: the expensive
+                         ;; library setup is already baked into the image.  Normal
+                         ;; boot (_cl < 0) runs the prelude.
+                         (if (< _cl 0)
+                             (seq
+                              ,@(nelisp-standalone--reader-repl-prelude-forms
+                                 'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
+                           0)
+                         (nl_cli_ldir_apply sp0 base_idx eff_idx dd_value fbuf
+                                            src cursor result pool out ctx
+                                            builtin_sym)
+                         (nl_cli_eval_source arg2 fbuf src)
+                         ;; Doc 180 Phase 1: allocate+write "<eval>" HERE, not
+                         ;; earlier -- the `if (< _cl 0) ...' prelude-priming
+                         ;; call just above runs a full top-level parse+eval
+                         ;; loop over hundreds of prelude forms (form-boundary
+                         ;; GC can fire between them), and a raw `alloc-bytes'
+                         ;; buffer written before that gap and read only after
+                         ;; it read back garbage in testing (a stray interned
+                         ;; symbol's name, not "<eval>") -- unlike a GC ROOT,
+                         ;; nothing protects it from reclaim/reuse across a
+                         ;; span that evaluates arbitrary code.  Every other
+                         ;; Phase 1 name literal (prelude-priming's own
+                         ;; "<prelude>", --embedded's "<embedded>") already
+                         ;; matches this shape: alloc, write, use, with no
+                         ;; evaluation in between.
+                         (let* ((eval-name-buf (alloc-bytes 8 1)))
+                           (seq
+                            ,@(nelisp-standalone--byte-write-forms 'eval-name-buf "<eval>")
+                            (nl_eval_source_all src cursor result pool out ctx builtin_sym 1
+                                                eval-name-buf ,(length (encode-coding-string "<eval>" 'utf-8 t)))))
+                         (if (= (heap-read-u64 268435464 0) 0)
                              0
-                           (wf_write_nil lfn_old))
-                         (if (= lfn_roots 0) 0
-                           (seq (ptr-write-u64 lfn_roots 0 lfn_scratch)
-                                (nl_val_clone_into lfn_old (+ lfn_roots 8))))
-                         (nl_env_set_value ctx lfn_sym lfn_path)
-                         (nl_eval_source_all src cursor result pool out ctx builtin_sym 4
-                                              arg2 (nl_cstr_len arg2))
-                         (nl_env_set_value ctx lfn_sym lfn_old)
-                         (nl_root_release ctx lfn_mark)))
-                      (if (= (heap-read-u64 268435464 0) 0)
-                          (nl_cli_write_value fbuf out)
-                        (- (heap-read-u64 268435464 0) 1)))))))
-            (if (= (nl_cli_action_flag_p arg3) 1)
-                (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value
+                           (- (heap-read-u64 268435464 0) 1)))
+                      ;; EXPR itself did not check out (not exactly one
+                      ;; well-formed form) -- report the diagnostic
+                      ;; `nl_cli_eval_expr_check' already stashed and exit
+                      ;; nonzero without ever touching the wrapper.  Pre-read
+                      ;; failure, same Doc 180 Phase 1 sentinel as above.
+                      (seq
+                       (nl_eval_source_report_error 0 0 0 0 0)
+                       (- (heap-read-u64 268435464 0) 1))))))
+             ;; feat/cli-emacs-flags: more than one action (ARG3 is itself a
+             ;; recognized `-l'/`--load'/`-f'/`--eval') routes to the
+             ;; sequence loop instead of the old usage error; a single
+             ;; `--eval EXPR [-- ARG...]' (ARG3 absent or `--') is
+             ;; unaffected -- `nl_cli_source_args_p' above still matches it
+             ;; first and its print-the-value behaviour is unchanged.
+             (if (= (nl_cli_action_flag_p arg3) 1)
+                 (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value
                                          fbuf src cursor result pool out ctx
                                          builtin_sym _cl)
-              (seq (nl_cli_write_help fbuf) 2))))
-         ((= (nl_cstr_eq_neln_selftest path) 1)
-          (nl_neln_demo_exec ctx 41))
-         ((= (nl_cstr_eq_embedded path) 1)
-          (let* (;; Doc 180 Phase 1: "<embedded>" names this source for
-                 ;; the same rare-but-possible print_error fall-through as
-                 ;; prelude-priming (report_errors=0 still prints when
-                 ;; something is genuinely stashed; it only skips forcing
-                 ;; a nonzero exit) -- see `nl_eval_source_report_error''s
-                 ;; docstring.
-                 (embedded-name-buf (alloc-bytes 16 1)))
-            (seq
-             ;; report_errors=0: `--embedded' backs `nelisp-standalone-reader-test'`s
-             ;; internal NELISP_SRC exit-code check (default "(+ 40 2)"), not a
-             ;; user-facing subcommand -- leave its numeric-exit contract as-is.
-             ,@(nelisp-standalone--byte-write-forms 'embedded-name-buf "<embedded>")
-             (sexp-write-str-lit src ,(nelisp-standalone--reader-src))
-             (nl_eval_source_all src cursor result pool out ctx builtin_sym 0
-                                  embedded-name-buf ,(length (encode-coding-string "<embedded>" 'utf-8 t)))
-             (heap-sexp-payload out))))
-         ((= (nl_cstr_eq_repl path) 1)
-          (if (= (nl_repl_usage_error_p cmd_argc arg2 arg3) 1)
-              (seq (nl_cli_write_help fbuf) 2)
-            (seq
-             ;; cold path: the loaded image already carries the prelude; skip the
-             ;; redundant (and free/reuse-risky) re-eval.  Normal boot runs it.
-             (if (< _cl 0)
-                 (seq
-                  ,@(nelisp-standalone--reader-repl-prelude-forms
-                     'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
-               0)
-             (ptr-write-u64 268436216 0 0)
-             (nl_repl_loop prompt_p print_p linebuf fbuf src cursor result pool out ctx builtin_sym)
-             (ptr-write-u64 268436216 0 1)
-             (if (= (heap-read-u64 268435464 0) 0)
-                 0
-               (- (heap-read-u64 268435464 0) 1)))))
-         ;; `--cold-load-from PATH': explicit cold-load (Increment 2), so
-         ;; tests / callers don't have to clobber the fixed marker file.
-         ;; `cold_override' (bound above, before `_cl') already carries PATH
-         ;; through to `nl_cold_load_arena' / `nl_cold_overwrite_globals'; this
-         ;; branch just runs the same REPL-loop body `--repl' does (PATH
-         ;; consumes the arg2 slot, so only arg3 is available for
-         ;; --no-prompt/--no-print, same as `--repl' with one fewer free slot).
-         ;; If the named image failed to open (`_cl' < 0), fall back to a
-         ;; normal-boot prelude so the session is still usable instead of
-         ;; silently running bare.
-         ((= (nl_cstr_eq_cold_load_from path) 1)
-          (if (= arg2 0)
-              (seq (nl_cli_write_help fbuf) 2)
-            (seq
-             (if (< _cl 0)
-                 (seq
-                  ,@(nelisp-standalone--reader-repl-prelude-forms
-                     'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
-               0)
-             (ptr-write-u64 268436216 0 0)
-             (nl_repl_loop prompt_p print_p linebuf fbuf src cursor result pool out ctx builtin_sym)
-             (ptr-write-u64 268436216 0 1)
-             (if (= (heap-read-u64 268435464 0) 0)
-                 0
-               (- (heap-read-u64 268435464 0) 1)))))
-         ((= (nl_cstr_eq_dump_runtime_image path) 1)
-          (nl_runtime_image_write_dump sp0 argc fbuf))
-         ((= (nl_cli_bare_legacy_command_p path) 1)
-          (seq (nl_cli_write_help fbuf) 2))
-         ((= (nl_cstr_starts_dash_p path) 1)
-          (seq (nl_cli_write_help fbuf) 2))
-         ((= (nl_cstr_eq_audit_elisp_artifacts path) 1)
-          (nl_audit_fast_run argc sp0 argv_shifted_p fbuf))
-         (t
-          (seq
-           ;; Runtime-image eval/exec/extend replay real Elisp sources, not
-           ;; just core special forms.  Load the same prelude as --eval/
-           ;; --load first so image contents can use defun/defmacro and the
-           ;; stdlib surface.  D3 (docs/design/33-... section 10): unlike
-           ;; `eval-runtime-image'/`exec-runtime-image', `extend-runtime-
-           ;; image' used to get NO native prelude here (it matched
-           ;; `nl_runtime_image_command_p' but not
-           ;; `nl_runtime_image_eval_exec_command_p', so it also failed the
-           ;; generic bare-file fallback below) and fell straight into
-           ;; evaluating the embedded `nelisp-standalone--runtime-image-
-           ;; command-src' blob cold.  That blob's own internal bootstrap
-           ;; order is not restore-safe on its own: a `require' partway
-           ;; through it reaches `do-after-load-evaluation' (real GNU
-           ;; `subr.el', staged as a core provider) before that same
-           ;; blob's copy of `subr.el' has (re-)established `string-
-           ;; match-p', which `do-after-load-evaluation' unconditionally
-           ;; calls once `after-load-alist' has a matching entry --
-           ;; `void-function: (string-match-p)'.  `eval-runtime-image'/
-           ;; `exec-runtime-image' never hit this because the native
-           ;; prelude below already defines `string-match-p' (idempotently)
-           ;; before that same blob replays.  Fix: give `extend-runtime-
-           ;; image' the identical native prelude, unconditionally --  it
-           ;; has no `--cache-kind' flag (that is an eval/exec-only
-           ;; concept), so `nl_runtime_image_cache_eval_p' does not apply.
-           (if (= (nl_cstr_eq_extend_runtime_image path) 1)
+               (seq (nl_cli_write_help fbuf) 2))))
+          ((= (nl_cstr_eq_load path) 1)
+           (if (= (nl_cli_source_args_p arg2 arg3) 1)
                (seq
-                ,@(nelisp-standalone--reader-repl-prelude-forms
-                   'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
-           (if (= (nl_runtime_image_eval_exec_command_p path) 1)
-               (if (= (nl_runtime_image_cache_eval_p sp0 argc) 1)
-                   0
-                 ;; A restored cold image already carries the prelude.
-                 (if (< _cl 0)
-                     (seq
-                      ,@(nelisp-standalone--reader-repl-prelude-forms
-                         'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
-                   0))
-             ;; Bare positional FILE argument (`target/nelisp FILE'; no
-             ;; recognized subcommand name matched, and this is neither a
-             ;; runtime-image nor an artifact command -- see the two
-             ;; predicates below) is otherwise the ONE entry point that
-             ;; fell all the way through to `nl_os_read_file_cpath' below
-             ;; without ever running the stdlib prelude, unlike every
-             ;; sibling command (`--load' just above in this `cond', plus
-             ;; --eval/--repl/--cold-load-from earlier).  Measured effect
-             ;; (`tools/nelisp-substrate-parity.el', bare vs. --load):
-             ;; `princ'/`prin1'/`intern-soft'/`read-from-string'/`message'/
-             ;; `match-data'/`string-match'/`nreverse'/`read'/`random'/
-             ;; `make-temp-name' void-function, and -- because the prelude
-             ;; is also where the native `floor'/`mod'/`%'/`truncate'
-             ;; builtins get their Elisp-semantics overrides installed (see
-             ;; the "A1 floor" cold-path comment above, near
-             ;; `nl_cold_overwrite_globals') -- `mod'/`%' silently computing
-             ;; a C-style truncating remainder and `floor'/`truncate'
-             ;; silently ignoring their divisor argument.  Unify with
-             ;; `--load' by running the identical `_cl'-gated prelude here.
-             ;; Runtime-image and artifact-family commands are excluded
-             ;; (`nl_runtime_image_command_p' / `nl_artifact_command_p'):
-             ;; each already carries its own prelude -- baked into a dumped
-             ;; image or into the compiled artifact -- and re-running it
-             ;; over that would be the same redefinition-over-already-loaded
-             ;; hazard the `_cl' cold-path comments above describe, not a
-             ;; bare-file-shaped gap this fix is about.
-             (if (and (< _cl 0)
-                      (= (nl_runtime_image_command_p path) 0)
-                      (= (nl_artifact_command_p path) 0))
-                 (seq
-                  ,@(nelisp-standalone--reader-repl-prelude-forms
-                     'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
-               0)))
-           ;; --- source selection: embedded vs. file (M7 dual mode) ---
-           (if (and (= (nl_runtime_image_eval_exec_command_p path) 1)
-                    (= (nl_runtime_image_cache_eval_p sp0 argc) 1))
-               (sexp-write-str-lit src ,(nelisp-standalone--runtime-image-command-src))
-             (if (= (nl_cstr_eq_eval_runtime_image path) 1)
-                 (if (> argc 3)
-                     (nl_runtime_image_eval_source sp0 argc fbuf src)
-                   (sexp-write-str-lit src "1"))
-               (if (= (nl_cstr_eq_exec_runtime_image path) 1)
-                   (if (> argc 3)
-                       (nl_runtime_image_exec_source sp0 argc fbuf src)
-                     (sexp-write-str-lit src "1"))
-               (if (= (nl_runtime_image_command_p path) 1)
-                   (sexp-write-str-lit src ,(nelisp-standalone--runtime-image-command-src))
-	                 (if (= (nl_cstr_eq_eval_elisp_artifact path) 1)
-	                     (if (> argc 2)
-	                         (if (= _tail 1)
-	                             (sexp-write-str-lit src ,(nelisp-standalone--artifact-direct-dispatch-src))
-	                           (sexp-write-str-lit src ,(nelisp-standalone--artifact-direct-command-src)))
-	                       (sexp-write-str-lit src "1"))
-	                   (if (= (nl_cstr_eq_exec_elisp_artifact path) 1)
-	                       (if (> argc 2)
-	                           (if (= _tail 1)
-	                               (sexp-write-str-lit src ,(nelisp-standalone--artifact-direct-dispatch-src))
-	                             (sexp-write-str-lit src ,(nelisp-standalone--artifact-direct-command-src)))
-	                         (sexp-write-str-lit src "1"))
-	                 (if (= (nl_artifact_command_p path) 1)
-	                     (if (and (= (nl_artifact_runtime_cache_command_p path) 1)
-	                               (= (nl_artifact_runtime_cache_enabled_p fbuf) 1)
-	                               (= (nl_artifact_runtime_cache_exists_p fbuf) 1))
-	                          (if (= (nl_artifact_source_cache_command_p path) 1)
-	                              (if (= _tail 1)
-	                                  (sexp-write-str-lit src ,(nelisp-standalone--artifact-source-command-dispatch-src))
-	                                (sexp-write-str-lit src ,(nelisp-standalone--artifact-source-command-cache-src)))
-	                            (sexp-write-str-lit src ,(nelisp-standalone--artifact-command-cache-src)))
-	                        (sexp-write-str-lit src ,(nelisp-standalone--artifact-command-src)))
-	                   ;; file path: open(path,O_RDONLY) -> read -> close -> wrap as Str
-	                   (let* ((n (nl_os_read_file_cpath
-	                              path fbuf
-	                              ,nelisp-standalone--reader-read-cap)))
-	                     (if (< n 0)
-	                         ;; A bare positional FILE argument that does not
-                         ;; exist used to silently become the source text
-                         ;; "1".  Hand the reader a form that signals the
-                         ;; same `file-missing' condition `load' raises,
-                         ;; naming the path from `nelisp-standalone-argv'
-                         ;; (its car is FILE in this mode).  Stashing the
-                         ;; condition and feeding a stray ")" stopped
-                         ;; working once the source driver started clearing
-                         ;; the signal stash before every top-level form
-                         ;; (3edc5b180).
-                         (sexp-write-str-lit src "(signal 'file-missing (list \"Cannot open load file\" \"No such file or directory\" (car nelisp-standalone-argv)))")
-                       (if (= (nl_cli_read_cap_hit_p n) 1)
-	                           ;; Read exactly the buffer's max -- see
-	                           ;; `nl_cli_stash_source_too_large' above.  Same
-	                           ;; stray-close-paren trick as the file-missing
-	                           ;; branch above: stash the condition, then hand
-	                           ;; the reader something that fails so it reports
-	                           ;; the ALREADY-stashed diagnostic.
-	                           (let* ((path-str (alloc-bytes 32 8)))
-	                             (seq
-	                              (nl_alloc_str path (nl_cstr_len path) path-str)
-	                              (nl_cli_stash_source_too_large path-str)
-	                              (sexp-write-str-lit src ")")))
-	                         (nl_alloc_str fbuf n src))))))))))))
+                ;; Run the stdlib prelude before the user file so `--load file.el'
+                ;; has the same library (defun / defmacro / when / dash / s / ht /
+                ;; cl-lib macros) as the REPL and `eval' paths, not just the bare
+                ;; native builtins.  Without this, a loaded file that does
+                ;; `(defun ...)' / `(when ...)' aborts (void-function), which blocks
+                ;; runtime loading of any real elisp package.
+                ;; cold path: the loaded image already carries the prelude; skip the
+                ;; redundant (and free/reuse-risky) re-eval.  Normal boot runs it.
+                (if (< _cl 0)
+                    (seq
+                     ,@(nelisp-standalone--reader-repl-prelude-forms
+                        'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
+                  0)
+                (nl_cli_ldir_apply sp0 base_idx eff_idx dd_value fbuf src
+                                   cursor result pool out ctx builtin_sym)
+                (let* ((n (nl_os_read_file_cpath
+                           arg2 fbuf
+                           ,nelisp-standalone--reader-read-cap)))
+                  (if (< n 0)
+                      ;; A `--load' of a path `nl_os_read_file_cpath' could
+                      ;; not open used to dump the ENTIRE --help usage text
+                      ;; and exit 2 without ever naming the file.  `--eval
+                      ;; '(load "...")'' already reports this correctly
+                      ;; (`bf_load' -> `bf_require_file_missing', fixed in
+                      ;; 21cc84650) because it goes through the real `load'
+                      ;; primitive; this path read the file directly and
+                      ;; never called it.  Reuse the exact same signal
+                      ;; surface instead of a second, worse one: stash the
+                      ;; same `file-missing' condition naming this file, then
+                      ;; report it through the same diagnostic + nonzero-exit
+                      ;; path every other reader/eval failure in `driver' uses.
+                      ;; Pre-read failure (file never opened) -- Doc 180
+                      ;; Phase 1 sentinel, same as the --eval reject-by-name
+                      ;; branches above.
+                      (let* ((path-str (alloc-bytes 32 8)))
+                        (seq
+                         (nl_alloc_str arg2 (nl_cstr_len arg2) path-str)
+                         (bf_require_file_missing path-str)
+                         (nl_eval_source_report_error 0 0 0 0 0)
+                         (- (heap-read-u64 268435464 0) 1)))
+                    (if (= (nl_cli_read_cap_hit_p n) 1)
+                        ;; Read exactly the buffer's max -- the file may be
+                        ;; larger and silently truncated.  Reject by name,
+                        ;; not by content (see `nl_cli_stash_source_too_
+                        ;; large' above for why).  Pre-read failure -- same
+                        ;; Doc 180 Phase 1 sentinel.
+                        (let* ((path-str (alloc-bytes 32 8)))
+                          (seq
+                           (nl_alloc_str arg2 (nl_cstr_len arg2) path-str)
+                           (nl_cli_stash_source_too_large path-str)
+                           (nl_eval_source_report_error 0 0 0 0 0)
+                           (- (heap-read-u64 268435464 0) 1)))
+                      (seq
+                       (nl_alloc_str fbuf n src)
+                       ;; Doc 180 Phase 1: the file really was read, so
+                       ;; ARG2 (the raw C path pointer already on hand) and
+                       ;; its length are the real, dynamic FILE_PTR/FILE_LEN
+                       ;; -- no literal buffer needed, unlike --eval/--repl/
+                       ;; --embedded/prelude-priming's static names.
+                       ;;
+                       ;; feat/standalone-agent-compat: bind `load-file-name'
+                       ;; (to the ABSOLUTE path, see `nl_cli_expand_load_path')
+                       ;; around the eval, save/restore style, exactly as
+                       ;; `bf_load_with_lfn' does for the `load' primitive --
+                       ;; this CLI entry point never goes through `load' so it
+                       ;; never got that binding otherwise (v1.2.0 parity gap).
+                       ;; Not an `unwind-protect': same reasoning as
+                       ;; `bf_load_with_lfn' -- a signal here is a flag+stash,
+                       ;; not a stack unwind, so the restore below always runs.
+                       ;; unsafe-inventory: one `alloc-bytes' call for all
+                       ;; three 32-byte Sexp scratch slots (offsets 0/32/64
+                       ;; into the same 96-byte block) instead of three,
+                       ;; same idiom `ctx' itself uses just above (a single
+                       ;; allocation sliced by `(+ ptr OFFSET)').
+                       (let* ((lfn_scratch (alloc-bytes 96 8))
+                              (lfn_path (+ lfn_scratch 0))
+                              (lfn_sym (+ lfn_scratch 32))
+                              (lfn_old (+ lfn_scratch 64))
+                              ;; Rooted for the whole eval, as at the other
+                              ;; --load site (GNU readevalloop keeps its state
+                              ;; reachable through specbind and the stack).
+                              (lfn_mark (nl_root_mark ctx))
+                              (lfn_roots (nl_root_frame ctx 2)))
+                         (seq
+                          (nl_cli_expand_load_path arg2 dd_value lfn_path)
+                          (bf_load_file_name_symbol lfn_sym)
+                          (if (= (nelisp_env_lookup_value (+ ctx 0) (+ ctx 32) lfn_sym lfn_old) 0)
+                              0
+                            (wf_write_nil lfn_old))
+                          (if (= lfn_roots 0) 0
+                            (seq (ptr-write-u64 lfn_roots 0 lfn_scratch)
+                                 (nl_val_clone_into lfn_old (+ lfn_roots 8))))
+                          (nl_env_set_value ctx lfn_sym lfn_path)
+                          (nl_eval_source_all src cursor result pool out ctx builtin_sym 4
+                                              arg2 (nl_cstr_len arg2))
+                          (nl_env_set_value ctx lfn_sym lfn_old)
+                          (nl_root_release ctx lfn_mark)))
+                       (if (= (heap-read-u64 268435464 0) 0)
+                           (nl_cli_write_value fbuf out)
+                         (- (heap-read-u64 268435464 0) 1)))))))
+             (if (= (nl_cli_action_flag_p arg3) 1)
+                 (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value
+                                         fbuf src cursor result pool out ctx
+                                         builtin_sym _cl)
+               (seq (nl_cli_write_help fbuf) 2))))
+          ((= (nl_cstr_eq_neln_selftest path) 1)
+           (nl_neln_demo_exec ctx 41))
+          ((= (nl_cstr_eq_embedded path) 1)
+           (let* (;; Doc 180 Phase 1: "<embedded>" names this source for
+                  ;; the same rare-but-possible print_error fall-through as
+                  ;; prelude-priming (report_errors=0 still prints when
+                  ;; something is genuinely stashed; it only skips forcing
+                  ;; a nonzero exit) -- see `nl_eval_source_report_error''s
+                  ;; docstring.
+                  (embedded-name-buf (alloc-bytes 16 1)))
+             (seq
+              ;; report_errors=0: `--embedded' backs `nelisp-standalone-reader-test'`s
+              ;; internal NELISP_SRC exit-code check (default "(+ 40 2)"), not a
+              ;; user-facing subcommand -- leave its numeric-exit contract as-is.
+              ,@(nelisp-standalone--byte-write-forms 'embedded-name-buf "<embedded>")
+              (sexp-write-str-lit src ,(nelisp-standalone--reader-src))
+              (nl_eval_source_all src cursor result pool out ctx builtin_sym 0
+                                  embedded-name-buf ,(length (encode-coding-string "<embedded>" 'utf-8 t)))
+              (heap-sexp-payload out))))
+          ((= (nl_cstr_eq_repl path) 1)
+           (if (= (nl_repl_usage_error_p cmd_argc arg2 arg3) 1)
+               (seq (nl_cli_write_help fbuf) 2)
+             (seq
+              ;; cold path: the loaded image already carries the prelude; skip the
+              ;; redundant (and free/reuse-risky) re-eval.  Normal boot runs it.
+              (if (< _cl 0)
+                  (seq
+                   ,@(nelisp-standalone--reader-repl-prelude-forms
+                      'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
+                0)
+              (ptr-write-u64 268436216 0 0)
+              (nl_repl_loop prompt_p print_p linebuf fbuf src cursor result pool out ctx builtin_sym)
+              (ptr-write-u64 268436216 0 1)
+              (if (= (heap-read-u64 268435464 0) 0)
+                  0
+                (- (heap-read-u64 268435464 0) 1)))))
+          ;; `--cold-load-from PATH': explicit cold-load (Increment 2), so
+          ;; tests / callers don't have to clobber the fixed marker file.
+          ;; `cold_override' (bound above, before `_cl') already carries PATH
+          ;; through to `nl_cold_load_arena' / `nl_cold_overwrite_globals'; this
+          ;; branch just runs the same REPL-loop body `--repl' does (PATH
+          ;; consumes the arg2 slot, so only arg3 is available for
+          ;; --no-prompt/--no-print, same as `--repl' with one fewer free slot).
+          ;; If the named image failed to open (`_cl' < 0), fall back to a
+          ;; normal-boot prelude so the session is still usable instead of
+          ;; silently running bare.
+          ((= (nl_cstr_eq_cold_load_from path) 1)
+           (if (= arg2 0)
+               (seq (nl_cli_write_help fbuf) 2)
+             (seq
+              (if (< _cl 0)
+                  (seq
+                   ,@(nelisp-standalone--reader-repl-prelude-forms
+                      'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
+                0)
+              (ptr-write-u64 268436216 0 0)
+              (nl_repl_loop prompt_p print_p linebuf fbuf src cursor result pool out ctx builtin_sym)
+              (ptr-write-u64 268436216 0 1)
+              (if (= (heap-read-u64 268435464 0) 0)
+                  0
+                (- (heap-read-u64 268435464 0) 1)))))
+          ((= (nl_cstr_eq_dump_runtime_image path) 1)
+           (nl_runtime_image_write_dump sp0 argc fbuf))
+          ((= (nl_cli_bare_legacy_command_p path) 1)
+           (seq (nl_cli_write_help fbuf) 2))
+          ((= (nl_cstr_starts_dash_p path) 1)
+           (seq (nl_cli_write_help fbuf) 2))
+          ((= (nl_cstr_eq_audit_elisp_artifacts path) 1)
+           (nl_audit_fast_run argc sp0 argv_shifted_p fbuf))
+          (t
+           (seq
+            ;; Runtime-image eval/exec/extend replay real Elisp sources, not
+            ;; just core special forms.  Load the same prelude as --eval/
+            ;; --load first so image contents can use defun/defmacro and the
+            ;; stdlib surface.  D3 (docs/design/33-... section 10): unlike
+            ;; `eval-runtime-image'/`exec-runtime-image', `extend-runtime-
+            ;; image' used to get NO native prelude here (it matched
+            ;; `nl_runtime_image_command_p' but not
+            ;; `nl_runtime_image_eval_exec_command_p', so it also failed the
+            ;; generic bare-file fallback below) and fell straight into
+            ;; evaluating the embedded `nelisp-standalone--runtime-image-
+            ;; command-src' blob cold.  That blob's own internal bootstrap
+            ;; order is not restore-safe on its own: a `require' partway
+            ;; through it reaches `do-after-load-evaluation' (real GNU
+            ;; `subr.el', staged as a core provider) before that same
+            ;; blob's copy of `subr.el' has (re-)established `string-
+            ;; match-p', which `do-after-load-evaluation' unconditionally
+            ;; calls once `after-load-alist' has a matching entry --
+            ;; `void-function: (string-match-p)'.  `eval-runtime-image'/
+            ;; `exec-runtime-image' never hit this because the native
+            ;; prelude below already defines `string-match-p' (idempotently)
+            ;; before that same blob replays.  Fix: give `extend-runtime-
+            ;; image' the identical native prelude, unconditionally --  it
+            ;; has no `--cache-kind' flag (that is an eval/exec-only
+            ;; concept), so `nl_runtime_image_cache_eval_p' does not apply.
+            (if (= (nl_cstr_eq_extend_runtime_image path) 1)
+                (seq
+                 ,@(nelisp-standalone--reader-repl-prelude-forms
+                    'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
+              (if (= (nl_runtime_image_eval_exec_command_p path) 1)
+                  (if (= (nl_runtime_image_cache_eval_p sp0 argc) 1)
+                      0
+                    ;; A restored cold image already carries the prelude.
+                    (if (< _cl 0)
+                        (seq
+                         ,@(nelisp-standalone--reader-repl-prelude-forms
+                            'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
+                      0))
+                ;; Bare positional FILE argument (`target/nelisp FILE'; no
+                ;; recognized subcommand name matched, and this is neither a
+                ;; runtime-image nor an artifact command -- see the two
+                ;; predicates below) is otherwise the ONE entry point that
+                ;; fell all the way through to `nl_os_read_file_cpath' below
+                ;; without ever running the stdlib prelude, unlike every
+                ;; sibling command (`--load' just above in this `cond', plus
+                ;; --eval/--repl/--cold-load-from earlier).  Measured effect
+                ;; (`tools/nelisp-substrate-parity.el', bare vs. --load):
+                ;; `princ'/`prin1'/`intern-soft'/`read-from-string'/`message'/
+                ;; `match-data'/`string-match'/`nreverse'/`read'/`random'/
+                ;; `make-temp-name' void-function, and -- because the prelude
+                ;; is also where the native `floor'/`mod'/`%'/`truncate'
+                ;; builtins get their Elisp-semantics overrides installed (see
+                ;; the "A1 floor" cold-path comment above, near
+                ;; `nl_cold_overwrite_globals') -- `mod'/`%' silently computing
+                ;; a C-style truncating remainder and `floor'/`truncate'
+                ;; silently ignoring their divisor argument.  Unify with
+                ;; `--load' by running the identical `_cl'-gated prelude here.
+                ;; Runtime-image and artifact-family commands are excluded
+                ;; (`nl_runtime_image_command_p' / `nl_artifact_command_p'):
+                ;; each already carries its own prelude -- baked into a dumped
+                ;; image or into the compiled artifact -- and re-running it
+                ;; over that would be the same redefinition-over-already-loaded
+                ;; hazard the `_cl' cold-path comments above describe, not a
+                ;; bare-file-shaped gap this fix is about.
+                (if (and (< _cl 0)
+                         (= (nl_runtime_image_command_p path) 0)
+                         (= (nl_artifact_command_p path) 0))
+                    (seq
+                     ,@(nelisp-standalone--reader-repl-prelude-forms
+                        'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym))
+                  0)))
+            ;; --- source selection: embedded vs. file (M7 dual mode) ---
+            (if (and (= (nl_runtime_image_eval_exec_command_p path) 1)
+                     (= (nl_runtime_image_cache_eval_p sp0 argc) 1))
+                (sexp-write-str-lit src ,(nelisp-standalone--runtime-image-command-src))
+              (if (= (nl_cstr_eq_eval_runtime_image path) 1)
+                  (if (> argc 3)
+                      (nl_runtime_image_eval_source sp0 argc fbuf src)
+                    (sexp-write-str-lit src "1"))
+                (if (= (nl_cstr_eq_exec_runtime_image path) 1)
+                    (if (> argc 3)
+                        (nl_runtime_image_exec_source sp0 argc fbuf src)
+                      (sexp-write-str-lit src "1"))
+                  (if (= (nl_runtime_image_command_p path) 1)
+                      (sexp-write-str-lit src ,(nelisp-standalone--runtime-image-command-src))
+	            (if (= (nl_cstr_eq_eval_elisp_artifact path) 1)
+	                (if (> argc 2)
+	                    (if (= _tail 1)
+	                        (sexp-write-str-lit src ,(nelisp-standalone--artifact-direct-dispatch-src))
+	                      (sexp-write-str-lit src ,(nelisp-standalone--artifact-direct-command-src)))
+	                  (sexp-write-str-lit src "1"))
+	              (if (= (nl_cstr_eq_exec_elisp_artifact path) 1)
+	                  (if (> argc 2)
+	                      (if (= _tail 1)
+	                          (sexp-write-str-lit src ,(nelisp-standalone--artifact-direct-dispatch-src))
+	                        (sexp-write-str-lit src ,(nelisp-standalone--artifact-direct-command-src)))
+	                    (sexp-write-str-lit src "1"))
+	                (if (= (nl_artifact_command_p path) 1)
+	                    (if (and (= (nl_artifact_runtime_cache_command_p path) 1)
+	                             (= (nl_artifact_runtime_cache_enabled_p fbuf) 1)
+	                             (= (nl_artifact_runtime_cache_exists_p fbuf) 1))
+	                        (if (= (nl_artifact_source_cache_command_p path) 1)
+	                            (if (= _tail 1)
+	                                (sexp-write-str-lit src ,(nelisp-standalone--artifact-source-command-dispatch-src))
+	                              (sexp-write-str-lit src ,(nelisp-standalone--artifact-source-command-cache-src)))
+	                          (sexp-write-str-lit src ,(nelisp-standalone--artifact-command-cache-src)))
+	                      (sexp-write-str-lit src ,(nelisp-standalone--artifact-command-src)))
+	                  ;; file path: open(path,O_RDONLY) -> read -> close -> wrap as Str
+	                  (let* ((n (nl_os_read_file_cpath
+	                             path fbuf
+	                             ,nelisp-standalone--reader-read-cap)))
+	                    (if (< n 0)
+	                        ;; A bare positional FILE argument that does not
+                                ;; exist used to silently become the source text
+                                ;; "1".  Hand the reader a form that signals the
+                                ;; same `file-missing' condition `load' raises,
+                                ;; naming the path from `nelisp-standalone-argv'
+                                ;; (its car is FILE in this mode).  Stashing the
+                                ;; condition and feeding a stray ")" stopped
+                                ;; working once the source driver started clearing
+                                ;; the signal stash before every top-level form
+                                ;; (3edc5b180).
+                                (sexp-write-str-lit src "(signal 'file-missing (list \"Cannot open load file\" \"No such file or directory\" (car nelisp-standalone-argv)))")
+                              (if (= (nl_cli_read_cap_hit_p n) 1)
+	                          ;; Read exactly the buffer's max -- see
+	                          ;; `nl_cli_stash_source_too_large' above.  Same
+	                          ;; stray-close-paren trick as the file-missing
+	                          ;; branch above: stash the condition, then hand
+	                          ;; the reader something that fails so it reports
+	                          ;; the ALREADY-stashed diagnostic.
+	                          (let* ((path-str (alloc-bytes 32 8)))
+	                            (seq
+	                             (nl_alloc_str path (nl_cstr_len path) path-str)
+	                             (nl_cli_stash_source_too_large path-str)
+	                             (sexp-write-str-lit src ")")))
+	                        (nl_alloc_str fbuf n src))))))))))))
            ;; --- reader path (M8): read+eval EVERY top-level form, keep the last
            ;; value.  parse_one advances the shared cursor; it returns 1 per form
            ;; and != 1 (e.g. -1 at EOF) when no more forms remain.
@@ -74069,7 +74069,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
               (if (= (nl_clx_quote_form_p node) 1)
                   (nl_clx_quoted_filter_walk_w formals (nl_cons_cdr_word node) acc roots 12 0)
                 (nl_clx_symbol_filter_walk_w formals (nl_cons_cdr_word node)
-                  (nl_clx_symbol_filter_walk_w formals (nl_cons_car_word node) acc roots) roots))
+                                             (nl_clx_symbol_filter_walk_w formals (nl_cons_car_word node) acc roots) roots))
             acc))))
     ;; 1 for a cons whose car is the symbol `quote'.
     (defun nl_clx_quote_form_p (node)
@@ -74084,8 +74084,8 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
             (nl_clx_symbol_filter_walk_w formals node acc roots)
           (if (if (= tag 7) (> fuel 0) 0)
               (nl_clx_quoted_filter_walk_w formals (nl_cons_cdr_word node)
-                (nl_clx_quoted_filter_walk_w formals (nl_cons_car_word node) acc roots (- fuel 1) 0)
-                roots (- fuel 1) 0)
+                                           (nl_clx_quoted_filter_walk_w formals (nl_cons_car_word node) acc roots (- fuel 1) 0)
+                                           roots (- fuel 1) 0)
             acc))))
     ;; GNU cconv.el cconv-make-interpreted-closure expands the macros of the
     ;; body before it looks for free variables, because an expansion can name
@@ -74219,7 +74219,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
            (nl_capture_root_set_word roots 2 filter)
            (nl_capture_root_set_word roots 3 backing)
            (let* ((word (nl_capture_walk_frames_w backing i 3
-                         (if (= (nl_n4_reflection_filter_p filter) 1) 0 1) filter roots)))
+                                                  (if (= (nl_n4_reflection_filter_p filter) 1) 0 1) filter roots)))
              (nl_root_release env mark)
              word)))))
     (defun nl_env_capture_lexical_filtered (env lambda-args out _pad)
@@ -74837,20 +74837,20 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
           (push `(defun ,name ,(caddr form)
                    (if (/= (nl_val_tag cell-ptr) 11)
                        (seq (nl_sexp_clone_into cell-ptr out) 0)
-                   (if (= (nl_cell_pair_p cell-ptr) 1)
-                       (let* ((pair (heap-read-u64 (nl_cell_box cell-ptr) 8)))
-                         (seq (nl_sexp_clone_into (nl_cons_cdr_ptr pair) out) 0))
-                     ,@(cdddr form)))) out))
+                     (if (= (nl_cell_pair_p cell-ptr) 1)
+                         (let* ((pair (heap-read-u64 (nl_cell_box cell-ptr) 8)))
+                           (seq (nl_sexp_clone_into (nl_cons_cdr_ptr pair) out) 0))
+                       ,@(cdddr form)))) out))
          ((eq name 'nl_cell_get_value_w)
           ;; The WORD producer must have the same shared-cell interpretation
           ;; as the legacy getter above; raw Cell.value is the binding pair.
           (push `(defun ,name ,(caddr form)
                    (if (/= (nl_val_tag cell-ptr) 11)
                        cell-ptr
-                   (if (= (nl_cell_pair_p cell-ptr) 1)
-                       (nl_cons_cdr_word
-                        (heap-read-u64 (nl_cell_box cell-ptr) 8))
-                     ,@(cdddr form)))) out))
+                     (if (= (nl_cell_pair_p cell-ptr) 1)
+                         (nl_cons_cdr_word
+                          (heap-read-u64 (nl_cell_box cell-ptr) 8))
+                       ,@(cdddr form)))) out))
          ((eq name 'nl_cell_set_w)
           ;; A pair-backed cell stores into its binding pair.
           (push `(defun ,name ,(caddr form)
@@ -74879,9 +74879,9 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                      (if (= (bf_keyword_raw sym_ptr) 1)
                          (if (= (wf_bytecode_w_eqw sym_ptr val_ptr) 1) 0
                            (bf_setting_constant sym_ptr))
-                   (if (= (logand (heap-read-u64 (+ env 112) 0) 1048576) 0)
-                       (seq ,@(cdddr form))
-                     (nl_n3_setq env sym_ptr val_ptr))))) out)
+                       (if (= (logand (heap-read-u64 (+ env 112) 0) 1048576) 0)
+                           (seq ,@(cdddr form))
+                         (nl_n3_setq env sym_ptr val_ptr))))) out)
           (push `(defun nl_env_set_value (env sym_ptr val_ptr)
                    (if (if (= (logand sym_ptr 7) 6)
                            (= (logand (ptr-read-u64 (+ env 112) 0) 1048576) 0)
@@ -74911,10 +74911,10 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                    (if (if (/= (logand (ptr-read-u64 (data-addr nl_fx_tbl_cache) 16) 2) 0)
                            (= (nl_slow_trip env 0) 1) 0)
                        1
-                   (if (or (= (sexp-tag captured) 0)
-                           (/= (logand (heap-read-u64 (+ env 112) 0) 2097152) 0))
-                       (nl_n3_apply_mode captured formals body-list args-list env out)
-                     (seq ,@(cdddr (car out)))))) out)
+                     (if (or (= (sexp-tag captured) 0)
+                             (/= (logand (heap-read-u64 (+ env 112) 0) 2097152) 0))
+                         (nl_n3_apply_mode captured formals body-list args-list env out)
+                       (seq ,@(cdddr (car out)))))) out)
           ;; eval-core: a closure capturing nothing -- CAPTURED is (t), or only
           ;; bare declarations (`m5_fx_env_ok') -- whose body `nelisp--fx-table'
           ;; has compiled runs on the word VM.
@@ -74954,10 +74954,10 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                    (if (if (/= (logand (ptr-read-u64 (data-addr nl_fx_tbl_cache) 16) 2) 0)
                            (= (nl_slow_trip env 0) 1) 0)
                        0
-                   (if (or (= (sexp-tag captured) 0)
-                           (/= (logand (heap-read-u64 (+ env 112) 0) 2097152) 0))
-                       (nl_n3_apply_mode_w captured formals body-list args-list env 0)
-                     (nl_apply_lambda_inner_w captured formals body-list args-list env 0))))
+                     (if (or (= (sexp-tag captured) 0)
+                             (/= (logand (heap-read-u64 (+ env 112) 0) 2097152) 0))
+                         (nl_n3_apply_mode_w captured formals body-list args-list env 0)
+                       (nl_apply_lambda_inner_w captured formals body-list args-list env 0))))
                 out)
           (push '(defun nl_apply_lambda_fx_w (captured formals body-list args-list env _pad)
                    (let* ((rec (nl_apply_lambda_fx_rec captured body-list env formals)))
@@ -74974,7 +74974,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                              (nl_apply_lambda_inner_n3_w captured formals body-list args-list env 0)
                            word)))))
                 out)
-)
+          )
          ((eq name 'nl_sf_lambda_w)
           ;; Keep the source WORD builder and select the reader's binding mode.
           (push
@@ -74990,14 +74990,14 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
          ((eq name 'nl_push_and_bind)
           (push (cl-subst
                  '(seq (nelisp_frame_push_direct frames_ptr (nl_frame_push_sym0_ptr)
-                        (nl_frame_push_sym1_ptr) push_scratch)
+                                                 (nl_frame_push_sym1_ptr) push_scratch)
                        (let* ((frame (nl_vector_slot_word (nl_record_slot_word frames_ptr 0)
-                                      (- (sar (nelisp_frame_slot_raw_word frames_ptr 1) 2) 1))))
+                                                          (- (sar (nelisp_frame_slot_raw_word frames_ptr 1) 2) 1))))
                          ;; The formal-binding marker lives in the header.
                          ;; The former view +24 registry cache has no reader.
                          (nl_frame_set_flags frame 13109)))
                  '(nelisp_frame_push_direct frames_ptr (nl_frame_push_sym0_ptr)
-                   (nl_frame_push_sym1_ptr) push_scratch)
+                                            (nl_frame_push_sym1_ptr) push_scratch)
                  form :test #'equal) out))
          ((eq name 'nl_let_collect_with_slot)
           ;; Preserve initializer WORDs. The root view protects heap payloads
@@ -75018,7 +75018,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                              (setq answer
                                    (nelisp_cons_construct_w
                                     (nelisp_cons_construct_w (+ (* name_ptr 4) 1)
-                                      (heap-read-u64 val_slot 0) 0)
+                                                             (heap-read-u64 val_slot 0) 0)
                                     rest_pairs 0))))))
                       (if (= (logand (heap-read-u64 (+ env_ptr 112) 0) 1048576) 0)
                           (nl_root_release env_ptr root_mark) 0)
@@ -75201,13 +75201,13 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                                  (if (/= (nl_let_eval_values bindings_list env base) 0)
                                      (nl_cons_root_finish env mark 1)
                                    (seq (nelisp_frame_push_direct frames_ptr (nl_frame_push_sym0_ptr)
-                                         (nl_frame_push_sym1_ptr) push_scratch)
+                                                                  (nl_frame_push_sym1_ptr) push_scratch)
                                         (if (= (nl_let_bind_values bindings_list env base) 0)
                                             (nl_cons_root_finish env mark 0)
                                           (seq (nl_env_pop_frame env)
                                                (nl_cons_root_finish env mark 1)))))))))
                        (seq (nelisp_frame_push_direct frames_ptr (nl_frame_push_sym0_ptr)
-                              (nl_frame_push_sym1_ptr) push_scratch)
+                                                      (nl_frame_push_sym1_ptr) push_scratch)
                             (nl_let_star_walk bindings_list env frames_ptr bindings_list))))) out))
          ((eq name 'nl_let_star_walk)
           (push '(defun nl_let_star_walk (cur env frames_ptr orig)
@@ -80300,8 +80300,8 @@ remains the reference. No production hit/fallback counters are emitted."
          (rem (cl-find-if (lambda (f) (eq (cadr f) 'nl_ht_rem_synced_w))
                           nelisp-standalone--applyfn-ht-helpers))
          (rem-argv (cl-subst 'key '(wf_arg_word args 0)
-                            (cl-subst 'table '(wf_arg_word args 1) (cdddr rem) :test #'equal)
-                            :test #'equal))
+                             (cl-subst 'table '(wf_arg_word args 1) (cdddr rem) :test #'equal)
+                             :test #'equal))
          (sid-zero-desc 0)
          ;; The cold name check for a cell whose name has NO static id: only the
          ;; specs without one are candidates, and `desc' already names which.
@@ -80374,71 +80374,71 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; Read the current cell's two conses on EVERY call. No object address
         ;; survives the call: typed conses do not move, but may be swept/reused.
         (if (if (< argc 0) 1 (> argc 255)) 0
-         (if (= (logand fn 7) 6)
-          ;; w2subr: a Subr object (header kind 20, descriptor in header bits
-          ;; 8-32) is immutable, so a header compare and one descriptor load
-          ;; replace the cons walk below, which stays the route of legacy lists.
-          (if (< fn 4096) 0
-            (let* ((hdr (ptr-read-u64 (- fn 6) 0)))
-              (if (/= (logand hdr 63) 20) 0
-                (let* ((desc (sar hdr 8)))
-                  ;; interp2: a Subr object of a primitive with no directcall id has 0
-                  ;; here (its interpreter descriptor is in the header's bits 33-62).
-                  (if (= (logand desc 255) 0) 0
-                    (if (< argc (logand (sar desc 8) 255)) 0
-                      (if (if (= (logand (sar desc 16) 255) 127) 0
-                            (> argc (logand (sar desc 16) 255)))
-                          0
-                        ,decode-id)))))))
-          (if (if (< fn 4096) 1 (/= (logand fn 7) 2)) 0
-           ;; Metadata may reject a recognized original symbol before reading
-           ;; FN. It never admits a call: the live descriptor below still owns
-           ;; shape, name and arity validation. Held objects and zero-SID names
-           ;; retain the conservative descriptor path.
-           (let* ((original-sid
-                   (if (= original fn) 0
-                     (if (< original 4096) 0
-                       (if (or (= (logand original 7) 0) (= (logand original 7) 6))
-                           (nl_sym_sid original) 0))))
-                  (original-desc (if (= original-sid 0) 0
-                                   (let ((name-sid original-sid)) ,sid-lookup))))
-            (if (if (= original-sid 0) 0 (= original-desc 0)) 0
-            (let* ((head (ptr-read-u64 (- fn 2) 0))
-                   (tail (ptr-read-u64 (- fn 2) 8)))
-              (if (/= (nl_sym_sid head) ,(nelisp-standalone--sid "builtin")) 0
-                (if (if (< tail 4096) 1 (/= (logand tail 7) 2)) 0
-                  (if (/= (ptr-read-u64 (- tail 2) 8) 3) 0
-                    (let* ((name (ptr-read-u64 (- tail 2) 0)))
-                      ;; The name is a symbol VIEW (low bits 000) or OBJECT (110);
-                      ;; no other word is read through.  A static id proves a
-                      ;; symbol, so only an id-less name needs the tag test.
-                      (if (if (< name 4096) 1
-                            (if (= (logand name 7) 0) 0 (/= (logand name 7) 6)))
-                          0
-                        (let* ((name-sid (if (= original name) original-sid (nl_sym_sid name)))
-                               (desc (if (= name-sid 0)
-                                         (if (/= (nl_val_tag name) 4) 0 ,sid-zero-desc)
-                                       (if (= original name) original-desc ,sid-lookup))))
-                          (if (= desc 0) 0
-                            (if (< argc (logand (sar desc 8) 255)) 0
-                              (if (if (= (sar desc 16) 127) 0 (> argc (sar desc 16))) 0
-                                ;; Canonical symbol and direct-object hits need no
-                                ;; name comparison. Uninterned/odd spellings keep
-                                ;; the old conservative validation on the cold path.
-                                ;; ORIGINAL is the symbol OBJECT (tag 6) or a VIEW
-                                ;; (bytecode constants and the walkers use either);
-                                ;; both keep the static id of an interned symbol
-                                ;; (object +40, view through its name bytes), and
-                                ;; equal ids mean the same symbol, as the name
-                                ;; comparison in DISPATCH would conclude.
-                                (if (or (= original name) (= original fn)
-                                        (if (= name-sid 0) 0
-                                          (if (< original 4096) 0
-                                            (if (if (= (logand original 7) 6) 1
-                                                  (= (logand original 7) 0))
-                                                (= original-sid name-sid) 0))))
-                                    ,decode-id
-                                  (if (= name-sid 0) ,dispatch-zero ,dispatch))))))))))))))))))
+          (if (= (logand fn 7) 6)
+              ;; w2subr: a Subr object (header kind 20, descriptor in header bits
+              ;; 8-32) is immutable, so a header compare and one descriptor load
+              ;; replace the cons walk below, which stays the route of legacy lists.
+              (if (< fn 4096) 0
+                (let* ((hdr (ptr-read-u64 (- fn 6) 0)))
+                  (if (/= (logand hdr 63) 20) 0
+                    (let* ((desc (sar hdr 8)))
+                      ;; interp2: a Subr object of a primitive with no directcall id has 0
+                      ;; here (its interpreter descriptor is in the header's bits 33-62).
+                      (if (= (logand desc 255) 0) 0
+                        (if (< argc (logand (sar desc 8) 255)) 0
+                          (if (if (= (logand (sar desc 16) 255) 127) 0
+                                (> argc (logand (sar desc 16) 255)))
+                              0
+                            ,decode-id)))))))
+            (if (if (< fn 4096) 1 (/= (logand fn 7) 2)) 0
+              ;; Metadata may reject a recognized original symbol before reading
+              ;; FN. It never admits a call: the live descriptor below still owns
+              ;; shape, name and arity validation. Held objects and zero-SID names
+              ;; retain the conservative descriptor path.
+              (let* ((original-sid
+                      (if (= original fn) 0
+                        (if (< original 4096) 0
+                          (if (or (= (logand original 7) 0) (= (logand original 7) 6))
+                              (nl_sym_sid original) 0))))
+                     (original-desc (if (= original-sid 0) 0
+                                      (let ((name-sid original-sid)) ,sid-lookup))))
+                (if (if (= original-sid 0) 0 (= original-desc 0)) 0
+                  (let* ((head (ptr-read-u64 (- fn 2) 0))
+                         (tail (ptr-read-u64 (- fn 2) 8)))
+                    (if (/= (nl_sym_sid head) ,(nelisp-standalone--sid "builtin")) 0
+                      (if (if (< tail 4096) 1 (/= (logand tail 7) 2)) 0
+                        (if (/= (ptr-read-u64 (- tail 2) 8) 3) 0
+                          (let* ((name (ptr-read-u64 (- tail 2) 0)))
+                            ;; The name is a symbol VIEW (low bits 000) or OBJECT (110);
+                            ;; no other word is read through.  A static id proves a
+                            ;; symbol, so only an id-less name needs the tag test.
+                            (if (if (< name 4096) 1
+                                  (if (= (logand name 7) 0) 0 (/= (logand name 7) 6)))
+                                0
+                              (let* ((name-sid (if (= original name) original-sid (nl_sym_sid name)))
+                                     (desc (if (= name-sid 0)
+                                               (if (/= (nl_val_tag name) 4) 0 ,sid-zero-desc)
+                                             (if (= original name) original-desc ,sid-lookup))))
+                                (if (= desc 0) 0
+                                  (if (< argc (logand (sar desc 8) 255)) 0
+                                    (if (if (= (sar desc 16) 127) 0 (> argc (sar desc 16))) 0
+                                      ;; Canonical symbol and direct-object hits need no
+                                      ;; name comparison. Uninterned/odd spellings keep
+                                      ;; the old conservative validation on the cold path.
+                                      ;; ORIGINAL is the symbol OBJECT (tag 6) or a VIEW
+                                      ;; (bytecode constants and the walkers use either);
+                                      ;; both keep the static id of an interned symbol
+                                      ;; (object +40, view through its name bytes), and
+                                      ;; equal ids mean the same symbol, as the name
+                                      ;; comparison in DISPATCH would conclude.
+                                      (if (or (= original name) (= original fn)
+                                              (if (= name-sid 0) 0
+                                                (if (< original 4096) 0
+                                                  (if (if (= (logand original 7) 6) 1
+                                                        (= (logand original 7) 0))
+                                                      (= original-sid name-sid) 0))))
+                                          ,decode-id
+                                        (if (= name-sid 0) ,dispatch-zero ,dispatch))))))))))))))))))
       (defun nelisp_env_lookup_function_raw_w (mirror-ptr unbound-ptr name-ptr _pad)
         ;; Directcall consumes the live Subr object itself.
         ,(progn
@@ -80522,14 +80522,14 @@ remains the reference. No production hit/fallback counters are emitted."
                                  (if (and (>= argc (logand (shr hdr 16) 255))
                                           (or (= max 127) (<= argc max)))
                                      (wf_bytecode_call_mode_leaf_id env
-                                      (- (logand (shr hdr 8) 255) 17) base argc out)
+                                                                    (- (logand (shr hdr 8) 255) 17) base argc out)
                                    2))
                              ;; symbol-function can return the legacy
                              ;; (builtin NAME) object. Validate the live
                              ;; descriptor and its static symbol id.
                              (if (= (logand fn 7) 2)
                                  (wf_bytecode_call_mode_leaf_id env
-                                  (nl_directcall_id fn fw argc) base argc out)
+                                                                (nl_directcall_id fn fw argc) base argc out)
                                2))))
               (seq
                (if (= status 0)
@@ -80566,23 +80566,23 @@ remains the reference. No production hit/fallback counters are emitted."
                0))
           ,(nelisp-standalone--canon-argv-loop 'args 'argc)))
       (defun nl_subr_argv_call (fn entry args env argc)
-      (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
-               (nl_prof_tier env 4) 0)
-        (let* ((legacy (ptr-read-u64 (- fn 6) 8))
-               ;; Installed descriptors normally have the compact direct-cons
-               ;; shape (builtin NAME).  Keep the checked word accessors for
-               ;; every other representation; the direct path is only two
-               ;; tagged cons reads and leaves the original descriptor rooted.
-               (legacy-tail
-                (if (= (logand legacy 7) 2)
-                    (ptr-read-u64 (- legacy 2) 8)
-                  (nl_cons_cdr_word legacy)))
-               (name
-                (if (= (logand legacy-tail 7) 2)
-                    (ptr-read-u64 (- legacy-tail 2) 0)
-                  (nl_cons_car_word legacy-tail))))
-          (call-ptr (+ (data-addr nl_subr_argv_call) entry)
-                    0 legacy args env name argc))))
+        (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                 (nl_prof_tier env 4) 0)
+             (let* ((legacy (ptr-read-u64 (- fn 6) 8))
+                    ;; Installed descriptors normally have the compact direct-cons
+                    ;; shape (builtin NAME).  Keep the checked word accessors for
+                    ;; every other representation; the direct path is only two
+                    ;; tagged cons reads and leaves the original descriptor rooted.
+                    (legacy-tail
+                     (if (= (logand legacy 7) 2)
+                         (ptr-read-u64 (- legacy 2) 8)
+                       (nl_cons_cdr_word legacy)))
+                    (name
+                     (if (= (logand legacy-tail 7) 2)
+                         (ptr-read-u64 (- legacy-tail 2) 0)
+                       (nl_cons_car_word legacy-tail))))
+               (call-ptr (+ (data-addr nl_subr_argv_call) entry)
+                         0 legacy args env name argc))))
       (defun nl_install_subr (mirror_ptr unbound_ptr name_bytes_ptr name_len builtin_sym_slot desc argv)
         ;; Boot-time `nl_install_one' for a directcall primitive: the function
         ;; cell gets a Subr object [header = 20 | DESC << 8][legacy list WORD]
@@ -80656,7 +80656,7 @@ remains the reference. No production hit/fallback counters are emitted."
                 (if (= i -1) default 0))))))
       (defun nl_directcall_hash_get (base argc result env)
         (let* ((word (nl_directcall_hash_get_leaf_w (heap-read-u64 base 0) (heap-read-u64 base 8)
-                       (if (= argc 3) (heap-read-u64 base 16) 3))))
+                                                    (if (= argc 3) (heap-read-u64 base 16) 3))))
           (if (= word 0) (nl_directcall_hash_slow 101 base argc result env)
             (seq (ptr-write-u64 result 0 word) 0))))
       (defun nl_directcall_hash_slow (id base argc result env)
@@ -80720,35 +80720,35 @@ remains the reference. No production hit/fallback counters are emitted."
                  (let* ((tag (nl_val_tag a)))
                    (if (= tag 7) (setq w (nl_cons_car_word a))
                      (if (= tag 0) (setq w 3) (setq ok 0))))
-             (if (= id 111)
-                 (setq w (nelisp_cons_construct_w a (heap-read-u64 base 8) 0))
-               (if (= id 109)
-                   (let* ((tag (nl_val_tag a)))
-                     (if (= tag 7) (setq w (nl_cons_cdr_word a))
-                       (if (= tag 0) (setq w 3) (setq ok 0))))
-                 (let* ((i 0) (acc 0))
-                   (seq
-                    (if (or (= id 105) (= id 106))
-                        (if (= (logand a 3) 1)
-                            (seq (setq acc (+ (sar a 2) (if (= id 105) 1 -1)))
-                                 (setq i argc))
-                          (setq ok 0))
-                      (if (if (= id 108) (> argc 0) 0)
+               (if (= id 111)
+                   (setq w (nelisp_cons_construct_w a (heap-read-u64 base 8) 0))
+                 (if (= id 109)
+                     (let* ((tag (nl_val_tag a)))
+                       (if (= tag 7) (setq w (nl_cons_cdr_word a))
+                         (if (= tag 0) (setq w 3) (setq ok 0))))
+                   (let* ((i 0) (acc 0))
+                     (seq
+                      (if (or (= id 105) (= id 106))
                           (if (= (logand a 3) 1)
-                              (seq (setq acc (if (= argc 1) (- 0 (sar a 2)) (sar a 2)))
-                                   (setq i 1))
-                            (setq ok 0)) 0))
-                    (if (or (< acc -2305843009213693952) (> acc 2305843009213693951))
-                        (setq ok 0) 0)
-                    (while (if (= ok 1) (< i argc) 0)
-                      (let* ((v (heap-read-u64 base (* i 8))))
-                        (if (/= (logand v 3) 1) (setq ok 0)
-                          (seq
-                           (setq acc (if (= id 108) (- acc (sar v 2)) (+ acc (sar v 2))))
-                           (if (or (< acc -2305843009213693952) (> acc 2305843009213693951))
-                               (setq ok 0) 0)
-                           (setq i (+ i 1))))))
-                    (setq w (+ (shl acc 2) 1))))))))
+                              (seq (setq acc (+ (sar a 2) (if (= id 105) 1 -1)))
+                                   (setq i argc))
+                            (setq ok 0))
+                        (if (if (= id 108) (> argc 0) 0)
+                            (if (= (logand a 3) 1)
+                                (seq (setq acc (if (= argc 1) (- 0 (sar a 2)) (sar a 2)))
+                                     (setq i 1))
+                              (setq ok 0)) 0))
+                      (if (or (< acc -2305843009213693952) (> acc 2305843009213693951))
+                          (setq ok 0) 0)
+                      (while (if (= ok 1) (< i argc) 0)
+                        (let* ((v (heap-read-u64 base (* i 8))))
+                          (if (/= (logand v 3) 1) (setq ok 0)
+                            (seq
+                             (setq acc (if (= id 108) (- acc (sar v 2)) (+ acc (sar v 2))))
+                             (if (or (< acc -2305843009213693952) (> acc 2305843009213693951))
+                                 (setq ok 0) 0)
+                             (setq i (+ i 1))))))
+                      (setq w (+ (shl acc 2) 1))))))))
            (if (= ok 0) -3 (seq (ptr-write-u64 result 0 w) 0)))))
       (defun nl_directcall_readonly_p (id)
         ;; These word entries do not bind or assign Lisp variables. Hash
@@ -80818,7 +80818,7 @@ remains the reference. No production hit/fallback counters are emitted."
                     0)
                 0))
             (let* ((prime (if (or (= id 390) (= id 391) (= id 392) (= id 395))
-                               (ptr-read-u64 (data-addr nl_smd_cache) 368) 0))
+                              (ptr-read-u64 (data-addr nl_smd_cache) 368) 0))
                    (reference (cond
                                ((= id 390) (nl_rxsm_reference 1))
                                ((= id 391) (nl_rxsm_reference 0))
@@ -80833,7 +80833,7 @@ remains the reference. No production hit/fallback counters are emitted."
                    (kind (if (= prepared 0) 5 (ptr-read-u64 box 24))))
               (if (= rec 0) 2
                 (let* ((arity (if (= prepared 0) (m5_fx_arity_code rec argc)
-                                  (m5_fx_prepared_callout_arity rec argc)))
+                                (m5_fx_prepared_callout_arity rec argc)))
                        (status (if (< arity 0) -3
                                  (if (>= kind 9)
                                      (m5_fx_native_callout_row rec kind original base argc env out arity)
@@ -80856,9 +80856,9 @@ remains the reference. No production hit/fallback counters are emitted."
          ((or (= id 146) (= id 393) (= id 394)) (nl_directcall_looking_at id base argc result env))
          ((or (= id 390) (= id 391))
           (let* ((word (nl_rxsm_leaf (ptr-read-u64 base 0) (ptr-read-u64 base 8)
-                                      (if (>= argc 3) (ptr-read-u64 base 16) 3)
-                                      (if (= argc 4) (ptr-read-u64 base 24) 3)
-                                      (if (= id 390) 1 0) env)))
+                                     (if (>= argc 3) (ptr-read-u64 base 16) 3)
+                                     (if (= argc 4) (ptr-read-u64 base 24) 3)
+                                     (if (= id 390) 1 0) env)))
             (if (or (= word 0) (= word 2))
                 (seq (ptr-write-u64 (data-addr nl_smd_cache) 368 (if (= word 2) 1 0)) -3)
               (m5_fx_take word result))))
@@ -80901,12 +80901,12 @@ remains the reference. No production hit/fallback counters are emitted."
                         (if (= word 0) -3 (m5_fx_take word result)))
                     -3)
                 (nl_directcall_match_state id base argc result env))
-           (let* ((name (ptr-read-u64 base 0))
-                  (dir (ptr-read-u64 base 8))
-                  (word (if (= id 132)
-                            (nl_local_file_test_words name dir (ptr-read-u64 base 16))
-                          (nl_expand_clean_file_name_w name dir))))
-             (if (= word 0) -3 (m5_fx_take word result)))))
+            (let* ((name (ptr-read-u64 base 0))
+                   (dir (ptr-read-u64 base 8))
+                   (word (if (= id 132)
+                             (nl_local_file_test_words name dir (ptr-read-u64 base 16))
+                           (nl_expand_clean_file_name_w name dir))))
+              (if (= word 0) -3 (m5_fx_take word result)))))
          ((= id 123)
           (let* ((r (wf_eqd (ptr-read-u64 base 0) (ptr-read-u64 base 8) 0)))
             (if (= r 2) -3 (m5_fx_take (if (= r 1) 7 3) result))))
@@ -80932,12 +80932,12 @@ remains the reference. No production hit/fallback counters are emitted."
             (if (= w 0) 1 (seq (ptr-write-u64 result 0 w) 0))))
          ((= id 120)
           (let* ((w (bf_format_simple_w (ptr-read-u64 base 0) (+ base 8)
-                                       (+ base (* argc 8)) env)))
+                                        (+ base (* argc 8)) env)))
             (if (= w 3) -3
               (if (= w 0) 1 (seq (ptr-write-u64 result 0 w) 0)))))
          ((= id 119)
           (seq (bf_signal_values_w (ptr-read-u64 base 0)
-                  (if (= argc 1) 3 (ptr-read-u64 base 8)) env)
+                                   (if (= argc 1) 3 (ptr-read-u64 base 8)) env)
                1))
          ((= id 101) (nl_directcall_hash_get base argc result env))
          ((and (>= id 102) (<= id 104))
@@ -80952,19 +80952,19 @@ remains the reference. No production hit/fallback counters are emitted."
                   (let* ((word (if (>= id 142) (nl_fl_value id base argc env)
                                  (nl_directcall_leaf_value id (ptr-read-u64 base 0) 3 env))))
                     (if (= word 0) -3 (m5_fx_take word result)))
-              (if (= id 135)
-                  (let* ((word (bf_commandp_values_w
-                                (ptr-read-u64 base 0)
-                                (if (= argc 2) (ptr-read-u64 base 8) 3) env)))
-                    (if (= word 0) -3 (m5_fx_take word result)))
-                ;; The descriptor checks arity before reaching this leaf.
-                ;; Use the same body as the ordinary argument-array entry.
-                (m5_fx_take
-                 ,(nelisp-argframe-lower
-                   (cddr (assoc '(:lit "nelisp--rx-exec")
-                                nelisp-standalone--applyfn-dispatch-table))
-                   'base 7)
-                 result)))
+                (if (= id 135)
+                    (let* ((word (bf_commandp_values_w
+                                  (ptr-read-u64 base 0)
+                                  (if (= argc 2) (ptr-read-u64 base 8) 3) env)))
+                      (if (= word 0) -3 (m5_fx_take word result)))
+                  ;; The descriptor checks arity before reaching this leaf.
+                  ;; Use the same body as the ordinary argument-array entry.
+                  (m5_fx_take
+                   ,(nelisp-argframe-lower
+                     (cddr (assoc '(:lit "nelisp--rx-exec")
+                                  nelisp-standalone--applyfn-dispatch-table))
+                     'base 7)
+                   result)))
             (let* ((word (nl_directcall_leaf_value id (ptr-read-u64 base 0) 3 env)))
               (if (= word 0) -3 (m5_fx_take word result)))))
          ((>= id 112) (nl_directcall_alloc_run id base argc result))
@@ -81011,8 +81011,8 @@ remains the reference. No production hit/fallback counters are emitted."
             (if (= w 0) -3 (seq (ptr-write-u64 result 0 w) 0))))
          ,@(unless nelisp-standalone--callpath-disabled
              '(((= id -16)
-                 (let* ((value (nl_directcall_length_w (ptr-read-u64 base 0))))
-                   (if (= value 0) -3 (m5_fx_take value result))))))
+                (let* ((value (nl_directcall_length_w (ptr-read-u64 base 0))))
+                  (if (= value 0) -3 (m5_fx_take value result))))))
          (t (m5_fx_primitive_run id base argc argc result env 0))))
       (defun nl_directcall_alloc_run (id base argc result)
         ;; Allocating primitives on canonical WORD argv (112 vector, 113
@@ -81033,15 +81033,15 @@ remains the reference. No production hit/fallback counters are emitted."
                  (if (= id 112)
                      (if (= argc 0)
                          (seq (ptr-write-u64 result 0 (+ (nl_alloc_vector 0) 6)) 0)
-                     ;; GNU Fvector: allocate the block, store the arguments.
-                     (let* ((box (alloc-bytes (+ 8 (* argc 8)) 8)))
-                       (seq (ptr-write-u64 box 0 (+ 8 (* argc 256)))
-                            (setq i 0)
-                            (while (< i argc)
-                              (seq (ptr-write-u64 box (+ 8 (* i 8)) (heap-read-u64 base (* i 8)))
-                                   (setq i (+ i 1))))
-                            (ptr-write-u64 result 0 (+ box 6))
-                            0)))
+                       ;; GNU Fvector: allocate the block, store the arguments.
+                       (let* ((box (alloc-bytes (+ 8 (* argc 8)) 8)))
+                         (seq (ptr-write-u64 box 0 (+ 8 (* argc 256)))
+                              (setq i 0)
+                              (while (< i argc)
+                                (seq (ptr-write-u64 box (+ 8 (* i 8)) (heap-read-u64 base (* i 8)))
+                                     (setq i (+ i 1))))
+                              (ptr-write-u64 result 0 (+ box 6))
+                              0)))
                    (if (= id 113)
                        (let* ((r (nl_eic_prim_make_vector (heap-read-u64 base 0) (heap-read-u64 base 8))))
                          (if (= r -1) -3 (seq (ptr-write-u64 result 0 r) 0)))
@@ -81104,20 +81104,20 @@ remains the reference. No production hit/fallback counters are emitted."
                                          (if (= (sexp-name-eq test "eql") 1) -103 -101))))
                       (if (> capacity 0) (nl_ht_reserve (heap-read-u64 result 0) capacity) 0)
                       0)))))
-          (if (= id 117)
-              (let* ((n (heap-read-u64 base 0)) (c (heap-read-u64 base 8)))
-                (if (if (= argc 2)
-                        (if (= (logand n 3) 1)
-                            (if (>= n 1)
-                                (if (< n 4194305)
-                                    (if (= (logand c 3) 1)
-                                        (if (>= c 1) (< c 16777217) 0) 0) 0) 0) 0) 0)
-                    (let* ((w (m5_make_repeated_string (sar n 2) (sar c 2)
-                                                       (if (< c 513) 1 0))))
-                      (if (= w 0) 1 (seq (ptr-write-u64 result 0 w) 0)))
-                  -3))
-            (if (= id 122) (bf_make_closure_argv base argc result)
-              (nl_directcall_text_run id base argc result))))))
+            (if (= id 117)
+                (let* ((n (heap-read-u64 base 0)) (c (heap-read-u64 base 8)))
+                  (if (if (= argc 2)
+                          (if (= (logand n 3) 1)
+                              (if (>= n 1)
+                                  (if (< n 4194305)
+                                      (if (= (logand c 3) 1)
+                                          (if (>= c 1) (< c 16777217) 0) 0) 0) 0) 0) 0)
+                      (let* ((w (m5_make_repeated_string (sar n 2) (sar c 2)
+                                                         (if (< c 513) 1 0))))
+                        (if (= w 0) 1 (seq (ptr-write-u64 result 0 w) 0)))
+                    -3))
+              (if (= id 122) (bf_make_closure_argv base argc result)
+                (nl_directcall_text_run id base argc result))))))
       (defun nl_directcall_text_run (id base argc result)
         ;; 115 concat of strings, 116 substring of a string by fixnum indices:
         ;; GNU Fconcat/Fsubstring for text whose characters are its bytes
@@ -81250,21 +81250,21 @@ remains the reference. No production hit/fallback counters are emitted."
                              (nl_directcall_list_values_s args env applyp count fn original outw)))))))))))))
       (defun nl_directcall_list_values_s (args env applyp count fn original outw)
         (let* ((mark (nl_root_mark env)) (base (nl_root_frame env (+ count 3))))
-              (if (= base 0) 2
-                (seq
-                 (let* ((cur args) (i 0))
-                   (while (< i count)
-                     (seq (ptr-write-u64 base (* i 8) (nl_word_canon (nl_cons_car_word cur)))
-                          (setq cur (nl_cons_cdr_word cur)) (setq i (+ i 1)))))
-                 (let* ((st
-                         (if (= applyp 1)
-                             (nl_directcall_apply_words_s base count env outw)
-                           (let* ((rc (nl_directcall_invoke fn original (+ base 8) (- count 1) env
-                                                          (+ base (* count 8)))))
-                             (seq
-                              (if (= rc 0) (ptr-write-u64 outw 0 (heap-read-u64 base (* count 8))) 0)
-                              rc)))))
-                   (seq (nl_root_release env mark) st))))))
+          (if (= base 0) 2
+            (seq
+             (let* ((cur args) (i 0))
+               (while (< i count)
+                 (seq (ptr-write-u64 base (* i 8) (nl_word_canon (nl_cons_car_word cur)))
+                      (setq cur (nl_cons_cdr_word cur)) (setq i (+ i 1)))))
+             (let* ((st
+                     (if (= applyp 1)
+                         (nl_directcall_apply_words_s base count env outw)
+                       (let* ((rc (nl_directcall_invoke fn original (+ base 8) (- count 1) env
+                                                        (+ base (* count 8)))))
+                         (seq
+                          (if (= rc 0) (ptr-write-u64 outw 0 (heap-read-u64 base (* count 8))) 0)
+                          rc)))))
+               (seq (nl_root_release env mark) st))))))
       (defun nl_directcall_apply_words (base count env)
         (let* ((outw (frame-alloc-or-heap 8 :word))
                (rc (nl_directcall_apply_words_s base count env outw)))
@@ -81326,7 +81326,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                            (if (<= lo 148) (< lo 140)
                                              (or (< lo 153)
                                                  (and (> lo 162) (or (< lo 238) (> lo 242)))))
-                                           0))
+                                         0))
                         ;; A live apply Subr is not a leaf call. Its immutable
                         ;; interpreter descriptor also covers held Subr objects.
                         (if (= (logand (shr hdr 33) 63) 14)
@@ -81340,7 +81340,7 @@ remains the reference. No production hit/fallback counters are emitted."
                           ;; Its decline leaves the ordinary call policy intact.
                           (if (/= (logand (ptr-read-u64 env 112)
                                           (- 3145728 (shl (if (= lo 120) 1
-                                                           (nl_directcall_readonly_p (- lo 17))) 20))) 0) 2
+                                                            (nl_directcall_readonly_p (- lo 17))) 20))) 0) 2
                             (let* ((state (ptr-read-u64 env 176)))
                               (if (= state 0) 2
                                 (if (>= (ptr-read-u64 state 0) 32768) 2
@@ -81351,135 +81351,135 @@ remains the reference. No production hit/fallback counters are emitted."
                                          (st -4))
                                     (seq
                                      (if (if (= id 1) 1 (= id 109))
-                                       (if (= (logand a 7) 2)
-                                           (seq (ptr-write-u64 out 0 (ptr-read-u64 (- a 2) (if (= id 1) 0 8)))
-                                                (setq st 0))
-                                         (if (= a 3) (seq (ptr-write-u64 out 0 3) (setq st 0)) 0))
-                                      (if (= id 110) (seq (ptr-write-u64 out 0 a) (setq st 0))
-                                      (if (= st -4)
-                                          (seq
-                                      (if (= id 10)
-                                       (if (= (logand a 3) 1)
-                                           (let* ((i (sar a 2)) (cur (ptr-read-u64 base 8)))
-                                             (if (if (< i 0) 1 (> i 4096)) 0
-                                               (seq
-                                                (while (if (> i 0) (= (logand cur 7) 2) 0)
-                                                  (seq (setq cur (ptr-read-u64 (- cur 2) 8))
-                                                       (setq i (- i 1))))
-                                                (if (= cur 3) (seq (ptr-write-u64 out 0 3) (setq st 0))
-                                                  (if (if (= i 0) (= (logand cur 7) 2) 0)
-                                                      (seq (ptr-write-u64 out 0 (ptr-read-u64 (- cur 2) 0))
-                                                           (setq st 0))
-                                                    0)))))
-                                         0)
-                                      (if (= id -16)
-                                          (let* ((value (nl_directcall_length_w a)))
-                                            (if (= value 0) 0
-                                              (seq (ptr-write-u64 out 0 value) (setq st 0))))
-                                      (if (= id -15)
-                                       (if (= (logand a 7) 6)
-                                           (if (> a 4096)
-                                               (if (= (logand (ptr-read-u64 (- a 6) 0) 63) 8)
-                                                   (if (= (bf_nemacs_char_table_owned_vector_p a) 1)
-                                                       0
-                                                     (let* ((n (vector-len a)) (b (ptr-read-u64 base 8)))
-                                                       (if (if (>= n 0) (/= n 7) 0)
-                                                           (if (= (logand b 3) 1)
-                                                               (let* ((index (sar b 2)))
-                                                                 (if (if (>= index 0) (< index n) 0)
-                                                                     (let* ((value (ptr-read-u64 base 16)))
-                                                                       (seq (wf_dirty_fx_vector a)
-                                                                            (vector-slot-set a index
-                                                                                             (if (= (logand value 3) 1) value
-                                                                                               (nl_word_canon value)))
-                                                                            (ptr-write-u64 out 0 value)
-                                                                            (setq st 0)))
-                                                                   0))
-                                                             0)
-                                                         0)))
-                                                 0)
-                                             0)
-                                         0)
-                                      (if (= id 27)
-                                       (if (> argc 0)
-                                           (let* ((i 0) (acc -1) (ok 1))
+                                         (if (= (logand a 7) 2)
+                                             (seq (ptr-write-u64 out 0 (ptr-read-u64 (- a 2) (if (= id 1) 0 8)))
+                                                  (setq st 0))
+                                           (if (= a 3) (seq (ptr-write-u64 out 0 3) (setq st 0)) 0))
+                                       (if (= id 110) (seq (ptr-write-u64 out 0 a) (setq st 0))
+                                         (if (= st -4)
                                              (seq
-                                              (while (if (= ok 1) (< i argc) 0)
-                                                (let* ((w (ptr-read-u64 base (* i 8))))
-                                                  (if (= (logand w 3) 1)
-                                                      (seq (setq acc (logand acc (sar w 2)))
-                                                           (setq i (+ i 1)))
-                                                    (setq ok 0))))
-                                              (if (= ok 1)
-                                                  (seq (ptr-write-u64 out 0 (+ (shl acc 2) 1))
-                                                       (setq st 0))
-                                                0)))
-                                         0)
-                                      (if (if (if (>= id 105) (<= id 108) 0) (> argc 0) 0)
-                                       (setq st (nl_directcall_fast_run id base argc out))
-                                      0)))))))
-                                     ;; corecall: `aref' on a plain vector or a record (the arm
-                                     ;; of `m5_fx_primitive_run' -14, GNU Faref).
-                                     (if (= id -14)
-                                         (if (= (logand a 7) 6)
-                                             (if (> a 4096)
-                                                 (let* ((k (logand (ptr-read-u64 (- a 6) 0) 63))
-                                                        (b (ptr-read-u64 base 8)))
-                                                   (if (= (logand b 3) 1)
-                                                       (let* ((index (sar b 2)))
-                                                           (if (= k 8)
-                                                             (if (= (bf_nemacs_char_table_owned_vector_p a) 1)
-                                                                 0
-                                                               (let* ((n (vector-len a)))
-                                                                 (if (if (>= index 0) (if (< index n) (/= n 7) 0) 0)
-                                                                     (seq (ptr-write-u64 out 0 (nl_vector_slot_word a index))
-                                                                          (setq st 0))
-                                                                   0)))
-                                                           (if (= k 12)
-                                                               (if (if (>= index 0) (<= index (nl_record_length a)) 0)
-                                                                   (seq (ptr-write-u64 out 0
-                                                                                       (if (= index 0) (nl_record_type_word a)
-                                                                                         (nl_record_slot_word a (- index 1))))
+                                              (if (= id 10)
+                                                  (if (= (logand a 3) 1)
+                                                      (let* ((i (sar a 2)) (cur (ptr-read-u64 base 8)))
+                                                        (if (if (< i 0) 1 (> i 4096)) 0
+                                                          (seq
+                                                           (while (if (> i 0) (= (logand cur 7) 2) 0)
+                                                             (seq (setq cur (ptr-read-u64 (- cur 2) 8))
+                                                                  (setq i (- i 1))))
+                                                           (if (= cur 3) (seq (ptr-write-u64 out 0 3) (setq st 0))
+                                                             (if (if (= i 0) (= (logand cur 7) 2) 0)
+                                                                 (seq (ptr-write-u64 out 0 (ptr-read-u64 (- cur 2) 0))
+                                                                      (setq st 0))
+                                                               0)))))
+                                                    0)
+                                                (if (= id -16)
+                                                    (let* ((value (nl_directcall_length_w a)))
+                                                      (if (= value 0) 0
+                                                        (seq (ptr-write-u64 out 0 value) (setq st 0))))
+                                                  (if (= id -15)
+                                                      (if (= (logand a 7) 6)
+                                                          (if (> a 4096)
+                                                              (if (= (logand (ptr-read-u64 (- a 6) 0) 63) 8)
+                                                                  (if (= (bf_nemacs_char_table_owned_vector_p a) 1)
+                                                                      0
+                                                                    (let* ((n (vector-len a)) (b (ptr-read-u64 base 8)))
+                                                                      (if (if (>= n 0) (/= n 7) 0)
+                                                                          (if (= (logand b 3) 1)
+                                                                              (let* ((index (sar b 2)))
+                                                                                (if (if (>= index 0) (< index n) 0)
+                                                                                    (let* ((value (ptr-read-u64 base 16)))
+                                                                                      (seq (wf_dirty_fx_vector a)
+                                                                                           (vector-slot-set a index
+                                                                                                            (if (= (logand value 3) 1) value
+                                                                                                              (nl_word_canon value)))
+                                                                                           (ptr-write-u64 out 0 value)
+                                                                                           (setq st 0)))
+                                                                                  0))
+                                                                            0)
+                                                                        0)))
+                                                                0)
+                                                            0)
+                                                        0)
+                                                    (if (= id 27)
+                                                        (if (> argc 0)
+                                                            (let* ((i 0) (acc -1) (ok 1))
+                                                              (seq
+                                                               (while (if (= ok 1) (< i argc) 0)
+                                                                 (let* ((w (ptr-read-u64 base (* i 8))))
+                                                                   (if (= (logand w 3) 1)
+                                                                       (seq (setq acc (logand acc (sar w 2)))
+                                                                            (setq i (+ i 1)))
+                                                                     (setq ok 0))))
+                                                               (if (= ok 1)
+                                                                   (seq (ptr-write-u64 out 0 (+ (shl acc 2) 1))
                                                                         (setq st 0))
-                                                                 0)
-                                                             0)))
-                                                     0))
+                                                                 0)))
+                                                          0)
+                                                      (if (if (if (>= id 105) (<= id 108) 0) (> argc 0) 0)
+                                                          (setq st (nl_directcall_fast_run id base argc out))
+                                                        0)))))))
+                                         ;; corecall: `aref' on a plain vector or a record (the arm
+                                         ;; of `m5_fx_primitive_run' -14, GNU Faref).
+                                         (if (= id -14)
+                                             (if (= (logand a 7) 6)
+                                                 (if (> a 4096)
+                                                     (let* ((k (logand (ptr-read-u64 (- a 6) 0) 63))
+                                                            (b (ptr-read-u64 base 8)))
+                                                       (if (= (logand b 3) 1)
+                                                           (let* ((index (sar b 2)))
+                                                             (if (= k 8)
+                                                                 (if (= (bf_nemacs_char_table_owned_vector_p a) 1)
+                                                                     0
+                                                                   (let* ((n (vector-len a)))
+                                                                     (if (if (>= index 0) (if (< index n) (/= n 7) 0) 0)
+                                                                         (seq (ptr-write-u64 out 0 (nl_vector_slot_word a index))
+                                                                              (setq st 0))
+                                                                       0)))
+                                                               (if (= k 12)
+                                                                   (if (if (>= index 0) (<= index (nl_record_length a)) 0)
+                                                                       (seq (ptr-write-u64 out 0
+                                                                                           (if (= index 0) (nl_record_type_word a)
+                                                                                             (nl_record_slot_word a (- index 1))))
+                                                                            (setq st 0))
+                                                                     0)
+                                                                 0)))
+                                                         0))
+                                                   0)
                                                0)
                                            0)
+                                         ;; These common Subrs already have evaluated,
+                                         ;; rooted operands and a validated live descriptor.
+                                         ;; Enter their word bodies before the general id router.
+                                         (if (or (= id 92) (and (>= id 94) (<= id 99))
+                                                 (and (= id 100) (= argc 2)) (and (>= id 126) (<= id 131))
+                                                 (and (>= id 136) (<= id 141)))
+                                             (let* ((b (if (> argc 1) (ptr-read-u64 base 8) 3))
+                                                    (w (nl_directcall_leaf_value id a b env)))
+                                               (if (= w 0)
+                                                   (setq st -3)
+                                                 (seq (ptr-write-u64 out 0 w) (setq st 0))))
+                                           (if (= id 101)
+                                               (setq st (nl_directcall_hash_get base argc out env))
+                                             (cond ((= id 102)
+                                                    (setq st (nl_directcall_hash_put base out)))
+                                                   ((= id 103) (setq st (nl_ht_rem_leaf base out)))
+                                                   (t 0))))
+                                         ;; corecall (W2a): a leaf id the inline arms above do not own
+                                         ;; (plist-get, the hash ids, cons, eq, consp, null, nthcdr,
+                                         ;; setcar, setcdr) runs its WORD body from the id already
+                                         ;; unpacked from the Subr header, as `nl_directcall_invoke''s
+                                         ;; leaf branch does after `nl_directcall_id': the checks above
+                                         ;; are its checks (arity, policy word, depth word), the bodies
+                                         ;; hold no safepoint, OUT and BASE are slots of the caller's
+                                         ;; rooted frame.  -3 declines with nothing written.
+                                         (if (= st -4)
+                                             (if (if (= id 1) 1 (if (= id 109) 1 (if (= id 110) 1 (if (= id 10) 1
+                                                                                                    (if (= id -16) 1 (if (= id -15) 1 (if (= id -14) 1 (if (= id 27) 1
+                                                                                                                                                         (if (if (>= id 105) (<= id 108) 0) 1 0)))))))))
+                                                 0
+                                               (setq st (nl_directcall_run id base argc out env)))
+                                           0))
                                        0)
-                                     ;; These common Subrs already have evaluated,
-                                     ;; rooted operands and a validated live descriptor.
-                                     ;; Enter their word bodies before the general id router.
-                                     (if (or (= id 92) (and (>= id 94) (<= id 99))
-                                             (and (= id 100) (= argc 2)) (and (>= id 126) (<= id 131))
-                                             (and (>= id 136) (<= id 141)))
-                                         (let* ((b (if (> argc 1) (ptr-read-u64 base 8) 3))
-                                                (w (nl_directcall_leaf_value id a b env)))
-                                           (if (= w 0)
-                                               (setq st -3)
-                                             (seq (ptr-write-u64 out 0 w) (setq st 0))))
-                                       (if (= id 101)
-                                           (setq st (nl_directcall_hash_get base argc out env))
-                                         (cond ((= id 102)
-                                                (setq st (nl_directcall_hash_put base out)))
-                                               ((= id 103) (setq st (nl_ht_rem_leaf base out)))
-                                               (t 0))))
-                                     ;; corecall (W2a): a leaf id the inline arms above do not own
-                                     ;; (plist-get, the hash ids, cons, eq, consp, null, nthcdr,
-                                     ;; setcar, setcdr) runs its WORD body from the id already
-                                     ;; unpacked from the Subr header, as `nl_directcall_invoke''s
-                                     ;; leaf branch does after `nl_directcall_id': the checks above
-                                     ;; are its checks (arity, policy word, depth word), the bodies
-                                     ;; hold no safepoint, OUT and BASE are slots of the caller's
-                                     ;; rooted frame.  -3 declines with nothing written.
-                                     (if (= st -4)
-                                         (if (if (= id 1) 1 (if (= id 109) 1 (if (= id 110) 1 (if (= id 10) 1
-                                               (if (= id -16) 1 (if (= id -15) 1 (if (= id -14) 1 (if (= id 27) 1
-                                                 (if (if (>= id 105) (<= id 108) 0) 1 0)))))))))
-                                             0
-                                           (setq st (nl_directcall_run id base argc out env)))
-                                       0))
-                                        0)
                                      (if (= st 0)
                                          (let* ((j 0))
                                            (seq (while (< j argc)
@@ -81531,31 +81531,31 @@ remains the reference. No production hit/fallback counters are emitted."
                '(/= (logand (ptr-read-u64 env 112)
                             (- 3145728 (shl (nl_directcall_readonly_p id) 20))) 0))
             2
-           (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
-                        (or (<= id 114) (= id 116) (and (>= id 122) (<= id 134))
-                            (and (>= id 136) (<= id 146))
-                            (and (>= id 221) (<= id 225)) (and (>= id 390) (<= id 395))))
-                   (let* ((state (ptr-read-u64 env 176)))
-                     (if (= state 0) 0 (< (ptr-read-u64 state 0) 32768)))
-                 0)
-            (let* ((fast (if (if (> argc 0)
-                                 (if (= id 1) 1 (if (>= id 105) (<= id 110) 0))
-                               0)
-                             (nl_directcall_fast_run id base argc out)
-                           -4))
-                   (st (if (= fast -4)
-                              (if (if (>= id 101) (<= id 104) 0)
-                                  (if (= id 101)
-                                      (nl_directcall_hash_get base argc out env)
-                                    (if (= id 102) (nl_directcall_hash_put base out)
-                                      (nl_directcall_hash_run id base argc out env)))
-                                (nl_directcall_run id base argc out env))
-                            fast)))
-              (if (= st 0) 0
-                (if (= st -3)
-                    (if (or (= id 146) (and (>= id 390) (<= id 395)))
-                        (nl_regexp_declined id original base argc env out) 2)
-                  1)))
+          (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                       (or (<= id 114) (= id 116) (and (>= id 122) (<= id 134))
+                           (and (>= id 136) (<= id 146))
+                           (and (>= id 221) (<= id 225)) (and (>= id 390) (<= id 395))))
+                  (let* ((state (ptr-read-u64 env 176)))
+                    (if (= state 0) 0 (< (ptr-read-u64 state 0) 32768)))
+                0)
+              (let* ((fast (if (if (> argc 0)
+                                   (if (= id 1) 1 (if (>= id 105) (<= id 110) 0))
+                                 0)
+                               (nl_directcall_fast_run id base argc out)
+                             -4))
+                     (st (if (= fast -4)
+                             (if (if (>= id 101) (<= id 104) 0)
+                                 (if (= id 101)
+                                     (nl_directcall_hash_get base argc out env)
+                                   (if (= id 102) (nl_directcall_hash_put base out)
+                                     (nl_directcall_hash_run id base argc out env)))
+                               (nl_directcall_run id base argc out env))
+                           fast)))
+                (if (= st 0) 0
+                  (if (= st -3)
+                      (if (or (= id 146) (and (>= id 390) (<= id 395)))
+                          (nl_regexp_declined id original base argc env out) 2)
+                    1)))
             ;; GNU Bcall records call_args directly (bytecode.c:792-797).
             ;; Push the same lazy argv in one operation.
             (let* ((name (if (= (logand original 7) 6) original
@@ -81564,29 +81564,29 @@ remains the reference. No production hit/fallback counters are emitted."
                              original)))
                    (frame (nl_n4_push_words env name base argc)))
               (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
-                  (nl_prof_tier env 4) 0)
-              (if (= frame 0) 2
-                (let* ((fast (if (if (> argc 0)
-                                     (if (= id 1) 1 (if (>= id 105) (<= id 110) 0))
-                                   0)
-                                 (nl_directcall_fast_run id base argc out)
-                               -4))
-                       (st (if (= fast -4)
-                              (if (if (>= id 101) (<= id 104) 0)
-                                  (if (= id 101)
-                                      (nl_directcall_hash_get base argc out env)
-                                    (if (= id 102) (nl_directcall_hash_put base out)
-                                      (nl_directcall_hash_run id base argc out env)))
-                                (nl_directcall_run id base argc out env))
-                            fast)))
-                  (if (= st -3)
-                      (seq (nl_n4_finish_w 0 env 0 frame)
-                           (if (or (= id 146) (and (>= id 390) (<= id 395)))
-                               (nl_regexp_declined id original base argc env out) 2))
-                    (let* ((w (nl_n4_finish_w (if (= st 0) (heap-read-u64 out 0) 0)
-                                              env 0 frame)))
-                      (if (= w 0) 1
-                        (seq (ptr-write-u64 out 0 w) 0))))))))))))))
+                       (nl_prof_tier env 4) 0)
+                   (if (= frame 0) 2
+                     (let* ((fast (if (if (> argc 0)
+                                          (if (= id 1) 1 (if (>= id 105) (<= id 110) 0))
+                                        0)
+                                      (nl_directcall_fast_run id base argc out)
+                                    -4))
+                            (st (if (= fast -4)
+                                    (if (if (>= id 101) (<= id 104) 0)
+                                        (if (= id 101)
+                                            (nl_directcall_hash_get base argc out env)
+                                          (if (= id 102) (nl_directcall_hash_put base out)
+                                            (nl_directcall_hash_run id base argc out env)))
+                                      (nl_directcall_run id base argc out env))
+                                  fast)))
+                       (if (= st -3)
+                           (seq (nl_n4_finish_w 0 env 0 frame)
+                                (if (or (= id 146) (and (>= id 390) (<= id 395)))
+                                    (nl_regexp_declined id original base argc env out) 2))
+                         (let* ((w (nl_n4_finish_w (if (= st 0) (heap-read-u64 out 0) 0)
+                                                   env 0 frame)))
+                           (if (= w 0) 1
+                             (seq (ptr-write-u64 out 0 w) 0))))))))))))))
 
 (defun nelisp-standalone--special-gate-mask (name)
   "The bit of the env+112 flags word that marks the special form NAME as redefined.
@@ -81776,21 +81776,21 @@ two flag bits 20 and 21."
                (ptr-write-u64 base 48 3) (ptr-write-u64 base 56 3)
                (if (= fw 0) (ptr-write-u64 fw2 0 fn) 0)
                (ptr-write-u64 fr 24 (+ (* base 65536)
-                                        (+ (* (if (= fw 0) (+ argc 3) (+ argc 1)) 256) argc)))
+                                       (+ (* (if (= fw 0) (+ argc 3) (+ argc 1)) 256) argc)))
                (let* ((r (if (/= (m5_fx_eval_forms tail env base argc) 0) 0
                            (seq
                             (ptr-write-u64 fr 8 3)
                             (ptr-write-u8 fr 16 1)
                             (let* ((st (if (if (= id 8)
-                                                   ;; interp4: `<' on two fixnum words, as GNU Flss
-                                                   ;; (data.c arithcompare) does for fixnums, with no
-                                                   ;; id chain; any other operands take the VM's body.
-                                                   (if (= argc 2)
-                                                       (if (= (logand (heap-read-u64 base 0) 3) 1)
-                                                           (= (logand (heap-read-u64 (+ base 8) 0) 3) 1)
-                                                         0)
+                                               ;; interp4: `<' on two fixnum words, as GNU Flss
+                                               ;; (data.c arithcompare) does for fixnums, with no
+                                               ;; id chain; any other operands take the VM's body.
+                                               (if (= argc 2)
+                                                   (if (= (logand (heap-read-u64 base 0) 3) 1)
+                                                       (= (logand (heap-read-u64 (+ base 8) 0) 3) 1)
                                                      0)
                                                  0)
+                                             0)
                                            (seq (ptr-write-u64 (+ base 16) 0
                                                                (if (< (heap-read-u64 base 0)
                                                                       (heap-read-u64 (+ base 8) 0))
@@ -81830,7 +81830,7 @@ two flag bits 20 and 21."
                        (if (= st -3)
                            (nl_eic_after_args_w (m5_fx_slot_list base argc) env fw2 call_name)
                          0)))))))))))
-            ;; GNU does the debug-on-exit "now, while VALS still exists" (eval.c:2668): the
+      ;; GNU does the debug-on-exit "now, while VALS still exists" (eval.c:2668): the
       ;; activation's record points at the argument words of the frame that is about
       ;; to return, so its exit hook runs here, once, before that frame goes.
       (defun nl_eic_exit_debug_now (r env)
@@ -81886,7 +81886,7 @@ two flag bits 20 and 21."
         (let* ((fn (nl_cl_unwrap d)))
           (if (/= (logand fn 7) 2) 2
             (if (/= (nl_sym_sid (ptr-read-u64 (- fn 2) 0)) ,sid-closure) 2
-                (let* ((r1 (ptr-read-u64 fn 6)))
+              (let* ((r1 (ptr-read-u64 fn 6)))
                 (if (/= (logand r1 7) 2) 2
                   (let* ((cap (ptr-read-u64 (- r1 2) 0)) (r2 (ptr-read-u64 (- r1 2) 8)))
                     (if (if (= cap 3) 1 (/= (logand r2 7) 2)) 2
@@ -81895,9 +81895,9 @@ two flag bits 20 and 21."
                              (nf (nl_fl_formals formals)))
                         (if (if (< nf 0) 1 (> nf 6)) 2
                           (if (if (> nf 1) (= (nl_fl_distinct formals nf) 0) 0) 2
-                        (if (/= (logand (ptr-read-u64 (+ env 112) 0) 3145728) 0) 2
-                          (if (/= (nl_sp_nargs tail) nf) 2
-                            (nl_fl_run_w cap formals body nf tail env av fr fw call_name))))))))))))))
+                            (if (/= (logand (ptr-read-u64 (+ env 112) 0) 3145728) 0) 2
+                              (if (/= (nl_sp_nargs tail) nf) 2
+                                (nl_fl_run_w cap formals body nf tail env av fr fw call_name))))))))))))))
       ;; AV: eight nil words of the argument stack, D in the last, registered in the
       ;; activation FR (extent 8, no arguments yet).
       (defun nl_fl_av_init (av d fr)
@@ -81948,18 +81948,18 @@ two flag bits 20 and 21."
                ;; literals only runs in no frame at all (`nl_apply_lambda_inner_w').
                (lit (if (= nf 0) (if (= capflag 0) (nl_ali_literal_body_w body 0) 2) 2)))
           (if (/= lit 2) lit
-           (if (if (= capflag 1) (/= (extern-call nl_env_push_captured env cap) 0) 0) 0
-            (seq
-             (if (= capflag 1) (nelisp_frame_scope_mark frames) 0)
-             (nelisp_frame_push_direct frames (nl_frame_push_sym0_ptr) (nl_frame_push_sym1_ptr) 0)
-             (let* ((frame (nl_vector_slot_word (nl_record_slot_word frames 0)
-                                                (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))))
-               (seq
-                (nl_frame_set_flags frame 13109)
-                (nl_fl_bind_params frames frame formals base nf)
-                ;; The scope mark of the frame just pushed (a compact record of four slots).
-                (if (= capflag 0) (record-slot-set frame 2 5) 0)
-                (nl_fl_finish (nl_fl_body_w body env) env capflag frame))))))))
+            (if (if (= capflag 1) (/= (extern-call nl_env_push_captured env cap) 0) 0) 0
+              (seq
+               (if (= capflag 1) (nelisp_frame_scope_mark frames) 0)
+               (nelisp_frame_push_direct frames (nl_frame_push_sym0_ptr) (nl_frame_push_sym1_ptr) 0)
+               (let* ((frame (nl_vector_slot_word (nl_record_slot_word frames 0)
+                                                  (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))))
+                 (seq
+                  (nl_frame_set_flags frame 13109)
+                  (nl_fl_bind_params frames frame formals base nf)
+                  ;; The scope mark of the frame just pushed (a compact record of four slots).
+                  (if (= capflag 0) (record-slot-set frame 2 5) 0)
+                  (nl_fl_finish (nl_fl_body_w body env) env capflag frame))))))))
       ;; 1 when CAP captures no variable: nil, or exactly (t).  The usual (t) is a direct cons.
       (defun nl_fl_cap_none (cap)
         (if (= (logand cap 7) 2)
@@ -82053,49 +82053,49 @@ two flag bits 20 and 21."
                   ;; backtrace, so share the primitive body without pushing
                   ;; another activation or resolving the function again.
                   (cond
-                    ,@(mapcar (lambda (entry)
-                                `((= id ,(nth 1 entry))
-                                  (nl_directcall_run ,(nth 4 entry) base argc resw env)))
-                              nelisp-standalone--eval-word-prims)
-                    (t -3))
+                   ,@(mapcar (lambda (entry)
+                               `((= id ,(nth 1 entry))
+                                 (nl_directcall_run ,(nth 4 entry) base argc resw env)))
+                             nelisp-standalone--eval-word-prims)
+                   (t -3))
                 (if (= id 32)
-                  ;; gnu562: `/' of two operands: fixnums divide truncating
-                  ;; toward zero (GNU's integer division); a zero divisor or
-                  ;; an overflow (most-negative-fixnum / -1) declines, so the
-                  ;; builtin signals.  With a float operand, `m5_fx_float_arith'.
-                  (let* ((a (heap-read-u64 base 0))
-                         (b (heap-read-u64 (+ base 8) 0))
-                         (r (if (= argc 2)
-                                (if (if (= (logand a 3) 1) (= (logand b 3) 1) 0)
-                                    (if (= b 1) -1 (m5_fx_fix (/ (sar a 2) (sar b 2))))
-                                  (m5_fx_float_arith 103 a b))
-                              -1)))
-                    (if (= r -1) -3 (seq (ptr-write-u64 resw 0 r) 0)))
-              (if (= id 31) (nl_directcall_run 27 base argc resw 0)
-                (let* ((st (m5_fx_primitive_run (- 13 id) base argc argc resw 0 0)))
-                  (if (if (= id 28) (= st -3) 0)
-                      ;; The legacy aset entry silently returns VAL for a
-                      ;; non-array.  GNU checks the index first, then reports
-                      ;; (wrong-type-argument arrayp ARRAY).  Reuse its type
-                      ;; predicate and condition constructor on this decline;
-                      ;; records and char-tables keep their existing adapters.
-                      (let* ((a (heap-read-u64 base 0)) (b (heap-read-u64 base 8)))
-                        (if (= (logand b 3) 1)
-                            (if (= (bf_arrayp_raw a) 1) -3
-                              (let* ((tag (nl_word_tag64 a)))
-                                (if (if (= tag 9) 1 (= tag 12)) -3
-                                  (bf_wrong_type_arrayp (wf_word_view a)))))
-                          -3))
-                    st)))))
-          (let* ((a (if (> argc 0) (heap-read-u64 base 0) 3))
-               (b (if (> argc 1) (heap-read-u64 (+ base 8) 0) 3))
-               (r (if (<= id 23)
-                      (let* ((c (nl_eic_prim_compare id a b)))
-                        (if (= c -1) (nl_eic_prim_float id a b argc) c))
-                      (if (= id 24) (nelisp_cons_construct_w a b 0)
-                        (if (= id 25) (nl_eic_prim_list base argc resw)
-                          (if (= id 26) (nl_eic_prim_make_vector a b) -1))))))
-          (if (= r -1) -3 (seq (ptr-write-u64 resw 0 r) 0))))))
+                    ;; gnu562: `/' of two operands: fixnums divide truncating
+                    ;; toward zero (GNU's integer division); a zero divisor or
+                    ;; an overflow (most-negative-fixnum / -1) declines, so the
+                    ;; builtin signals.  With a float operand, `m5_fx_float_arith'.
+                    (let* ((a (heap-read-u64 base 0))
+                           (b (heap-read-u64 (+ base 8) 0))
+                           (r (if (= argc 2)
+                                  (if (if (= (logand a 3) 1) (= (logand b 3) 1) 0)
+                                      (if (= b 1) -1 (m5_fx_fix (/ (sar a 2) (sar b 2))))
+                                    (m5_fx_float_arith 103 a b))
+                                -1)))
+                      (if (= r -1) -3 (seq (ptr-write-u64 resw 0 r) 0)))
+                  (if (= id 31) (nl_directcall_run 27 base argc resw 0)
+                    (let* ((st (m5_fx_primitive_run (- 13 id) base argc argc resw 0 0)))
+                      (if (if (= id 28) (= st -3) 0)
+                          ;; The legacy aset entry silently returns VAL for a
+                          ;; non-array.  GNU checks the index first, then reports
+                          ;; (wrong-type-argument arrayp ARRAY).  Reuse its type
+                          ;; predicate and condition constructor on this decline;
+                          ;; records and char-tables keep their existing adapters.
+                          (let* ((a (heap-read-u64 base 0)) (b (heap-read-u64 base 8)))
+                            (if (= (logand b 3) 1)
+                                (if (= (bf_arrayp_raw a) 1) -3
+                                  (let* ((tag (nl_word_tag64 a)))
+                                    (if (if (= tag 9) 1 (= tag 12)) -3
+                                      (bf_wrong_type_arrayp (wf_word_view a)))))
+                              -3))
+                        st)))))
+            (let* ((a (if (> argc 0) (heap-read-u64 base 0) 3))
+                   (b (if (> argc 1) (heap-read-u64 (+ base 8) 0) 3))
+                   (r (if (<= id 23)
+                          (let* ((c (nl_eic_prim_compare id a b)))
+                            (if (= c -1) (nl_eic_prim_float id a b argc) c))
+                        (if (= id 24) (nelisp_cons_construct_w a b 0)
+                          (if (= id 25) (nl_eic_prim_list base argc resw)
+                            (if (= id 26) (nl_eic_prim_make_vector a b) -1))))))
+              (if (= r -1) -3 (seq (ptr-write-u64 resw 0 r) 0))))))
       ;; gnu562: + - * 1+ 1- = > <= >= with a float operand, computed in place
       ;; (`m5_fx_float_arith'); -1 declines as before.
       (defun nl_eic_prim_float (id a b argc)
@@ -82164,20 +82164,20 @@ two flag bits 20 and 21."
             (let* ((n (sar a 2)))
               (if (if (>= n 0) (< n 1048576) 0)
                   (if (= n 0) (+ (nl_alloc_vector 0) 6)
-                  (if (/= (logand b 7) 0)
-                      ;; GNU make_vector: allocate the block, then fill it with INIT, as `bf_make_vector_w' does
-                      ;; for a WORD that is no legacy view (648 Ir for 16 slots on gc-port's tip; the 32-byte
-                      ;; view and the recursive fill below cost 2,342 on the m9 stage).
-                      (let* ((box (nl_alloc_vector_uninit n)) (k 0) (lim (- n 1)))
-                        (seq
-                         (while (< k lim)
-                               (seq (ptr-write-u64 box (+ 8 (* k 8)) b)
-                                    (ptr-write-u64 box (+ 16 (* k 8)) b)
-                                    (setq k (+ k 2))))
-                             (if (< k n) (ptr-write-u64 box (+ 8 (* k 8)) b) 0)
-                             (+ box 6)))
-                    (let* ((out (alloc-bytes 32 8)))
-                      (seq (vector-make n out) (bf_mv_fill out 0 n b) out))))
+                    (if (/= (logand b 7) 0)
+                        ;; GNU make_vector: allocate the block, then fill it with INIT, as `bf_make_vector_w' does
+                        ;; for a WORD that is no legacy view (648 Ir for 16 slots on gc-port's tip; the 32-byte
+                        ;; view and the recursive fill below cost 2,342 on the m9 stage).
+                        (let* ((box (nl_alloc_vector_uninit n)) (k 0) (lim (- n 1)))
+                          (seq
+                           (while (< k lim)
+                             (seq (ptr-write-u64 box (+ 8 (* k 8)) b)
+                                  (ptr-write-u64 box (+ 16 (* k 8)) b)
+                                  (setq k (+ k 2))))
+                           (if (< k n) (ptr-write-u64 box (+ 8 (* k 8)) b) 0)
+                           (+ box 6)))
+                      (let* ((out (alloc-bytes 32 8)))
+                        (seq (vector-make n out) (bf_mv_fill out 0 n b) out))))
                 -1))
           -1))
       ;; GNU's argv lives through its result hook. The caller owns the mark
@@ -82217,7 +82217,7 @@ two flag bits 20 and 21."
       ;; A subr D = (builtin NM): its primitive, else the ordinary apply on the
       ;; evaluated argument list.  FW is the caller's two-slot frame, or 0: a
       ;; primitive then roots D in its own frame.
-(defun nl_eic_builtin_call_w (d nm tail env fw call_name)
+      (defun nl_eic_builtin_call_w (d nm tail env fw call_name)
         (let* ((p (nl_eic_primitive_w d nm tail env fw call_name)))
           (if (= p 2) (nl_eic_builtin_rest_w d nm tail env fw call_name) p)))
       ;; The call of a subr the primitive table declined: the ordinary apply on the
@@ -82242,24 +82242,24 @@ two flag bits 20 and 21."
       ;; frame.  The body is `nl_eic_primitive_w''s, with DESC given; a primitive
       ;; the table declines continues in `nl_eic_builtin_rest_w' as before.
       (defun nl_eic_subr_call_w (fn dsc tail env call_name)
-      (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
-               (nl_prof_tier env 4) 0)
-        (let* ((desc (logior (logand dsc 63) (shl (shr dsc 6) 8)))
-               (argc (nl_sp_nargs tail)))
-          (if (< argc 0) (nl_abi_fail (bf_wrong_type_listp (nl_sp_tail_view tail)) 0)
-            (if (= (nl_subr_arity_bad desc argc) 1)
-                (nl_abi_fail (bf_wrong_number_of_args (if (= call_name 0) fn call_name) argc) 0)
-              (let* ((id (nl_subr_prim desc argc)))
-                (if (= id 0) (nl_eic_builtin_rest_w fn (nl_eic_builtin_name fn) tail env 0 call_name)
-                  (if (= id 14)
-                      (let* ((mark (nl_root_mark env)) (f (nl_eic_own_fw env 0 fn)))
-                        (if (= f 0) (nl_cons_root_finish env mark (seq (wf_bytecode_root_exhausted) 0))
-                          (nl_cons_root_finish env mark (nl_eic_apply_w tail env argc fn f call_name))))
-                    (if (= id 13)
-                        (let* ((mark (nl_root_mark env)) (f (nl_eic_own_fw env 0 fn)))
-                          (if (= f 0) (nl_cons_root_finish env mark (seq (wf_bytecode_root_exhausted) 0))
-                            (nl_cons_root_finish env mark (nl_eic_funcall_w tail env argc fn f call_name))))
-                      (nl_eic_prim_frame_w id tail env argc 0 call_name fn))))))))))
+        (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                 (nl_prof_tier env 4) 0)
+             (let* ((desc (logior (logand dsc 63) (shl (shr dsc 6) 8)))
+                    (argc (nl_sp_nargs tail)))
+               (if (< argc 0) (nl_abi_fail (bf_wrong_type_listp (nl_sp_tail_view tail)) 0)
+                 (if (= (nl_subr_arity_bad desc argc) 1)
+                     (nl_abi_fail (bf_wrong_number_of_args (if (= call_name 0) fn call_name) argc) 0)
+                   (let* ((id (nl_subr_prim desc argc)))
+                     (if (= id 0) (nl_eic_builtin_rest_w fn (nl_eic_builtin_name fn) tail env 0 call_name)
+                       (if (= id 14)
+                           (let* ((mark (nl_root_mark env)) (f (nl_eic_own_fw env 0 fn)))
+                             (if (= f 0) (nl_cons_root_finish env mark (seq (wf_bytecode_root_exhausted) 0))
+                               (nl_cons_root_finish env mark (nl_eic_apply_w tail env argc fn f call_name))))
+                         (if (= id 13)
+                             (let* ((mark (nl_root_mark env)) (f (nl_eic_own_fw env 0 fn)))
+                               (if (= f 0) (nl_cons_root_finish env mark (seq (wf_bytecode_root_exhausted) 0))
+                                 (nl_cons_root_finish env mark (nl_eic_funcall_w tail env argc fn f call_name))))
+                           (nl_eic_prim_frame_w id tail env argc 0 call_name fn))))))))))
       (defun nl_eic_eval_args_w (tail_ptr env fw call_name)
         (let* ((d (heap-read-u64 fw 0))
                (nm (nl_eic_builtin_name d)))
@@ -82289,16 +82289,16 @@ two flag bits 20 and 21."
                (nm (if (/= dsc 0) 0 (if (= w 0) 0 (nl_eic_builtin_name w)))))
           (if (/= dsc 0)
               (nl_eic_subr_call_w w dsc tail_ptr env head_ptr)
-          (if (/= nm 0)
-              (nl_eic_builtin_call_w w nm tail_ptr env 0 head_ptr)
-            ;; A closure in the cell is no alias, autoload, macro or special form:
-            ;; GNU goes from the function cell to apply_lambda (eval.c:2693).
-            (if (let* ((u (nl_cl_unwrap w))) (if (= (logand u 7) 2) (= (nl_sym_sid (ptr-read-u64 (- u 2) 0)) ,sid-closure) 0))
-                (nl_eic_closure_call_w w tail_ptr env head_ptr)
-              (let* ((root_mark (nl_root_mark env)) (fw (nl_root_frame env 2)))
-                (if (= fw 0)
-                    (nl_cons_root_finish env root_mark (seq (wf_bytecode_root_exhausted) 0))
-                  (nl_eic_symbol_slot_w form_ptr head_ptr tail_ptr env root_mark fw))))))))
+            (if (/= nm 0)
+                (nl_eic_builtin_call_w w nm tail_ptr env 0 head_ptr)
+              ;; A closure in the cell is no alias, autoload, macro or special form:
+              ;; GNU goes from the function cell to apply_lambda (eval.c:2693).
+              (if (let* ((u (nl_cl_unwrap w))) (if (= (logand u 7) 2) (= (nl_sym_sid (ptr-read-u64 (- u 2) 0)) ,sid-closure) 0))
+                  (nl_eic_closure_call_w w tail_ptr env head_ptr)
+                (let* ((root_mark (nl_root_mark env)) (fw (nl_root_frame env 2)))
+                  (if (= fw 0)
+                      (nl_cons_root_finish env root_mark (seq (wf_bytecode_root_exhausted) 0))
+                    (nl_eic_symbol_slot_w form_ptr head_ptr tail_ptr env root_mark fw))))))))
       ;; The closure D called from the form with TAIL.  Its argument array (eight words of
       ;; the argument stack, nil, D in the last one) is registered in the activation first, so
       ;; D is rooted while the VM or the argument forms run; the VM gets the call first as
@@ -82765,17 +82765,17 @@ two flag bits 20 and 21."
                        (if (/= (logand hdr 63) 12)
                            (seq (setq ok 0) (setq i -1))
                          (if (if (>= hdr 1024)
-                             ;; Slot 3 is clean when nil or when it holds only the
-                             ;; closure env-view sentinel (one direct cons word, no
-                             ;; names): b665d7f30 left slot 3 nil for such a call.
-                             (let* ((w (ptr-read-u64 f 34)))
-                               (if (= w 3) 0
-                                 (if (= (nl_val_tag w) 7)
-                                     (if (= (logand (nl_cons_car_word w) 7) 2)
-                                         (if (= (nl_val_tag (nl_cons_cdr_word w)) 0) 0 1)
-                                       1)
-                                   1)))
-                           0)
+                                 ;; Slot 3 is clean when nil or when it holds only the
+                                 ;; closure env-view sentinel (one direct cons word, no
+                                 ;; names): b665d7f30 left slot 3 nil for such a call.
+                                 (let* ((w (ptr-read-u64 f 34)))
+                                   (if (= w 3) 0
+                                     (if (= (nl_val_tag w) 7)
+                                         (if (= (logand (nl_cons_car_word w) 7) 2)
+                                             (if (= (nl_val_tag (nl_cons_cdr_word w)) 0) 0 1)
+                                           1)
+                                       1)))
+                               0)
                              (seq (setq ok 0) (setq i -1))
                            (if (if (>= hdr 768) (/= (ptr-read-u64 f 26) 3) 0)
                                (setq i -1)
@@ -82788,30 +82788,30 @@ two flag bits 20 and 21."
                              (logand (ptr-read-u8 (- head_ptr 6) 0) 63)
                            (nl_val_tag head_ptr))))
           (if (= head-tag 4)
-            (let* ((sp (nl_sp_index head_ptr)))
-              (if (= sp 0)
-                  (nl_eic_symbol_w form_ptr head_ptr tail_ptr env)
-                (if (= sp ,(nelisp-standalone--special-index "dolist"))
-                    (nl_eic_dolist_w tail_ptr env form_ptr 0)
-                  (if (= sp ,(nelisp-standalone--special-index "setq"))
-                      (nl_eic_setq_w form_ptr head_ptr tail_ptr env)
-                    (if (= sp ,(nelisp-standalone--special-index "let"))
-                        (nl_eic_let_w form_ptr head_ptr tail_ptr env)
-                      (if (= sp ,(nelisp-standalone--special-index "if"))
-                          (nl_eic_if_w form_ptr head_ptr tail_ptr env)
-                        (if (= sp ,(nelisp-standalone--special-index "let*"))
-                            (nl_eic_let_star_w form_ptr head_ptr tail_ptr env)
-                          (if (= sp ,(nelisp-standalone--special-index "quote"))
-                              (nl_eic_quote_w form_ptr head_ptr tail_ptr env)
-                            (nl_eic_symbol_dispatch_w
-                             (nl_apply_special_index_w head_ptr tail_ptr env sp)
-                             form_ptr head_ptr tail_ptr env)))))))))
-          (if (= head-tag 16)
-              (nl_eic_symbol_w form_ptr head_ptr tail_ptr env)
-            (if (and (= head-tag 19) (= (nl_positioned_flag 0) 1))
-                (nl_eval_inner_cons_w
-                 form_ptr (nl_word_payload head_ptr) tail_ptr env 0)
-              (nl_eic_callable_w head_ptr tail_ptr env (nl_root_mark env))))))))))
+              (let* ((sp (nl_sp_index head_ptr)))
+                (if (= sp 0)
+                    (nl_eic_symbol_w form_ptr head_ptr tail_ptr env)
+                  (if (= sp ,(nelisp-standalone--special-index "dolist"))
+                      (nl_eic_dolist_w tail_ptr env form_ptr 0)
+                    (if (= sp ,(nelisp-standalone--special-index "setq"))
+                        (nl_eic_setq_w form_ptr head_ptr tail_ptr env)
+                      (if (= sp ,(nelisp-standalone--special-index "let"))
+                          (nl_eic_let_w form_ptr head_ptr tail_ptr env)
+                        (if (= sp ,(nelisp-standalone--special-index "if"))
+                            (nl_eic_if_w form_ptr head_ptr tail_ptr env)
+                          (if (= sp ,(nelisp-standalone--special-index "let*"))
+                              (nl_eic_let_star_w form_ptr head_ptr tail_ptr env)
+                            (if (= sp ,(nelisp-standalone--special-index "quote"))
+                                (nl_eic_quote_w form_ptr head_ptr tail_ptr env)
+                              (nl_eic_symbol_dispatch_w
+                               (nl_apply_special_index_w head_ptr tail_ptr env sp)
+                               form_ptr head_ptr tail_ptr env)))))))))
+            (if (= head-tag 16)
+                (nl_eic_symbol_w form_ptr head_ptr tail_ptr env)
+              (if (and (= head-tag 19) (= (nl_positioned_flag 0) 1))
+                  (nl_eval_inner_cons_w
+                   form_ptr (nl_word_payload head_ptr) tail_ptr env 0)
+                (nl_eic_callable_w head_ptr tail_ptr env (nl_root_mark env))))))))))
 
 (defun nelisp-standalone--patch-combiner-cons-word (src)
   "SRC with the legacy evaluator chain replaced by its Doc 215 word forms."
