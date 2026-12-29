@@ -1302,7 +1302,7 @@ stickiness at POINT; narrowing is ignored."
              (not (and (fboundp 'nelisp-ov--native-properties-empty-p)
                        nelisp--current-buffer
                        (not default-text-properties)
-                       (not char-property-alias-alist)
+                       (not (assq property char-property-alias-alist))
                        (not (and (nelisp-buffer-overlays
                                   nelisp--current-buffer)
                                  (overlays-in (max (point-min) (1- point))
