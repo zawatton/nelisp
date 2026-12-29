@@ -20,13 +20,13 @@
       ;; at ac5d5d6a9 added the command loop's macro and requeue tests and the
       ;; redisplay escape test, among others, and retired `delete-region': 1390.
       ;; Written by repin-fxir-test.sh after each regeneration.
-      (should (= (length rows) 1819))
-      (should (= (length (delete-dups (mapcar #'cadr rows))) 1819))
+      (should (= (length rows) 1828))
+      (should (= (length (delete-dups (mapcar #'cadr rows))) 1828))
       (should (eq (nth 6 (car (last rows))) :mutant))
       (should (= (cadr (car (last rows)))
                  (1+ (apply #'max (mapcar #'cadr (butlast rows))))))
       (should (equal (secure-hash 'sha256 (prin1-to-string rows))
-                     "378852a3487e475d86f4e683976a2f261bae5bc2967207a911ab9fb43133627b")))
+                     "00da141c7521244285f96a2ea998d3ef53907bc9798827fba0fa58ffe9bb2ea9")))
     (should-not (fboundp 'nelisp-cc-fxir-native-source))))
 
 (ert-deftest nelisp-cc-fxir-rows-win64-retains-word-vm-path ()
