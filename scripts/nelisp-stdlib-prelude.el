@@ -27848,12 +27848,16 @@ to confuse, which is the whole reason for naming them."
 
 (defun nelisp--process-id ()
   "Return this process's id as an integer, or nil when it cannot be read.
-Linux publishes it as the first field of /proc/self/stat.  Separated from
-`nelisp--temp-name-process-token\=' so `emacs-pid\=' can answer the real number
-without inheriting that function's clock fallback, which is a uniqueness
-token rather than a process id and must never be reported as one."
-  (let ((pid (if (eq system-type 'darwin)
-                 ;; No /proc: ask for it, getpid in the Linux vocabulary.
+Ask with getpid each time, so the answer stays right after a fork or in a
+restored image; only a Linux without the x86-64 numbers reads the first field
+of /proc/self/stat.  Separated from `nelisp--temp-name-process-token\\=' so
+`emacs-pid\\=' can answer the real number without inheriting that function's
+clock fallback, which is a uniqueness token rather than a process id and must
+never be reported as one."
+  (let ((pid (if (or (eq system-type 'darwin)
+                     (and (eq system-type 'gnu/linux)
+                          (string-prefix-p "x86_64" system-configuration)))
+                 ;; getpid in the Linux x86-64 vocabulary (darwin translates it).
                  (and (fboundp 'syscall-direct)
                       (syscall-direct 39 0 0 0 0 0 0))
                (let ((stat (and (fboundp 'nelisp--syscall-read-file)
