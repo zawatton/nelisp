@@ -71,7 +71,7 @@ on a Disallow match before any network round-trip (Phase 6.2.5).")
 (defun nelisp-http--check-url (url)
   "Validate URL string and scheme.  Signal `user-error' on failure."
   (unless (and (stringp url) (not (string-empty-p url)))
-    (user-error "nelisp-http: URL must be a non-empty string, got %S" url))
+    (user-error "nelisp-http: URL must be a non-empty string"))
   (let* ((parsed (url-generic-parse-url url))
          (scheme (and (url-type parsed) (downcase (url-type parsed)))))
     (unless (member scheme nelisp-http-allowed-schemes)
@@ -403,25 +403,33 @@ Returns (:status :headers :body :final-url) or signals a redacted error."
 (defvar url-http-method)
 
 (defun nelisp-http--check-complete (status)
-  "Signal an error if the current buffer lacks part of its Content-Length.
+  "Signal an error if the current buffer lacks part of its body.
 url.el hands over what it has when the connection ends early, also when
 it ends because the process was deleted.  STATUS is the response status.
-A compressed body is not counted: url.el may have expanded it."
-  (when (and (boundp 'url-http-content-length)
-             (integerp url-http-content-length)
-             (boundp 'url-http-end-of-headers)
+A chunked body is whole once its last, empty, chunk was seen.  A
+compressed Content-Length body is not counted: url.el may have expanded it."
+  (when (and (boundp 'url-http-end-of-headers)
              url-http-end-of-headers
-             (not (equal url-http-method "HEAD"))
+             (not (equal (bound-and-true-p url-http-method) "HEAD"))
              (not (memq status '(204 304))))
-    (save-excursion
-      (goto-char (point-min))
-      (unless (let ((case-fold-search t))
-                (re-search-forward "^content-encoding:" url-http-end-of-headers t))
-        ;; The blank line after the headers is one character, or two.
-        (goto-char url-http-end-of-headers)
-        (skip-chars-forward "\r\n" (+ (point) 2))
-        (when (< (- (point-max) (point)) url-http-content-length)
-          (error "nelisp-http: truncated response"))))))
+    (cond
+     ((and (boundp 'url-http-transfer-encoding)
+           (stringp url-http-transfer-encoding)
+           (string-equal (downcase url-http-transfer-encoding) "chunked"))
+      (unless (and (boundp 'url-http-chunked-length)
+                   (eql url-http-chunked-length 0))
+        (error "nelisp-http: truncated response")))
+     ((and (boundp 'url-http-content-length)
+           (integerp url-http-content-length))
+      (save-excursion
+        (goto-char (point-min))
+        (unless (let ((case-fold-search t))
+                  (re-search-forward "^content-encoding:" url-http-end-of-headers t))
+          ;; The blank line after the headers is one character, or two.
+          (goto-char url-http-end-of-headers)
+          (skip-chars-forward "\r\n" (+ (point) 2))
+          (when (< (- (point-max) (point)) url-http-content-length)
+            (error "nelisp-http: truncated response"))))))))
 
 (cl-defstruct nelisp-http-async-handle
   url callback process buffer timer completed
@@ -1082,7 +1090,7 @@ when robots.txt is absent."
     (unless (plist-get r :allowed)
       (user-error
        "nelisp-http: %s is Disallowed for %s by robots.txt at %s"
-       url nelisp-http-user-agent (plist-get r :origin)))))
+       (plist-get r :origin) nelisp-http-user-agent (plist-get r :origin)))))
 
 ;;; Public API --------------------------------------------------------
 
@@ -1150,7 +1158,8 @@ Keyword args:
         (cond
          ((= status 304)
           (unless cached
-            (error "nelisp-http: 304 from %s but no cache entry" url))
+            (error "nelisp-http: 304 from %s but no cache entry"
+                   (nelisp-http--url-origin url)))
           (let* ((merged (nelisp-http--merge-headers
                           (plist-get cached :headers) resp-headers))
                  (refreshed (nelisp-http--cache-entry
@@ -1173,7 +1182,8 @@ Keyword args:
              (nelisp-http--response-plist entry nil elapsed-ms)
              selector json-path)))
          (t
-          (error "nelisp-http: HTTP %d for %s" status url)))))))
+          (error "nelisp-http: HTTP %d for %s"
+                 status (nelisp-http--url-origin url))))))))
 
 ;;;###autoload
 (cl-defun nelisp-http-fetch-batch (urls &key headers timeout-sec ttl
@@ -1263,7 +1273,8 @@ Returns (:status :headers :body :from-cache nil :cached-at nil
             :final-url (plist-get resp :final-url)
             :elapsed-ms elapsed-ms))
      (t
-      (error "nelisp-http: HTTP %s for POST %s" status url)))))
+      (error "nelisp-http: HTTP %s for POST %s"
+             status (nelisp-http--url-origin url))))))
 
 ;;;###autoload
 (cl-defun nelisp-http-fetch-head (url &key headers timeout-sec)

@@ -681,7 +681,31 @@ so the http cache + robots namespaces start empty for each test."
       (should (= (length (process-list)) processes))
       (should (= (length (buffer-list)) buffers)))))
 
+(ert-deftest nelisp-http-test/truncated-chunked-body-is-an-error ()
+  (nelisp-http-test--with-server port
+    (let ((whole (format "http://127.0.0.1:%d/chunked" port))
+          (cut (format "http://127.0.0.1:%d/cut" port)))
+      (should (equal (plist-get (nelisp-http--request "GET" whole nil 10) :body)
+                     "hello"))
+      (should (equal (plist-get (car (nelisp-http-test--async whole nil)) :body)
+                     "hello"))
+      (should-error (nelisp-http--request "GET" cut nil 10))
+      (should (cadr (nelisp-http-test--async cut nil))))))
 
+(ert-deftest nelisp-http-test/errors-hide-query-and-user-info ()
+  (nelisp-http-test--with-server port
+    (let ((url (format "http://user:pw-secret@127.0.0.1:%d/missing?t=q-secret"
+                       port))
+          (nelisp-http-respect-robots-txt nil)
+          (auth-sources nil))
+      (dolist (call (list (lambda () (nelisp-http-fetch url :no-cache t))
+                          (lambda () (nelisp-http-fetch-post url :body "x"))))
+        (let ((message (error-message-string (should-error (funcall call)))))
+          (should (string-match-p "404" message))
+          (should-not (string-match-p "secret" message))))
+      (let ((failure (cadr (nelisp-http-test--async url nil))))
+        (should failure)
+        (should-not (string-match-p "secret" (format "%S" failure)))))))
 
 (provide 'nelisp-http-test)
 ;;; nelisp-http-test.el ends here
