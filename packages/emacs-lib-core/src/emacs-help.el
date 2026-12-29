@@ -1496,16 +1496,6 @@ STATIC-COMMAND, when non-nil, is rendered through
     (advice-add 'help-fns--first-release-override
                 :after-until #'emacs-help--first-release)))
 (when (fboundp 'nelisp--write-stdout-bytes)
-  (defun emacs-help--encode-emacs-internal (original string coding &rest args)
-    "Use the runtime's no-conversion encoder for GNU's internal coding name."
-    (apply original string
-           (if (eq coding 'emacs-internal) 'no-conversion coding)
-           args))
-  (advice-add 'encode-coding-string :around
-              #'emacs-help--encode-emacs-internal))
-
-
-(when (fboundp 'nelisp--write-stdout-bytes)
   (defun emacs-help--default-fontset-attribute (original face attribute &rest args)
     "Match GNU's nil result for an unspecified default face fontset."
     (let ((value (apply original face attribute args)))
