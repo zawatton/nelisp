@@ -208,7 +208,8 @@
           cursor
         (if (= (nelisp_reader_is_ws (ptr-byte-at dp cursor)) 1)
             (nelisp_reader_skip_ws_p dp (+ cursor 1) n)
-          (if (= (nelisp_reader_nbsp_p dp cursor n) 1)
+          (if (= (if (>= (ptr-byte-at dp cursor) 128)
+                     (nelisp_reader_nbsp_p dp cursor n) 0) 1)
               (nelisp_reader_skip_ws_p dp (+ cursor 2) n)
           (if (= (ptr-byte-at dp cursor) 59)
               (nelisp_reader_skip_ws_p
@@ -266,7 +267,8 @@
             (nelisp_reader_scan_atom_escape_p
              dp cursor n scratch)
           (if (or (= (nelisp_reader_is_atom_term (ptr-byte-at dp cursor)) 1)
-                  (= (nelisp_reader_nbsp_p dp cursor n) 1))
+                  (if (>= (ptr-byte-at dp cursor) 128)
+                      (= (nelisp_reader_nbsp_p dp cursor n) 1) 0))
               cursor
             (nelisp_reader_prog2
              (mut-str-push-byte scratch (ptr-byte-at dp cursor))
@@ -1215,7 +1217,7 @@
              (let* ((b (ptr-byte-at dp i)))
                (if (= b 92) (setq r -1)
                  (if (or (= (nelisp_reader_is_atom_term b) 1)
-                         (= (nelisp_reader_nbsp_p dp i n) 1))
+                         (if (>= b 128) (= (nelisp_reader_nbsp_p dp i n) 1) 0))
                      (setq r i)
                    (setq i (+ i 1)))))))
          r)))
