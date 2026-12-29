@@ -1,0 +1,35 @@
+#+TITLE: Networking on Windows x86-64: what exists, what is missing (survey for Doc 194)
+#+DATE: 2026-12-29
+#+STATUS: SURVEY
+
+* In the Win64 runtime today (measured under Wine 10, build of this branch)
+- Socket layer: ~nelisp-portable-syscall~ has the same socket names and Linux vocabulary as
+  on Linux; ~nl_os_net_call~ maps it to Winsock (WSAStartup, WSAPoll, ioctlsocket,
+  WSAGetLastError).  Native ~nelisp-socket-*~ units exist too (d61e7b424).
+- FFI: ~nl-ffi-call~ (fixed import table), ~ptr-call~, ~GetModuleHandleW~,
+  ~GetProcAddress~; so any DLL function is callable after ~LoadLibrary~.
+- The adapter already has a windows-nt branch for ~getaddrinfo~ (ws2_32, ai_addr 32, AF_INET6 23).
+- TLS: only the Schannel primitives ~nelisp-tls-*~ (not used by ~gnutls-boot~).
+- The plain ~nelisp.exe~ does not bake the Emacs layer (97 features, Linux 1059).  Tests
+  require the process modules in Linux load order; the GUI distribution loads them from its dump.
+- ~nelisp-os--windows-*~ in ~nelisp-stdlib-os.el~ belongs to the retired runtime; not used here.
+
+* What the Linux adapter calls, and the Windows counterpart
+| Linux                              | Windows                                      | state   |
+| socket calls via portable syscall  | same names, Winsock                          | works   |
+| pollfd (poll)                      | WSAPoll                                      | works   |
+| event loop: poll + 20 ms sleep     | same loop, no change of the core             | works   |
+| getaddrinfo (dlsym)                | GetProcAddress of ws2_32                     | works   |
+| getaddrinfo_a (nowait lookup)      | none: lookup is synchronous, as GNU Windows  | by design |
+| errno from the kernel              | WSAGetLastError, 9 codes mapped              | missing codes |
+| SO_REUSEADDR on every server       | means "take over" on Windows; must not be set | wrong   |
+| AF_UNIX, SOCK_SEQPACKET            | not offered (GNU Windows has neither)        | announce neither |
+| dlopen/dlsym of libgnutls.so.30    | LoadLibraryExW/GetProcAddress, DLL directory  | missing |
+
+* Smallest design
+No new native code generation and no change of the event loop's core.
+1. Errno table: complete ~nl_socket_windows_map_errno~ (the one owner of the translation).
+2. Adapter: no default SO_REUSEADDR and no ~:family local~ announcement on windows-nt.
+3. TLS: ~emacs-tls-ffi.el~ stays the one owner of GnuTLS.  Only its two platform points
+   differ: opening the library and looking a name up.  Sessions, verification and the
+   socket transport are shared; the system trust list reads the Windows certificate store.
