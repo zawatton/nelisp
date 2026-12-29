@@ -490,3 +490,16 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 
 - Source reads and edits used nested-defun-read, nested-defun-replace, file-replace-string, nested-parens-check, and defs-references. anvil-affected missed the native change, so comparison rows were run explicitly. file-replace-string was also used to revert the shared-dispatch experiment after its measured neighboring regression. No Anvil patch was written.
 - Environment recovery: the old same-root baseline log stops during boot-image preparation; it has no build digest, binary-installed line, or runtime dump, so the baseline did not complete. The refreshed executor now runs the requested setup and is on cloud/cxspeed2. Restart the forced first-change build, then bake and compare the neighboring leaf rows. No claim that the 0.3% limit passes yet.
+
+
+## Latest `goto-char` status
+
+- Compared: 50 committed rows / 568 outputs; latest targeted rows pass `par-goto-char-speed2` 8/8 and `par-bolp-eolp-speed3` 7/7.
+- Fixed: 13 functions total, including retained `goto-char` ID 43 old-point-read removal; its profile is 314.6/305.4/314.6→300.7/298.8/295.1 Ir/op (short/long/multibyte), GNU short 114.3 Ir/op.
+- Left: 23 requested functions; broad remaining work is still the census completion, profiles, and profile-backed fixes.
+- Rejected trial: same-root 3,000-call Callgrind on the faster dispatch candidate vs retained source gave `bolp` 287.9→286.4 (-0.52%) and `eolp` 283.9→286.5 (+0.92%). It exceeded the 0.3% limit, so source was reverted and candidate goto-char gains are not counted. Forced retained-source build and dump bake completed; no current build blocker.
+- Next: start the next open measured function and keep its source owner, GNU source, comparison row, and profiles together.
+
+### anvil
+
+- Used `file-read`, `file-read-regexp`, and `file-replace-string`; `nested-defun-read` with a test filename that had no top-level defun returned no definition. `file-replace-string` on the whole long section failed due an exact-text mismatch; title replacement and appended evidence succeeded. No patches written.

@@ -522,7 +522,7 @@ The branch source is back to its baseline owner definition. The expanded `par-li
 At `nelisp--motion-forward-char`, tried routing the in-range forward case through the existing `nelisp-ec-forward-char` native entry while preserving the boundary/error branches. GNU `src/cmds.c` `Fforward_char` delegates to `move_point`; runtime before/after Callgrind, same binary/dump driver: 385.6 → 388.1 Ir/op (+0.65%). GNU 31.1 same byte-compiled 1,000-call driver minus a byte-compiled no-op funcall loop: 135,927,334 − 135,805,454 = 121,880 Ir total, 121.9 Ir/op. Top after rows stayed `nl_buf_leaf_run` 171, `wf_vl_gen` 109.8, and `wf_vmproto_run` 52.2. The change did not usefully reduce dispatch cost and was reverted. Both `par-forward-char-speed3` (7/7) and `par-forward-char-direct2` (14/14) matched GNU on baseline and edited dumps. No speed fix counted.
 
 
-## `goto-char` direct leaf redesign WIP
+## `goto-char` direct leaf improvement
 
 A native path already exists at `nl_buf_leaf_more` (ID 43), but it first reads and validates the old point even though GNU `Fgoto_char` only needs the argument, BEGV/ZV, and buffer length to clamp and store the new point. Baseline Callgrind, 1,000 calls: short ASCII 314.6, long ASCII 305.4, multibyte 314.6 Ir/op. GNU 31.1 short ASCII, same byte-compiled driver minus no-op loop: 135,831,703 − 135,717,443 = 114,260 / 1,000 = 114.3 Ir/op. The native owner is split before its shared old-point reads for ID 43, preserving the existing checks/fallback for IDs 46–49 and invalid arguments.
 
@@ -533,3 +533,8 @@ A second direct-dispatch experiment reached 278.6/262.4/265.5 Ir/op, but exceede
 ## Other attempts
 
 The earlier `nelisp-ov--put` same-value source edit was reverted: loading the edited prelude helper did not refresh its harvested FXIR row; the baked dump still showed the original IR, and `nc1-harvest` reported `skip recompile-differs`. Its 4,203.1 → 4,200.3 Ir/op numbers are invalid for that source edit and are not a speed fix. The short `forward-line` current profile is 1,057.5 Ir/op vs GNU 563.5; long dense lines are 2,303.8 vs GNU 2,891.8. No change made there.
+
+
+### Same-root follow-up after executor recovery
+
+The retained first-change source completed a forced dynamic build and runtime-dump bake; `/tmp/goto-root-base.dump` matches `target/nelisp-dynamic`. With this exact build, `par-goto-char-speed2` passes 8/8 and `par-bolp-eolp-speed3` passes 7/7. I also re-ran the rejected dispatch candidate against the retained build with the same root, setup, and 3,000-call Callgrind driver: `bolp` 287.9→286.4 Ir/op (-0.52%), `eolp` 283.9→286.5 (+0.92%). The candidate remains reverted because `eolp` exceeds the 0.3% cap.
