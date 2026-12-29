@@ -544,3 +544,15 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - `nested-defun-read` showed the package `count-lines` definition, but `symbol-function` against the baked runtime showed the active prelude owner. `nested-defun-replace` restored the package file to zero diff. `file-read`/`file-read-regexp` read the test and source; `file-append` added this correction. No Anvil patch written.
+
+
+## `beginning-of-line` no-movement leaf WIP
+
+- Correct setup kept a generated buffer current and set `selective-display` nil. Short no-movement baseline Callgrind is 2,450.9 Ir/op; GNU 31.1 same byte-compiled empty-loop-subtracted driver is (193,284,716−157,585,219)/100,000 = 357.0 Ir/op. Runtime top three: `wf_bytecode_w_local_cell` 302, `emacs-cc-search-1--beginning-of-line` 286, `wf_bytecode_w_varref` 254 (next `nl_gm_run` 215). Existing `par-beginning-of-line-speed3` baseline passes 7/7.
+- Native `nl_gm_line` now returns handled when its computed target equals current point, avoiding `wf_dirty_escape` and point-slot write; all other movement still uses `nl_gm_goto`. This covers any beginning-of-line call whose target is already point, not just the measured buffer. Native pins regenerated.
+- Forced build is still running after ~18 minutes in VM-register materialization (`/tmp/bol-build.log`), with output progressing. No after profile or candidate row claim yet. Next: finish build, bake matching dump, run `par-beginning-of-line-speed3` and neighboring line/point rows, measure short/long/multibyte before/after; revert if the 0.3% cap or semantics fail.
+- Compared count stays 50 rows / 568 outputs; retained speed fixes stay 13 and open stays 23 until candidate evidence.
+
+### anvil
+
+- `defs-search` and `nested-defun-read` found the active `emacs-cc-search-1--beginning-of-line` owner and native `nl_gm_line` helper. `nested-defun-replace`, `nested-parens-check`, and `tools/regen-native-pins.sh` were used. No Anvil patch written.

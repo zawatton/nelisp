@@ -1398,23 +1398,25 @@
              0)))
     (defun nl_gm_line (r d o x pt lo hi)
       (if (if (= x 3) 0 (/= (logand x 3) 1)) 3
-        (let* ((n (if (= x 3) 1 (sar x 2))) (cur pt) (k (- n 1)))
-          (seq
-           (while (if (> k 0) (< cur hi) 0)
+	(let* ((n (if (= x 3) 1 (sar x 2))) (cur pt) (k (- n 1)))
+	  (seq
+	   (while (if (> k 0) (< cur hi) 0)
              (let* ((nl (nl_gb_eol r d cur hi)))
                (seq (setq cur (if (< nl hi) (+ nl 1) hi))
                     (setq k (- k 1)))))
-           (if (< n 1)
+	   (if (< n 1)
                (seq (setq cur (nl_gb_bol r d cur lo))
                     (setq k (if (= o 3) (- 1 n) (- 0 n)))
                     (while (if (> k 0) (> cur lo) 0)
                       (seq (setq cur (nl_gb_bol r d (- cur 1) lo))
-                           (setq k (- k 1))))
+			   (setq k (- k 1))))
                     (if (= o 4) (if (> cur lo) (setq cur (- cur 1)) 0) 0))
              (if (= o 4) (setq cur (nl_gb_eol r d cur hi))
                (if (= n 1) (setq cur (nl_gb_bol r d cur lo)) 0)))
-           (nl_gm_goto r cur)
-           7))))
+	   ;; No point write or dirty escape is needed when the target is
+	   ;; already the current point.
+	   (if (= cur pt) 7
+             (seq (nl_gm_goto r cur) 7))))))
     (defun nl_gm_indent (r d x pt lo hi)
       (if (if (/= (logand x 3) 1) 1 (< (sar x 2) 1)) 3
         (let* ((tw (sar x 2)) (p (nl_gb_bol r d pt lo)) (col 0) (go 1) (next 0))
