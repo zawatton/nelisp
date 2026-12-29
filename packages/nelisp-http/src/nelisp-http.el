@@ -296,23 +296,61 @@ follows a redirect, so another spelling would reach the new host."
               header))
           extra-headers))
 
-(defun nelisp-http--request (method url extra-headers timeout &optional body)
-  "Issue one METHOD request to URL with EXTRA-HEADERS and TIMEOUT (seconds).
-BODY is an optional request body string for POST / PUT / PATCH.
-Returns (:status :headers :body :final-url) or signals a redacted error."
-  (nelisp-http--validate-request-headers extra-headers)
+(defun nelisp-http--wire-headers (extra-headers)
+  "Return the headers of a first request: the defaults and EXTRA-HEADERS."
+  (append
+   (unless (assoc-string "User-Agent" extra-headers t)
+     (list (cons "User-Agent" nelisp-http-user-agent)))
+   (unless (assoc-string "Accept-Encoding" extra-headers t)
+     (list (cons "Accept-Encoding" "gzip")))
+   (nelisp-http--canonical-headers extra-headers)))
+
+(defconst nelisp-http--cross-origin-headers
+  '("accept" "accept-encoding" "accept-language" "cache-control"
+    "content-type" "if-modified-since" "if-none-match" "range" "user-agent")
+  "Headers that may follow a redirect to another origin.
+A caller can put a secret under any name, so all others are dropped.")
+
+(defun nelisp-http--redirect-p (response)
+  "Return non-nil if RESPONSE asks for another URL."
+  (and (memq (plist-get response :status) '(300 301 302 303 307 308))
+       (plist-get (plist-get response :headers) :location)
+       t))
+
+(defun nelisp-http--next-hop (response method url headers body)
+  "Return (METHOD URL HEADERS BODY) for the request RESPONSE redirects to.
+METHOD, URL, HEADERS and BODY describe the request just answered.  As in
+url.el, 302 and 303 turn into a GET without a body, and Authorization is
+never repeated.  When the scheme, host or port changes, only
+`nelisp-http--cross-origin-headers' are kept."
+  (let* ((location (plist-get (plist-get response :headers) :location))
+         (location (if (string-match "\\`<\\(.*\\)>\\'" location)
+                       (match-string 1 location)
+                     location))
+         (target (url-expand-file-name location url))
+         (same (string-equal (downcase (nelisp-http--url-origin url))
+                             (downcase (nelisp-http--url-origin target))))
+         (get (and (memq (plist-get response :status) '(302 303))
+                   (not (equal method "HEAD"))))
+         (kept nil))
+    (nelisp-http--check-url target)
+    (dolist (header headers)
+      (let ((name (downcase (car header))))
+        (unless (or (string-equal name "authorization")
+                    (and (not same)
+                         (not (member name nelisp-http--cross-origin-headers))))
+          (push header kept))))
+    (list (if get "GET" method) target (nreverse kept) (if get nil body))))
+
+(defun nelisp-http--request-once (method url headers body timeout)
+  "Send one METHOD request to URL with HEADERS and BODY; follow nothing.
+Return the response plist within TIMEOUT seconds or signal a redacted error."
   (let* ((url-request-method method)
          (url-request-data body)
-         (url-request-extra-headers
-          (append
-           (unless (assoc-string "User-Agent" extra-headers t)
-             (list (cons "User-Agent" nelisp-http-user-agent)))
-           (unless (assoc-string "Accept-Encoding" extra-headers t)
-             (list (cons "Accept-Encoding" "gzip")))
-           (nelisp-http--canonical-headers extra-headers)))
+         (url-request-extra-headers headers)
          (url-show-status nil)
          (url-automatic-caching nil)
-         (url-max-redirections nelisp-http-max-redirections)
+         (url-max-redirections 0)
          (buf nil))
     (condition-case nil
         (setq buf (url-retrieve-synchronously url t t timeout))
@@ -329,6 +367,36 @@ Returns (:status :headers :body :final-url) or signals a redacted error."
                 resp))
           (error (error "nelisp-http: invalid HTTP response")))
       (when (buffer-live-p buf) (kill-buffer buf)))))
+
+(defun nelisp-http--request (method url extra-headers timeout &optional body)
+  "Issue one METHOD request to URL with EXTRA-HEADERS and TIMEOUT (seconds).
+BODY is an optional request body string for POST / PUT / PATCH.
+Redirects are followed here, one request each, so that
+`nelisp-http--next-hop' decides what each further request carries.
+Returns (:status :headers :body :final-url) or signals a redacted error."
+  (nelisp-http--validate-request-headers extra-headers)
+  (let ((headers (nelisp-http--wire-headers extra-headers))
+        (deadline (and timeout (+ (float-time) timeout)))
+        (hops 0)
+        (result nil))
+    (while (not result)
+      (let ((response
+             (nelisp-http--request-once
+              method url headers body
+              (and deadline (max 0.001 (- deadline (float-time)))))))
+        (if (and (< hops nelisp-http-max-redirections)
+                 (nelisp-http--redirect-p response))
+            (let ((next (condition-case nil
+                            (nelisp-http--next-hop response method url
+                                                   headers body)
+                          (error (error "nelisp-http: redirect refused")))))
+              (setq method (nth 0 next)
+                    url (nth 1 next)
+                    headers (nth 2 next)
+                    body (nth 3 next)
+                    hops (1+ hops)))
+          (setq result response))))
+    result))
 
 (defvar url-http-end-of-headers)
 (defvar url-http-content-length)
@@ -356,57 +424,82 @@ A compressed body is not counted: url.el may have expanded it."
           (error "nelisp-http: truncated response"))))))
 
 (cl-defstruct nelisp-http-async-handle
-  url callback process buffer timer completed)
+  url callback process buffer timer completed
+  proxy method headers body (hops 0))
 
 (defun nelisp-http--async-deliver (handle response err)
   "Call HANDLE's callback once with RESPONSE and ERR, cancelling its timer."
   (unless (nelisp-http-async-handle-completed handle)
     (setf (nelisp-http-async-handle-completed handle) t)
-    (let ((timer (nelisp-http-async-handle-timer handle)))
+    (let ((timer (nelisp-http-async-handle-timer handle))
+          (proxy (nelisp-http-async-handle-proxy handle)))
       (when (timerp timer) (cancel-timer timer))
-      (setf (nelisp-http-async-handle-timer handle) nil))
+      (setf (nelisp-http-async-handle-timer handle) nil)
+      (when proxy
+        (let ((buffer (process-buffer proxy)))
+          (set-process-sentinel proxy #'ignore)
+          (delete-process proxy)
+          (when (buffer-live-p buffer) (kill-buffer buffer)))
+        (setf (nelisp-http-async-handle-proxy handle) nil)))
     (let ((callback (nelisp-http-async-handle-callback handle)))
       (when (functionp callback)
         (funcall callback response err)))))
 
+(defun nelisp-http--kill-response-buffers (buffer)
+  "Kill response BUFFER, its connection and the ones URL chained to it."
+  ;; A request URL repeats by itself lives in further buffers, each named by
+  ;; the one before it in `url-redirect-buffer'.
+  (while (buffer-live-p buffer)
+    (let ((next (buffer-local-value 'url-redirect-buffer buffer)))
+      ;; The response buffer may still have a connection, which
+      ;; `kill-buffer' would ask the user about.
+      (let ((process (get-buffer-process buffer)))
+        (when process (delete-process process)))
+      (kill-buffer buffer)
+      (setq buffer next))))
+
 (defun nelisp-http--async-cleanup (handle)
   "Kill HANDLE's response buffer and cancel its timer."
-  (let ((timer (nelisp-http-async-handle-timer handle))
-        (buffer (nelisp-http-async-handle-buffer handle)))
+  (let ((timer (nelisp-http-async-handle-timer handle)))
     (when (timerp timer) (cancel-timer timer))
     (setf (nelisp-http-async-handle-timer handle) nil)
-    ;; A redirected request lives in further buffers, each named by the
-    ;; one before it in `url-redirect-buffer'.
-    (while (buffer-live-p buffer)
-      (let ((next (buffer-local-value 'url-redirect-buffer buffer)))
-        ;; The response buffer may still have a connection, which
-        ;; `kill-buffer' would ask the user about.
-        (let ((process (get-buffer-process buffer)))
-          (when process (delete-process process)))
-        (kill-buffer buffer)
-        (setq buffer next)))
+    (nelisp-http--kill-response-buffers
+     (nelisp-http-async-handle-buffer handle))
     (setf (nelisp-http-async-handle-buffer handle) nil)))
 
 (defun nelisp-http--async-url-callback (status handle)
-  "Finish HANDLE after GNU URL invokes its callback with STATUS."
-  (unwind-protect
-      (if (plist-get status :error)
-          (nelisp-http--async-deliver
-           handle nil '(error "nelisp-http: async request failed"))
-        (condition-case nil
-            (let ((response
-                   (nelisp-http--parse-response
-                    (nelisp-http-async-handle-url handle))))
-              (if (plist-get response :status)
-                  (progn
-                    (nelisp-http--check-complete (plist-get response :status))
-                    (nelisp-http--async-deliver handle response nil))
-                (nelisp-http--async-deliver
-                 handle nil '(error "nelisp-http: invalid HTTP response"))))
-          (error
-           (nelisp-http--async-deliver
-            handle nil '(error "nelisp-http: invalid HTTP response")))))
-    (nelisp-http--async-cleanup handle)))
+  "Finish HANDLE, or follow a redirect, after URL invokes its callback."
+  (let ((old (current-buffer))
+        (followed nil))
+    (unwind-protect
+        (unless (nelisp-http-async-handle-completed handle)
+          (condition-case nil
+              (let ((response
+                     (nelisp-http--parse-response
+                      (nelisp-http-async-handle-url handle))))
+                (cond
+                 ((and (< (nelisp-http-async-handle-hops handle)
+                          nelisp-http-max-redirections)
+                       (nelisp-http--redirect-p response))
+                  (nelisp-http--async-follow handle response)
+                  (setq followed t))
+                 ((plist-get status :error)
+                  (nelisp-http--async-deliver
+                   handle nil '(error "nelisp-http: async request failed")))
+                 ((plist-get response :status)
+                  (nelisp-http--check-complete (plist-get response :status))
+                  (nelisp-http--async-deliver handle response nil))
+                 (t
+                  (nelisp-http--async-deliver
+                   handle nil '(error "nelisp-http: invalid HTTP response")))))
+            (error
+             (nelisp-http--async-deliver
+              handle nil (if (plist-get status :error)
+                             '(error "nelisp-http: async request failed")
+                           '(error "nelisp-http: invalid HTTP response"))))))
+      (if followed
+          (nelisp-http--kill-response-buffers old)
+        (nelisp-http--async-cleanup handle)))))
 
 (defun nelisp-http--async-timeout (handle)
   "Cancel HANDLE after its time limit and notify its callback once."
@@ -424,58 +517,106 @@ A compressed body is not counted: url.el may have expanded it."
         (handle (process-get process :nelisp-http-async-handle)))
     (when (functionp sentinel) (funcall sentinel process event))
     (when (and handle (not (process-live-p process))
+               (eq process (nelisp-http-async-handle-process handle))
                (string-match-p "\\`\\(deleted\\|killed\\)" event)
                (not (nelisp-http-async-handle-completed handle)))
       (nelisp-http--async-deliver
        handle nil '(error "nelisp-http: request cancelled"))
       (nelisp-http--async-cleanup handle))))
 
+(defun nelisp-http--async-start (handle)
+  "Send the request HANDLE now describes, without following redirects."
+  (let* ((url-request-method (nelisp-http-async-handle-method handle))
+         (url-request-data (nelisp-http-async-handle-body handle))
+         (url-request-extra-headers (nelisp-http-async-handle-headers handle))
+         (url-show-status nil)
+         (url-automatic-caching nil)
+         (url-http-attempt-keepalives nil)
+         (url-cookie-save-interval
+          (if (timerp url-cookie-timer) url-cookie-save-interval nil))
+         (buffer (url-retrieve (nelisp-http-async-handle-url handle)
+                               #'nelisp-http--async-url-callback
+                               (list handle) t t)))
+    (when (buffer-live-p buffer)
+      ;; The response is read outside any binding made here.
+      (with-current-buffer buffer
+        (setq-local url-max-redirections 0))
+      (let ((process (get-buffer-process buffer)))
+        (setf (nelisp-http-async-handle-buffer handle) buffer)
+        (setf (nelisp-http-async-handle-process handle) process)
+        (when (processp process)
+          (process-put process :nelisp-http-async-handle handle)
+          (process-put process :nelisp-http-previous-sentinel
+                       (process-sentinel process))
+          (set-process-sentinel
+           process #'nelisp-http--async-process-sentinel))))))
+
+(defun nelisp-http--async-follow (handle response)
+  "Start the request RESPONSE redirects HANDLE to."
+  (let ((next (nelisp-http--next-hop
+               response
+               (nelisp-http-async-handle-method handle)
+               (nelisp-http-async-handle-url handle)
+               (nelisp-http-async-handle-headers handle)
+               (nelisp-http-async-handle-body handle))))
+    (setf (nelisp-http-async-handle-method handle) (nth 0 next)
+          (nelisp-http-async-handle-url handle) (nth 1 next)
+          (nelisp-http-async-handle-headers handle) (nth 2 next)
+          (nelisp-http-async-handle-body handle) (nth 3 next)
+          (nelisp-http-async-handle-hops handle)
+          (1+ (nelisp-http-async-handle-hops handle)))
+    ;; So that a failed start leaves nothing of the old request to own.
+    (setf (nelisp-http-async-handle-process handle) nil
+          (nelisp-http-async-handle-buffer handle) nil)
+    (nelisp-http--async-start handle)
+    (unless (nelisp-http-async-handle-buffer handle)
+      (error "nelisp-http: request failed"))))
+
+(defun nelisp-http--async-proxy-sentinel (process _event)
+  "Cancel the request PROCESS stands for, unless it has finished."
+  (let ((handle (process-get process :nelisp-http-async-handle)))
+    (when (and handle (not (nelisp-http-async-handle-completed handle)))
+      (nelisp-http--async-deliver
+       handle nil '(error "nelisp-http: request cancelled"))
+      (let ((connection (nelisp-http-async-handle-process handle)))
+        (when (and (processp connection) (process-live-p connection))
+          (delete-process connection)))
+      (nelisp-http--async-cleanup handle))))
+
 (defun nelisp-http-request-async (method url extra-headers timeout body callback)
-  "Start an asynchronous request and return its network process.
+  "Start an asynchronous request and return a process that stands for it.
 CALLBACK receives (RESPONSE ERROR) exactly once.  Pass the returned process
-to `delete-process' to cancel.  TIMEOUT is in seconds; BODY is optional."
+to `delete-process' to cancel; it stays live across redirects.  TIMEOUT is
+in seconds; BODY is optional."
   (nelisp-http--validate-request-headers extra-headers)
   (require 'url-cookie)
   (unless (and (numberp timeout) (> timeout 0))
     (error "nelisp-http: invalid request timeout"))
   (let* ((handle (make-nelisp-http-async-handle
-                  :url url :callback callback))
-         (url-request-method method)
-         (url-request-data body)
-         (url-request-extra-headers
-          (append
-           (unless (assoc-string "User-Agent" extra-headers t)
-             (list (cons "User-Agent" nelisp-http-user-agent)))
-           (unless (assoc-string "Accept-Encoding" extra-headers t)
-             (list (cons "Accept-Encoding" "gzip")))
-           (nelisp-http--canonical-headers extra-headers)))
-         (url-show-status nil)
-         (url-automatic-caching nil)
-         (url-max-redirections nelisp-http-max-redirections)
-         (url-http-attempt-keepalives nil)
-         (url-cookie-save-interval
-          (if (timerp url-cookie-timer) url-cookie-save-interval nil))
-         buffer process)
+                  :url url :callback callback :method method :body body
+                  :headers (nelisp-http--wire-headers extra-headers)))
+         (proxy nil))
     (condition-case nil
-        (setq buffer
-              (url-retrieve url #'nelisp-http--async-url-callback
-                            (list handle) t t))
+        (nelisp-http--async-start handle)
       (error
        (nelisp-http--async-deliver
         handle nil '(error "nelisp-http: request failed"))))
-    (when (buffer-live-p buffer)
-      (setf (nelisp-http-async-handle-buffer handle) buffer)
-      (setq process (get-buffer-process buffer))
-      (setf (nelisp-http-async-handle-process handle) process)
-      (when (processp process)
-        (process-put process :nelisp-http-async-handle handle)
-        (process-put process :nelisp-http-previous-sentinel
-                     (process-sentinel process))
-        (set-process-sentinel process #'nelisp-http--async-process-sentinel))
-      (unless (nelisp-http-async-handle-completed handle)
-        (setf (nelisp-http-async-handle-timer handle)
-              (run-at-time timeout nil #'nelisp-http--async-timeout handle))))
-    process))
+    (when (and (processp (nelisp-http-async-handle-process handle))
+               (not (nelisp-http-async-handle-completed handle)))
+      ;; The connection changes with each redirect; the caller's process
+      ;; must not.  A pipe process has a sentinel and nothing else to do.
+      (setq proxy (make-pipe-process
+                   :name "nelisp-http-request"
+                   :buffer (generate-new-buffer " *nelisp-http-request*")
+                   :noquery t :filter #'ignore
+                   :sentinel #'nelisp-http--async-proxy-sentinel))
+      (process-put proxy :nelisp-http-async-handle handle)
+      (setf (nelisp-http-async-handle-proxy handle) proxy))
+    (when (and (buffer-live-p (nelisp-http-async-handle-buffer handle))
+               (not (nelisp-http-async-handle-completed handle)))
+      (setf (nelisp-http-async-handle-timer handle)
+            (run-at-time timeout nil #'nelisp-http--async-timeout handle)))
+    (or proxy (nelisp-http-async-handle-process handle))))
 
 (defun nelisp-http--build-request-headers (headers cached if-newer-than)
   "Compose request headers from caller HEADERS + cache validators."

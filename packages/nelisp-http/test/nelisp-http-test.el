@@ -547,6 +547,142 @@ so the http cache + robots namespaces start empty for each test."
     (should-not (buffer-live-p first))
     (should-not (buffer-live-p second))))
 
+;;; Loopback server for redirects, cancellation and truncation
+
+(defvar nelisp-http-test--seen nil
+  "Requests the loopback server got, newest first, as (PATH . REQUEST).")
+
+(defun nelisp-http-test--reply (process status &rest lines)
+  (process-send-string
+   process (concat "HTTP/1.1 " status "\r\nConnection: close\r\n"
+                   (mapconcat #'identity lines "")))
+  (delete-process process))
+
+(defun nelisp-http-test--serve (process bytes)
+  (let ((request (concat (process-get process :request) bytes)))
+    (process-put process :request request)
+    (when (and (not (process-get process :handled))
+               (string-match "\\`[A-Z]+ \\([^ ]+\\) " request)
+               (string-match-p "\r\n\r\n" request))
+      (let ((path (progn (string-match "\\`[A-Z]+ \\([^ ]+\\) " request)
+                         (match-string 1 request))))
+        (process-put process :handled t)
+        (push (cons path request) nelisp-http-test--seen)
+        (cond
+         ((string-match "\\`/to\\?\\(.*\\)\\'" path)
+          (nelisp-http-test--reply
+           process "307 Temporary Redirect"
+           (format "Location: %s\r\nContent-Length: 0\r\n\r\n"
+                   (match-string 1 path))))
+         ((equal path "/hold") nil)
+         ((equal path "/chunked")
+          (nelisp-http-test--reply
+           process "200 OK"
+           "Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n"))
+         ((equal path "/cut")
+          (nelisp-http-test--reply
+           process "200 OK"
+           "Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n"))
+         ((string-prefix-p "/missing" path)
+          (nelisp-http-test--reply
+           process "404 Not Found" "Content-Length: 0\r\n\r\n"))
+         (t
+          (nelisp-http-test--reply
+           process "200 OK" "Content-Length: 2\r\n\r\nok")))))))
+
+(defmacro nelisp-http-test--with-server (port &rest body)
+  (declare (indent 1))
+  `(let* ((nelisp-http-test--seen nil)
+          (url-proxy-services nil)
+          (server (make-network-process
+                   :name "nelisp-http-test" :server t :host "127.0.0.1"
+                   :family 'ipv4 :service t :coding 'binary
+                   :filter #'nelisp-http-test--serve))
+          (,port (process-contact server :service)))
+     (unwind-protect (progn ,@body)
+       (delete-process server))))
+
+(defun nelisp-http-test--await (predicate)
+  (let ((deadline (+ (float-time) 10)))
+    (while (and (not (funcall predicate)) (< (float-time) deadline))
+      (accept-process-output nil 0.01))
+    (funcall predicate)))
+
+(defun nelisp-http-test--async (url headers)
+  "Fetch URL asynchronously and return (RESPONSE ERROR)."
+  (let (done)
+    (nelisp-http-request-async "GET" url headers 10 nil
+                               (lambda (&rest result) (setq done result)))
+    (nelisp-http-test--await (lambda () done))
+    done))
+
+(defconst nelisp-http-test--secrets
+  '(("Authorization" . "secret-a") ("cookie" . "secret-c")
+    ("Proxy-Authorization" . "secret-p") ("X-Api-Key" . "secret-k")
+    ("Accept" . "text/plain")))
+
+(defun nelisp-http-test--last-request ()
+  (cdar nelisp-http-test--seen))
+
+(ert-deftest nelisp-http-test/redirect-to-other-port-or-host-drops-secrets ()
+  (nelisp-http-test--with-server one
+    (nelisp-http-test--with-server two
+      (dolist (target (list (format "http://127.0.0.1:%d/end" two)
+                            (format "http://localhost:%d/end" one)))
+        (dolist (async '(nil t))
+          (let* ((url (format "http://127.0.0.1:%d/to?%s" one target))
+                 (response
+                  (if async
+                      (car (nelisp-http-test--async
+                            url nelisp-http-test--secrets))
+                    (nelisp-http--request
+                     "GET" url nelisp-http-test--secrets 10))))
+            (should (equal (plist-get response :body) "ok"))
+            (should (equal (plist-get response :final-url) target))
+            (should-not (string-match-p "secret" (nelisp-http-test--last-request)))
+            (should (string-match-p "text/plain"
+                                    (nelisp-http-test--last-request)))))))))
+
+(ert-deftest nelisp-http-test/redirect-on-same-origin-keeps-headers ()
+  "Authorization goes, as in url.el; the other headers stay."
+  (nelisp-http-test--with-server port
+    (nelisp-http--request
+     "GET" (format "http://127.0.0.1:%d/to?/end" port)
+     nelisp-http-test--secrets 10)
+    (let ((request (nelisp-http-test--last-request)))
+      (should-not (string-match-p "secret-a" request))
+      (should (string-match-p "secret-c" request))
+      (should (string-match-p "secret-k" request)))))
+
+(ert-deftest nelisp-http-test/redirect-from-https-to-http-drops-secrets ()
+  (let ((next (nelisp-http--next-hop
+               '(:status 301 :headers (:location "http://h.invalid/x"))
+               "GET" "https://h.invalid/" nelisp-http-test--secrets nil)))
+    (should (equal (nth 2 next) '(("Accept" . "text/plain"))))))
+
+(ert-deftest nelisp-http-test/cancel-after-redirect-takes-effect-at-once ()
+  (nelisp-http-test--with-server port
+    (let* ((calls 0) (failure nil)
+           (buffers (length (buffer-list)))
+           (processes (length (process-list)))
+           (process (nelisp-http-request-async
+                     "GET" (format "http://127.0.0.1:%d/to?/hold" port)
+                     nil 10 nil
+                     (lambda (_response err)
+                       (setq calls (1+ calls) failure err)))))
+      (should (nelisp-http-test--await
+               (lambda () (assoc "/hold" nelisp-http-test--seen))))
+      (should (process-live-p process))
+      (delete-process process)
+      (should (= calls 1))
+      (should (equal failure '(error "nelisp-http: request cancelled")))
+      (nelisp-http-test--await
+       (lambda () (= (length (process-list)) processes)))
+      (should (= (length (process-list)) processes))
+      (should (= (length (buffer-list)) buffers)))))
+
+
+
 (provide 'nelisp-http-test)
 ;;; nelisp-http-test.el ends here
 
