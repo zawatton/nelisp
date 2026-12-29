@@ -385,7 +385,6 @@ file-modes-number-to-symbolic
 file-modes-rights-to-number
 file-modes-symbolic-to-number
 file-name-all-completions
-file-name-base
 file-name-completion
 file-name-history--add
 file-name-non-special
