@@ -532,3 +532,15 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - Used `defs-search`, `nested-defun-read`, `nested-defun-replace`, and `nested-parens-check`. A whole-section replacement missed exact source text; the first restore introduced indentation-only changes, then a source-width-preserving `nested-defun-replace` restored the original with zero diff. No Anvil patch needed.
+
+
+## `count-lines` owner and profile correction
+
+- The initial profile and package edit targeted `packages/emacs-lib-core/src/files-standalone-buffer.el`, but runtime `symbol-function` inspection showed the active owner is the prelude byte-code `count-lines` with an existing native newline-scan branch. The package edit was reverted to zero diff. `par-count-lines-speed3` remains 8/8. No count-lines fix is counted.
+- Earlier setup profiles used `with-temp-buffer` only during setup, then measured after that buffer had exited; those counts describe the scratch buffer, not the named shapes. The corrected profiles keep a generated buffer current. A further profile still selected the prelude's line-motion fallback; no code change is based on those figures. Use a persistent buffer in `native-profile.py` setup for subsequent shape measurements.
+- `forward-line` already has the accepted adaptive native scan described in `docs/speed/cxspeed2.md` (4,096-newline, 100-lines-call 18,946.1→2,339.1 Ir/op, -87.7%). The earlier handoff sentence calling for a new single-line design was stale; no new forward-line fix is needed here.
+- The requested tier precheck initially found a pre-existing deletion of `nelisp--cc03-word-syntax-p`, removed by `e317ad976` when the case scan absorbed its work. Added the reason to `tier-allow.txt`; `tier-precheck.py origin/lane/cloud-base-r188d` now passes (18 callees checked).
+
+### anvil
+
+- `nested-defun-read` showed the package `count-lines` definition, but `symbol-function` against the baked runtime showed the active prelude owner. `nested-defun-replace` restored the package file to zero diff. `file-read`/`file-read-regexp` read the test and source; `file-append` added this correction. No Anvil patch written.
