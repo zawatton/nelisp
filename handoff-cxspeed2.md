@@ -514,3 +514,10 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - `defs-search`, `nested-defun-read`, `file-read`, and `file-read-regexp` were used. The row file has top-level expressions, so `nested-defun-read` correctly found no named test function; `file-read` supplied its corner cases. No tool patch needed.
+
+
+## `forward-line` design left open
+
+- GNU source is `src/cmds.c` `Fforward_line`; runtime owners are `forward-line`/`nelisp--forward-line-reference` and native `nl_gb_forward_line`. The smallest motivating case is a short buffer `"a\nb"`, point 1, `(forward-line 1)` → point 3 and return 0. Existing semantic direct checks matched 3/3. Census showed short ASCII 2.8x slower (0.0251s vs GNU 0.0091s per 200K calls), while long and multibyte scans were faster (0.8x/0.9x); current instruction profile on a short form is 1,057.5 Ir/op vs GNU 563.5.
+- Design needed: add a direct native single-line step that validates buffer/point/range once, finds the next newline with the existing gap-aware byte scan, writes the clamped point and shortfall, and declines all unsupported/error states. Expected cost is one native dispatch plus one newline scan and point write, removing the Lisp point/EOL/goto chain on the short path; preserve long/multibyte performance. Since the exact common path and output shape need a comparison row plus top-three profile before implementation, take the next function in this turn.
+- Next: `beginning-of-line`; no `forward-line` fix counted.
