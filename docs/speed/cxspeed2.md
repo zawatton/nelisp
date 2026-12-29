@@ -576,3 +576,9 @@ The prelude `nelisp-ov--put` is the active owner. Baseline repeated `face`=`bold
 ### `next-overlay-change` tree scan design
 
 On a persistent 200-character buffer with 100 overlapping overlays, repeated `next-overlay-change 50` cost 65,500.4 Ir/op. The top three were `nelisp-ov--next-boundary` 55,534, `nc_late_special_p` 3,456, and `bf_eq2` 2,756. The active tree walk locates the first interval by augmented max limit, then visits all intervals covering POS to find the minimum end boundary; this work is O(k) in active overlap count. GNU's census wall figure is 0.0002 s vs runtime 0.0044 s (22x); GNU Ir is unmeasured. A faster design needs interval-tree augmentation for minimum end among intervals covering a point, or another indexed boundary structure; expected query cost O(log n) rather than O(k), with O(log n) update maintenance. No code change is claimed.
+
+### `overlays-in` indexed result design
+
+For the same 100-overlay persistent setup, `overlays-in 50 51` measured 91,379.8 Ir/op; top three were `nelisp-ov--in` 47,047, `nreverse` 9,099, and `nc_boxed_subr_call` 7,448. The existing interval-tree scan prunes by subtree max limit, but visits all overlapping intervals and reverses its collected result to preserve tree order. The tail-builder experiment for `overlays-at` fell out of FXIR, so the required design is a compiler-supported reverse iterator or native ordered builder, with expected O(log n + k) traversal and O(k) output construction while preserving inclusive empty-overlay and end-of-buffer cases. GNU wall figure is 0.0008 s vs runtime 0.0126 s (15.8x); GNU Ir is unmeasured.
+
+The text-property public functions already use native-oriented prelude helpers: `text-property-any` delegates to `nelisp--w202-property-find`, and `next-single-property-change` uses a buffer-root scan in `nelisp--tp-forward-change`. Changes need to extend those helpers only for shapes they decline, while preserving fallback validation.
