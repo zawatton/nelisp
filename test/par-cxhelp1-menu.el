@@ -2,11 +2,6 @@
 
 (require 'cl-lib)
 
-(when (fboundp 'nelisp--write-stdout-bytes)
-  (load-file (expand-file-name "../packages/emacs-lib-core/src/nemacs-loadup.el"
-                               (file-name-directory load-file-name)))
-  (nemacs-loadup--ensure-global-menu-items))
-
 (let ((items 0) (missing nil) (seen (make-hash-table :test 'eq)))
   (cl-labels ((walk (x)
                (when (and (consp x) (not (gethash x seen)))
