@@ -582,3 +582,8 @@ Correction: the 8-byte mask WIP mismatch count was exactly 38/68 output cases in
 ### anvil
 
 - `defs-search`, `nested-defun-read`, and `file-replace-string` found/tested the actual `insert-and-inherit` owner and made the temporary guard. `nested-parens-check` was invoked with an unsupported `name` field once; rerun with only `file` passed. No Anvil patch written.
+
+## `subst-char-in-region` design recorded
+
+- Read GNU `src/editfns.c` and the actual prelude owner via Anvil. Current implementation copies the full region, loops with Lisp `aref`/`aset`, then copies/reinserts. A persistent 4,096-byte matched ASCII pair profile emitted 108,227,457.6 Ir/op (top rows runner/call dispatch and primitive runner); this profile magnitude conflicts with old wall-time table, so it needs reproduction before use as a baseline. GNU scans/mutates the buffer in place. New direct native entry expected O(region bytes), one scan, no region-sized allocation, with modified/tick/hooks only on first match. Undo/property/error semantics need design and regression rows. No code change or gain claimed; moving to next measured function.
+- Anvil: `defs-search` and `nested-defun-read` found/read runtime owner; GNU source inspected at `src/editfns.c`. No tool failure or patch.
