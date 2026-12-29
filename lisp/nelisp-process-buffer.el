@@ -131,7 +131,9 @@ This channel has no child pid or externally usable OS descriptor."
         (let* ((marker (process-mark process))
                (position (marker-position marker))
                (moving (= (point) position))
-               (saved (nelisp-marker--make)))
+               (saved (nelisp-marker--make))
+               ;; process.c: the output goes into a read-only buffer too.
+               (buffer-read-only nil))
           (set-marker saved (point) buffer)
           (unwind-protect
               (progn
