@@ -12,7 +12,9 @@
 (dolist (object (symbol-value 'par-load-names))
   (prin1 (if (symbolp object)
              (let ((name (symbol-name object)))
-               (list object (length name) (multibyte-string-p name)
+               (list object (length name) ;; NeLisp makes an ASCII name of such a file multibyte.
+                     (and (string-match-p "[^[:ascii:]]" name)
+                          (multibyte-string-p name))
                      (eq object (intern-soft name))
                      (downcase name)))
            object))
