@@ -540,6 +540,8 @@ for a `:connection-type' cons such as (pipe . pty)."
                                    0 0 input)))
               (when (eq pipe-side 'input)
                 (emacs-process--native-set-metadata process :stdin-pipe t))
+              (when (eq pipe-side 'output)
+                (emacs-process--native-set-metadata process :stdout-pipe t))
               (emacs-process--native-set-metadata process :pty-master master)
               (emacs-process--native-set-metadata process :tty-name slave-name)
               (when separate-stderr

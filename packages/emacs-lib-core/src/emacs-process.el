@@ -436,6 +436,7 @@ ENCODE, if non-nil, turns each program argument into the bytes the child gets."
          (pty-master (and process (emacs-process--native-metadata process :pty-master)))
          (tty-name (and process (emacs-process--native-metadata process :tty-name)))
          (stdin-pipe (and process (emacs-process--native-metadata process :stdin-pipe)))
+         (stdout-pipe (and process (emacs-process--native-metadata process :stdout-pipe)))
          (nonblocking-output (and process (emacs-process--native-metadata
                                            process :nonblocking-output)))
          (adaptive-mode (and (boundp 'process-adaptive-read-buffering)
@@ -459,6 +460,7 @@ ENCODE, if non-nil, turns each program argument into the bytes the child gets."
              :pty-master pty-master
              :tty-name tty-name
              :stdin-pipe stdin-pipe
+             :stdout-pipe stdout-pipe
              :nonblocking-output nonblocking-output
              :stderr-fd stderr-fd
              :win-stderr win-stderr

@@ -1,0 +1,5 @@
+(pty pts pts pts pts (error "Unknown stream" other))
+(pipe nil nil nil nil (error "Unknown stream" other))
+(pty-stderr pts pts pts nil (error "Unknown stream" other))
+(mixed pts nil pts pts (error "Unknown stream" other))
+(mixed-in pts pts nil nil (error "Unknown stream" other))

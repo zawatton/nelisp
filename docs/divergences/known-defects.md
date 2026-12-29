@@ -148,12 +148,6 @@ belongs in the native closure capture (lisp/nelisp-cc-sf-lambda.el).
 
 `(vectorp (make-char-table 'x))` is t; GNU Emacs answers nil. A char-table needs an object type of its own.
 
-### pty-process-tty-name
-
-`process-tty-name` of a process made with `:connection-type 'pty` is nil; GNU Emacs answers the terminal's name. The spawn primitive does not return it.
-
-Cause: `emacs-process-posix-spawn-pty` stores `:tty-name`, but the active runtime primitive `process-tty-name` does not consult NeLisp process metadata; the Lisp fallback in `emacs-cc-process-2.el` is guarded by `fboundp` and cannot replace it. GNU `Fprocess_tty_name` in `src/process.c` reads the PTY field from its process record. Proposed design: update the runtime primitive bridge to read `:tty-name` for NeLisp process vectors, preserving stream validation and pipe-side behavior; do not wrap the primitive in a Lisp closure.
-
 ### subr-is-a-cons
 
 A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t and its `car` is the symbol `builtin`, where GNU Emacs has an opaque subr object. GNU code that asks `(consp def)` before `subrp` takes the wrong branch; `describe-function` calls `car` "a builtin" instead of "a primitive-function".
