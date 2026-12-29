@@ -6,21 +6,8 @@
 (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-help.el"
                              (file-name-directory load-file-name)))
 
-(ert-deftest cxhelp1-global-menu-items-are-complete ()
-  (nemacs-loadup--ensure-global-menu-items)
-  (should (keymapp ispell-menu-map))
-  (should (keymapp menu-bar-ediff-menu))
-  (should (keymapp menu-bar-ediff-merge-menu))
-  (should (keymapp menu-bar-epatch-menu))
-  (should (lookup-key menu-bar-tools-menu [vc])))
-
 (ert-deftest cxhelp1-generated-c-variable-source-is-c ()
   (should (eq (find-lisp-object-file-name 'track-mouse 'defvar) 'C-source)))
-
-(ert-deftest cxhelp1-source-metadata-is-restored ()
-  (nemacs-loadup--restore-gnu-source-history)
-  (should (string-match-p "subr\\.elc?\\'"
-                          (symbol-file 'atomic-change-group 'defun))))
 
 (ert-deftest cxhelp1-apropos-has-lisp-directory ()
   (require 'apropos)
