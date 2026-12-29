@@ -34,6 +34,7 @@ mingw=$(command -v x86_64-w64-mingw32-gcc) &&
 # Definitions of the tree which live in the image: an older image lacks them.
 printf ';; -*- lexical-binding: t; -*-\n' > "$work/tree.el"
 for d in packages/emacs-lib-core/src/emacs-command-loop.el:emacs-command-loop--now \
+         packages/emacs-lib-core/src/emacs-cc-pipe-process-1.el:emacs-cc-pipe-process-1--core-call \
          scripts/nelisp-stdlib-prelude.el:nelisp--hash-without-helper \
          scripts/nelisp-stdlib-prelude.el:secure-hash; do
   "${EMACS:-emacs}" -Q --batch --eval "(with-temp-buffer
@@ -45,7 +46,9 @@ for name; do
   { printf '(dolist (d (directory-files "Z:%s/packages" t))\n' "$root"
     printf '  (let ((src (expand-file-name "src" d)))\n'
     printf '    (when (file-directory-p src) (add-to-list (quote load-path) src))))\n'
-    for f in nelisp-process-adapter/src/nelisp-process-adapter emacs-lib-core/src/emacs-tls-ffi; do
+    # The modules to load over the image; loading the adapter a second time breaks
+    # the cancel rows, so set NELISP_ROW_LOAD for those (or use a fresh image).
+    for f in ${NELISP_ROW_LOAD-nelisp-process-adapter/src/nelisp-process-adapter emacs-lib-core/src/emacs-tls-ffi}; do
       printf '(load "Z:%s/packages/%s.el" nil t)\n' "$root" "$f"
     done
     printf '(load "Z:%s/tree.el" nil t)\n' "$work"
