@@ -27,7 +27,8 @@
 ;; Standalone only: guarded on the substrate primitive and on `makunbound'
 ;; being absent, so a host Emacs (which has the real C primitive) is
 ;; untouched.
-(when (fboundp 'nelisp--env-globals-op)
+(when (and (fboundp 'nelisp--env-globals-op)
+           (not (fboundp 'makunbound)))
 
   (defun makunbound (symbol)
     "Make SYMBOL's variable value be void.  Return SYMBOL.
@@ -45,9 +46,7 @@ consults), giving a real, observable unbind."
   (defvar emacs-parity-makunbound--orig-boundp (symbol-function 'boundp))
   (defvar emacs-parity-makunbound--cleared (make-hash-table :test 'eq))
   (defun makunbound (symbol)
-    "Make SYMBOL void and notify its variable watchers first."
-    (when (fboundp 'emacs-parity-misc--notify)
-      (emacs-parity-misc--notify symbol nil 'makunbound nil))
+    "Make SYMBOL's variable value be void.  Return SYMBOL."
     (nelisp--env-globals-op 'clear-value symbol)
     (puthash symbol t emacs-parity-makunbound--cleared)
     symbol)
