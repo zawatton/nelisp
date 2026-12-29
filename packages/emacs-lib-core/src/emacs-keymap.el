@@ -1276,8 +1276,8 @@ stickiness at POINT; narrowing is ignored."
       (widen)
       ;; A buffer with no overlay and no text property has no such keymap.
       (when (and (<= (point-min) point (point-max))
-                 (or (not (fboundp 'nelisp-buffer-overlays))
-                     (nelisp-buffer-overlays nelisp--current-buffer)
+                 (or (overlays-at (point-min))
+                     (< (next-overlay-change (point-min)) (point-max))
                      default-text-properties
                      (text-properties-at (point-min))
                      (next-property-change (point-min))))

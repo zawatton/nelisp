@@ -13055,9 +13055,8 @@ jumps use the sparse line index so folded regions do not need a full scan."
          (or (and (bound-and-true-p mark-active) (mark t))
              (text-properties-at (point-min))
              (next-property-change (point-min))
-             (if (fboundp 'nelisp-buffer-overlays)
-                 (nelisp-buffer-overlays nelisp--current-buffer)
-               (car (overlay-lists)))))))
+             (overlays-at (point-min))
+             (< (next-overlay-change (point-min)) (point-max))))))
 
 (defun emacs-redisplay--extend-rows (entries buffer width)
   "Fill each row of ENTRIES whose newline has an extending face to WIDTH."
