@@ -660,17 +660,21 @@ current case table; Turkish downcases `I' differently."
       found
     (let (;; (SPELLING . RESULT), so that no spelling is looked up twice.
           (tried (list (cons key found)))
-          (folds nil) (spaced nil) (ascii t) (i (length key)) done)
+          (folds nil) (spaced nil) (ascii t) (plain t) (i (length key)) done)
       (while (> i 0)
         (setq i (1- i))
         (let ((item (aref key i)))
           (when (symbolp item)
             (let ((name (symbol-name item)))
               (when (string-search " " name) (setq spaced t))
-              (unless (= (string-bytes name) (length name)) (setq ascii nil))))))
+              (unless (= (string-bytes name) (length name)) (setq ascii nil))
+              (when (and plain (not (string= name (downcase name))))
+                (setq plain nil))))))
       ;; For ASCII names both foldings are `downcase' under the usual table.
-      (setq folds (if (and ascii (eq (downcase ?I) ?i)) '(downcase)
-                    '(emacs-keymap-builtins--lower-menu-name downcase)))
+      ;; Lower-case names without spaces have no other spelling at all.
+      (setq folds (cond ((not (and ascii (eq (downcase ?I) ?i)))
+                         '(emacs-keymap-builtins--lower-menu-name downcase))
+                        ((or spaced (not plain)) '(downcase))))
       (while (and folds (not done))
         (let* ((candidate (emacs-keymap-builtins--menu-key-symbols
                            key (pop folds)))

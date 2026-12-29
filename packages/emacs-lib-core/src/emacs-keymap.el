@@ -1305,9 +1305,14 @@ than one look at the plists on both sides of POINT."
         (and (nelisp-buffer-overlays buffer)
              (emacs-keymap--overlay-map-p
               (overlays-in (max 1 (1- point)) (min (point-max) (1+ point)))))
-        (emacs-keymap--plist-map-p (text-properties-at point))
-        (and (> point 1)
-             (emacs-keymap--plist-map-p (text-properties-at (1- point)))))))
+        ;; Not `text-properties-at': a plist handed out turns off the
+        ;; quick answers about fields and syntax for the buffer.
+        (let ((root (nelisp-buffer-text-properties buffer)))
+          (and root
+               (or (emacs-keymap--plist-map-p
+                    (nelisp--tp-plist-at (1- point) root))
+                   (emacs-keymap--plist-map-p
+                    (nelisp--tp-plist-at (- point 2) root))))))))
 
 (defun emacs-keymap--property-map (point property)
   "Return the keymap in PROPERTY of the buffer text or overlays at POINT.

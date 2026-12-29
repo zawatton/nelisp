@@ -13053,7 +13053,11 @@ jumps use the sparse line index so folded regions do not need a full scan."
   (and (bufferp buffer)
        (with-current-buffer buffer
          (or (and (bound-and-true-p mark-active) (mark t))
-             (text-properties-at (point-min))
+             ;; Not `text-properties-at': a plist handed out turns off the
+             ;; quick answers about fields and syntax for the buffer.
+             (nelisp--tp-plist-at
+              (1- (point-min))
+              (nelisp-buffer-text-properties nelisp--current-buffer))
              (next-property-change (point-min))
              (overlays-at (point-min))
              (< (next-overlay-change (point-min)) (point-max))))))
