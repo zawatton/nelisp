@@ -71986,7 +71986,8 @@ correctly."
     ;; layer -- `(load ...)' from `--eval' does not share it (`bf_load_
     ;; readable' sizes its own pool from the real file length) and reads
     ;; the same file correctly past this bound; only entry points that copy
-    ;; through `fbuf' (`--eval', `--load', the bare FILE argument) do.
+    ;; through `fbuf' (`--eval', `--load', the bare FILE argument) do.  Of
+    ;; these only `--eval' and `--load' still refuse.
     (defun nl_cli_read_cap_hit_p (n)
       (>= n ,nelisp-standalone--reader-read-cap))
     (defun nl_cli_stash_source_too_large (what)
@@ -72000,6 +72001,21 @@ correctly."
          (bf_sig_copy32 sig-val what)
          (nl_exit_signal_w sig-tag sig-val)
          -1)))
+    ;; The bare FILE argument does not refuse such a file: when `fbuf' fills,
+    ;; it reads the file again into a growable buffer, as `load' does, so
+    ;; smaller programs pay nothing.  Return 1 with the text in SRC, else 0.
+    (defun nl_cli_read_whole_file (path_ptr src)
+      (let* ((fd (nl_os_open_read path_ptr))
+             (buf (if (< fd 0) 0
+                    (alloc-bytes ,(* 2 nelisp-standalone--reader-read-cap) 1))))
+        (if (= buf 0)
+            (seq (if (< fd 0) 0 (nl_os_close_handle fd)) 0)
+          (let* ((word (nl_bi_rf_read_loop_w
+                        fd buf 0 ,(* 2 nelisp-standalone--reader-read-cap) 0)))
+            (seq (nl_os_close_handle fd)
+                 (if (< word 0)
+                     0
+                   (seq (nl_abi_word_to_rc word src) 1)))))))
     (defun nl_cli_load_source (path_ptr fbuf src)
       (let* ((n (nl_os_read_file_cpath
                  path_ptr fbuf
@@ -73718,18 +73734,12 @@ correctly."
                          ;; (3edc5b180).
                          (sexp-write-str-lit src "(signal 'file-missing (list \"Cannot open load file\" \"No such file or directory\" (car nelisp-standalone-argv)))")
                        (if (= (nl_cli_read_cap_hit_p n) 1)
-	                           ;; Read exactly the buffer's max -- see
-	                           ;; `nl_cli_stash_source_too_large' above.  Same
-	                           ;; stray-close-paren trick as the file-missing
-	                           ;; branch above: stash the condition, then hand
-	                           ;; the reader something that fails so it reports
-	                           ;; the ALREADY-stashed diagnostic.
-	                           (let* ((path-str (alloc-bytes 32 8)))
-	                             (seq
-	                              (nl_alloc_str path (nl_cstr_len path) path-str)
-	                              (nl_cli_stash_source_too_large path-str)
-	                              (sexp-write-str-lit src ")")))
-	                         (nl_alloc_str fbuf n src))))))))))))
+                           ;; `fbuf' is full, so FILE may be longer: read
+                           ;; all of it instead of running a cut program.
+                           (if (= (nl_cli_read_whole_file path src) 1)
+                               0
+                             (sexp-write-str-lit src "(signal 'nelisp-file-too-large (list (car nelisp-standalone-argv)))"))
+                         (nl_alloc_str fbuf n src))))))))))))
            ;; --- reader path (M8): read+eval EVERY top-level form, keep the last
            ;; value.  parse_one advances the shared cursor; it returns 1 per form
            ;; and != 1 (e.g. -1 at EOF) when no more forms remain.
@@ -84444,9 +84454,6 @@ so the check has to run there, which means loading the assembler as source."
         (progn
           (with-temp-file tmp
             (insert (nelisp-standalone--prelude-source-with-list-accessors))
-            ;; The reader cuts a program file at 4 MiB (known-defects.md,
-            ;; program-file-4mib-limit); the comments are not needed here.
-            (flush-lines "^[ \t]*;" (point-min) (point-max))
             (goto-char (point-max))
             (insert-file-contents
              (expand-file-name "lisp/nelisp-asm-arm64.el" root))
@@ -85785,10 +85792,54 @@ reject good input is caught here too."
                         (error "%s: stdout mismatch (len=%d, want depth %d)"
                                label (length out) deep-ok-depth)))))
                 (ignore-errors (delete-file stderr-file)))))
+          (nelisp-standalone--reader-program-file-smoke)
           (message "[standalone-reader] malformed-input smoke PASS"))
       (mapc #'nelisp-standalone--reader-malformed-input-smoke--rm
             (list garbage-file unterm-file ok-file deep-ok-file
                   deep-bad-file huge-file missing-load missing-flat)))))
+
+(defun nelisp-standalone--reader-program-file-smoke ()
+  "Check that a program file given on the command line is read whole.
+The reader's fixed source buffer holds `nelisp-standalone--reader-read-cap'
+bytes; a longer FILE used to be cut there."
+  (let* ((cap nelisp-standalone--reader-read-cap)
+         (file (make-temp-file "nelisp-program-file-" nil ".el"))
+         (head "(princ (length \"")
+         ;; The exit status is the last value, so end with an integer.
+         (tail "\"))\n(princ \" END\")\n0\n"))
+    (unwind-protect
+        (progn
+          (dolist (size (list (1- cap) cap (1+ cap) (* 10 1024 1024)))
+            (let ((pad (- size (length head) (length tail))))
+              (with-temp-file file
+                (insert head (make-string pad ?a) tail))
+              (with-temp-buffer
+                (let ((rc (call-process nelisp-standalone--reader-out nil t nil
+                                        file))
+                      (want (format "%d END" pad)))
+                  (unless (and (eql rc 0) (equal (buffer-string) want))
+                    (error "program file of %d bytes: exit=%S output=%S (want %S)"
+                           size rc
+                           (substring (buffer-string)
+                                      0 (min 300 (buffer-size)))
+                           want))))))
+          (with-temp-file file)
+          (with-temp-buffer
+            (let ((rc (call-process nelisp-standalone--reader-out nil t nil file)))
+              (unless (and (eql rc 0) (= (buffer-size) 0))
+                (error "empty program file: exit=%S output=%S"
+                       rc (buffer-string)))))
+          (set-file-modes file 0)
+          ;; A privileged user can read it anyway; nothing to check then.
+          (unless (file-readable-p file)
+            (with-temp-buffer
+              (let ((rc (call-process nelisp-standalone--reader-out nil t nil
+                                      file)))
+                (when (or (eql rc 0) (= (buffer-size) 0))
+                  (error "unreadable program file: exit=%S output=%S"
+                         rc (buffer-string))))))
+          (message "[standalone-reader] program-file smoke PASS"))
+      (nelisp-standalone--reader-malformed-input-smoke--rm file))))
 
 (defun nelisp-standalone--reader-form-location-smoke ()
   "Doc 180 Phase 1: against-the-bug proof that the uncaught-error printer
