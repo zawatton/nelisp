@@ -237,19 +237,6 @@ KIND is either `function' or `variable'."
         doc
       "Not documented.")))
 
-(defun emacs-help--normalize-bootstrap-symbol-file (original symbol &rest arguments)
-  "Resolve virtual bootstrap paths returned by ORIGINAL for SYMBOL."
-  (let ((file (apply original symbol arguments)))
-    (if (and (stringp file)
-             (string-match "nemacs-bootstrap\\.el\\.bytecode/\\(.+\\)\\'" file))
-        (let* ((relative (match-string 1 file))
-               (library (file-name-sans-extension
-                         (file-name-nondirectory relative))))
-          (or (locate-library library) file))
-      file)))
-
-(advice-add 'symbol-file :around #'emacs-help--normalize-bootstrap-symbol-file)
-
 (defconst emacs-help--gnu-source-file-map
   '(
     (default defface "faces.el")

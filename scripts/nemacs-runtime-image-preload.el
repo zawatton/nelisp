@@ -67,7 +67,7 @@ the other scripts' case pairs; here they are there already."
       (setq ascii-case-table down))))
 
 (defun nemacs-runtime-image--record-library-paths (repo-root)
-  "Record libraries replayed from the bytecode cache under their vendor paths.
+  "Record libraries replayed from the bytecode cache under their source paths.
 GNU's `load-history' names the library on `load-path'; `require-with-check'
 and `symbol-file' compare against that name, not a build cache."
   (dolist (history (list load-history
@@ -75,10 +75,14 @@ and `symbol-file' compare against that name, not a build cache."
     (dolist (entry history)
       (let ((file (car entry)))
         (when (and (stringp file)
-                   (string-match "\\.el\\.bytecode/vendor/" file))
-          (let ((installed (concat repo-root "/vendor/"
-                                   (substring file (match-end 0)))))
-            (when (file-exists-p installed)
+                   (string-match "\\.el\\.bytecode/" file))
+          (let* ((relative (substring file (match-end 0)))
+                 (installed (concat repo-root "/" relative)))
+            (unless (file-exists-p installed)
+              (setq installed (locate-library
+                               (file-name-sans-extension
+                                (file-name-nondirectory relative)))))
+            (when installed
               (setcar entry installed))))))))
 
 (defvar lisp-directory)
