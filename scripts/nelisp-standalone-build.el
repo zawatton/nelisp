@@ -74134,7 +74134,26 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                    "save-match-data" "with-demoted-errors" "prog1" "prog2"
                    "save-excursion" "save-restriction" "save-current-buffer"
                    "condition-case" "unwind-protect" "with-suppressed-warnings"
-                   "let*" "while" "and" "or" "declare" "function")))
+                   "let*" "while" "and" "or" "declare" "function"
+                   ;; backquote, subr, pcase
+                   "`" "letrec" "dlet" "named-let" "while-let" "pcase-lambda"
+                   "pcase-setq" "pcase-dolist" "with-temp-file"
+                   "with-temp-message" "with-output-to-string" "with-local-quit"
+                   "with-no-warnings" "with-syntax-table" "with-case-table"
+                   "with-mutex" "with-selected-window" "with-selected-frame"
+                   "with-silent-modifications" "while-no-input" "track-mouse"
+                   "save-window-excursion" "save-selected-window"
+                   "save-mark-and-excursion" "delay-mode-hooks"
+                   "with-file-modes" "with-environment-variables"
+                   "condition-case-unless-debug" "combine-change-calls"
+                   ;; cl-lib (not cl-block or cl-return-from)
+                   "cl-loop" "cl-do" "cl-do*" "cl-dolist" "cl-dotimes"
+                   "cl-destructuring-bind" "cl-multiple-value-bind"
+                   "cl-multiple-value-setq" "cl-letf" "cl-letf*" "cl-flet"
+                   "cl-flet*" "cl-labels" "cl-the" "cl-pushnew" "cl-assert"
+                   "cl-check-type" "cl-psetq" "cl-psetf" "cl-remf"
+                   "cl-rotatef" "cl-shiftf" "cl-callf" "cl-callf2" "cl-ecase"
+                   "cl-typecase" "cl-etypecase")))
           1 0))
     (defun nl_clx_build_symbol_filter_w (lambda-args roots)
       (if (= (nl_val_tag lambda-args) 7)
