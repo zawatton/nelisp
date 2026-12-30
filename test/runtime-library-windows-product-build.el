@@ -17,7 +17,8 @@
        (source (expand-file-name "runtime-library-product-app.el"
                                  (file-name-directory load-file-name)))
        (exports '("lib2-add" "lib2-echo" "lib2-fault" "lib2-throw" "lib2-collect"
-                  "lib2-exit" "lib2-log" "lib2-get" "lib2-set")))
+                  "lib2-exit" "lib2-log" "lib2-get" "lib2-set"
+                  "lib3-open-windows" "lib3-list" "lib3-sum" "lib3-eat")))
   (unwind-protect
       (progn
         (with-temp-file init

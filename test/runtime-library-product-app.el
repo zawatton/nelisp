@@ -29,3 +29,9 @@
 (defun lib3-eat ()
   (let (keep)
     (while t (setq keep (cons (make-string 65536 ?a) keep)))))
+;; Windows: a socket and a child process with its pipes, left open.
+(defun lib3-open-windows (program)
+  (setq lib3-keep
+        (list (nelisp-socket-listen "127.0.0.1" 0)
+              (make-process :name "lib3" :command (list program "--sleep"))))
+  1)
