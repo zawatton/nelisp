@@ -483,7 +483,7 @@
     ;; The status of both pops decides: 0 answers the WORD, anything else
     ;; fails (0).  Arity 4 (even).
     (defun nl_ali_finish_ret (rc w _p3 _p4)
-      (if (= rc 0) w 0))
+      (if (= rc 0) w (vw-exit)))
 
     ;; Pop main frame unconditionally (extern-call FIRST ✓).  BODY-RC is
     ;; 0 for a body that produced W, 1 for a failure (W is then 0).
@@ -525,7 +525,7 @@
     ;; EVAL-W is dead then.
     ;; Arity 6 (even).
     (defun nl_ali_body_step (eval-w state-slot env _pad cap-flag root-mark)
-      (if (= eval-w 0)
+      (if (= eval-w (vw-exit))
           (seq
            (nl_root_release env root-mark)
            (nl_ali_finish 1 env 0 cap-flag 0 0))
@@ -595,12 +595,12 @@
            (if (= cap-flag 0) (nelisp_frame_scope_mark (+ env 32)) 0)
            (nl_ali_body body-list env 0 cap-flag 0 0))
         (if (= cap-flag 0)
-            0
+            (vw-exit)
           (seq
            (nl_ali_done
             (extern-call nl_env_pop_frame env)
             1 0 0)
-           0))))
+           (vw-exit)))))
 
     ;; Push frame + bind formals in one extern-call (extern-call FIRST ✓).
     ;; nl_push_and_bind: pushes frame, binds formals, pops on bind failure.
@@ -619,7 +619,7 @@
           (seq
            (nelisp_frame_scope_mark (+ env 32))
            (nl_ali_push_frame formals body-list args-list env 0 1))
-        0))
+        (vw-exit)))
 
     ;; 1 when CAPTURED pushes no frame: nil, or exactly `(t)' (a closure
     ;; that captured nothing).  Reads WORDs only.  Arity 2 (even).
@@ -644,7 +644,7 @@
              (if (or (= tag 4) (= tag 16) (= tag 7))
                  (setq eligible 0)
                (seq (setq value word) (setq cursor (nl_cons_cdr_word cursor))))))
-         (if (and (= eligible 1) (= (sexp-tag cursor) 0)) value 2))))
+         (if (and (= eligible 1) (= (sexp-tag cursor) 0)) value (vw-decline)))))
 
     ;; Public entry, word form.
     ;; captured:  *const Sexp — Nil or captured alist.
@@ -661,8 +661,8 @@
               (if (and (= (sexp-tag formals) 0)
                        (if (= args-list 0) 1 (= (sexp-tag args-list) 0))
                        (= (nl_ali_cap_none captured 0) 1))
-                  (nl_ali_literal_body_w body-list 0) 2)))
-       (if (/= literal 2) literal
+                  (nl_ali_literal_body_w body-list 0) (vw-decline))))
+       (if (/= literal (vw-decline)) literal
         (if (= (nl_ali_cap_none captured 0) 1)
           ;; No captured env: skip push_captured, cap-flag=0.
           (nl_ali_push_frame formals body-list args-list env 0 0)

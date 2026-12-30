@@ -22,7 +22,7 @@
       ;; collect. Discard its result on the word ABI without a scratch view.
       (let* ((w 3))
         (seq
-         (while (if (= w 0) 0 (= (sexp-tag cleanup) 7))
+         (while (if (= w (vw-exit)) 0 (= (sexp-tag cleanup) 7))
            (let* ((form (nl_cons_car_word cleanup)))
              (seq
               (setq cleanup (nl_cons_cdr_word cleanup))
@@ -41,7 +41,7 @@
         (if (= saved 0)
             (seq (nl_root_release env mark) (wf_bytecode_root_exhausted))
           (seq
-           (if (= (nl_sf_uw_cleanup_w cleanup env cursor 1) 0) 0
+           (if (= (nl_sf_uw_cleanup_w cleanup env cursor 1) (vw-exit)) 0
              (seq (nl_exit_restore saved)
                   (ptr-write-u64 268435472 0 flag)))
            (nl_root_release env mark)
@@ -51,11 +51,11 @@
       (let* ((w (nelisp_eval_call_w (nl_cons_car_word args) env 0))
              (cleanup (nl_cons_cdr_word args)))
         (if (= (sexp-tag cleanup) 0) w
-          (if (= w 0)
-              (seq (nl_sf_uw_cleanup_pending_w cleanup env (+ vslot 8)) 0)
+          (if (= w (vw-exit))
+              (seq (nl_sf_uw_cleanup_pending_w cleanup env (+ vslot 8)) (vw-exit))
             (seq
              (ptr-write-u64 vslot 0 w)
-             (if (= (nl_sf_uw_cleanup_w cleanup env (+ vslot 8) 0) 0) 0
+             (if (= (nl_sf_uw_cleanup_w cleanup env (+ vslot 8) 0) (vw-exit)) (vw-exit)
                (ptr-read-u64 vslot 0)))))))
 
     (defun nl_sf_unwind_protect_w (args env _pad _pad1)

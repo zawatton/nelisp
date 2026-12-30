@@ -13,6 +13,108 @@ def families(form):
 
 
 class WordForms(unittest.TestCase):
+    def test_word_status_and_raw_status_are_distinguished(self):
+        cases = (
+            ("(= (nl_env_lookup_val_w w p 0) 2)", "status-compare"),
+            ("(let ((x (nl_sym_find_value_w p w 0))) (= x 0))", "status-compare"),
+            ("(if (nl_env_lookup_val_w w p 0) 1 0)", "status-truth"),
+            ("(nl_abi_lookup_to_rc 2 p)", "status-argument"),
+            ("(let ((x (if p (nl_env_lookup_val_w w p 0) 2))) x)", "status-branch"),
+        )
+        for form, family in cases:
+            with self.subTest(form=form):
+                self.assertIn(family, families(form))
+        self.assertNotIn("status-compare", families("(= (nl_env_lookup_val_s w p 0) 2)"))
+        self.assertNotIn("status-compare", families("(= (nl_env_lookup_val_w w p 0) (vw-decline))"))
+        source = "(defconst unit '(seq (defun nl_env_lookup_val_w (w p o) (if p w 2))))"
+        self.assertIn("status-return", [row[2] for row in TOOL["scan"](source)])
+        source = ("(defconst unit '(seq (defun nl_env_lookup_val_w (w p o) "
+                  "(let ((result 2)) (seq (while p (setq result 0)) result)))))")
+        found = [row[2] for row in TOOL["scan"](source)]
+        self.assertIn("status-init", found)
+        self.assertIn("status-assignment", found)
+        template = ("(let ((form `(let* ((outw (frame-alloc-or-heap 8 :word)) "
+                    "(rc ,fallback)) (if (= rc 0) (ptr-read-u64 outw 0) "
+                    "(if (= rc 1) 0 2))))) form)")
+        self.assertEqual([row[2] for row in TOOL["scan"](template)].count("status-template"), 2)
+        special_gate = "(defun gen () `(if (= ,check 1) ,arm 0))"
+        self.assertIn("status-template", [row[2] for row in TOOL["scan"](special_gate)])
+        self.assertNotIn("status-template", [row[2] for row in TOOL["scan"](
+            special_gate.replace("0)", "(vw-exit))"))])
+        self.assertIn("status-return", [row[2] for row in TOOL["scan"](
+            "(defconst unit '(seq (defun nl_n3_special_cell_w (p) (if p p 2))))")])
+        definer = ("(defun nelisp-standalone--abi-definer-word (form) "
+                   "(cond ((eql x 2) 2) ((numberp x) (if (= x 0) 3 0)) "
+                   "(t `(if (= ,call 0) 0 name-word))))")
+        self.assertEqual([row[2] for row in TOOL["scan"](definer)].count("status-template"), 4)
+        optional = ("(defconst unit '(seq (defun nl_aot_funcall_subr_w (p) "
+                    "(let ((leaf (if p p 0))) (if (/= leaf 0) leaf (vw-decline))))))")
+        self.assertNotIn("status-init", [row[2] for row in TOOL["scan"](optional)])
+        self.assertNotIn("status-branch", families(
+            "(seq (if p (nl_env_lookup_val_w w p 0) 0) 1)"))
+        self.assertIn("status-compare", families(
+            "(let ((x (vw-nil))) (seq (while p (setq x (nelisp_eval_call_w w p 0))) (= x 0)))"))
+        self.assertNotIn("status-compare", families(
+            "(let ((x (vw-nil))) (seq (setq x (nelisp_eval_call_w w p 0)) (setq x 4) (= x 0)))"))
+        formal = "(defconst unit '(seq (defun nl_sf_while_form_done (w body env pad) (if (= w 0) 1 0))))"
+        self.assertIn("status-compare", [row[2] for row in TOOL["scan"](formal)])
+        self.assertIn("status-argument", families(
+            "(nl_n4_finish_w (if (= rc 0) (ptr-read-u64 p 0) 0) env 0 frame)"))
+        template_local = ("(let ((form `(let* ((word (m5_fx_apply_w rec args env 0))) "
+                          "(if (= word 2) ,ordinary word)))) form)")
+        self.assertIn("status-template", [row[2] for row in TOOL["scan"](template_local)])
+        self.assertIn("status-compare", families(
+            "(let ((x (cond (p (wf_rem_w w 0)) (t (if p (vw-t) (vw-nil)))))) (= x 0))"))
+        shadowed = ("(if p (let ((x (wf_rem_w w 0))) (= x 0)) "
+                    "(let ((x (nl_env_lookup_val_s w p 0))) (= x 0)))")
+        self.assertEqual(families(shadowed).count("status-compare"), 1)
+        self.assertIn("status-compare", families(
+            "(let ((x 0)) (seq (setq x (nelisp_eval_call_w w p 0)) (= x 0)))"))
+
+    def test_mixed_argument_word_and_raw_fast_probe(self):
+        for name in ("m5_fx_eval_forms", "m5_fx_eval_forms_gen"):
+            source = ("(defconst unit '(seq (defun " + name + " (w p) "
+                      "(let ((ew (if p w (nelisp_eval_call_w w p 0)))) "
+                      "(if (= ew 0) 1 0)))))")
+            self.assertIn("status-compare", [row[2] for row in TOOL["scan"](source)])
+        self.assertIn("status-compare", families(
+            "(let ((x (wf_mapc_length_w w))) (= x 0))"))
+        self.assertIn("status-compare", families(
+            "(let ((x (wf_memq_walk_w w p 0))) (= x 0))"))
+        self.assertNotIn("status-compare", families(
+            "(let ((x (bf_fboundp_value_w w p))) (= x 0))"))
+
+    def test_regexp_dispatch_template(self):
+        source = "'(if (= (nl_rx_overflowed 0) 1) 0 7)"
+        self.assertIn("status-template", [row[2] for row in TOOL["scan"](source)])
+        self.assertNotIn("status-template", [row[2] for row in TOOL["scan"](
+            "'(if (= (nl_rx_overflowed 0) 1) 1 0)")])
+
+    def test_argframe_decline_templates(self):
+        predicate = "((and (eq (car form) 'nl_argframe_list_only) (consp (cdr form)) (null (cddr form))) "
+        indexed = ("(defun nelisp-argframe--lower-indexed (form mode) (cond "
+                   + predicate + "(if mode `(if (= ,mode 0) ,form 2) 2))))")
+        lw = ("(defun nelisp-argframe--lw (form) (cond "
+              + predicate + "(cons 'val 2))))")
+        self.assertEqual([row[2] for row in TOOL["scan"](indexed)].count("status-template"), 2)
+        self.assertEqual([row[2] for row in TOOL["scan"](lw)].count("status-template"), 1)
+
+    def test_raw_buffer_protocol_boundary(self):
+        for name in ("nl_fl_w", "nl_fl_edit_w"):
+            source = ("(defconst unit '(seq (defun " + name + " (p) "
+                      "(let ((answer (nl_fl_run p))) "
+                      "(if (/= answer 2) answer (nl_apply_function_w p p p 0))))))")
+            self.assertIn("status-boundary", [row[2] for row in TOOL["scan"](source)])
+            source = source.replace("answer (nl_apply_function_w", "(if (= answer 0) (vw-exit) answer) (nl_apply_function_w")
+            self.assertNotIn("status-boundary", [row[2] for row in TOOL["scan"](source)])
+
+    def test_thread_raw_startup_boundary(self):
+        source = ("(defconst unit '(seq (defun bf_thread_spawn_w (p) "
+                  "(let ((answer 0)) (seq (setq answer (nl_thread_spawn_start p)) answer)))))")
+        self.assertIn("status-init", [row[2] for row in TOOL["scan"](source)])
+        source = source.replace("p)) answer", "p)) (if (= answer 0) (vw-exit) answer)")
+        self.assertNotIn("status-init", [row[2] for row in TOOL["scan"](source)])
+
     def test_direct_uses_are_found(self):
         for form, family in (("(= (logand w 7) 2)", "test"), ("(/= (logand w 7) 6)", "test"),
                              ("(= (logand w 3) 1)", "test"), ("(ptr-read-u64 w -2)", "off"),

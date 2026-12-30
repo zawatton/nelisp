@@ -128,7 +128,7 @@
                       (seq (setq sb (nl_root_reserve_checked env))
                            (if (< tb 2) (nl_symbol_name_immediate env tb sb) (nl_symbol_name_value env b sb)))
                     (seq (bf_wrong_type_stringp (wf_word_view b)) (setq ok 0))) 0)
-              (setq r (if (= ok 0) 0
+              (setq r (if (= ok 0) (vw-exit)
                         (if (< (if (= mode 3) (m5_sort_string_order sa sb) (m5_sort_string_order sb sa)) 0) (vw-t) (vw-nil))))
               (nl_root_release env mark))))
           ((or (= mode 1) (= mode 2))
@@ -137,7 +137,7 @@
                     env mode 0)))
           ((= mode 5)
            (let* ((order (m5_sort_value_order a b 0 env)))
-             (if (/= order 2) (setq r (if (= order 3) 0 (if (< order 0) (vw-t) (vw-nil)))) 0)))
+             (if (/= order 2) (setq r (if (= order 3) (vw-exit) (if (< order 0) (vw-t) (vw-nil)))) 0)))
           (t 0))
          (if (/= r -1) r
            (seq (ptr-write-u64 callargs 0 a) (ptr-write-u64 callargs 8 b)

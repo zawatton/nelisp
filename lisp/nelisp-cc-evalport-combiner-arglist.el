@@ -17,9 +17,9 @@
         (if (= n 0) 3
           (let* ((mark (nl_root_mark env)) (base (nl_root_frame env (+ n 1))))
             (if (= base 0)
-                (seq (nl_root_release env mark) (wf_bytecode_root_exhausted) 0)
+                (seq (nl_root_release env mark) (wf_bytecode_root_exhausted) (vw-exit))
               (let* ((w (if (= (m5_fx_eval_forms args env base n) 0)
-                            (m5_fx_slot_list base n) 0)))
+                            (m5_fx_slot_list base n) (vw-exit))))
                 (seq (nl_root_release env mark) w)))))))
     (defun nl_eval_arg_list_walk_w (args env _pad)
       (nl_eval_arg_list_w args env 0))

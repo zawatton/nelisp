@@ -120,10 +120,10 @@
                     (setq ea (m5_fx_string_bound (m5_fx_string_arg args argw argc 2) la 1))
                     (setq sb (m5_fx_string_bound (m5_fx_string_arg args argw argc 4) lb 0))
                     (setq eb (m5_fx_string_bound (m5_fx_string_arg args argw argc 5) lb 1))) 0)
-               (if (or (< sa 0) (or (< sb 0) (or (< ea sa) (or (< eb sb) (or (> ea la) (> eb lb)))))) 2
+               (if (or (< sa 0) (or (< sb 0) (or (< ea sa) (or (< eb sb) (or (> ea la) (> eb lb)))))) (vw-decline)
                  ;; Case folding belongs to the current Lisp case table,
                  ;; including user changes to ASCII mappings.
-                 (if (/= (nl_val_tag fold) 0) 2
+                 (if (/= (nl_val_tag fold) 0) (vw-decline)
                    (if (= mode 2) (if (= (m5_streq a b) 1) (vw-t) (vw-nil))
                      (if (and (= mode 4) (> la lb)) 3
                        (let* ((r (if (= mode 0) (m5_string_order_words a b)
@@ -133,7 +133,7 @@
                          (if (= mode 3) (if (= r 0) 7 (vw-fixnum-shl r))
                            (if (= mode 4) (if (= r 0) (vw-t) (vw-nil))
                              (if (< r 0) (vw-t) (vw-nil)))))))))))
-          2))))
+          (vw-decline)))))
   "WORD-only compiler lowering for canonical string comparison definitions.")
 
 (provide 'nelisp-cc-string-compare)

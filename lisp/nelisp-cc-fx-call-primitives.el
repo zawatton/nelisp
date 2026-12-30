@@ -88,7 +88,7 @@
         (let* ((r (if (= called 0)
                       (if (= roots 0) (ptr-read-u64 (ptr-read-u64 state 112) 16)
                         (ptr-read-u64 roots 24))
-                    (if (= called 1) 0
+                    (if (= called 1) (vw-exit)
                       (m5_sort_before a b (ptr-read-u64 state 8) (ptr-read-u64 state 0)
                                       env (ptr-read-u64 state 24)))))
                (live (ptr-read-u64 state 72)))
@@ -212,7 +212,7 @@
         (seq
          (when (> (ptr-read-u64 state 128) 0) (setq left (- left 1)))
          (ptr-write-u64 state 160 left)
-         (when (/= r 0)
+         (when (/= r (vw-exit))
            (when (or (< left 0) (= (nl_sort_leaf_arm state) 0)) (ptr-write-u64 state 0 0)))
          r)))
     (defun nl_sort_leaf_order (state a b)
@@ -222,7 +222,7 @@
            (setq r (if (/= op 0) (nl_sort_leaf_binary op a b) (nl_sort_leaf_run state a b))))
          (if (= r 0)
              (let* ((v (nl_sort_leaf_call state a b)))
-               (if (= v 0) -1 (if (= (nl_val_tag v) 0) 0 1)))
+               (if (= v (vw-exit)) -1 (if (= (nl_val_tag v) 0) 0 1)))
            (seq (ptr-write-u64 state 128 (- left 1)) (if (= r 3) 0 1))))))
 
     (defun nl_sort_run_order (state a b)
@@ -245,7 +245,7 @@
          ((and (= mode 5) (vw-is string a) (vw-is string b))
           (if (< (m5_sort_string_order a b) 0) 1 0))
          (t (let* ((r (nl_sort_compare_callback state a b)))
-              (if (= r 0) -1 (if (= (nl_val_tag r) 0) 0 1)))))))
+              (if (= r (vw-exit)) -1 (if (= (nl_val_tag r) 0) 0 1)))))))
 
     (defun nl_sort_run_copy (to from count stride td fd)
       (seq
@@ -621,7 +621,7 @@
                               (seq
                                (ptr-write-u64 ca 0 v)
                                (let* ((word (m5_sort_call key ca 1 env)))
-                                 (if (= word 0) (setq ok 0) (ptr-write-u64 keys (* i 8) word)))))
+                                 (if (= word (vw-exit)) (setq ok 0) (ptr-write-u64 keys (* i 8) word)))))
                             (setq i (+ i 1))))))
                      (when (/= live 0) (wf_dirty_fx_vector live)))
                    (when (= ok 1)
@@ -1872,7 +1872,7 @@
                    (nl_apply_function_w
                     (nl_vector_slot_word sg 14)
                     (wf_bytecode_w_cons2 from (wf_bytecode_w_cons2 from (vw-nil))) env 0))))
-        (if (= rc 0) 0
+        (if (= rc (vw-exit)) 0
           (let* ((sg (ptr-read-u64 roots 0))
                  (gate (nl_vector_slot_word sg 0))
                  (buffer (ptr-read-u64 roots 8))
@@ -1888,7 +1888,7 @@
                 (nl_si_hooked_after env out roots at dirty)
               (if (= (nl_apply_function_w (nl_vector_slot_word (ptr-read-u64 roots 0) 16)
                                           (wf_bytecode_w_cons2 (vw-fixnum-shl c) (vw-nil)) env 0)
-                     0)
+                     (vw-exit))
                   0 7))))))
     (defun nl_si_hooked_after (env out roots at dirty)
       (let* ((sg (ptr-read-u64 roots 0))
@@ -1898,7 +1898,7 @@
                     (wf_bytecode_w_cons2
                      at (wf_bytecode_w_cons2 (+ at 4) (wf_bytecode_w_cons2 1 (vw-nil))))
                     env 0))))
-        (if (= rc 0) 0
+        (if (= rc (vw-exit)) 0
           (let* ((b (nl_gb_record (ptr-read-u64 roots 8))))
             (seq (if (= b 0) 0 (nl_si_mark env (ptr-read-u64 roots 0) out b at dirty))
                  7)))))
@@ -6487,7 +6487,7 @@
         (seq
          (nl_sym_view_into symbol slot)
          (let* ((function-word (nl_lookup_fn_autoload_w (+ env 0) (+ env 64) slot 0)))
-           (if (and (/= function-word 0) (/= function-word 2))
+           (if (and (/= function-word (vw-exit)) (/= function-word (vw-decline)))
                (nl_apply_function_w function-word args env 0)
              (nl_abi_fail (nl_cons_stash_void_function env slot) 0))))))
     ;; Apply the Lisp function of cached symbol I to ARGS.
@@ -8345,7 +8345,7 @@
     ;; 0 signalled, 1 go on, 2 stop.
     (defun nl_hk_call (env roots fn mode)
       (let* ((r (nl_apply_function_w fn (ptr-read-u64 roots 16) env 0)))
-        (if (= r 0) 0
+        (if (= r (vw-exit)) 0
           (if (= mode 1) (if (= r 3) 1 (seq (ptr-write-u64 roots 32 r) 2))
             (if (= mode 2) (if (= r 3) (seq (ptr-write-u64 roots 32 3) 2) 1)
               1)))))
@@ -8353,7 +8353,7 @@
       (let* ((v (nl_apply_function_w (nl_vector_slot_word owners 15)
                                      (wf_bytecode_w_cons2 (ptr-read-u64 roots 24) (vw-nil)) env 0))
              (rc 1))
-        (if (= v 0) 0
+        (if (= v (vw-exit)) 0
           (if (= v 3) 1
             (seq
              (ptr-write-u64 roots 8 v)
@@ -8815,7 +8815,7 @@
                                (seq (nl_la_symbols 0)
                                     (if (= (nl_la_fold_ok env (nl_la_value env 3)) 0) 0
                                       (nl_sk_case_table env))))))
-               (if (or (= syntax 0) (= casetbl 0) (= casetbl 2)
+               (if (or (= syntax 0) (or (= casetbl 0) (= casetbl (vw-exit))) (= casetbl (vw-decline))
                        (and (/= (logand mask (logior 8 16)) 0) (= casetbl 3)))
                    -3
                  (let* ((r (vw-addr vectorlike b))
@@ -9352,7 +9352,7 @@
       (let* ((sym_slot (alloc-bytes (vw-slot) 8)))
         (seq (nl_alloc_symbol buf len sym_slot)
              (let* ((function-word (nl_lookup_fn_autoload_w (+ env 0) (+ env 64) sym_slot 0)))
-               (if (and (/= function-word 0) (/= function-word 2))
+               (if (and (/= function-word (vw-exit)) (/= function-word (vw-decline)))
                    (nl_apply_function_w function-word args env 0)
                  (nl_abi_fail (nl_cons_stash_void_function env sym_slot) 0))))))
     (defun nl_buf_slow_w (id args env)
@@ -9505,7 +9505,7 @@
                                          0)
                                        (nl_fl_hooked id st env b (vw-addr vectorlike b) out args (m5_list_len args 0))
                                      (nl_fl_run id st env b (vw-addr vectorlike b) out args (m5_list_len args 0))))))))))
-            (if (/= answer 2) answer
+            (if (/= answer 2) (if (= answer 0) (vw-exit) answer)
               (nl_apply_function_w (nl_vector_slot_word st (+ 24 id)) args env 0))))))
     (defun nl_fl_w (args env id)
       (let* ((st (nl_fl_state env)))
@@ -9524,7 +9524,7 @@
                                          (> (ptr-read-u64 out 8) (ptr-read-u64 out 24)))
                                      2
                                    (nl_fl_run id st env b (vw-addr vectorlike b) out args (m5_list_len args 0)))))))))
-            (if (/= answer 2) answer
+            (if (/= answer 2) (if (= answer 0) (vw-exit) answer)
               (nl_apply_function_w (nl_vector_slot_word st (+ 24 id)) args env 0))))))
     (defun nl_fl_arg (args argc i) (if (< i argc) (wf_arg_word args i) 3))
     ;; insdel.c signal_before_change and signal_after_change around one `insert' (7, 8, 9),
@@ -9688,7 +9688,7 @@
                      (answer (nl_fl_w (ptr-read-u64 roots 56) env id)))
                 (seq
                  (extern-call wf_bytecode_unbind (+ env 32) binds)
-                 (if (= answer 0) 0
+                 (if (= answer (vw-exit)) 0
                    (if (= (nl_fl_after kind env out from to roots) 0) 0 answer))))))))))
     ;; The after notifications of the change which started at FROM.
     (defun nl_fl_after (kind env out from to roots)
@@ -9716,7 +9716,7 @@
                  (ptr-write-u64 roots 56 (nl_ec_cons beg (ptr-read-u64 roots 56)))
                  (if (= (nl_apply_function_w (nl_vector_slot_word st 49)
                                              (ptr-read-u64 roots 56) env 0)
-                        0)
+                        (vw-exit))
                      0 1))))))))
     (defun nl_fl_run (id st env b r out args argc)
       (cond
@@ -11257,8 +11257,8 @@
                                    0)
                                0)
                              (let* ((v (nelisp_env_lookup_function_w (+ env 0) (+ env 64) a 0)))
-                               (if (= v 2) 3
-                                 (if (= v 0) -1
+                               (if (= v (vw-decline)) 3
+                                 (if (= v (vw-exit)) -1
                                    (if (= (bf_fboundp_cell_p v) 0) 3 v))))
                            -1)))
                       (t -1)))
@@ -11428,11 +11428,11 @@
               ;; before the name lookup and the primitive-name compares below.
               (let* ((sst (if (= ws 0) -3
                             (m5_fx_call_subr_any env fn (+ stk (shl (- sp argc) 3)) argc resw)))
-                     (def (if (/= sst -3) 2
-                            (if (= ws 0) 2
+                     (def (if (/= sst -3) (vw-decline)
+                            (if (= ws 0) (vw-decline)
                               (nelisp_env_lookup_function_w (+ env 0) (+ env 64) fn 0)))))
                 (if (/= sst -3) sst
-                (if (= def 2) -3
+                (if (= def (vw-decline)) -3
                   (seq (ptr-write-u64 ws 0 def)
                        (let* ((st (m5_fx_primitive def stk sp argc resw env ws)))
                          (if (/= st -3) st
