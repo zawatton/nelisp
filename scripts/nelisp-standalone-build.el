@@ -52077,7 +52077,7 @@ GNU extract_float: a fixnum, float or bignum argument; with FLOAT-ONLY (the
   ;; so it is the WORD itself.
   (let ((test (if float-only '(= (sexp-tag arg) 3) '(= (nl_math_ok arg) 1)))
         (fail (if float-only '(bf_wrong_type_floatp arg) '(bf_wrong_type_numberp arg))))
-    (if (nelisp-standalone--reader-ffi-live-p)
+    (if (nelisp-standalone--math-live-p)
         `(:word let* ((argc (m5_list_len args 0)))
              (if (/= argc 1)
                  (nl_abi_fail (bf_wrong_number_of_args name_ptr argc) 0)
@@ -52097,7 +52097,7 @@ GNU extract_float: a fixnum, float or bignum argument; with FLOAT-ONLY (the
 (defun nelisp-standalone--math-log-arm ()
   "Native `log' (floatfns.c Flog): BASE 10.0 -> log10, 2.0 -> log2, else
 log(x)/log(base)."
-  (if (nelisp-standalone--reader-ffi-live-p)
+  (if (nelisp-standalone--math-live-p)
       '(:word let* ((argc (m5_list_len args 0)))
          (if (or (< argc 1) (> argc 2))
              (nl_abi_fail (bf_wrong_number_of_args name_ptr argc) 0)
@@ -52132,7 +52132,7 @@ log(x)/log(base)."
 
 (defun nelisp-standalone--math-atan-arm ()
   "Native `atan' (floatfns.c Fatan): one argument -> atan, two -> atan2(Y, X)."
-  (if (nelisp-standalone--reader-ffi-live-p)
+  (if (nelisp-standalone--math-live-p)
       '(:word let* ((argc (m5_list_len args 0)))
          (if (or (< argc 1) (> argc 2))
              (nl_abi_fail (bf_wrong_number_of_args name_ptr argc) 0)
@@ -52159,7 +52159,7 @@ log(x)/log(base)."
   "Native `nelisp--pow': pow(double, double) after GNU's CHECK_NUMBER of both.
 The prelude `expt' calls it for everything except an integer base with a
 natural-number exponent (GNU expt_integer, exact, kept in Lisp over bignum `*')."
-  (if (nelisp-standalone--reader-ffi-live-p)
+  (if (nelisp-standalone--math-live-p)
       '(:word let* ((argc (m5_list_len args 0)))
          (if (/= argc 2)
              (nl_abi_fail (bf_wrong_number_of_args name_ptr argc) 0)
@@ -52624,6 +52624,12 @@ A FUNCTION, not a defconst: the env must be read at BUILD time, because a
 defconst reading `getenv' is evaluated at byte-COMPILE time and would bake the
 static answer into the .elc (breaking the dynamic build that loads it)."
   (and (getenv "NELISP_READER_DYNAMIC") t))
+
+(defun nelisp-standalone--math-live-p ()
+  "Non-nil where the float builtins can call libm.
+macOS always can: libm is part of libSystem, which the reader imports."
+  (or (nelisp-standalone--reader-ffi-live-p)
+      (eq (nelisp-standalone-arena-rewrite-target) 'macos-aarch64)))
 
 (defun nelisp-standalone--reader-ffi-live-p ()
   "Non-nil where the real `nl-ffi-call' dispatcher can link.
@@ -58942,7 +58948,8 @@ so that a misspelt helper is an error here and not at the start on a Mac."
   (nelisp-mach-o-image-link
    out units
    :imports (mapcar (lambda (name) (list :name name))
-                    (nelisp-darwin-libsystem-imports)))
+                    (append (nelisp-darwin-libsystem-imports)
+                            nelisp-darwin-libsystem-math-functions)))
   (set-file-modes out #o755))
 
 (defun nelisp-standalone--linux-aarch64-start-unit ()
@@ -63934,6 +63941,11 @@ never run past the buffer."
          ,@(nelisp-standalone--byte-write-forms name-buf "<prelude>")
          (nl_eval_source_all ,src ,cursor ,result ,pool ,out ,ctx ,builtin-sym 0
                               ,name-buf ,(length (encode-coding-string "<prelude>" 'utf-8 t)))
+         ;; The prelude defines the nil-returning JIT dispatch fallback, which
+         ;; `wf_bytecode_note_jit_install' counts as a runtime hook.  With the
+         ;; bit set every Bcall leaves the byte loop and records no backtrace
+         ;; frame.  Only an installation after boot counts.
+         (ptr-write-u64 ,ctx 112 (logand (ptr-read-u64 ,ctx 112) -5))
          (ptr-write-u64 268436216 0 1)
          ;; Doc 235: source boot is complete once the prelude has run; there is
          ;; no separate reinit step, so both records are taken here (write-once,
