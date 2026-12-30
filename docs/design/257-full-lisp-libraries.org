@@ -352,6 +352,21 @@ releases what Lisp opened, unmaps tracked arena and intern mappings and resets
 private BSS. The startup source files are embedded and evaluated; packaging
 arbitrary application data files as in step b remains pending.
 
+*** Editor image on Windows
+
+The two Windows products also build and pass the whole acceptance script with
+=nemacs-win32.dump= of the packaged editor embedded (106 MB; DLL 180 MB, 734
+static fields). The image needs the units of the exact executable which baked
+it. Those embed the absolute build path, =git describe= and the name (a content
+hash) of the compiled =byte-opt= artifact, which differed between two builds of
+the same revision. The inputs used here were captured at the package's build
+path, the artifact name was replaced by the package's, and the relinked reader
+is then byte-identical to the packaged =nelisp.exe=. A release build should
+keep its capture instead. No editor command was run and
+=nemacs-runtime-dump-reinit= is not called. Under Wine on CPUs 4, 5, 20 and 21
+(load about 21), three runs: first create 136 to 161 ms, second 159 to 173 ms,
++122 MB private memory per runtime over 360 MB with both DLLs loaded.
+
 *** Object handles
 
 A result which is not an integer, float or string is returned as an object
@@ -447,8 +462,7 @@ destroys.  Wine keeps a DLL whose sections are not page aligned in the file in
 private memory, so the baseline says little about Windows.  The stock reader
 is 74.3 MB and its image 33.2 MB.
 
-Not done on Windows: a run on real Windows; an editor-sized image (the tested
-one holds the prelude only, see below); mapping the image; unwind tables (a host exception cannot be propagated through a call into the
+Not done on Windows: a run on real Windows; mapping the image; unwind tables (a host exception cannot be propagated through a call into the
 library, and a crash in the library ends the host, as on Linux);
 =TerminateProcess=
 is not redirected (no use against the host was looked for).
