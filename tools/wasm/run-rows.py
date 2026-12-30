@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Compare test/NAME.el in the wasm runtime with test/NAME.gnu.
 
-usage: run-rows.py MODULE.wasm test/NAME.el... [--dump IMAGE] [--jobs N] [--table FILE]
+usage: run-rows.py MODULE.wasm [test/NAME.el...] [--dump IMAGE] [--jobs N] [--table FILE]
+                   [--expect FILE]
+
+With --expect the tests are those FILE lists (a table written by --table), and
+the exit status is 1 unless each one still has the listed result and number of
+matching rows.
 
 With --dump the tests run like tools/ai/selfgate/run-par-dump-rows.py runs
 them in the native binary: on the editor runtime image.
@@ -16,7 +21,8 @@ import time
 
 p = argparse.ArgumentParser()
 p.add_argument('module', type=Path)
-p.add_argument('tests', nargs='+', type=Path)
+p.add_argument('tests', nargs='*', type=Path)
+p.add_argument('--expect', type=Path, help='run the tests of this table and compare')
 p.add_argument('--dump', type=Path, help='cold image written by this module')
 p.add_argument('--jobs', type=int, default=4)
 p.add_argument('--timeout', type=int, default=180)
@@ -26,6 +32,14 @@ a = p.parse_args()
 root = Path(__file__).resolve().parents[2]
 host = root / 'tools' / 'wasm' / 'nelisp-node.mjs'
 module = a.module.resolve()
+expect = {}
+if a.expect:
+    for line in a.expect.read_text().splitlines():
+        name, result, rows = line.split('\t')[:3]
+        expect[name] = (result, rows)
+    a.tests = a.tests or [root / 'test' / (name + '.el') for name in expect]
+if not a.tests:
+    p.error('no tests')
 
 
 def run(test):
@@ -79,3 +93,13 @@ print(f'TESTS={len(results)} MATCH={sum(r[1] for r in results)} '
       f'ROWS={sum(r[3] for r in results)}/{sum(r[4] for r in results)}')
 if a.table:
     a.table.write_text(''.join(f'{r[0]}\t{"ok" if r[1] else "fail"}\t{r[3]}/{r[4]}\t{r[6]}\n' for r in results))
+if a.expect:
+    changed = 0
+    for name, ok, _, same, total, _, cause in results:
+        got = ('ok' if ok else 'fail', f'{same}/{total}')
+        if expect.get(name) != got:
+            changed += 1
+            want = ' '.join(expect.get(name, ('not listed',)))
+            print(f'CHANGED {name}: {" ".join(got)}, expected {want} {cause}')
+    print(f'GATE-COUNT checked={len(results)} findings={changed}')
+    raise SystemExit(1 if changed else 0)
