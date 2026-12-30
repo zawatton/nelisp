@@ -790,6 +790,10 @@ threads, signals, FFI or native code.
   Lisp fallback, because the native ones are x87 instructions; some
   results differ by one unit in the last place (=(cos 1.0)=, =(tan 1.0)=).
 - No native compiler, =.eln= loading, subprocesses, SQLite or =load-average=.
+- The host sets =NELISP_NO_PROCESSES=; =call-process=, =make-process= and
+  what goes through them then signal =file-missing= "Processes are not
+  available on this host".  Sockets answer =file-error= "Function not
+  implemented".
 - =--eval= on the plain module has no editor functions; load the image.
 - Integers, floats, strings and errors otherwise behave as natively,
   including the differences in 8.6 that are shared runtime code.

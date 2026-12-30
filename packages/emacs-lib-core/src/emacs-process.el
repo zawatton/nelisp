@@ -2480,6 +2480,8 @@ unchanged.  Otherwise build a `call-process' invocation manually."
     (funcall (indirect-function 'shell-command-to-string) command))
    (t
     (let ((shell (emacs-process-shell-invocation command)))
+      (when (fboundp 'nelisp--check-processes)
+        (nelisp--check-processes (car shell)))
       (cdr (emacs-process-capture-output (car shell) (cdr shell)))))))
 
 

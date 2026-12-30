@@ -529,7 +529,8 @@ export function createHost(options = {}) {
   // The kernel's view of a new process: argc, argv, environment, auxv.
   const processBlock = () => {
     const args = options.args || ['nelisp'];
-    const env = Object.entries(options.env || {}).map(([k, v]) => k + '=' + v);
+    // The runtime asks this variable whether it can start processes.
+    const env = Object.entries({ ...options.env, NELISP_NO_PROCESSES: '1' }).map(([k, v]) => k + '=' + v);
     const strings = [...args, ...env].map((s) => encoder.encode(s + '\0'));
     const words = 1 + args.length + 1 + env.length + 1 + 4;
     const p = grab(words * 8 + strings.reduce((n, s) => n + s.length, 0));

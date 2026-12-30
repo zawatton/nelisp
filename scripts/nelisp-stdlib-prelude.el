@@ -22764,6 +22764,7 @@ remote, otherwise search locally."
                                 (cdr command)))))
       (unless command
         (signal 'wrong-type-argument (list 'listp command)))
+      (nelisp--check-processes (car command))
       (if (fboundp 'nelisp-process-start)
           (let ((proc (apply #'nelisp-process-start
                              (let ((prefix (nelisp--env-spawn-prefix)))
@@ -22849,9 +22850,18 @@ A negative STATUS is minus a signal number; answer its strsignal text."
                    (stringp (cadr destination)))))
       (or (null destination) (eq destination t) (bufferp destination)
           (stringp destination))))
-  (defun call-process (program &optional infile destination display &rest args)
+  (defun nelisp--check-processes (program)
+  "Signal when the host of this runtime cannot start processes.
+The WebAssembly host sets NELISP_NO_PROCESSES."
+  (when (getenv "NELISP_NO_PROCESSES")
+    (signal 'file-missing (list "Searching for program"
+                              "Processes are not available on this host"
+                              program))))
+
+(defun call-process (program &optional infile destination display &rest args)
     ;; GNU callproc.c: PROGRAM is searched with openp in `exec-path'; a miss
     ;; signals `file-missing' instead of running and answering 127.
+    (nelisp--check-processes program)
     (let* ((resolved (or (executable-find program)
                          (signal 'file-missing
                                  (list "Searching for program"
