@@ -42,5 +42,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-print(f'http://localhost:{a.port}/')
-http.server.ThreadingHTTPServer(('127.0.0.1', a.port), Handler).serve_forever()
+server = http.server.ThreadingHTTPServer(('127.0.0.1', a.port), Handler)
+print(f'http://localhost:{server.server_address[1]}/', flush=True)  # --port 0 picks one
+server.serve_forever()

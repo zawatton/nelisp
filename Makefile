@@ -253,6 +253,12 @@ wasm-runtime-gate:
 	python3 tools/wasm/run-rows.py build/wasm/nelisp.wasm --dump build/wasm/nemacs-runtime.dump \
 		--jobs $(WASM_GATE_JOBS) --expect tools/wasm/rows.expected
 
+# The page in a headless Firefox (no browser starts under `ulimit -v', so a
+# control group caps its memory).
+.PHONY: wasm-page-test
+wasm-page-test:
+	systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 node tools/wasm/page-test.mjs
+
 # Doc 192 §8: programs in the wasm Lisp subset print what GNU prints.
 wasm-lisp-smoke:
 	$(EMACS) --batch -Q -L lisp -L src -L test --eval '(setq load-prefer-newer t)' \
