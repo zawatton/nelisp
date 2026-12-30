@@ -23,7 +23,12 @@ export const disk = {
     return { mode: Number(st.mode), size: Number(st.size), mtime: st.mtimeNs, uid: Number(st.uid), gid: Number(st.gid) };
   },
   list(p) { try { return fs.readdirSync(p); } catch { return []; } },
-  read(p) { return new Uint8Array(fs.readFileSync(p)); },
+  // A view of the buffer, not a second copy of it.
+  read(p) { const b = fs.readFileSync(p); return new Uint8Array(b.buffer, b.byteOffset, b.byteLength); },
+  readInto(p, into, position) {
+    const fd = fs.openSync(p, 'r');
+    try { return fs.readSync(fd, into, 0, into.length, position); } finally { fs.closeSync(fd); }
+  },
   readlink(p) { return fs.readlinkSync(p); },
 };
 

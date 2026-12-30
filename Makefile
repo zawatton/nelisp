@@ -253,9 +253,11 @@ wasm-runtime-gate:
 	python3 tools/wasm/run-rows.py build/wasm/nelisp.wasm --dump build/wasm/nemacs-runtime.dump \
 		--jobs $(WASM_GATE_JOBS) --expect tools/wasm/rows.expected
 
-# The page in a headless Firefox (no browser starts under `ulimit -v', so a
-# control group caps its memory).
-.PHONY: wasm-page-test
+# The demo page's files compressed, and the page in a headless Firefox (no
+# browser starts under `ulimit -v', so a control group caps its memory).
+.PHONY: wasm-page-compress wasm-page-test
+wasm-page-compress:
+	node tools/wasm/compress.mjs build/wasm/nelisp.wasm build/wasm/nemacs-runtime.dump
 wasm-page-test:
 	systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 node tools/wasm/page-test.mjs
 

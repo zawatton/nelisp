@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Serve the demo page of the wasm runtime: serve.py [--port N] [--build DIR].
 
+A file with a .br or .gz sibling not older than it is sent compressed
+(`make wasm-page-compress` writes them).
+
 The page needs cross-origin isolation (for SharedArrayBuffer), hence the two
 headers.  Only the files the page uses are served.
 """
@@ -32,8 +35,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path is None or not path.is_file():
             self.send_error(404)
             return
-        data = path.read_bytes()
+        accepted = self.headers.get('Accept-Encoding', '')
+        sent, encoding = path, None
+        for name, suffix in (('br', '.br'), ('gzip', '.gz')):
+            packed = path.with_name(path.name + suffix)
+            if name in accepted and packed.is_file() and packed.stat().st_mtime >= path.stat().st_mtime:
+                sent, encoding = packed, name
+                break
+        data = sent.read_bytes()
         self.send_response(200)
+        if encoding:
+            self.send_header('Content-Encoding', encoding)
         self.send_header('Content-Type', TYPES.get(path.suffix, 'application/octet-stream'))
         self.send_header('Content-Length', str(len(data)))
         self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
