@@ -25,6 +25,10 @@ cc=${CC:-$HOME/.local/bin/x86_64-w64-mingw32-gcc}
 "$cc" -O2 -Wall -Wextra -Werror -Wno-array-bounds -I"$output" "$root/test/runtime-library-windows-product.c" \
     -L"$output" -lproduct_a -lproduct_b -o "$output/product-test.exe"
 timeout 300 wine "$output/product-test.exe"
+timeout 600 wine "$output/product-test.exe" --resources
+timeout 300 wine "$output/product-test.exe" --objects
+# Memory runs out: the address space of this process is 3 GiB.
+(ulimit -v 3145728; timeout 600 wine "$output/product-test.exe" --memory)
 
 # A damaged image digest is rejected without ending the host.
 mkdir -p "$output/corrupt"
