@@ -256,8 +256,65 @@ opens its own file once more and reads 64 bytes to look for the marker.
 
 * Step c: a library with the complete runtime
 
-This section makes the plan above concrete. Nothing of it is implemented.
-It follows the six owner decisions.
+This section makes the plan above concrete. It follows the six owner decisions.
+
+** Implementation status (lane lib2)
+
+The Linux link-unit preparation is available in =lisp/nelisp-runtime-library.el=.
+It combines native units with section-relative addresses, retains their
+relocations and resolves the same strong and weak definitions as executable
+linking. PC32 and PLT32 addends are converted from the static link unit
+end-of-field convention back to the ELF field-origin convention. Only the requested product exports remain global. The existing ELF
+writer already emits =R_X86_64_RELATIVE= for internal data pointers. Its
+new optional =:nodelete= flag sets =DF_1_NODELETE= alongside =DF_1_NOW=.
+The =nelisp-library-runtime-write-linux= packager accepts prepared native units
+including the product accessor and stages the =.so.1= (with matching SONAME),
+=.so= link, =.a=, ABI header and relocatable =.pc= metadata. The =nelisp-library-runtime-abi-unit= generator compiles the versioned C
+accessor and pointer table from supplied native entry names. The packaging
+ERT calls that accessor and the relocated test-only create/destroy entries
+from C through both the shared library and static archive.
+
+The C fixture =test/runtime-library-private-link.c= builds and exercises two
+small products via the =nelisp-library/runtime-private-link= ERT case. Each
+has the same private function, pointer table and BSS symbol. Their counters
+are independent when linked statically and when loaded as two shared libraries.
+Closing and reopening the pinned ELF library preserves its counter. This checks
+link isolation and the relative relocation, before any Lisp runtime is booted.
+
+A subsequent dynamic reader-unit capture succeeded with 8,873 units and 77
+imports. With the corrected addends, two diagnostic products containing those
+complete native units linked as both ELF shared libraries and static archives.
+A C host reached a small compiled probe in each product and read and wrote
+its private =nl_arena_base= cell independently. The test allocated no Lisp
+runtime. It establishes link-level isolation of the complete native unit set.
+
+A second diagnostic linked a stock executable from the same units, stamped
+its build digest and baked a matching editor image. Both diagnostic libraries
+carried that verified digest. In one host, =nl_arena_init= and
+=nl_cold_load_arena= succeeded in each product, with arena bases
+=0x200000000000= and =0x7f52cde00000=. The second product therefore used the
+relocation path at a different base. A mismatched image returned failure to
+its host, with the existing stderr diagnostic.
+
+A further diagnostic initialized evaluator contexts in both products. It
+passed arithmetic, independent values of the same Lisp variable (11 and 22),
+a signalled error and a subsequent successful call. Explicit GC in the first
+product crashed. The captured fault address =0x429de28= is exactly the stock
+executable's =nl_empty_vector= symbol, and the fault PC is inside a reader-GC
+piece of the shared library. =nl_fa_field_kind= currently permits pointers
+into the static executable image to stay unrelocated, because an executable
+has a fixed load address. The library image needs a representation and
+relocation for these Lisp-visible static objects before GC or general calls
+can be supported. Arena/intern relocation alone leaves such pointers invalid.
+
+The full-runtime product entry and lifecycle are still pending. In particular,
+there is no Lisp application-to-runtime build command yet, and no proof of
+host-safe exit or allocation failure, owner-thread checks, root handles,
+UTF-8 conversion, private teardown, or host OS ownership. The initial reader-unit capture timed out after 600 seconds;
+the longer retry produced the units above. A separate editor image bake from
+the existing executable succeeded on retry, and its standalone forced-relocate
+request with a GC and arithmetic assertion passed. The Windows DLL and release
+measurements also remain pending.
 
 ** Interface
 
