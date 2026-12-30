@@ -31,6 +31,96 @@
           '("nl_bi_portable_process_syscall" "bf_fork_spawn_w"))
   "Reader functions which the library redirects for resource tracking.")
 
+(defconst nelisp-library-runtime-resources--foreign
+  '("posix_spawn" "posix_spawnp" "waitpid" "wait4" "close" "open" "socket" "pipe"
+    "pipe2" "dup" "accept" "accept4" "posix_openpt" "epoll_create1" "socketpair" "fork")
+  "C functions which Lisp can reach with `dlsym' and which the library records.
+The order gives the slots of the table of real addresses.")
+
+(defun nelisp-library-runtime-resources-rename-imports (units)
+  "Redirect the `dlsym' references of copied UNITS to the library."
+  (dolist (unit units units)
+    (plist-put unit :relocs
+               (mapcar (lambda (reloc)
+                         (if (equal (plist-get reloc :symbol) "dlsym")
+                             (plist-put (copy-sequence reloc) :symbol "nl_library_dlsym")
+                           reloc))
+                       (plist-get unit :relocs)))))
+
+(defun nelisp-library-runtime-resources--foreign-forms ()
+  "Return the forms behind `dlsym': wrappers with the C calling convention."
+  (let* ((names nelisp-library-runtime-resources--foreign)
+         (slot (lambda (text) (* 8 (cl-position text names :test #'equal))))
+         (wrapper (lambda (text) (intern (concat "nl_library_ffi_" text))))
+         (label (lambda (i) (intern (format "nl_library_ffi_name_%d" i))))
+         (real (lambda (text)
+                 `(heap-read-u64 (data-addr nl_library_ffi_real) ,(funcall slot text))))
+         (note (lambda (text args)
+                 `(defun ,(funcall wrapper text) ,args
+                    (nl_library_fd_note
+                     (nl_library_int32 (call-ptr ,(funcall real text) ,@args))))))
+         (spawn (lambda (text)
+                  `(defun ,(funcall wrapper text) (pidp path actions attributes argv envp)
+                     (let ((rc (nl_library_int32
+                                (call-ptr ,(funcall real text) pidp path actions attributes
+                                          argv envp))))
+                       (seq (if (and (= rc 0) (/= pidp 0))
+                                (nl_library_pid_note (heap-read-u32 pidp 0))
+                              0)
+                            rc)))))
+         (collect (lambda (text args)
+                    `(defun ,(funcall wrapper text) ,args
+                       (let ((n (nl_library_int32 pid)))
+                         (if (or (<= n 0) (= (nl_library_pid_slot n) 0)) -1
+                           (let ((r (nl_library_int32
+                                     (call-ptr ,(funcall real text) n ,@(cdr args)))))
+                             (seq (nl_library_pid_forget r) r))))))))
+    `((data-blob nl_library_ffi_real ,(make-list (* 8 (length names)) 0) bss)
+      (data-blob nl_library_ffi_table ,(make-list (* 8 (length names)) 0) data
+                 ,(cl-loop for text in names for i from 0
+                           collect (list (* i 8) (funcall wrapper text) 0)))
+      ,@(cl-loop for text in names for i from 0
+                 collect `(data-blob ,(funcall label i)
+                                     ,(append (string-to-list text) (list 0)) rodata))
+      (defun nl_library_int32 (value)
+        (let ((v (logand value 4294967295)))
+          (if (>= v 2147483648) (- v 4294967296) v)))
+      ,(funcall spawn "posix_spawn")
+      ,(funcall spawn "posix_spawnp")
+      ;; Only the runtime's own children may be collected.
+      ,(funcall collect "waitpid" '(pid statusp options))
+      ,(funcall collect "wait4" '(pid statusp options usage))
+      (defun nl_library_ffi_close (fd)
+        (seq (nl_library_fd_forget (nl_library_int32 fd))
+             (nl_library_int32 (call-ptr ,(funcall real "close") fd))))
+      ,(funcall note "open" '(path flags mode))
+      ,(funcall note "socket" '(family type protocol))
+      ,(funcall note "dup" '(fd))
+      ,(funcall note "accept" '(fd address length))
+      ,(funcall note "accept4" '(fd address length flags))
+      ,(funcall note "posix_openpt" '(flags))
+      ,(funcall note "epoll_create1" '(flags))
+      (defun nl_library_ffi_pipe (pair)
+        (nl_library_pair_note (nl_library_int32 (call-ptr ,(funcall real "pipe") pair)) pair))
+      (defun nl_library_ffi_pipe2 (pair flags)
+        (nl_library_pair_note (nl_library_int32 (call-ptr ,(funcall real "pipe2") pair flags))
+                              pair))
+      (defun nl_library_ffi_socketpair (family type protocol pair)
+        (nl_library_pair_note
+         (nl_library_int32 (call-ptr ,(funcall real "socketpair") family type protocol pair))
+         pair))
+      (defun nl_library_ffi_fork ()
+        (nl_library_pid_note (nl_library_int32 (call-ptr ,(funcall real "fork")))))
+      (defun nl_library_dlsym (handle name)
+        (let ((p (extern-call dlsym handle name)))
+          (if (or (= p 0) (= name 0)) p
+            (cond
+             ,@(cl-loop for i from 0 below (length names)
+                        collect `((= (extern-call strcmp name (data-addr ,(funcall label i))) 0)
+                                  (seq (ptr-write-u64 (data-addr nl_library_ffi_real) ,(* 8 i) p)
+                                       (heap-read-u64 (data-addr nl_library_ffi_table) ,(* 8 i)))))
+             (t p))))))))
+
 (defun nelisp-library-runtime-resources--prologue (text offset)
   "Return the length of the movable prologue of the function at OFFSET in TEXT.
 The prologue is push rbp; mov rbp,rsp; register pushes; sub rsp,imm32."
@@ -87,7 +177,8 @@ Call this before the starts of the functions are replaced."
   "Return the Linux forms which track and release the runtime's resources."
   (let ((owner '(= (syscall-direct 39 0 0 0 0 0 0)
                    (heap-read-u64 (data-addr nl_library_owner) 0))))
-    `((data-blob nl_library_fds ,(make-list (* 4096 24) 0) bss)
+    `(,@(nelisp-library-runtime-resources--foreign-forms)
+      (data-blob nl_library_fds ,(make-list (* 4096 24) 0) bss)
       (data-blob nl_library_pids ,(make-list 2048 0) bss)
       (data-blob nl_library_statbuf ,(make-list 144 0) bss)
       ;; Descriptors: one slot per number, with the device and inode.
