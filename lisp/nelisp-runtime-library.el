@@ -1,6 +1,7 @@
 ;;; nelisp-runtime-library.el --- Private runtime product linking -*- lexical-binding: t; -*-
 
 (require 'nelisp-library)
+(require 'nelisp-runtime-library-resources)
 (require 'nelisp-static-linker)
 
 (defun nelisp-library-runtime-link-unit (units exports &optional imports)
@@ -341,6 +342,8 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
         (data-blob nl_library_jump ,(make-list 256 0) bss)
         (data-blob nl_library_handles ,(make-list 2048 0) bss)
         (data-blob nl_library_mappings ,(make-list 65536 0) bss)
+        (data-blob nl_library_owner (0 0 0 0 0 0 0 0) bss)
+        ,@(nelisp-library-runtime-resources-forms)
         (data-blob nl_library_memfd_name (110 108 45 105 109 97 103 101 0) rodata)
         (data-blob nl_library_error_signal ,(append (string-to-list "Lisp signal") (list 0)) rodata)
         (data-blob nl_library_error_throw ,(append (string-to-list "no-catch") (list 0)) rodata)
@@ -376,8 +379,10 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
               (seq (ptr-write-u64 base ,(nelisp-intern-layout :control-base) p)
                    (ptr-write-u64 base ,(nelisp-intern-layout :control-cursor) (+ p ,(nelisp-intern-layout :table-bytes))) p))))
         (defun nl_library_replace_nl_cold_move_intern () (nl_library_replace_nl_intern_region_init))
-        (defun nl_library_replace_nl_os_alloc_fail () (seq (extern-call longjmp (data-addr nl_library_jump) 7) 0))
-        (defun nl_library_replace_nl_os_exit_process (code) (seq (extern-call longjmp (data-addr nl_library_jump) 3) 0))
+        (defun nl_library_replace_nl_os_alloc_fail ()
+          (seq (nl_library_child_exit 88) (extern-call longjmp (data-addr nl_library_jump) 7) 0))
+        (defun nl_library_replace_nl_os_exit_process (code)
+          (seq (nl_library_child_exit code) (extern-call longjmp (data-addr nl_library_jump) 3) 0))
         (defun nl_library_replace_nl_cold_open (override)
           (let* ((fd (heap-read-u64 (data-addr nl_library_control) 40))
                  (seek (syscall-direct 8 fd (heap-read-u64 (data-addr nl_library_control) 96) 0 0 0 0)))
@@ -510,6 +515,7 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
           (let ((i 0) (table (data-addr nl_library_mappings)) (ctl (data-addr nl_library_control)))
             (seq
              (nl_library_clear_error)
+             (nl_library_release_os)
              (if (>= (heap-read-u64 ctl 40) 0) (syscall-direct 3 (heap-read-u64 ctl 40) 0 0 0 0 0) 0)
              (while (< i 4096)
                (let ((p (heap-read-u64 table (* i 16))))
@@ -561,6 +567,7 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
                                (ptr-write-u64 ctl 64 (heap-read-u64 options 16))
                                (if (>= (heap-read-u64 options 0) 32)
                                    (ptr-write-u64 ctl 136 (heap-read-u64 options 24)) 0)))
+                        (ptr-write-u64 (data-addr nl_library_owner) 0 (syscall-direct 39 0 0 0 0 0 0))
                         (ptr-write-u64 ctl 8 1) (ptr-write-u64 ctl 40 -1)
                         (nl_library_create_start out))))))))
         (defun nl_library_check (rt)
@@ -835,7 +842,9 @@ The executable's capture is never modified."
   (let* ((end (+ 8 (or (car (rassoc "nl_empty_vector" stock-symbols)) (error "Missing static range boundary"))))
          (helper (expand-file-name "collector" directory))
          (stderr-file (expand-file-name "collector.stderr" directory))
-         (prepared (nelisp-library-runtime--replace-units units (list "nl_fa_field_kind") marker digest))
+         (prepared (nelisp-library-runtime--replace-units
+                    (nelisp-library-runtime-resources-wrap-units units)
+                    (list "nl_fa_field_kind") marker digest))
          (code (nelisp-library-runtime--product-code-unit "collector" 0 (nelisp-library-runtime--u64 image-bytes 8) 0
                                                           (list (list 0 (quote nl_empty_vector) 0)) (list "unused") end 0 (expand-file-name image-path)))
          (entry (nelisp-library-runtime--entry-unit "nl_library_collect_start" "nl_library_collect_main"
@@ -921,9 +930,9 @@ before linking the product.  The stock executable and UNITS remain intact."
           (let* ((imports (nelisp-library-runtime--imports imports))
                  (targets (nelisp-library-runtime--collect-targets units imports symbols image-path image marker digest scratch))
                  (map (nelisp-library-runtime--resolve-map targets symbols units))
-                 (prepared (nelisp-library-runtime--replace-units units (list "nl_fa_field_kind" "nl_os_alloc_chunk" "nl_os_alloc_fixed" "nl_os_free_chunk" "nl_intern_region_init" "nl_cold_move_intern" "nl_os_alloc_fail" "nl_os_exit_process" "nl_cold_open" "nl_boot_application_origin" "nl_cold_extent" "nl_cold_force_reloc_p" "nl_os_write_stdout" "nl_os_write_stderr"
+                 (prepared (nelisp-library-runtime--replace-units (nelisp-library-runtime-resources-wrap-units units) (append nelisp-library-runtime-resources-replaced (list "nl_fa_field_kind" "nl_os_alloc_chunk" "nl_os_alloc_fixed" "nl_os_free_chunk" "nl_intern_region_init" "nl_cold_move_intern" "nl_os_alloc_fail" "nl_os_exit_process" "nl_cold_open" "nl_boot_application_origin" "nl_cold_extent" "nl_cold_force_reloc_p" "nl_os_write_stdout" "nl_os_write_stderr"
                                                             "nl_cold_diag_bad_header" "nl_cold_diag_bad_reloc"
-                                                            "nl_cold_diag_bad_intern" "nl_cold_diag_bad_digest") marker digest))
+                                                            "nl_cold_diag_bad_intern" "nl_cold_diag_bad_digest")) marker digest))
                  (entries (cl-loop for field in (quote (create call destroy make_integer make_float make_string get_integer get_float get_string release last_error)) collect (cons field (concat "nl_library_" (symbol-name field)))))
                  (code (nelisp-library-runtime--product-code-unit product (length image) (nelisp-library-runtime--u64 image 8) (length app) map exports end trailer-offset))
                  (abi (nelisp-library-runtime-abi-unit product entries))
