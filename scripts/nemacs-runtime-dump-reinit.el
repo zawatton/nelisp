@@ -572,6 +572,11 @@ the Lisp watcher registry."
     (setq-default buffer-file-coding-system 'utf-8-unix)
     (setq default-process-coding-system (cons 'utf-8-unix 'utf-8-unix)
           keyboard-coding-system 'utf-8-unix))
+  ;; GNU on Windows replaces the code page coding of processes by `undecided'
+  ;; in `before-init-hook' (w32-fns.el), which sends characters as they are.
+  ;; utf-8 does that here; the bake's iso-latin-1 would lose characters.
+  (when (eq system-type 'windows-nt)
+    (setq default-process-coding-system (cons 'utf-8-unix 'utf-8-unix)))
   (when (fboundp 'nelisp--initialize-native-cache-path)
     (nelisp--initialize-native-cache-path))
   ;; files.el caches the HOME regexp in `abbreviated-home-dir' on first
@@ -608,6 +613,16 @@ the Lisp watcher registry."
   ;; The Windows image holds the bake environment's shell; use this process's.
   (when (fboundp 'emacs-process-windows-init-shell)
     (emacs-process-windows-init-shell))
+  ;; url-vars set this during the bake, which runs before the packager puts
+  ;; libz-1.dll beside the executable.
+  (when (and (eq system-type 'windows-nt) (boundp 'url-mime-encoding-string))
+    (setq url-mime-encoding-string
+          (and (file-exists-p
+                (expand-file-name
+                 "libz-1.dll"
+                 (let ((set (getenv "NELISP_GNUTLS_DIR")))
+                   (if (and set (> (length set) 0)) set invocation-directory))))
+               "gzip")))
   ;; startup.el puts *scratch* in `initial-major-mode', in batch too.
   (let ((scratch (and (boundp 'initial-major-mode) (get-buffer "*scratch*"))))
     (when (and scratch (fboundp initial-major-mode))

@@ -1,0 +1,17 @@
+Libraries shipped with NeLisp for Windows
+=========================================
+
+The DLLs listed below (in the bin directory) are unmodified files of MSYS2
+packages (https://www.msys2.org/).  NeLisp loads them at run time for TLS and
+decompression; you may replace any of them with your own build.  Their licence
+texts are in the directories beside this file.
+
+Sources: the complete corresponding source of these libraries, with the build
+recipes and patches, is in this file, published beside this ZIP in the same
+release:
+
+  file:    @ARCHIVE@
+  SHA-256: @SHA256@
+
+It holds the MSYS2 source package of each library.  The same source packages
+are also available, as long as MSYS2 keeps them, at the addresses below.

@@ -8,7 +8,10 @@
 #   1. tools/ai/win32-gui-regression.sh builds a fresh nelisp.exe (PE), the
 #      Win32 GUI DLL and the stock runtime image from this tree in a private
 #      Wine prefix, then runs the stock open/edit/save/split/quit smoke.
-#   2. tools/win64/package-win64.py checks that run against this checkout and
+#   2. tools/win64/fetch-dll-sources.sh writes OUTPUT-dll-sources.tar, the
+#      sources of the shipped DLLs; publish it with the ZIP.  Its downloads are
+#      cached in WORK/dll-sources-cache.
+#   3. tools/win64/package-win64.py checks that run against this checkout and
 #      writes OUTPUT.zip with BUILD-INFO.txt recording the source revision.
 #
 # Environment:
@@ -22,7 +25,7 @@
 set -euo pipefail
 
 if (( $# != 1 )); then
-  sed -n '2,22p' "$0" >&2
+  sed -n '2,25p' "$0" >&2
   exit 2
 fi
 output=$1
@@ -30,6 +33,10 @@ case "$output" in *.zip) ;; *) echo "OUTPUT must end in .zip: $output" >&2; exit
 mkdir -p "$(dirname "$output")"
 output=$(cd "$(dirname "$output")" && pwd)/$(basename "$output")
 if [[ -e "$output" ]]; then echo "refusing to overwrite $output" >&2; exit 2; fi
+sources_name=$(basename "${output%.zip}")-dll-sources.tar
+if [[ -e "${output%.zip}-dll-sources.tar" ]]; then
+  echo "refusing to overwrite ${output%.zip}-dll-sources.tar" >&2; exit 2
+fi
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
@@ -45,10 +52,16 @@ if [[ -n "${NELISP_TEST_SQLITE_DLL:-}" ]]; then
 fi
 
 echo "== source $(git rev-parse HEAD)$(test -z "$(git status --porcelain)" || echo ' (with local edits)')"
+# Before the long build, so that a missing source fails early.
+echo "== DLL sources $sources_name"
+rm -f "$work/$sources_name"
+bash tools/win64/fetch-dll-sources.sh "$work/$sources_name" "$work/dll-sources-cache"
 before=$(ls -1d "$work"/run.* 2>/dev/null | sort || true)
 echo "== build and stock smoke: tools/ai/win32-gui-regression.sh $work"
 bash tools/ai/win32-gui-regression.sh "$work"
 run=$(comm -13 <(printf '%s\n' "$before") <(ls -1d "$work"/run.* | sort) | tail -1)
 test -n "$run" || { echo "no new build run under $work" >&2; exit 1; }
 echo "== package $run"
-"$python" tools/win64/package-win64.py "$run" "$output"
+rm -rf "$work/gnutls-dlls"
+bash tools/win64/fetch-gnutls-dlls.sh "$work/gnutls-dlls"
+"$python" tools/win64/package-win64.py "$run" "$output" "$work/gnutls-dlls" "$work/$sources_name"

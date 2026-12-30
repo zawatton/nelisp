@@ -1,0 +1,64 @@
+#+TITLE: Networking on Windows x86-64: what exists, what is missing (survey for Doc 194)
+#+DATE: 2026-12-29
+#+STATUS: SURVEY
+
+* In the Win64 runtime today (measured under Wine 10, build of this branch)
+- Socket layer: ~nelisp-portable-syscall~ has the same socket names and Linux vocabulary as
+  on Linux; ~nl_os_net_call~ maps it to Winsock (WSAStartup, WSAPoll, ioctlsocket,
+  WSAGetLastError).  Native ~nelisp-socket-*~ units exist too (d61e7b424).
+- FFI: ~nl-ffi-call~ (fixed import table), ~ptr-call~, ~GetModuleHandleW~,
+  ~GetProcAddress~; so any DLL function is callable after ~LoadLibrary~.
+- The adapter already has a windows-nt branch for ~getaddrinfo~ (ws2_32, ai_addr 32, AF_INET6 23).
+- TLS: only the Schannel primitives ~nelisp-tls-*~ (not used by ~gnutls-boot~).
+- The plain ~nelisp.exe~ does not bake the Emacs layer (97 features, Linux 1059).  Tests
+  require the process modules in Linux load order; the GUI distribution loads them from its dump.
+- ~nelisp-os--windows-*~ in ~nelisp-stdlib-os.el~ belongs to the retired runtime; not used here.
+
+* What the Linux adapter calls, and the Windows counterpart
+| Linux                              | Windows                                      | state   |
+| socket calls via portable syscall  | same names, Winsock                          | works   |
+| pollfd (poll)                      | WSAPoll                                      | works   |
+| event loop: poll + 20 ms sleep     | same loop, no change of the core             | works   |
+| getaddrinfo (dlsym)                | GetProcAddress of ws2_32                     | works   |
+| getaddrinfo_a (nowait lookup)      | none: lookup is synchronous, as GNU Windows  | by design |
+| errno from the kernel              | nl_os_net_bsd_errno covers the Winsock range | works   |
+| SO_REUSEADDR on every server       | means "take over" on Windows; must not be set | wrong   |
+| AF_UNIX, SOCK_SEQPACKET            | not offered (GNU Windows has neither)        | announce neither |
+| dlopen/dlsym of libgnutls.so.30    | LoadLibraryExW/GetProcAddress, DLL directory  | missing |
+
+* Rows which differ from the GNU/Linux goldens (tools/net-wine-rows.sh, 2026-12-29)
+- Expected: AF_UNIX and seqpacket rows; no asynchronous name lookup; an unbound datagram
+  socket has no local address.  Open: default coding of a network process (iso-latin-1
+  from the ANSI code page), the message for "1.2.3.4/80" over ipv6, quote style.
+
+* Smallest design
+No new native code generation and no change of the event loop's core.
+1. getaddrinfo codes: a message table in the adapter (ws2_32 exports no gai_strerror).
+2. Adapter: no default SO_REUSEADDR and no ~:family local~ announcement on windows-nt.
+3. TLS: ~emacs-tls-ffi.el~ stays the one owner of GnuTLS.  Only its two platform points
+   differ: opening the library and looking a name up.  Sessions, verification and the
+   socket transport are shared; the system trust list reads the Windows certificate store.
+
+* TLS (2026-12-29)
+- GnuTLS comes from the pinned DLLs (tools/win64/gnutls-dlls.tsv), loaded by full path in
+  import order from NELISP_GNUTLS_DIR or the executable's directory.  A missing or damaged
+  one is named in the error (tools/net-wine-dll-errors.sh).
+- Also needed: ~sleep-for~ never returned (~nelisp--monotonic-ns~ reads 0 on Windows; Lisp
+  falls back to ~float-time~, the native clock is still to be fixed), and ~secure-hash~ had
+  no sha1/sha2/sha3 without a helper program (GnuTLS now serves it).
+- par-cxnet1-tls, par-net1-tls-default, par-net3-tls are equal under wine.  par-net3-https
+  differs in one row: no ~Accept-encoding: gzip~, as zlib needs a gzip program here.
+  (Repaired since: zlib comes from the shipped libz-1.dll.)
+
+* The monotonic clock (open, needs a full Windows build)
+- The native clock is chosen in scripts/nelisp-standalone-build.el,
+  ~nelisp-standalone--monotonic-ns-text~ (the body of ~nl_os_monotonic_ns~): the
+  ~windows-x86_64~ / ~windows-aarch64~ case is ~xor eax,eax; ret~, so it reads 0.
+- Repair: give that case a body which calls KERNEL32 through the unit's IAT thunk, as
+  ~nelisp-standalone--float-time-unit-windows-x86_64~ does for
+  ~GetSystemTimeAsFileTime~, with the new imports added to
+  ~nelisp-standalone--windows-reader-imports~ and the unit's relocations.
+- ~QueryPerformanceCounter~ with ~QueryPerformanceFrequency~ (ns = count * 10^9 /
+  frequency, multiplied in 128 bits) is preferred: sub-microsecond and what GNU on
+  Windows uses.  ~GetTickCount64~ * 10^6 is one import and simpler, but steps by
+  10-16 ms.

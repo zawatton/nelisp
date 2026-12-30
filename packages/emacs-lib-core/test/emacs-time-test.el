@@ -24,6 +24,14 @@
       (emacs-timer-run-idle 0.1)
       (should (< (abs (- (emacs-timer-next-delay 1.0) 0.2)) 0.0001)))))
 
+(ert-deftest emacs-time-test/wait-deadline-without-idle ()
+  "A session that never becomes idle must not wake for an overdue idle timer."
+  (let ((timer-list nil) (timer-idle-list nil) (emacs-timer--idle-since nil))
+    (cl-letf (((symbol-function 'emacs-timer--now) (lambda () 100.0)))
+      (emacs-timer-run-with-idle-timer 0 t #'ignore)
+      (should (= (emacs-timer-next-delay 1.0) 0))
+      (should (= (emacs-timer-next-delay 1.0 t) 1.0)))))
+
 (defconst emacs-time-test--module-file
   (expand-file-name "../src/emacs-time.el"
                     (file-name-directory (or load-file-name buffer-file-name))))

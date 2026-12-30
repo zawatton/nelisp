@@ -27994,12 +27994,16 @@ to confuse, which is the whole reason for naming them."
 
 (defun nelisp--process-id ()
   "Return this process's id as an integer, or nil when it cannot be read.
-Linux publishes it as the first field of /proc/self/stat.  Separated from
-`nelisp--temp-name-process-token\=' so `emacs-pid\=' can answer the real number
-without inheriting that function's clock fallback, which is a uniqueness
-token rather than a process id and must never be reported as one."
-  (let ((pid (if (eq system-type 'darwin)
-                 ;; No /proc: ask for it, getpid in the Linux vocabulary.
+Ask with getpid each time, so the answer stays right after a fork or in a
+restored image; only a Linux without the x86-64 numbers reads the first field
+of /proc/self/stat.  Separated from `nelisp--temp-name-process-token\\=' so
+`emacs-pid\\=' can answer the real number without inheriting that function's
+clock fallback, which is a uniqueness token rather than a process id and must
+never be reported as one."
+  (let ((pid (if (or (eq system-type 'darwin)
+                     (and (eq system-type 'gnu/linux)
+                          (string-prefix-p "x86_64" system-configuration)))
+                 ;; getpid in the Linux x86-64 vocabulary (darwin translates it).
                  (and (fboundp 'syscall-direct)
                       (syscall-direct 39 0 0 0 0 0 0))
                (let ((stat (and (fboundp 'nelisp--syscall-read-file)
@@ -33461,62 +33465,72 @@ output."
       out)))
 
 (unless (fboundp 'secure-hash)
+  (defun nelisp--hash-without-helper (algorithm text)
+  "Return the hex digest ALGORITHM of TEXT from GnuTLS, or signal an error."
+  (let ((digest (and (fboundp 'gnutls-available-p) (gnutls-available-p)
+                     (gnutls-hash-digest
+                      (intern (upcase (symbol-name algorithm))) text))))
+    (unless digest (error "Hash helper unavailable: %s" algorithm))
+    (mapconcat (lambda (byte) (format "%02x" byte)) digest "")))
+
   (defun secure-hash (algorithm object &optional start end binary)
-  "Return ALGORITHM's digest of string or buffer OBJECT.
+    "Return ALGORITHM's digest of string or buffer OBJECT.
 START and END select the text.  BINARY requests a unibyte digest."
-  (unless (symbolp algorithm)
-    (signal 'wrong-type-argument (list 'symbolp algorithm)))
-  (let ((text (nelisp--hash-text object start end)))
-    (unless (memq algorithm '(md5 sha1 sha224 sha256 sha384 sha512
-                             sha3-224 sha3-256 sha3-384 sha3-512))
-      (error "Invalid algorithm arg: %s" algorithm))
-    ;; GNU hashes a multibyte text's encoded bytes; eight-bit raw-byte
-    ;; chars (#x3FFF80..#x3FFFFF) encode back to their single bytes.
-    (when (and (multibyte-string-p text)
-               (not (and (eq algorithm 'md5) (fboundp 'nelisp--md5-bytes))))
-      (setq text (encode-coding-string text 'utf-8-unix)))
-    ;; BINARY sha256 uses the native raw digest when present.
-    (if (and binary (eq algorithm 'sha256) (fboundp 'nelisp--sha256-raw))
-        (nelisp--sha256-raw text)
-    (let ((digest
-           (cond
-            ((and (eq algorithm 'sha256) (fboundp 'nelisp--sha256))
-             (nelisp--sha256 text))
-            ((and (eq algorithm 'md5) (fboundp 'nelisp--md5-bytes))
-             (or (nelisp--md5-bytes text)
-                 (nelisp--md5-bytes (encode-coding-string text 'utf-8-unix))))
-            ;; The Lisp MD5 costs ~4 us/byte (2 s for org-persist's hash of a
-            ;; 1 MB journal, GNU 0.03 s); large inputs go to the md5sum helper
-            ;; the other algorithms already use, short ones avoid the spawn.
-            ((and (eq algorithm 'md5)
-                  (or (< (length text) 16384)
-                      (null (nelisp--hash-program 'md5))))
-             (nelisp--md5-hex text))
-            (t
-             (let ((spec (nelisp--hash-program algorithm)))
-               (unless spec (error "Hash helper unavailable: %s" algorithm))
-               (let* ((command (car spec)) (width (cdr spec))
-                      (bytes text)
-                      (tmp (make-temp-file "nelisp-secure-hash-")) result)
-                 (unwind-protect
-                     (progn
-                       (write-region bytes nil tmp nil 0)
-                       (with-temp-buffer
-                         (setq default-directory "/")
-                         (let ((rc (apply #'call-process (car command) nil t nil
-                                          (append (cdr command) (list tmp)))))
-                           (unless (eq rc 0)
-                             (signal 'error (list "secure-hash: helper failed"
-                                                  (car command) rc)))
-                           (let ((out (buffer-string)))
-                             (unless (>= (length out) width)
-                               (signal 'error
-                                       (list "secure-hash: helper output too short"
-                                             (car command) out)))
-                             (setq result (substring out 0 width))))))
-                   (when (file-exists-p tmp) (delete-file tmp)))
-                 result))))))
-      (if binary (nelisp--secure-hash-hex-to-bytes digest) digest))))))
+    (unless (symbolp algorithm)
+      (signal 'wrong-type-argument (list 'symbolp algorithm)))
+    (let ((text (nelisp--hash-text object start end)))
+      (unless (memq algorithm '(md5 sha1 sha224 sha256 sha384 sha512
+                                    sha3-224 sha3-256 sha3-384 sha3-512))
+        (error "Invalid algorithm arg: %s" algorithm))
+      ;; GNU hashes a multibyte text's encoded bytes; eight-bit raw-byte
+      ;; chars (#x3FFF80..#x3FFFFF) encode back to their single bytes.
+      (when (and (multibyte-string-p text)
+                 (not (and (eq algorithm 'md5) (fboundp 'nelisp--md5-bytes))))
+        (setq text (encode-coding-string text 'utf-8-unix)))
+      ;; BINARY sha256 uses the native raw digest when present.
+      (if (and binary (eq algorithm 'sha256) (fboundp 'nelisp--sha256-raw))
+          (nelisp--sha256-raw text)
+        (let ((digest
+               (cond
+                ((and (eq algorithm 'sha256) (fboundp 'nelisp--sha256))
+                 (nelisp--sha256 text))
+                ((and (eq algorithm 'md5) (fboundp 'nelisp--md5-bytes))
+                 (or (nelisp--md5-bytes text)
+                     (nelisp--md5-bytes (encode-coding-string text 'utf-8-unix))))
+                ;; The Lisp MD5 costs ~4 us/byte (2 s for org-persist's hash of a
+                ;; 1 MB journal, GNU 0.03 s); large inputs go to the md5sum helper
+                ;; the other algorithms already use, short ones avoid the spawn.
+                ((and (eq algorithm 'md5)
+                      (or (< (length text) 16384)
+                          (null (nelisp--hash-program 'md5))))
+                 (nelisp--md5-hex text))
+                ;; No helper program (Windows): GnuTLS, when it can be used.
+                ((not (nelisp--hash-program algorithm))
+                 (nelisp--hash-without-helper algorithm text))
+                (t
+                 (let ((spec (nelisp--hash-program algorithm)))
+                   (let* ((command (car spec)) (width (cdr spec))
+                          (bytes text)
+                          (tmp (make-temp-file "nelisp-secure-hash-")) result)
+                     (unwind-protect
+                         (progn
+                           (write-region bytes nil tmp nil 0)
+                           (with-temp-buffer
+                             (setq default-directory "/")
+                             (let ((rc (apply #'call-process (car command) nil t nil
+                                              (append (cdr command) (list tmp)))))
+                               (unless (eq rc 0)
+                                 (signal 'error (list "secure-hash: helper failed"
+                                                      (car command) rc)))
+                               (let ((out (buffer-string)))
+                                 (unless (>= (length out) width)
+                                   (signal 'error
+                                           (list "secure-hash: helper output too short"
+                                                 (car command) out)))
+                                 (setq result (substring out 0 width))))))
+                       (when (file-exists-p tmp) (delete-file tmp)))
+                     result))))))
+          (if binary (nelisp--secure-hash-hex-to-bytes digest) digest))))))
 
 (unless (fboundp 'md5)
   (defun md5 (object &optional start end coding-system noerror)
