@@ -52077,7 +52077,7 @@ GNU extract_float: a fixnum, float or bignum argument; with FLOAT-ONLY (the
   ;; so it is the WORD itself.
   (let ((test (if float-only '(= (sexp-tag arg) 3) '(= (nl_math_ok arg) 1)))
         (fail (if float-only '(bf_wrong_type_floatp arg) '(bf_wrong_type_numberp arg))))
-    (if (nelisp-standalone--reader-ffi-live-p)
+    (if (nelisp-standalone--math-live-p)
         `(:word let* ((argc (m5_list_len args 0)))
              (if (/= argc 1)
                  (nl_abi_fail (bf_wrong_number_of_args name_ptr argc) 0)
@@ -52097,84 +52097,84 @@ GNU extract_float: a fixnum, float or bignum argument; with FLOAT-ONLY (the
 (defun nelisp-standalone--math-log-arm ()
   "Native `log' (floatfns.c Flog): BASE 10.0 -> log10, 2.0 -> log2, else
 log(x)/log(base)."
-  (if (nelisp-standalone--reader-ffi-live-p)
+  (if (nelisp-standalone--math-live-p)
       '(:word let* ((argc (m5_list_len args 0)))
-         (if (or (< argc 1) (> argc 2))
-             (nl_abi_fail (bf_wrong_number_of_args name_ptr argc) 0)
-           (let* ((arg (wf_arg_ptr args 0)))
-             (if (= (nl_math_ok arg) 1)
-                 (let* ((xb (nl_math_fbits arg))
-                        (bp (if (= argc 2) (wf_arg_ptr args 1) arg))
-                        (nobase (if (= argc 2) (if (= (sexp-tag bp) 0) 1 0) 1)))
-                   (if (= nobase 1)
-                       (let* ((raw-rb (f64-bits (extern-call-f64 log (:f64 (bits-to-f64 xb)))))
-                       (rb (nl_math_nanfix raw-rb xb xb)))
-                         (nl_math_box rb))
-                     (if (= (nl_math_ok bp) 1)
-                         (let* ((bb (nl_math_fbits bp)))
-                           (if (= bb 4621819117588971520)
-                               (let* ((raw-rb (f64-bits (extern-call-f64 log10 (:f64 (bits-to-f64 xb)))))
-                       (rb raw-rb))
-                                 (nl_math_box rb))
-                             (if (= bb 4611686018427387904)
-                                 (let* ((raw-rb (f64-bits (extern-call-f64 log2 (:f64 (bits-to-f64 xb)))))
-                       (rb (nl_math_nanfix raw-rb xb xb)))
-                                   (nl_math_box rb))
-                               (let* ((raw-lx (f64-bits (extern-call-f64 log (:f64 (bits-to-f64 xb)))))
-                       (lx (nl_math_nanfix raw-lx xb xb))
-                                      (raw-lb (f64-bits (extern-call-f64 log (:f64 (bits-to-f64 bb)))))
-                       (lb (nl_math_nanfix raw-lb bb bb))
-                                      (rb (f64-bits (f64-div (bits-to-f64 lx) (bits-to-f64 lb)))))
-                                 (nl_math_box rb)))))
-                       (nl_abi_fail (bf_wrong_type_numberp bp) 0))))
-               (nl_abi_fail (bf_wrong_type_numberp arg) 0)))))
+              (if (or (< argc 1) (> argc 2))
+                  (nl_abi_fail (bf_wrong_number_of_args name_ptr argc) 0)
+                (let* ((arg (wf_arg_ptr args 0)))
+                  (if (= (nl_math_ok arg) 1)
+                      (let* ((xb (nl_math_fbits arg))
+                             (bp (if (= argc 2) (wf_arg_ptr args 1) arg))
+                             (nobase (if (= argc 2) (if (= (sexp-tag bp) 0) 1 0) 1)))
+                        (if (= nobase 1)
+                            (let* ((raw-rb (f64-bits (extern-call-f64 log (:f64 (bits-to-f64 xb)))))
+                                   (rb (nl_math_nanfix raw-rb xb xb)))
+                              (nl_math_box rb))
+                          (if (= (nl_math_ok bp) 1)
+                              (let* ((bb (nl_math_fbits bp)))
+                                (if (= bb 4621819117588971520)
+                                    (let* ((raw-rb (f64-bits (extern-call-f64 log10 (:f64 (bits-to-f64 xb)))))
+                                           (rb raw-rb))
+                                      (nl_math_box rb))
+                                  (if (= bb 4611686018427387904)
+                                      (let* ((raw-rb (f64-bits (extern-call-f64 log2 (:f64 (bits-to-f64 xb)))))
+                                             (rb (nl_math_nanfix raw-rb xb xb)))
+                                        (nl_math_box rb))
+                                    (let* ((raw-lx (f64-bits (extern-call-f64 log (:f64 (bits-to-f64 xb)))))
+                                           (lx (nl_math_nanfix raw-lx xb xb))
+                                           (raw-lb (f64-bits (extern-call-f64 log (:f64 (bits-to-f64 bb)))))
+                                           (lb (nl_math_nanfix raw-lb bb bb))
+                                           (rb (f64-bits (f64-div (bits-to-f64 lx) (bits-to-f64 lb)))))
+                                      (nl_math_box rb)))))
+                            (nl_abi_fail (bf_wrong_type_numberp bp) 0))))
+                    (nl_abi_fail (bf_wrong_type_numberp arg) 0)))))
     '(:word nl_abi_fail (nl_applyfn_unsupported name_ptr) 0)))
 
 (defun nelisp-standalone--math-atan-arm ()
   "Native `atan' (floatfns.c Fatan): one argument -> atan, two -> atan2(Y, X)."
-  (if (nelisp-standalone--reader-ffi-live-p)
+  (if (nelisp-standalone--math-live-p)
       '(:word let* ((argc (m5_list_len args 0)))
-         (if (or (< argc 1) (> argc 2))
-             (nl_abi_fail (bf_wrong_number_of_args name_ptr argc) 0)
-           (let* ((arg (wf_arg_ptr args 0)))
-             (if (= (nl_math_ok arg) 1)
-                 (let* ((yb (nl_math_fbits arg))
-                        (xp (if (= argc 2) (wf_arg_ptr args 1) arg))
-                        (nox (if (= argc 2) (if (= (sexp-tag xp) 0) 1 0) 1)))
-                   (if (= nox 1)
-                       (let* ((raw-rb (f64-bits (extern-call-f64 atan (:f64 (bits-to-f64 yb)))))
-                       (rb raw-rb))
-                         (nl_math_box rb))
-                     (if (= (nl_math_ok xp) 1)
-                         (let* ((xb (nl_math_fbits xp))
-                                (raw-rb (f64-bits (extern-call-f64 atan2 (:f64 (bits-to-f64 yb))
-                                                                              (:f64 (bits-to-f64 xb)))))
-                       (rb raw-rb))
-                           (nl_math_box rb))
-                       (nl_abi_fail (bf_wrong_type_numberp xp) 0))))
-               (nl_abi_fail (bf_wrong_type_numberp arg) 0)))))
+              (if (or (< argc 1) (> argc 2))
+                  (nl_abi_fail (bf_wrong_number_of_args name_ptr argc) 0)
+                (let* ((arg (wf_arg_ptr args 0)))
+                  (if (= (nl_math_ok arg) 1)
+                      (let* ((yb (nl_math_fbits arg))
+                             (xp (if (= argc 2) (wf_arg_ptr args 1) arg))
+                             (nox (if (= argc 2) (if (= (sexp-tag xp) 0) 1 0) 1)))
+                        (if (= nox 1)
+                            (let* ((raw-rb (f64-bits (extern-call-f64 atan (:f64 (bits-to-f64 yb)))))
+                                   (rb raw-rb))
+                              (nl_math_box rb))
+                          (if (= (nl_math_ok xp) 1)
+                              (let* ((xb (nl_math_fbits xp))
+                                     (raw-rb (f64-bits (extern-call-f64 atan2 (:f64 (bits-to-f64 yb))
+                                                                        (:f64 (bits-to-f64 xb)))))
+                                     (rb raw-rb))
+                                (nl_math_box rb))
+                            (nl_abi_fail (bf_wrong_type_numberp xp) 0))))
+                    (nl_abi_fail (bf_wrong_type_numberp arg) 0)))))
     '(:word nl_abi_fail (nl_applyfn_unsupported name_ptr) 0)))
 
 (defun nelisp-standalone--math-pow-arm ()
   "Native `nelisp--pow': pow(double, double) after GNU's CHECK_NUMBER of both.
 The prelude `expt' calls it for everything except an integer base with a
 natural-number exponent (GNU expt_integer, exact, kept in Lisp over bignum `*')."
-  (if (nelisp-standalone--reader-ffi-live-p)
+  (if (nelisp-standalone--math-live-p)
       '(:word let* ((argc (m5_list_len args 0)))
-         (if (/= argc 2)
-             (nl_abi_fail (bf_wrong_number_of_args name_ptr argc) 0)
-           (let* ((a (wf_arg_ptr args 0))
-                  (b (wf_arg_ptr args 1)))
-             (if (= (nl_math_ok a) 1)
-                 (if (= (nl_math_ok b) 1)
-                     (let* ((ab (nl_math_fbits a))
-                            (bb (nl_math_fbits b))
-                            (raw-rb (f64-bits (extern-call-f64 pow (:f64 (bits-to-f64 ab))
-                                                                          (:f64 (bits-to-f64 bb)))))
-                       (rb raw-rb))
-                       (nl_math_box rb))
-                   (nl_abi_fail (bf_wrong_type_numberp b) 0))
-               (nl_abi_fail (bf_wrong_type_numberp a) 0)))))
+              (if (/= argc 2)
+                  (nl_abi_fail (bf_wrong_number_of_args name_ptr argc) 0)
+                (let* ((a (wf_arg_ptr args 0))
+                       (b (wf_arg_ptr args 1)))
+                  (if (= (nl_math_ok a) 1)
+                      (if (= (nl_math_ok b) 1)
+                          (let* ((ab (nl_math_fbits a))
+                                 (bb (nl_math_fbits b))
+                                 (raw-rb (f64-bits (extern-call-f64 pow (:f64 (bits-to-f64 ab))
+                                                                    (:f64 (bits-to-f64 bb)))))
+                                 (rb raw-rb))
+                            (nl_math_box rb))
+                        (nl_abi_fail (bf_wrong_type_numberp b) 0))
+                    (nl_abi_fail (bf_wrong_type_numberp a) 0)))))
     '(:word nl_abi_fail (nl_applyfn_unsupported name_ptr) 0)))
 
 (defun nelisp-standalone--math-dispatch-arms ()
@@ -52624,6 +52624,12 @@ A FUNCTION, not a defconst: the env must be read at BUILD time, because a
 defconst reading `getenv' is evaluated at byte-COMPILE time and would bake the
 static answer into the .elc (breaking the dynamic build that loads it)."
   (and (getenv "NELISP_READER_DYNAMIC") t))
+
+(defun nelisp-standalone--math-live-p ()
+  "Non-nil where the float builtins can call libm.
+macOS always can: libm is part of libSystem, which the reader imports."
+  (or (nelisp-standalone--reader-ffi-live-p)
+      (eq (nelisp-standalone-arena-rewrite-target) 'macos-aarch64)))
 
 (defun nelisp-standalone--reader-ffi-live-p ()
   "Non-nil where the real `nl-ffi-call' dispatcher can link.
@@ -58942,7 +58948,8 @@ so that a misspelt helper is an error here and not at the start on a Mac."
   (nelisp-mach-o-image-link
    out units
    :imports (mapcar (lambda (name) (list :name name))
-                    (nelisp-darwin-libsystem-imports)))
+                    (append (nelisp-darwin-libsystem-imports)
+                            nelisp-darwin-libsystem-math-functions)))
   (set-file-modes out #o755))
 
 (defun nelisp-standalone--linux-aarch64-start-unit ()
@@ -60660,7 +60667,31 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
        ;; `b nl_sys_monotonic_ns'; the unit adds the relocation.
        (nelisp-asm-arm64--emit-word buf #x14000000)
        (nelisp-asm-arm64-buffer-bytes buf)))
-    ((or 'windows-x86_64 'windows-aarch64)
+    ('windows-x86_64
+     ;; The startup phase clock initializes the cached frequency before Lisp
+     ;; or any threads can run.  The unit supplies its data and IAT relocations.
+     ;; Win64: preserve RBX, RCX and R11; align SP and reserve shadow space.
+     (unibyte-string
+      #x53 #x51 #x41 #x53                   ; push rbx, rcx, r11
+      #x48 #x83 #xec #x30                   ; sub rsp, 48
+      #x48 #x8d #x1d 0 0 0 0                ; lea rbx, [rip+frequency]
+      #x48 #x83 #x3b 0                      ; cmp qword [rbx], 0
+      #x75 #x0c                             ; jne counter
+      #x48 #x89 #xd9                        ; mov rcx, rbx
+      #xe8 0 0 0 0                         ; call QueryPerformanceFrequency
+      #x85 #xc0 #x74 #x20                   ; test eax,eax; jz failure
+      #x48 #x8d #x4c #x24 #x20             ; counter: lea rcx, [rsp+32]
+      #xe8 0 0 0 0                         ; call QueryPerformanceCounter
+      #x85 #xc0 #x74 #x12                   ; test eax,eax; jz failure
+      #x48 #x8b #x44 #x24 #x20             ; mov rax, [rsp+32]
+      #xba #x00 #xca #x9a #x3b             ; mov edx, 1000000000
+      #x48 #xf7 #xe2                        ; mul rdx (full RDX:RAX product)
+      #x48 #xf7 #x33                        ; div qword [rbx]
+      #xeb #x02                             ; jmp done
+      #x31 #xc0                             ; failure: xor eax,eax
+      #x48 #x83 #xc4 #x30                   ; done: add rsp, 48
+      #x41 #x5b #x59 #x5b #xc3))            ; pop r11, rcx, rbx; ret
+    ('windows-aarch64
      (unibyte-string #x31 #xc0 #xc3))                   ; xor eax, eax ; ret
     (other
      (error "standalone: nl_os_monotonic_ns has no body for %S" other))))
@@ -60739,17 +60770,31 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
                        (nelisp-standalone--monotonic-ns-text))))
     (nelisp-link-unit-make
      (nelisp-standalone--target-object-name "float-time.o")
-     (list (cons 'text text))
-     (list (nelisp-link-symbol "nl_os_float_time" 0
-                               :section 'text :bind 'global :type 'func)
-           (nelisp-link-symbol "nl_os_monotonic_ns" mono-off
-                               :section 'text :bind 'global :type 'func))
-     (if (eq (nelisp-standalone-arena-rewrite-target) 'macos-aarch64)
-         (append relocs
-                 (list (list :offset mono-off :type 'b26-pc
-                             :symbol "nl_sys_monotonic_ns" :addend 0
-                             :section 'text)))
-       relocs))))
+     (append (list (cons 'text text))
+             (when (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
+               (list (cons 'data (unibyte-string 0 0 0 0 0 0 0 0)))))
+     (append (list (nelisp-link-symbol "nl_os_float_time" 0
+                                       :section 'text :bind 'global :type 'func)
+                   (nelisp-link-symbol "nl_os_monotonic_ns" mono-off
+                                       :section 'text :bind 'global :type 'func))
+             (when (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
+               (list (nelisp-link-symbol "nl_os_monotonic_frequency" 0
+                                         :section 'data :bind 'global :type 'object))))
+     (pcase (nelisp-standalone-arena-rewrite-target)
+       ('macos-aarch64
+        (append relocs
+                (list (list :offset mono-off :type 'b26-pc
+                            :symbol "nl_sys_monotonic_ns" :addend 0
+                            :section 'text))))
+       ('windows-x86_64
+        (append relocs
+                (list (list :offset (+ mono-off #x0b) :type 'pc32
+                            :symbol "nl_os_monotonic_frequency" :addend 0 :section 'text)
+                      (list :offset (+ mono-off #x19) :type 'plt32
+                            :symbol "QueryPerformanceFrequency" :addend 0 :section 'text)
+                      (list :offset (+ mono-off #x27) :type 'plt32
+                            :symbol "QueryPerformanceCounter" :addend 0 :section 'text))))
+       (_ relocs)))))
 
 (defun nelisp-standalone--source-loop-scan-unit ()
   "Build the source-load prefilter of the Linux targets.
@@ -61188,7 +61233,11 @@ dispatch arm in `nelisp-standalone--applyfn-dispatch-table'.")
 (defun nelisp-standalone--reader-pe-imports ()
   "Return PE imports for the current Windows-native standalone reader."
   (append
-   nelisp-standalone--windows-reader-imports
+   (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
+       (cons (append (car nelisp-standalone--windows-reader-imports)
+                     (list "QueryPerformanceFrequency" "QueryPerformanceCounter"))
+             (cdr nelisp-standalone--windows-reader-imports))
+     nelisp-standalone--windows-reader-imports)
    (when (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
      (let (groups)
        (dolist (row (cl-remove-if
@@ -63892,6 +63941,11 @@ never run past the buffer."
          ,@(nelisp-standalone--byte-write-forms name-buf "<prelude>")
          (nl_eval_source_all ,src ,cursor ,result ,pool ,out ,ctx ,builtin-sym 0
                               ,name-buf ,(length (encode-coding-string "<prelude>" 'utf-8 t)))
+         ;; The prelude defines the nil-returning JIT dispatch fallback, which
+         ;; `wf_bytecode_note_jit_install' counts as a runtime hook.  With the
+         ;; bit set every Bcall leaves the byte loop and records no backtrace
+         ;; frame.  Only an installation after boot counts.
+         (ptr-write-u64 ,ctx 112 (logand (ptr-read-u64 ,ctx 112) -5))
          (ptr-write-u64 268436216 0 1)
          ;; Doc 235: source boot is complete once the prelude has run; there is
          ;; no separate reinit step, so both records are taken here (write-once,
