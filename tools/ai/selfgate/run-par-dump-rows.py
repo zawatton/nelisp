@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import concurrent.futures
 import hashlib
 import time
 import os
@@ -65,9 +66,11 @@ if dump:
         dump_sha256 = hashlib.file_digest(stream, 'sha256').hexdigest()
 else:
     dump_sha256 = None
-for test in files:
-    if excluded(test):
-        continue
+cpus = os.environ.get('SELFGATE_CPUS', '0-3')
+width = sum(int(x.split('-')[-1]) - int(x.split('-')[0]) + 1 for x in cpus.split(','))
+
+
+def run_row(test):
     fixture = test.with_suffix('.gnu')
     name = test.stem
     rowhome = outdir / 'home' / name
@@ -99,7 +102,7 @@ for test in files:
     deadline = 300 if name == 'par-native-comp-async-responsive' else 180
     started = time.monotonic()
     with stdout_path.open('wb') as stdout, stderr_path.open('wb') as stderr:
-        proc = subprocess.run(['timeout', '--kill-after=5', f'{deadline}s', 'taskset', '-c', os.environ.get('SELFGATE_CPUS', '0-3'), *cmd],
+        proc = subprocess.run(['timeout', '--kill-after=5', f'{deadline}s', 'taskset', '-c', cpus, *cmd],
                               cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                               stdout=stdout, stderr=stderr)
     elapsed = time.monotonic() - started
@@ -126,6 +129,24 @@ for test in files:
                      'expected': [x.decode('utf-8', 'replace') for x in expected]}
     print(f'{name}: exit={proc.returncode} complete={completed} '
           f"rows={len(actual)}/{len(expected)} match={actual == expected and source_unchanged} elapsed={elapsed:.2f}s", flush=True)
+
+
+# Rows run beside each other, one per CPU of SELFGATE_CPUS (2026-12-30: 30 minutes became about 5).  Each has its own
+# HOME, TMPDIR and directory.  Rows which do not pass are run once more, alone and in fresh directories, because some
+# measure time; that run counts and its entry says 'rerun_alone'.
+selected_files = [test for test in files if not excluded(test)]
+with concurrent.futures.ThreadPoolExecutor(width) as pool:
+    for job in [pool.submit(run_row, test) for test in selected_files]:
+        job.result()
+if width > 1:
+    for test in selected_files:
+        r = results[test.stem]
+        if not (r['matches_gnu'] and r['exit'] == 0 and r['completed']):
+            for sub in ('home', 'tmp', 'cwd'):
+                shutil.rmtree(outdir / sub / test.stem, ignore_errors=True)
+            run_row(test)
+            results[test.stem]['rerun_alone'] = True
+results = dict(sorted(results.items()))
 if not results:
     p.error('row pattern selected zero runnable rows')
 (outdir / 'summary.json').write_text(json.dumps(results, ensure_ascii=False, indent=2) + '\n')

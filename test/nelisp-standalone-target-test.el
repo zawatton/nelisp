@@ -3369,7 +3369,7 @@ A name that the headers lack gives nil."
         (should (< (plist-get mono :value) (length text)))))))
 
 (ert-deftest nelisp-standalone-target-monotonic-ns-helper-uses-clock-gettime-syscalls ()
-  "The Linux bodies issue clock_gettime (228 on x86_64) and the others report unavailable."
+  "The Linux bodies issue clock_gettime (228 on x86_64); other targets have a body."
   (cl-letf (((symbol-function 'nelisp-standalone-arena-rewrite-target)
              (lambda (&rest _) 'linux-x86_64)))
     (let ((text (nelisp-standalone--monotonic-ns-text)))
@@ -3471,7 +3471,7 @@ A name that the headers lack gives nil."
 (ert-deftest nelisp-standalone-target-region-handle-validation ()
   "Handle validation compares the live flag and the generation."
   (let ((v (nelisp-standalone-target-test--region-defun-text "nl_region_slot_addr")))
-    (should (string-match-p "(logand hw 3) 1" v))
+    (should (string-match-p "(vw-is fixnum hw)" v))
     (should (string-match-p "heap-read-u64 st 24) 1" v))
     (should (string-match-p "heap-read-u64 st 16) (sar h 6)" v))
     (should (string-match-p "logand h 63" v)))

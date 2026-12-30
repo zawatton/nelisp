@@ -379,3 +379,6 @@ emacs-window--batch-below-menu-bar	batch menu bar geometry in window split, load
 emacs-keymap-builtins--lookup-menu-key	new in r193-2; body changed after the last full build, so its native row is stale; pinned, native again with the next build; orgline-substitute +6.6 % measured in this state
 emacs-keymap-builtins--plain-menu-item-p	new in r193-2; body changed after the last full build, so its native row is stale; pinned, native again with the next build; orgline-substitute +6.6 % measured in this state
 emacs-keymap-builtins--plain-menu-key-p	new in r193-2; body changed after the last full build, so its native row is stale; pinned, native again with the next build; orgline-substitute +6.6 % measured in this state
+nelisp--hash-without-helper	r194: used only when no hash program exists (Windows); never on Linux
+emacs-subr-extras--passwd-file	one read of /etc/passwd per user lookup, only where getent cannot run (r195)
+nemacs-runtime-image-preload--home-settings	runs once, during the image bake (r195)

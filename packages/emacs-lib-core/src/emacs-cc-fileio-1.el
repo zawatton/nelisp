@@ -31,17 +31,8 @@
     (unless (stringp filename) (signal 'wrong-type-argument (list 'stringp filename)))
     (funcall emacs-cc-fileio--delete-file-primitive filename)))
 
-(unless (fboundp 'directory-name-p)
-  (defun directory-name-p (&rest arguments)
-  "Return non-nil if NAME ends with a directory separator character."
-  (unless (= (length arguments) 1)
-    (signal 'wrong-number-of-arguments
-            (list 'directory-name-p (length arguments))))
-  (let ((name (car arguments)))
-    (unless (stringp name)
-      (signal 'wrong-type-argument (list 'stringp name)))
-    (and (> (length name) 0)
-         (memq (aref name (1- (length name))) '(?/ ?\\)) t))))
+;; `directory-name-p' is defined in scripts/nelisp-stdlib-prelude.el, with the backslash
+;; only on Windows as in fileio.c.
 
 (defvar auto-save-hook)
 (defvar auto-save-include-big-deletions)

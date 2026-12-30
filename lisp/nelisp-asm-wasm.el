@@ -499,6 +499,71 @@ The memory argument declares the required natural eight-byte alignment."
   "Emit `i64.reinterpret_f64'."
   (nelisp-asm-wasm-emit-byte buf #xbd))
 
+(defun nelisp-asm-wasm-op-f64-eq (buf)
+  "Emit `f64.eq'."
+  (nelisp-asm-wasm-emit-byte buf #x61))
+
+(defun nelisp-asm-wasm-op-f64-lt (buf)
+  "Emit `f64.lt'."
+  (nelisp-asm-wasm-emit-byte buf #x63))
+
+(defun nelisp-asm-wasm-op-f64-gt (buf)
+  "Emit `f64.gt'."
+  (nelisp-asm-wasm-emit-byte buf #x64))
+
+(defun nelisp-asm-wasm-op-f64-le (buf)
+  "Emit `f64.le'."
+  (nelisp-asm-wasm-emit-byte buf #x65))
+
+(defun nelisp-asm-wasm-op-f64-ge (buf)
+  "Emit `f64.ge'."
+  (nelisp-asm-wasm-emit-byte buf #x66))
+
+(defun nelisp-asm-wasm-op-f64-abs (buf)
+  "Emit `f64.abs'."
+  (nelisp-asm-wasm-emit-byte buf #x99))
+
+(defun nelisp-asm-wasm-op-f64-ceil (buf)
+  "Emit `f64.ceil'."
+  (nelisp-asm-wasm-emit-byte buf #x9b))
+
+(defun nelisp-asm-wasm-op-f64-floor (buf)
+  "Emit `f64.floor'."
+  (nelisp-asm-wasm-emit-byte buf #x9c))
+
+(defun nelisp-asm-wasm-op-f64-trunc (buf)
+  "Emit `f64.trunc'."
+  (nelisp-asm-wasm-emit-byte buf #x9d))
+
+(defun nelisp-asm-wasm-op-f64-nearest (buf)
+  "Emit `f64.nearest'."
+  (nelisp-asm-wasm-emit-byte buf #x9e))
+
+(defun nelisp-asm-wasm-op-f64-add (buf)
+  "Emit `f64.add'."
+  (nelisp-asm-wasm-emit-byte buf #xa0))
+
+(defun nelisp-asm-wasm-op-f64-sub (buf)
+  "Emit `f64.sub'."
+  (nelisp-asm-wasm-emit-byte buf #xa1))
+
+(defun nelisp-asm-wasm-op-f64-mul (buf)
+  "Emit `f64.mul'."
+  (nelisp-asm-wasm-emit-byte buf #xa2))
+
+(defun nelisp-asm-wasm-op-f64-div (buf)
+  "Emit `f64.div'."
+  (nelisp-asm-wasm-emit-byte buf #xa3))
+
+(defun nelisp-asm-wasm-op-f64-convert-i64-s (buf)
+  "Emit `f64.convert_i64_s'."
+  (nelisp-asm-wasm-emit-byte buf #xb9))
+
+(defun nelisp-asm-wasm-op-i64-trunc-sat-f64-s (buf)
+  "Emit `i64.trunc_sat_f64_s'."
+  (nelisp-asm-wasm-emit-byte buf #xfc)
+  (nelisp-asm-wasm-emit-byte buf 6))
+
 (defun nelisp-asm-wasm-op-end (buf)
   "Emit `end'."
   (nelisp-asm-wasm-emit-byte buf #x0b))

@@ -1336,7 +1336,6 @@ pinned-site silent-fallback	nelisp-standalone-cachekey.el	defun nelisp-standalon
 pinned-site silent-fallback	nelisp-standalone-cachekey.el	defun nelisp-standalone-cachekey-entry-read	54a13aafbf3e 1
 pinned-site silent-fallback	nelisp-standalone-cachekey.el	defun nelisp-standalone-cachekey-entry-read	f79867c75f6f 1
 pinned-site silent-fallback	nelisp-stdlib-casetab.el	defun nelisp-casetab--copy-char-table	7c32d2778dd0 1
-pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--file-attributes-format-ids	e3f2648caa3a 2
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--long-length	e3f2648caa3a 1
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--native-loader-p	e3f2648caa3a 1
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--ucs-prime-gnu-names	e3f2648caa3a 1
@@ -1367,3 +1366,10 @@ pinned-site silent-fallback	nelisp-stdlib-prelude.el	unless	e3f2648caa3a 9
 # cloud lanes display1/gnutest1-s/gui2 brought into r193b
 pinned-site bare-handler	nelisp-stdlib-prelude.el	unless	83e161fd0981 1
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	unless	4bd1c065f5ba 1
+# merge of cloud/wasm3-s (wasm1-3) into r194
+pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--file-attributes-format-ids	01e9dc243d4d 1
+pinned-site bare-handler	nelisp-wasm-lisp.el	defun nelisp-wasm-lisp--prelude	dbe30f5ca2c3 1
+pinned-site bare-handler	nelisp-wasm-lisp.el	defun nelisp-wasm-lisp-compile-file	dbe30f5ca2c3 1
+pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--file-attributes-format-ids	e3f2648caa3a 3
+pinned-site silent-fallback	nelisp-wasm-lisp.el	defun nelisp-wasm-lisp--prelude	09db60440f5b 1
+pinned-site silent-fallback	nelisp-wasm-lisp.el	defun nelisp-wasm-lisp-compile-file	09db60440f5b 1

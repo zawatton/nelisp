@@ -141,6 +141,22 @@ must use the same spelling, including for deferred Custom initializers."
   (setq nemacs-runtime-image-preload--relative-root nil
         nemacs-runtime-image-preload--relative-loaded-files nil))
 
+(defun nemacs-runtime-image-preload--home-settings ()
+  "Write file names below the HOME of the bake with \"~/\" again.
+Only user options: `project-list-file', `calc-settings-file' and others are
+computed when their library is loaded, here during the bake."
+  (let* ((home (file-name-as-directory (or (getenv "HOME") "~")))
+         (names (list home (file-name-as-directory (expand-file-name home)))))
+    (mapatoms
+     (lambda (symbol)
+       (when (and (get symbol 'standard-value) (boundp symbol))
+         (let ((value (default-value symbol)))
+           (when (stringp value)
+             (dolist (name names)
+               (when (string-prefix-p name value)
+                 (set-default symbol
+                              (concat "~/" (substring value (length name)))))))))))))
+
 (defun nemacs-runtime-image-setup-paths (repo-root)
   "Install REPO-ROOT's package/app scaffold and vendor paths for a bake."
   (setq nemacs-runtime-image-preload--relative-root

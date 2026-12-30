@@ -19,11 +19,14 @@ The command:
    - builds the stock runtime image `nemacs-win32.dump` from this tree;
    - runs the stock open, edit, save, split and quit smoke in a private Wine
      prefix.
-2. Runs `tools/win64/package-win64.py RUN OUTPUT.zip`. This step:
+2. Writes `OUTPUT-dll-sources.tar` with `tools/win64/fetch-dll-sources.sh`
+   (see below).
+3. Runs `tools/win64/package-win64.py RUN OUTPUT.zip DLLS SOURCES`. This step:
+   - refuses a missing or incomplete DLL source archive;
    - refuses runs whose PE was built from another revision;
    - refuses runs whose sources were edited after the build;
    - refuses runs that contain `winsqlite3.dll`;
-   - writes the ZIP.
+   - writes the ZIP, with the source archive beside it.
 
 The ZIP has a single top-level folder, `NeLisp/`, containing:
 - `Start NeLisp.cmd`: the public launcher. Its source is
@@ -35,7 +38,7 @@ The ZIP has a single top-level folder, `NeLisp/`, containing:
     the diff and untracked files;
   - the PE version and SHA-256.
 - `LICENSE`.
-- `bin/`, `lisp/`, `packages/`, `scripts/`, `src/` and `vendor/`.
+- `licenses/` (licence texts and `DLL-SOURCE.txt`), `bin/`, `lisp/`, `packages/`, `scripts/`, `src/` and `vendor/`.
 
 `NELISP_TEST_SQLITE_DLL` is a Wine-only stand-in for Windows' `winsqlite3.dll`.
 Only the build smoke uses it, by copying it into the Wine prefix's
@@ -55,3 +58,29 @@ Dependencies:
 - Python 3.
 
 Expect 20–40 minutes. The script refuses to overwrite an existing output file.
+
+## Sources of the shipped DLLs
+
+`OUTPUT-dll-sources.tar` is the complete corresponding source of the DLLs in
+`bin/`: the MSYS2 source package (upstream source, patches, PKGBUILD) of every
+package of `tools/win64/gnutls-dlls.tsv`, at the DLL's version, and a README.
+`gettext-runtime` comes from the source package `gettext`, `libwinpthread` from
+`winpthreads`. The archive is about 108 MB, 65 MB of it `winpthreads` (a clone
+of the mingw-w64 repository). The notice in the ZIP,
+`licenses/DLL-SOURCE.txt`, names the archive and its SHA-256.
+
+- `tools/win64/fetch-dll-sources.sh NAME-dll-sources.tar [CACHE]` writes it.
+  The same pins and name give the same bytes.
+- `tools/win64/check-dll-sources.py [SOURCES]` fails when a DLL package has no
+  source entry, a version or hash differs, or a file is missing.
+- `tools/win64/verify-dll-signatures.sh` verifies the MSYS2 signatures of the
+  binary and source packages.
+
+To change a DLL version, update `gnutls-dlls.tsv` and, in the same commit, the
+version, size and SHA-256 of its row in `gnutls-sources.tsv`.
+
+## Release
+
+Upload `NAME.zip` and `NAME-dll-sources.tar` together, in the same release, and
+keep both available together: never publish or keep the ZIP alone. The
+repository has no script or workflow which uploads the ZIP.

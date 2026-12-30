@@ -45,7 +45,7 @@ SMOKE_NAMES=(
 
 smoke_exists() {
   local want="$1" item
-  for item in "${SMOKE_NAMES[@]}"; do
+  for item in "${SMOKE_NAMES[@]}"; do  # macos-ok: never empty
     if [ "$item" = "$want" ]; then
       return 0
     fi
@@ -87,7 +87,7 @@ while [ "$#" -gt 0 ]; do
     --list)
       echo "available smokes:"
       echo "  all"
-      for name in "${SMOKE_NAMES[@]}"; do
+      for name in "${SMOKE_NAMES[@]}"; do  # macos-ok: never empty
         echo "  $name"
       done
       exit 0
@@ -115,7 +115,7 @@ selected_smoke_p() {
   if [ "${#SELECTED_SMOKES[@]}" -eq 0 ]; then
     return 0
   fi
-  for item in "${SELECTED_SMOKES[@]}"; do
+  for item in "${SELECTED_SMOKES[@]}"; do  # macos-ok: length checked above
     if [ "$item" = "$name" ]; then
       return 0
     fi

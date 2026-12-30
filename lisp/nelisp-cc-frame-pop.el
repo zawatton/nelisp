@@ -80,35 +80,35 @@
       (nl_record_slot_word frames-ptr 1))
     (defun nelisp_frame_pop_inner (frames-ptr scratch-slot new-depth _pad)
       (seq (nl_frame_stack_pop frames-ptr new-depth)
-      ;; frames-ptr:   *const Sexp pointing at Env::frames_record.
-      ;; scratch-slot: *mut Sexp — currently holds `Sexp::Nil'.
-      ;; new-depth:    i64 — the post-pop depth (= old-depth - 1).
-      ;; _pad:         unused — Doc 124.F-blocker fix.  Outer arity is
-      ;;               kept *even* (= 4) so body-entry rsp ≡ 0 mod 16,
-      ;;               which matches the static rsp-alignment of the
-      ;;               `vector-slot-set' emit (= 3 push + 3 pop = net
-      ;;               zero, so call site inherits body-entry parity).
-      ;;
-      ;; Two-step refcount-safe write: backing[new-depth] := Nil,
-      ;; then depth := Int(new-depth).  Order matters because
-      ;; backing is reached via slot 0 which we do not touch; depth
-      ;; is reached via slot 1 which we overwrite last.
-      ;;
-      ;; The `and' threads the rax = 1 sentinel from each side-effect
-      ;; op (= the AOT idiom for value-form sequencing).
-      ;; `vector-slot-set' (= §111.E + §115.1 rax = 1 epilogue),
-      ;; `sexp-int-make' (= returns slot pointer in rax which is
-      ;; non-zero hence truthy), and `record-slot-set' (= §111.B
-      ;; rax = 1 epilogue) all produce truthy values, so the chain
-      ;; reaches the final `1' constant.
-      ;; Doc 215: both writes take a value WORD (nil 3, fixnum (n<<2)|1);
-      ;; the setters store an immediate WORD as it is, so SCRATCH-SLOT is
-      ;; no longer touched and callers may pass 0.
-      (and (vector-slot-set (record-slot-ref-ptr frames-ptr 0)
-                            new-depth
-                            3)
-           (record-slot-set frames-ptr 1 (vw-fixnum new-depth))
-           1)))
+           ;; frames-ptr:   *const Sexp pointing at Env::frames_record.
+           ;; scratch-slot: *mut Sexp — currently holds `Sexp::Nil'.
+           ;; new-depth:    i64 — the post-pop depth (= old-depth - 1).
+           ;; _pad:         unused — Doc 124.F-blocker fix.  Outer arity is
+           ;;               kept *even* (= 4) so body-entry rsp ≡ 0 mod 16,
+           ;;               which matches the static rsp-alignment of the
+           ;;               `vector-slot-set' emit (= 3 push + 3 pop = net
+           ;;               zero, so call site inherits body-entry parity).
+           ;;
+           ;; Two-step refcount-safe write: backing[new-depth] := Nil,
+           ;; then depth := Int(new-depth).  Order matters because
+           ;; backing is reached via slot 0 which we do not touch; depth
+           ;; is reached via slot 1 which we overwrite last.
+           ;;
+           ;; The `and' threads the rax = 1 sentinel from each side-effect
+           ;; op (= the AOT idiom for value-form sequencing).
+           ;; `vector-slot-set' (= §111.E + §115.1 rax = 1 epilogue),
+           ;; `sexp-int-make' (= returns slot pointer in rax which is
+           ;; non-zero hence truthy), and `record-slot-set' (= §111.B
+           ;; rax = 1 epilogue) all produce truthy values, so the chain
+           ;; reaches the final `1' constant.
+           ;; Doc 215: both writes take a value WORD (nil 3, fixnum (n<<2)|1);
+           ;; the setters store an immediate WORD as it is, so SCRATCH-SLOT is
+           ;; no longer touched and callers may pass 0.
+           (and (vector-slot-set (record-slot-ref-ptr frames-ptr 0)
+                                 new-depth
+                                 3)
+                (record-slot-set frames-ptr 1 (vw-fixnum new-depth))
+                1)))
     (defun nelisp_frame_pop (frames-ptr scratch-slot)
       ;; frames-ptr:   *const Sexp pointing at Env::frames_record (=
       ;;               Sexp::Record(`nelisp-lexframe-stack')).

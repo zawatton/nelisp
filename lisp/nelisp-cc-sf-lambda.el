@@ -105,10 +105,10 @@
             (seq
              (sexp-write-symbol-lit quote-view "quote")
              (nelisp_cons_construct_w marker
-               (nelisp_cons_construct_w
-                 (nelisp_cons_construct_w quote-view
-                   (nelisp_cons_construct_w value (vw-nil) 0) 0)
-                 (vw-nil) 0) 0))))))
+                                      (nelisp_cons_construct_w
+                                       (nelisp_cons_construct_w quote-view
+                                                                (nelisp_cons_construct_w value (vw-nil) 0) 0)
+                                       (vw-nil) 0) 0))))))
 
     ;; GNU eval.c `Ffunction': evaluate computed documentation in the
     ;; defining environment and store its value where a docstring (or the
@@ -136,10 +136,10 @@
                            ;; A nil value with no interactive form leaves no
                            ;; docstring slot, as `make-interpreted-closure' does.
                            (normalized (nelisp_cons_construct_w (nl_cons_car_word args)
-                                         (if (and (= value 3) (= (nl_closure_iform_p rest) 0))
-                                             tail
-                                           (nelisp_cons_construct_w doc tail 0))
-                                         0)))
+                                                                (if (and (= value 3) (= (nl_closure_iform_p rest) 0))
+                                                                    tail
+                                                                  (nelisp_cons_construct_w doc tail 0))
+                                                                0)))
                       (seq (ptr-write-u64 roots 0 normalized) normalized)))))))
           args)))
 

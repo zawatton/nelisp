@@ -156,6 +156,22 @@
 (declare-function nelisp-asm-wasm-op-else "nelisp-asm-wasm" (buf))
 (declare-function nelisp-asm-wasm-op-f64-reinterpret-i64 "nelisp-asm-wasm" (buf))
 (declare-function nelisp-asm-wasm-op-f64-sqrt "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-eq "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-lt "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-gt "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-le "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-ge "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-abs "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-ceil "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-floor "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-trunc "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-nearest "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-add "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-sub "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-mul "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-div "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-convert-i64-s "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-i64-trunc-sat-f64-s "nelisp-asm-wasm" (buf))
 (declare-function nelisp-asm-wasm-op-global-get "nelisp-asm-wasm" (buf index))
 (declare-function nelisp-asm-wasm-op-global-set "nelisp-asm-wasm" (buf index))
 (declare-function nelisp-asm-wasm-op-i32-add "nelisp-asm-wasm" (buf))
@@ -1953,7 +1969,7 @@ again."
                 ,(if (eq op '*)
                      `(or (nelisp-aot--raw-op = ,a 0)
                           (nelisp-aot--raw-op =
-                           (nelisp-aot--raw-op / ,result ,a) ,b))
+                                              (nelisp-aot--raw-op / ,result ,a) ,b))
                    t))
            ,(if word
                 `(nelisp-aot--raw-as-word
@@ -19739,51 +19755,51 @@ Header content stays dynamic and its original guarded read stays here."
       (or (nelisp-aot-compiler--emit-literal-word-tag-test-x86
            test tag-node k-node k buf label (eq jump-if-true (eq op '=)))
           (let* ((x (nelisp-aot-compiler--ir-get tag-node :ptr))
-             (xo (nelisp-aot-compiler--x86-leaf-operand x))
-             (r (if (eq (car xo) :reg)
-                    (cadr xo)
-                  (nelisp-aot-compiler--emit-value-into-x86 x buf 'rax)
-                  'rax))
-             ;; Where to go when the tag equals K / differs from K.
-             (want-equal (eq jump-if-true (eq op '=)))
-             (skip (nelisp-aot-compiler--gensym "tag-skip"))
-             (on-equal (if want-equal label skip))
-             (on-differ (if want-equal skip label)))
-        (when (= k 0)
-          ;; nil is the immediate word 3.
-          (nelisp-aot-compiler--x86-alu-imm buf 'cmp (list :reg r) (nelisp-value-layout-constant :nil))
-          (nelisp-asm-x86_64-jcc-rel32 buf 'je on-equal))
-        ;; Any other odd word is an immediate whose tag (t or Int) is not K.
-        (nelisp-aot-compiler--x86-op buf t (unibyte-string #xF7) 0 (list :reg r)
-                                     (nelisp-aot-compiler--disp32-bytes 1))
-        (nelisp-asm-x86_64-jcc-rel32 buf 'jne on-differ)
-        ;; A pointer word: the tag byte of its box, exactly as
-        ;; `--emit-sexp-tag' reads it on the word heap -- a word whose low
-        ;; three bits are 6 addresses its box at word - 6, and the tag is
-        ;; the byte's low six bits.
-        (let ((legacy (nelisp-aot-compiler--gensym "tag-legacy"))
-              (cons-lbl (nelisp-aot-compiler--gensym "tag-cons")))
-          (unless (eq r 'rdi)
-            (nelisp-asm-x86_64-mov-reg-reg buf 'rdi r))
-          (nelisp-asm-x86_64-mov-imm32 buf 'rax 7)
-          (nelisp-asm-x86_64-and-reg-reg buf 'rax 'rdi)
-          ;; Doc 216 S2.1, as `--emit-sexp-tag': a direct cons WORD
-          ;; (payload | 2) is a Cons and has no tag byte to load.
-          (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :cons))
-          (nelisp-asm-x86_64-jz-rel32 buf cons-lbl)
-          (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :vectorlike))
-          (nelisp-asm-x86_64-jnz-rel32 buf legacy)
-          (nelisp-asm-x86_64-sub-imm32 buf 'rdi (nelisp-value-layout-constant :vectorlike))
-          (nelisp-asm-x86_64-define-label buf legacy)
-          (nelisp-heap-accessors-x86_64-movzx-reg-byte-mem buf 'rax 'rdi)
-          (nelisp-aot-compiler--x86-alu-imm buf 'logand '(:reg rax) 63)
-          (nelisp-aot-compiler--x86-alu-imm buf 'cmp '(:reg rax) k)
-          (nelisp-asm-x86_64-jcc-rel32 buf (if want-equal 'je 'jne) label)
-          (nelisp-asm-x86_64-jmp-rel32 buf skip)
-          (nelisp-asm-x86_64-define-label buf cons-lbl)
-          (nelisp-asm-x86_64-jmp-rel32 buf (if (= k nelisp-sexp--tag-cons) on-equal on-differ)))
-        (nelisp-asm-x86_64-define-label buf skip)
-        t)))))
+                 (xo (nelisp-aot-compiler--x86-leaf-operand x))
+                 (r (if (eq (car xo) :reg)
+                        (cadr xo)
+                      (nelisp-aot-compiler--emit-value-into-x86 x buf 'rax)
+                      'rax))
+                 ;; Where to go when the tag equals K / differs from K.
+                 (want-equal (eq jump-if-true (eq op '=)))
+                 (skip (nelisp-aot-compiler--gensym "tag-skip"))
+                 (on-equal (if want-equal label skip))
+                 (on-differ (if want-equal skip label)))
+            (when (= k 0)
+              ;; nil is the immediate word 3.
+              (nelisp-aot-compiler--x86-alu-imm buf 'cmp (list :reg r) (nelisp-value-layout-constant :nil))
+              (nelisp-asm-x86_64-jcc-rel32 buf 'je on-equal))
+            ;; Any other odd word is an immediate whose tag (t or Int) is not K.
+            (nelisp-aot-compiler--x86-op buf t (unibyte-string #xF7) 0 (list :reg r)
+                                         (nelisp-aot-compiler--disp32-bytes 1))
+            (nelisp-asm-x86_64-jcc-rel32 buf 'jne on-differ)
+            ;; A pointer word: the tag byte of its box, exactly as
+            ;; `--emit-sexp-tag' reads it on the word heap -- a word whose low
+            ;; three bits are 6 addresses its box at word - 6, and the tag is
+            ;; the byte's low six bits.
+            (let ((legacy (nelisp-aot-compiler--gensym "tag-legacy"))
+                  (cons-lbl (nelisp-aot-compiler--gensym "tag-cons")))
+              (unless (eq r 'rdi)
+                (nelisp-asm-x86_64-mov-reg-reg buf 'rdi r))
+              (nelisp-asm-x86_64-mov-imm32 buf 'rax 7)
+              (nelisp-asm-x86_64-and-reg-reg buf 'rax 'rdi)
+              ;; Doc 216 S2.1, as `--emit-sexp-tag': a direct cons WORD
+              ;; (payload | 2) is a Cons and has no tag byte to load.
+              (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :cons))
+              (nelisp-asm-x86_64-jz-rel32 buf cons-lbl)
+              (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :vectorlike))
+              (nelisp-asm-x86_64-jnz-rel32 buf legacy)
+              (nelisp-asm-x86_64-sub-imm32 buf 'rdi (nelisp-value-layout-constant :vectorlike))
+              (nelisp-asm-x86_64-define-label buf legacy)
+              (nelisp-heap-accessors-x86_64-movzx-reg-byte-mem buf 'rax 'rdi)
+              (nelisp-aot-compiler--x86-alu-imm buf 'logand '(:reg rax) 63)
+              (nelisp-aot-compiler--x86-alu-imm buf 'cmp '(:reg rax) k)
+              (nelisp-asm-x86_64-jcc-rel32 buf (if want-equal 'je 'jne) label)
+              (nelisp-asm-x86_64-jmp-rel32 buf skip)
+              (nelisp-asm-x86_64-define-label buf cons-lbl)
+              (nelisp-asm-x86_64-jmp-rel32 buf (if (= k nelisp-sexp--tag-cons) on-equal on-differ)))
+            (nelisp-asm-x86_64-define-label buf skip)
+            t)))))
 
 (defun nelisp-aot-compiler--emit-binary-operands (a b buf)
   "Emit A and B into rax/r10 or x0/x9, preserving observable source order.
@@ -20167,7 +20183,7 @@ retain the existing spill path.  Affine RDI/RSI scratch is disabled."
                       (form (nelisp-aot-compiler--x86-affine-form arg)))
                   (when (and (car-safe form) (null (cdar form))
                              (= (cdaar form) 4) (= (logand (cdr form) (nelisp-value-layout-constant :fixnum-mask))
-                                  (nelisp-value-layout-constant :fixnum-tag)))
+                                                   (nelisp-value-layout-constant :fixnum-tag)))
                     ;; Keep canonical 4*N+1 WORD-constructor call sites on
                     ;; the established CG5 byte layout, although computing
                     ;; the same bits directly would be semantically valid.
@@ -22229,7 +22245,9 @@ single flat binop plus one MOVQ, yielding the result bits in rax
       ;; `(f64-bits (extern-call-f64 ...))' bridges a `double' return back
       ;; to cfront's i64-bits gp representation (one MOVQ / FMOV below) —
       ;; the f64-extern-return half of Doc 122 §122.C.
-      (nelisp-aot-compiler--emit-extern-call f64-expr buf))
+      (if aarch64-p
+          (nelisp-aot-compiler--emit-extern-call-arm64 f64-expr buf)
+        (nelisp-aot-compiler--emit-extern-call f64-expr buf)))
      (t
       (nelisp-aot-compiler--emit-f64-leaf-into f64-expr buf xmm0)))
     (if aarch64-p
@@ -25874,14 +25892,21 @@ the stack, one 8-byte slot each, although registers are free.  So for
 `darwin' the register budget of a variadic call is its number of fixed
 arguments; on Linux and Windows variable arguments go on in registers.
 
-f64 arguments remain explicitly unsupported on this arm64 path; pass
-\(f64-bits EXPR) as a variable argument on `darwin'."
+f64 arguments travel in d0..d7, counted apart from the integer registers.
+A call with one may not have more than eight of either class, and may not
+be variadic: pass (f64-bits EXPR) as a variable argument on `darwin'."
   (let* ((name (nelisp-aot-compiler--ir-get node :name))
          ;; `extern-call-ptr': the callee's address, evaluated first and kept
          ;; below the arguments.  It is called through x16.
          (fn-value (nelisp-aot-compiler--ir-get node :fn-value))
          (args (nelisp-aot-compiler--ir-get node :args))
          (n (length args))
+         ;; Number of f64 arguments, nil when there is none.
+         (f64-count
+          (let ((count (cl-count 'f64 args
+                                 :key (lambda (a)
+                                        (nelisp-aot-compiler--ir-get a :cls)))))
+            (and (> count 0) count)))
          (gp-regs nelisp-aot-compiler--aarch64-arg-regs)
          (reg-budget
           (if (and (eq nelisp-aot-compiler--os 'darwin)
@@ -25905,20 +25930,33 @@ f64 arguments remain explicitly unsupported on this arm64 path; pass
               (nelisp-asm-arm64--emit-word buf #x94000000)
               (nelisp-asm-arm64-emit-fixup
                buf (- (nelisp-asm-arm64-buffer-pos buf) 4) name 'bl26))))))
-    (dolist (a args)
-      (unless (eq (nelisp-aot-compiler--ir-get a :cls) 'gp)
-        (signal 'nelisp-aot-compiler-error
-                (list :extern-call-f64-arg-unsupported-aarch64 name))))
+    (when (and f64-count
+               (or (nelisp-aot-compiler--ir-get node :varargs-p)
+                   (> f64-count 8) (> (- n f64-count) (length gp-regs))))
+      (signal 'nelisp-aot-compiler-error
+              (list :extern-call-f64-args-unsupported-aarch64 name)))
     (when fn-value
       (nelisp-aot-compiler--emit-value fn-value buf)
       (nelisp-asm-arm64-str-pre-sp-16 buf 'x0))
     (dolist (a args)
-      (nelisp-aot-compiler--emit-value a buf)
+      (if (eq (nelisp-aot-compiler--ir-get a :cls) 'f64)
+          (progn
+            (nelisp-aot-compiler--emit-f64-leaf-into a buf 'd0)
+            (nelisp-asm-arm64-fmov-x-from-d buf 'x0 'd0))
+        (nelisp-aot-compiler--emit-value a buf))
       (nelisp-asm-arm64-str-pre-sp-16 buf 'x0))
-    (if (<= n reg-budget)
-        (progn
-          (cl-loop for i from (1- n) downto 0
-                   do (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf (nth i gp-regs)))
+    (if (or f64-count (<= n reg-budget))
+        (let ((gp (- n (or f64-count 0)))
+              (fp (or f64-count 0)))
+          (dolist (a (reverse args))
+            (if (eq (nelisp-aot-compiler--ir-get a :cls) 'f64)
+                (progn
+                  (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x9)
+                  (setq fp (1- fp))
+                  (nelisp-asm-arm64-fmov-d-from-x
+                   buf (intern (format "d%d" fp)) 'x9))
+              (setq gp (1- gp))
+              (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf (nth gp gp-regs))))
           (when fn-value
             (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x16))
           (funcall emit-bl))
@@ -32455,68 +32493,17 @@ also returns the slot pointer)."
 (defun nelisp-aot-compiler--wasm-collect-handler-local-ids (node)
   "Return handler-site IDs nested in NODE."
   (let ((acc nil))
+    ;; Every slot of every node: a handler can sit in any value position
+    ;; (a store's value, a call's argument, a `tee').
     (cl-labels ((walk (n)
-                  (when n
-                    (let ((tag (nelisp-aot-compiler--ir-kind-tag n)))
                       (cond
-                       ((= tag 67)
-                        (walk (nelisp-aot-compiler--ir-get n :b))
-                        (walk (nelisp-aot-compiler--ir-get n :a)))
-                       ((memq tag '(2 3 61))
-                        (dolist (field (pcase tag (2 '(:ptr :expected :new-val)) (3 '(:ptr :delta)) (_ '(:ptr))))
-                          (walk (nelisp-aot-compiler--ir-get n field))))
-                       ((= tag 106)
-                        (push (nelisp-aot-compiler--ir-get n :id) acc)
-                        (walk (nelisp-aot-compiler--ir-get n :tag))
-                        (walk (nelisp-aot-compiler--ir-get n :body)))
-                       ((= tag 108)
-                        (push (nelisp-aot-compiler--ir-get n :id) acc)
-                        (walk (nelisp-aot-compiler--ir-get n :body))
-                        (dolist (clause (nelisp-aot-compiler--ir-get n :clauses))
-                          (walk (plist-get clause :selector))
-                          (walk (plist-get clause :body))))
-                       ((memq tag '(54 88 33))
-                        (mapc #'walk (nelisp-aot-compiler--ir-get n :forms)))
-                       ((memq tag '(31 32 89))
-                        (when (nelisp-aot-compiler--ir-get n :value-ir)
-                          (walk (nelisp-aot-compiler--ir-get n :value-ir)))
-                        (dolist (binding (or (nelisp-aot-compiler--ir-get n :bindings) nil))
-                          (walk (nth 2 binding)))
-                        (walk (nelisp-aot-compiler--ir-get n :body)))
-                       ((memq tag '(1 10))
-                        (walk (nelisp-aot-compiler--ir-get n :a))
-                        (walk (nelisp-aot-compiler--ir-get n :b)))
-                       ((= tag 29)
-                        (walk (nelisp-aot-compiler--ir-get n :test))
-                        (walk (nelisp-aot-compiler--ir-get n :then))
-                        (walk (nelisp-aot-compiler--ir-get n :else)))
-                       ((= tag 86)
-                        (walk (nelisp-aot-compiler--ir-get n :test))
-                        (mapc #'walk (nelisp-aot-compiler--ir-get n :body)))
-                       ((= tag 11)
-                        (dolist (clause (nelisp-aot-compiler--ir-get n :clauses))
-                          (unless (eq (car clause) 'always)
-                            (walk (car clause)))
-                          (walk (cdr clause))))
-                       ((= tag 5)
-                        (walk (nelisp-aot-compiler--ir-get n :fn-value))
-                        (mapc #'walk (nelisp-aot-compiler--ir-get n :args)))
-                       ((= tag 23)
-                        (mapc #'walk (nelisp-aot-compiler--ir-get n :args)))
-                       ((= tag 104)
-                        (mapc #'walk (nelisp-aot-compiler--ir-get n :args)))
-                       ((= tag 78)
-                        (dolist (field '(:nr :a0 :a1 :a2 :a3 :a4 :a5))
-                          (walk (nelisp-aot-compiler--ir-get n field))))
-                       ((memq tag '(105 107))
-                        (when (nelisp-aot-compiler--ir-get n :tag)
-                          (walk (nelisp-aot-compiler--ir-get n :tag)))
-                        (when (nelisp-aot-compiler--ir-get n :value)
-                          (walk (nelisp-aot-compiler--ir-get n :value)))
-                        (when (nelisp-aot-compiler--ir-get n :body)
-                          (walk (nelisp-aot-compiler--ir-get n :body)))
-                        (dolist (cleanup (or (nelisp-aot-compiler--ir-get n :cleanups) nil))
-                          (walk cleanup))))))))
+                   ((and (vectorp n) (> (length n) 0))
+                    (when (memq (nelisp-aot-compiler--ir-kind-tag n) '(106 108))
+                      (push (nelisp-aot-compiler--ir-get n :id) acc))
+                    (mapc #'walk (append n nil)))
+                   ((consp n)
+                    (walk (car n))
+                    (walk (cdr n))))))
       (walk node))
     (nreverse (delete-dups (nreverse acc)))))
 
@@ -32688,6 +32675,42 @@ also returns the slot pointer)."
        (nelisp-asm-wasm-op-i64-extend-i32-u buf))
       (_
        (nelisp-asm-wasm-op-i64-const buf -38)))))
+
+(defun nelisp-aot-compiler--wasm-emit-f64 (node buf ctx)
+  "Emit NODE, an f64-class value, leaving one f64 on the wasm stack."
+  (pcase (nelisp-aot-compiler--ir-kind node)
+    ('bits-to-f64
+     (nelisp-aot-compiler--wasm-emit-value
+      (nelisp-aot-compiler--ir-get node :int-expr) buf ctx)
+     (nelisp-asm-wasm-op-f64-reinterpret-i64 buf))
+    ('i64-to-f64
+     (nelisp-aot-compiler--wasm-emit-value
+      (nelisp-aot-compiler--ir-get node :int-expr) buf ctx)
+     (nelisp-asm-wasm-op-f64-convert-i64-s buf))
+    ('f64-binop
+     (nelisp-aot-compiler--wasm-emit-f64
+      (nelisp-aot-compiler--ir-get node :a) buf ctx)
+     (nelisp-aot-compiler--wasm-emit-f64
+      (nelisp-aot-compiler--ir-get node :b) buf ctx)
+     (pcase (nelisp-aot-compiler--ir-get node :op)
+       ('f64-add (nelisp-asm-wasm-op-f64-add buf))
+       ('f64-sub (nelisp-asm-wasm-op-f64-sub buf))
+       ('f64-mul (nelisp-asm-wasm-op-f64-mul buf))
+       ('f64-div (nelisp-asm-wasm-op-f64-div buf))))
+    ('f64-call
+     (nelisp-aot-compiler--wasm-emit-f64
+      (nelisp-aot-compiler--ir-get node :arg) buf ctx)
+     (pcase (nelisp-aot-compiler--ir-get node :name)
+       ('sqrt (nelisp-asm-wasm-op-f64-sqrt buf))
+       ('fabs (nelisp-asm-wasm-op-f64-abs buf))
+       ('floor (nelisp-asm-wasm-op-f64-floor buf))
+       ('ceil (nelisp-asm-wasm-op-f64-ceil buf))
+       ('trunc (nelisp-asm-wasm-op-f64-trunc buf))
+       ('nearbyint (nelisp-asm-wasm-op-f64-nearest buf))
+       (name (signal 'nelisp-aot-compiler-error
+                     (list :wasm-f64-call-unsupported name)))))
+    (kind (signal 'nelisp-aot-compiler-error
+                  (list :wasm-unsupported-f64 kind)))))
 
 (defun nelisp-aot-compiler--wasm-emit-value (node buf ctx)
   "Emit wasm P1 code for value NODE into BUF."
@@ -33017,20 +33040,29 @@ also returns the slot pointer)."
        (nelisp-aot-compiler--ir-get node :int-expr) buf ctx)
       (nelisp-asm-wasm-op-f64-reinterpret-i64 buf))
      ((= tag 100)
-      (let ((f64-expr (nelisp-aot-compiler--ir-get node :f64-expr)))
-        (unless (eq (nelisp-aot-compiler--ir-kind f64-expr) 'f64-call)
-          (signal 'nelisp-aot-compiler-error
-                  (list :wasm-f64-bits-unsupported f64-expr)))
-        (nelisp-aot-compiler--wasm-emit-value f64-expr buf ctx)
-        (nelisp-asm-wasm-op-i64-reinterpret-f64 buf)))
+      (nelisp-aot-compiler--wasm-emit-f64
+       (nelisp-aot-compiler--ir-get node :f64-expr) buf ctx)
+      (nelisp-asm-wasm-op-i64-reinterpret-f64 buf))
+     ((= tag 26)
+      (nelisp-aot-compiler--wasm-emit-f64
+       (nelisp-aot-compiler--ir-get node :a) buf ctx)
+      (nelisp-aot-compiler--wasm-emit-f64
+       (nelisp-aot-compiler--ir-get node :b) buf ctx)
+      (nelisp-aot-compiler--wasm-emit-bool-to-i64
+       buf
+       (pcase (nelisp-aot-compiler--ir-get node :op)
+         ('f64-lt #'nelisp-asm-wasm-op-f64-lt)
+         ('f64-gt #'nelisp-asm-wasm-op-f64-gt)
+         ('f64-le #'nelisp-asm-wasm-op-f64-le)
+         ('f64-ge #'nelisp-asm-wasm-op-f64-ge)
+         (op (signal 'nelisp-aot-compiler-error
+                     (list :wasm-unsupported-cmp op))))))
+     ((= tag 27)
+      (nelisp-aot-compiler--wasm-emit-f64
+       (nelisp-aot-compiler--ir-get node :f64-expr) buf ctx)
+      (nelisp-asm-wasm-op-i64-trunc-sat-f64-s buf))
      ((= tag 25)
-      (let ((name (nelisp-aot-compiler--ir-get node :name)))
-        (unless (eq name 'sqrt)
-          (signal 'nelisp-aot-compiler-error
-                  (list :wasm-f64-call-unsupported name)))
-        (nelisp-aot-compiler--wasm-emit-value
-         (nelisp-aot-compiler--ir-get node :arg) buf ctx)
-        (nelisp-asm-wasm-op-f64-sqrt buf)))
+      (nelisp-aot-compiler--wasm-emit-f64 node buf ctx))
      ((= tag 78)
       (nelisp-aot-compiler--wasm-emit-syscall-direct-node node buf ctx))
      ((= tag 99)
@@ -33121,7 +33153,11 @@ also returns the slot pointer)."
                 (append function-index-names
                         (list (cons (if (stringp name) name (symbol-name name))
                                     index))))
-          (setq table-indices (append table-indices (list (cons name index))))
+          ;; A function handle is the funcref table slot, which does not
+          ;; count the imports that precede the defuns in the index space.
+          (setq table-indices
+                (append table-indices
+                        (list (cons name (- index (length imports))))))
           (setq index (1+ index))))
       (let* ((layout (and data-blobs
                           (nelisp-aot-compiler--wasm-patch-data-relocs

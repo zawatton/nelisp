@@ -114,7 +114,7 @@
                                    (if (= skip 1) 6 2) outw)))
              (if (= rc 3)
                  (nl_env_lookup_val_done_s
-(nelisp_env_lookup_value_s (+ env 0) (+ env 32) name_ptr outw)
+                  (nelisp_env_lookup_value_s (+ env 0) (+ env 32) name_ptr outw)
                   env outw)
                (if (= rc 2)
                    (let* ((g (extern-call nl_gv_fast_s env name_ptr outw)))

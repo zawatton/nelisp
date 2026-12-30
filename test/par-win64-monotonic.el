@@ -1,0 +1,17 @@
+;;; par-win64-monotonic.el --- Clock row -*- lexical-binding: t; -*-
+;; Clock row for the Win64 reader; GNU uses its own monotonic wait clock.
+(let ((clock (if (fboundp 'nelisp--monotonic-ns)
+                 (lambda () (/ (nelisp--monotonic-ns) 1000000000.0))
+               #'float-time)))
+  (let ((before (funcall clock)))
+    (sleep-for 0.2)
+    (let* ((after (funcall clock))
+           (elapsed (- after before))
+           (monotonic (>= after before)))
+      (dotimes (_ 100)
+        (let ((next (funcall clock)))
+          (unless (>= next after) (setq monotonic nil))
+          (setq after next)))
+      (prin1 (list 'monotonic-clock (and (> before 0) monotonic)
+                   (and (>= elapsed 0.2) (<= elapsed 0.5))))
+      (terpri))))

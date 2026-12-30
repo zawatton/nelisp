@@ -1151,8 +1151,8 @@
             (vector-make 4 roots)
             (nl_capture_root_set_word roots 2 (nl_vector_slot_word in-vec 3))
             (nl_capture_walk_frames_w (nl_record_slot_word stack 0) (- depth 1) 3
-              (nl_word_payload (nl_vector_slot_word in-vec 4))
-              (nl_vector_slot_word in-vec 3) roots)))))
+                                      (nl_word_payload (nl_vector_slot_word in-vec 4))
+                                      (nl_vector_slot_word in-vec 3) roots)))))
     (defun nl_capture_descend_native (in-vec out)
       (nl_abi_word_to_rc (nl_capture_descend_native_w in-vec) out)))
   "AOT source for Doc 111 §111.E #24 / Doc 115 §115.6
