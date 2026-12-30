@@ -417,6 +417,7 @@ def main():
                                       nelisp-bootstrap-source-provider-names))
                         (when (boundp name) (set name nil)))""",
                    "(nemacs-runtime-image-preload--finish-relative-docs)",
+                   "(nemacs-runtime-image-preload--home-settings)",
                    # Late preload/documentation may publish more provenance.
                    # Save it through the same package relocation seam.
                    f"(nemacs-runtime-dump-reinit--package-paths {root} 'final)",
