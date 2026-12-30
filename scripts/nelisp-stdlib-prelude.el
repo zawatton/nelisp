@@ -33490,47 +33490,47 @@ START and END select the text.  BINARY requests a unibyte digest."
     ;; BINARY sha256 uses the native raw digest when present.
     (if (and binary (eq algorithm 'sha256) (fboundp 'nelisp--sha256-raw))
         (nelisp--sha256-raw text)
-    (let ((digest
-           (cond
-            ((and (eq algorithm 'sha256) (fboundp 'nelisp--sha256))
-             (nelisp--sha256 text))
-            ((and (eq algorithm 'md5) (fboundp 'nelisp--md5-bytes))
-             (or (nelisp--md5-bytes text)
-                 (nelisp--md5-bytes (encode-coding-string text 'utf-8-unix))))
-            ;; The Lisp MD5 costs ~4 us/byte (2 s for org-persist's hash of a
-            ;; 1 MB journal, GNU 0.03 s); large inputs go to the md5sum helper
-            ;; the other algorithms already use, short ones avoid the spawn.
-            ((and (eq algorithm 'md5)
-                  (or (< (length text) 16384)
-                      (null (nelisp--hash-program 'md5))))
-             (nelisp--md5-hex text))
-            ;; No helper program (Windows): GnuTLS, when it can be used.
-            ((not (nelisp--hash-program algorithm))
-             (nelisp--hash-without-helper algorithm text))
-            (t
-             (let ((spec (nelisp--hash-program algorithm)))
-               (let* ((command (car spec)) (width (cdr spec))
-                      (bytes text)
-                      (tmp (make-temp-file "nelisp-secure-hash-")) result)
-                 (unwind-protect
-                     (progn
-                       (write-region bytes nil tmp nil 0)
-                       (with-temp-buffer
-                         (setq default-directory "/")
-                         (let ((rc (apply #'call-process (car command) nil t nil
-                                          (append (cdr command) (list tmp)))))
-                           (unless (eq rc 0)
-                             (signal 'error (list "secure-hash: helper failed"
-                                                  (car command) rc)))
-                           (let ((out (buffer-string)))
-                             (unless (>= (length out) width)
-                               (signal 'error
-                                       (list "secure-hash: helper output too short"
-                                             (car command) out)))
-                             (setq result (substring out 0 width))))))
-                   (when (file-exists-p tmp) (delete-file tmp)))
-                 result))))))
-      (if binary (nelisp--secure-hash-hex-to-bytes digest) digest))))))
+      (let ((digest
+             (cond
+              ((and (eq algorithm 'sha256) (fboundp 'nelisp--sha256))
+               (nelisp--sha256 text))
+              ((and (eq algorithm 'md5) (fboundp 'nelisp--md5-bytes))
+               (or (nelisp--md5-bytes text)
+                   (nelisp--md5-bytes (encode-coding-string text 'utf-8-unix))))
+              ;; The Lisp MD5 costs ~4 us/byte (2 s for org-persist's hash of a
+              ;; 1 MB journal, GNU 0.03 s); large inputs go to the md5sum helper
+              ;; the other algorithms already use, short ones avoid the spawn.
+              ((and (eq algorithm 'md5)
+                    (or (< (length text) 16384)
+                        (null (nelisp--hash-program 'md5))))
+               (nelisp--md5-hex text))
+              ;; No helper program (Windows): GnuTLS, when it can be used.
+              ((not (nelisp--hash-program algorithm))
+               (nelisp--hash-without-helper algorithm text))
+              (t
+               (let ((spec (nelisp--hash-program algorithm)))
+                 (let* ((command (car spec)) (width (cdr spec))
+                        (bytes text)
+                        (tmp (make-temp-file "nelisp-secure-hash-")) result)
+                   (unwind-protect
+                       (progn
+                         (write-region bytes nil tmp nil 0)
+                         (with-temp-buffer
+                           (setq default-directory "/")
+                           (let ((rc (apply #'call-process (car command) nil t nil
+                                            (append (cdr command) (list tmp)))))
+                             (unless (eq rc 0)
+                               (signal 'error (list "secure-hash: helper failed"
+                                                    (car command) rc)))
+                             (let ((out (buffer-string)))
+                               (unless (>= (length out) width)
+                                 (signal 'error
+                                         (list "secure-hash: helper output too short"
+                                               (car command) out)))
+                               (setq result (substring out 0 width))))))
+                     (when (file-exists-p tmp) (delete-file tmp)))
+                   result))))))
+        (if binary (nelisp--secure-hash-hex-to-bytes digest) digest))))))
 
 (unless (fboundp 'md5)
   (defun md5 (object &optional start end coding-system noerror)

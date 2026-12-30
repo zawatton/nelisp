@@ -292,3 +292,6 @@ nelisp--load-eval-source-hybrid
 recent-auto-save-p
 emacs-keymap-builtins--lower-menu-name
 emacs-keymap-builtins--undash-menu-name
+emacs-tls-ffi--windows-directory
+emacs-tls-ffi--windows-load
+emacs-tls-ffi--windows-symbol
