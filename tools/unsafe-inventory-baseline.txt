@@ -414,7 +414,12 @@
 # `scripts/nelisp-standalone-build.el' pin.
 # 2026-12-26 integration: 8705 -> 8719, arm64img thread and image paths (standalone-build +13).
 # 2026-12-30 r195: 8719 -> 8846, the C interface of the runtime library (Doc 257 step c) in two kernel files.
-unsafe-call 8846
+# r195 with the WebAssembly lane: 8846 -> 9127 (emitter, linker and host of the runtime module, reasons in unsafe-kernel.txt).
+unsafe-call 9127
+# 8719 -> 8970: merge of cloud/wasm3-s (wasm1-3).  lisp/nelisp-wasm-lisp.el
+# and lisp/nelisp-wasm-lisp-gc.el are code generators (Doc 192 sec 8): the
+# calls are the text of the runtime they compile into a wasm module and reach
+# only that module's linear memory.
 # 2026-12-26 (merge of r188d into cloud/native1-s): 8591, both sets of calls above.
 # 2026-12-26 (net3 merge of native1): 8583 + 8 = 8591, both reviewed above.
 # 2026-12-26 (langs2): 8583 -> 8584, the argv byte read described at the pinned-kernel-call line.
@@ -906,3 +911,5 @@ pinned-kernel-call lisp/nelisp-darwin-libsystem.el 10
 # Doc 257 step c (r195): the C interface of the library with the complete runtime.
 pinned-kernel-call lisp/nelisp-runtime-library.el 130
 pinned-kernel-call lisp/nelisp-runtime-library-windows.el 25
+pinned-kernel-call lisp/nelisp-wasm-lisp.el 216
+pinned-kernel-call lisp/nelisp-wasm-lisp-gc.el 65

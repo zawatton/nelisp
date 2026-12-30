@@ -82,6 +82,10 @@ kernel-files 101
 # for files matching the patterns above where `unsafe-call' + quoted-unsafe
 # findings are non-zero; do not hand-edit into drift from the real scan.
 pinned-kernel-touch lisp/nelisp-aot-compiler.el
+pinned-kernel-touch lisp/nelisp-wasm-lisp.el
+pinned-kernel-touch lisp/nelisp-wasm-lisp-gc.el
+pinned-kernel-touch lisp/nelisp-wasm-unit.el
+pinned-kernel-touch scripts/nelisp-wasm-build.el
 pinned-kernel-touch lisp/nelisp-cc-alloc-dealloc.el
 pinned-kernel-touch lisp/nelisp-cc-alloc-mem.el
 pinned-kernel-touch lisp/nelisp-cc-atomic-raw-mem.el
@@ -411,7 +415,13 @@ lisp/nelisp-runtime-prims-decl.el
 # helpers moved out of the prelude).
 # 2026-11-12: +2, lisp/nelisp-com-dsl.el and lisp/nelisp-com-wstr-lib.el.
 # 2026-11-13: +1, lisp/nelisp-runtime-prims-decl.el (declarations only).
-kernel-files 153
+kernel-files 157
+# 151 -> 152: lisp/nelisp-wasm-lisp.el (Doc 192 sec 8), unsafe-call
+# 8526 -> 8665; its raw-memory forms address a wasm module's linear memory.
+# 152 -> 153: lisp/nelisp-wasm-lisp-gc.el (Doc 192 sec 8.2), the collector
+# of those modules; unsafe-call 8665 -> 8804 with the front end's floats,
+# records, hash tables and bignums.
+# 153 -> 155: lisp/nelisp-wasm-unit.el and scripts/nelisp-wasm-build.el (Doc 192 sec 9).
 pinned-kernel-touch lisp/nelisp-runtime-prims-decl.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-emit.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-shared-emit.el
@@ -558,3 +568,16 @@ pinned-kernel-touch lisp/nelisp-runtime-library.el
 lisp/nelisp-runtime-library-windows.el
 pinned-kernel-touch lisp/nelisp-runtime-library-windows.el
 # 151 -> 153: the two files above.
+# Doc 192 sec 8: the wasm Lisp front end.  A code generator like the
+# nelisp-cc units: its ptr-read/ptr-write forms are the runtime it emits into
+# a wasm module and reach only that module's linear memory.
+lisp/nelisp-wasm-lisp.el
+# Doc 192 sec 8.2: the allocator and mark-sweep collector emitted into the
+# same modules, and the pass that roots their live values.
+lisp/nelisp-wasm-lisp-gc.el
+# Doc 192 sec 9: the wasm emitter and linker of the runtime units, and the
+# build driver with the units it writes itself (start, clock, scans).  Code
+# generators: their quoted raw forms are the module's own code and reach only
+# that module's linear memory.
+lisp/nelisp-wasm-unit.el
+scripts/nelisp-wasm-build.el
