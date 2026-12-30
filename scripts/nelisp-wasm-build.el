@@ -79,7 +79,7 @@
                  (puthash name (nreverse nelisp-wasm-build--pending)
                           nelisp-wasm-build--defuns)
                  (setq nelisp-wasm-build--pending nil)
-;; Undo the qualification of data names: the linker reports
+                 ;; Undo the qualification of data names: the linker reports
                  ;; a name that two units define.
                  (list :name name :sections (plist-get data :sections)
                        :symbols

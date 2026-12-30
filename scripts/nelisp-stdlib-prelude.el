@@ -22862,14 +22862,14 @@ A negative STATUS is minus a signal number; answer its strsignal text."
       (or (null destination) (eq destination t) (bufferp destination)
           (stringp destination))))
   (defun nelisp--check-processes (program)
-  "Signal when the host of this runtime cannot start processes.
+    "Signal when the host of this runtime cannot start processes.
 The WebAssembly host sets NELISP_NO_PROCESSES."
-  (when (getenv "NELISP_NO_PROCESSES")
-    (signal 'file-missing (list "Searching for program"
-                              "Processes are not available on this host"
-                              program))))
+    (when (getenv "NELISP_NO_PROCESSES")
+      (signal 'file-missing (list "Searching for program"
+                                  "Processes are not available on this host"
+                                  program))))
 
-(defun call-process (program &optional infile destination display &rest args)
+  (defun call-process (program &optional infile destination display &rest args)
     ;; GNU callproc.c: PROGRAM is searched with openp in `exec-path'; a miss
     ;; signals `file-missing' instead of running and answering 127.
     (nelisp--check-processes program)
