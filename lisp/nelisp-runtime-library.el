@@ -59,7 +59,7 @@ until the shared or static library linker chooses the final addresses."
   (unless (string-match-p "\\`[A-Za-z_][A-Za-z0-9_]*\\'" product)
     (error "Invalid runtime product C identifier: %s" product)))
 
-(defun nelisp-library-runtime-abi-unit (product entries)
+(defun nelisp-library-runtime-abi-unit (product entries &optional format)
   "Compile PRODUCT's version 1 C ABI table and accessor.
 ENTRIES is an alist mapping the ABI function slots to native symbol
 names.  These symbols are supplied by the product's runtime units."
@@ -86,7 +86,7 @@ names.  These symbols are supplied by the product's runtime units."
                      (if (= (logand major 4294967295) 1)
                          (seq (ptr-write-u64 api 0 (data-addr ,table)) 0)
                        9)))))
-      :arch 'x86_64 :format 'elf))))
+      :arch 'x86_64 :format (or format 'elf)))))
 
 (defun nelisp-library-runtime-header (product)
   "Return the version 1 runtime C interface header for PRODUCT."
@@ -726,17 +726,18 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
   (cl-loop for i from 0 below 8 sum (ash (aref bytes (+ offset i)) (* i 8))))
 (defun nelisp-library-runtime--read-uint (bytes offset width)
   (cl-loop for i from 0 below width sum (ash (aref bytes (+ offset i)) (* 8 i))))
-(defun nelisp-library-runtime--image-trailer-offset (image digest)
-  "Find the verified Linux mapped-image digest trailer in IMAGE."
+(defun nelisp-library-runtime--image-trailer-offset (image digest &optional version)
+  "Find the verified digest trailer of IMAGE.
+VERSION is the trailer version, 6 for the Linux mapped image (default) and 4 else."
   (let ((start 0) match trailers)
     (while (setq match (string-search digest image start))
       (when (and (>= match 16)
                  (= (nelisp-library-runtime--u64 image (- match 16)) 1195655758)
-                 (= (nelisp-library-runtime--u64 image (- match 8)) 6))
+                 (= (nelisp-library-runtime--u64 image (- match 8)) (or version 6)))
         (push (- match 16) trailers))
       (setq start (1+ match)))
     (unless (= (length trailers) 1)
-      (error "Image digest does not match the executable's version 6 trailer"))
+      (error "Image digest does not match the executable's trailer"))
     (car trailers)))
 
 (defun nelisp-library-runtime--symbol-map (bytes)
