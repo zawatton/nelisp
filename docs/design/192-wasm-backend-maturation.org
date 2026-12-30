@@ -784,16 +784,33 @@ It serves only:
 Every other number answers =-ENOSYS=: there are no processes, sockets,
 threads, signals, FFI or native code.
 
+Gate: =make wasm-runtime-gate= (build, image, one evaluation, the files of
+=tools/wasm/rows.expected=; 22 minutes on two cores).  In CI it starts by
+hand only (=.github/workflows/wasm-runtime.yml=, not yet run there).
+
+The page: =tools/wasm/serve.py=, =make wasm-page-compress= (module 35 MB,
+5.1 MB brotli; image 110 MB, 17 MB gzip) and =make wasm-page-test= (headless
+Firefox).  Peak memory of that test, browser included: 940-990 MB (1241 MB
+before the image was kept only once).  Node started from the image: peak RSS
+440-470 MB (was 735).
+
 ** 9.2 Differences from the native runtime
 
 - =sin=, =cos=, =tan= and the other transcendentals come from the pure
   Lisp fallback, because the native ones are x87 instructions; some
   results differ by one unit in the last place (=(cos 1.0)=, =(tan 1.0)=).
-- No native compiler, =.eln= loading, subprocesses, SQLite or =load-average=.
-- The host sets =NELISP_NO_PROCESSES=; =call-process=, =make-process= and
-  what goes through them then signal =file-missing= "Processes are not
-  available on this host".  Sockets answer =file-error= "Function not
-  implemented".
+- Processes: the host sets =NELISP_NO_PROCESSES=; =call-process=,
+  =make-process= and what goes through them (shell commands, compressed files
+  such as =.el.gz= and =.elc.gz=) signal =file-missing= "Processes are not
+  available on this host".
+- In the editor image these signal an error that names the function
+  (=scripts/nemacs-runtime-wasm-preload.el=): =load-average=, =make-thread=,
+  =sqlite-open=, =native-compile=, =native-compile-async=,
+  =batch-native-compile=, =native-elisp-load=, =module-load=,
+  =make-network-process= (so =open-network-stream= too), =make-serial-process=.
+- Also absent: FFI (=nl-ffi-loader-unsupported=), =/proc=, the host's files
+  for writing (writes stay in memory).  =list-system-processes= and
+  =process-attributes= answer nil.
 - =--eval= on the plain module has no editor functions; load the image.
 - Integers, floats, strings and errors otherwise behave as natively,
   including the differences in 8.6 that are shared runtime code.
@@ -803,10 +820,18 @@ threads, signals, FFI or native code.
   =(progn (defvar n 0) (make-finalizer (lambda () (setq n 1))) (garbage-collect) n)=
   is 1 in GNU and 0 here.  It needs a finalizer chain in the native collector.
 - A weak hash table prints without its weakness.
-- =(format "%s")= crashes; =%d= of an infinity or NaN signals =overflow-error=.
-- =read= of circular data printed without =print-circle= crashes.
+- The crashes once listed here (=(format "%s")=, reading circular data
+  printed without =print-circle=) are gone: the results match GNU 31.1, as
+  does =%d= of an infinity or NaN.
 - =max-lisp-eval-depth= is 16000, on purpose.
-- Sample of 100 =test/par-*= rows: =tools/wasm/par-sample.tsv= (89 match with
-  the editor dump).  The rest need processes, the native compiler, FFI,
-  =/proc=, a conservative-GC count, or one symlink predicate row of
-  =par-expand-file-name=.
+- Sample of 100 =test/par-*= rows: =tools/wasm/rows.expected= (90 match with
+  the editor dump).  The other ten:
+  | row | cause |
+  |-----+-------|
+  | par-elc-load | compressed =.elc.gz= needs a =gzip= process |
+  | par-process-vc-sentinel, par-subprocess | processes |
+  | par-natcall-varref, par-native-comp-async-large-load-path, par-native-comp-jit-redefinition | native compiler |
+  | par-native-load-without-linker | reads =/proc/self/exe=, then needs the native compiler and a process |
+  | par-sqlite-ffi | FFI |
+  | par-load-average | load figures |
+  | par-hashsort1 | one more weak entry survives (conservative collector) |

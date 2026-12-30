@@ -237,7 +237,29 @@ wasm-runtime-dump:
 	rm -rf build/wasm/dump-cache build/nemacs-bootstrap.el.providers-*
 	NELISP_WASM_SAVE_UNDER=$(CURDIR)/build $(MAKE) -f mk/emacs-lib.mk build-nelisp-bootstrap bake-runtime-dump \
 		"EMACS=emacs --batch" NELISP_ROOT=. NELISP_BIN=tools/wasm/nelisp-wasm \
-		NEMACS_RUNTIME_DUMP=build/wasm/nemacs-runtime.dump NEMACS_RUNTIME_DUMP_CACHE=build/wasm/dump-cache
+		NEMACS_RUNTIME_DUMP=build/wasm/nemacs-runtime.dump NEMACS_RUNTIME_DUMP_CACHE=build/wasm/dump-cache \
+		NEMACS_RUNTIME_EXTRA_PRELOAD=scripts/nemacs-runtime-wasm-preload.el
+
+# Build the runtime and its image, evaluate on the plain module, and run the
+# kept list of test files; any result that differs from the list fails.  A
+# wanted change is recorded with the --table option of run-rows.py.
+.PHONY: wasm-runtime-gate
+WASM_GATE_JOBS ?= 2
+wasm-runtime-gate:
+	$(MAKE) wasm-runtime
+	$(MAKE) wasm-runtime-dump
+	out=$$(tools/wasm/nelisp-wasm --eval '(prin1 (list (+ 1 2) (expt 2 70) (format "%.2f" 1.5)))' </dev/null); \
+		echo "$$out"; case "$$out" in '(3 1180591620717411303424 "1.50")'*) ;; *) echo "wasm smoke differs"; exit 1;; esac
+	python3 tools/wasm/run-rows.py build/wasm/nelisp.wasm --dump build/wasm/nemacs-runtime.dump \
+		--jobs $(WASM_GATE_JOBS) --expect tools/wasm/rows.expected
+
+# The demo page's files compressed, and the page in a headless Firefox (no
+# browser starts under `ulimit -v', so a control group caps its memory).
+.PHONY: wasm-page-compress wasm-page-test
+wasm-page-compress:
+	node tools/wasm/compress.mjs build/wasm/nelisp.wasm build/wasm/nemacs-runtime.dump
+wasm-page-test:
+	systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 node tools/wasm/page-test.mjs
 
 # Doc 192 §8: programs in the wasm Lisp subset print what GNU prints.
 wasm-lisp-smoke:

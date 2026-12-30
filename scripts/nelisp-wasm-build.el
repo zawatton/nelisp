@@ -34,7 +34,13 @@
      "gc-regs.o"
      (seq (defun nl_gc_scan_regs (top)
             (extern-call nl_gc_conserv_scan (aot-current-sp) top))
-          (defun nl_gc_regs_selftest (_mode) 0)))
+          (defun nl_gc_regs_selftest (_mode) 0)
+          ;; The byte loop's prototype is x86 machine code.  Its caller
+          ;; reaches it only when `nl_vmproto_mode' is set; hand the frame
+          ;; back unrun.
+          (defun wf_vmproto_run (_code _len _mem _depth _cdata _nconst)
+            (+ (shl (ptr-read-u64 (data-addr nl_vmproto_mode) 8) 17)
+               (ptr-read-u64 (data-addr nl_vmproto_mode) 16)))))
     (nelisp-standalone--float-time-unit
      "float-time.o"
      (seq (defun nl_os_float_time (out)

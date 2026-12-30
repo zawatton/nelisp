@@ -27,7 +27,11 @@ const fail = (n) => { throw new Errno(n); };
 //   env     object of environment variables
 //   files   object: absolute path -> string or Uint8Array
 //   mounts  object: absolute directory -> { stat, list, read, readlink }, asked
-//           on first use; what Lisp writes there stays in memory
+//           on first use; what Lisp writes there stays in memory.  With
+//           `readInto(path, bytes, position)' large files are read straight
+//           into the program's memory and never kept here
+//   transient  paths of `files' only needed to start: their bytes are dropped
+//           when the program first reads the console
 //   write   (fd, Uint8Array) for the console, fd 1 or 2
 //   read    (max) -> Uint8Array for standard input, empty at its end
 //   now     () -> milliseconds since 1970; monotonic () -> milliseconds
@@ -73,7 +77,11 @@ export function createHost(options = {}) {
         found = Object.assign(directory(dir), extra, { mode: st.mode, mount: dir.mount, path });
       } else if ((st.mode & S_FMT) === S_LNK) {
         found = node(st.mode, { ...extra, target: dir.mount.readlink(path) });
-      } else found = node(st.mode, { ...extra, data: null, size: st.size, load: () => dir.mount.read(path) });
+      } else {
+        found = node(st.mode, { ...extra, data: null, size: st.size, load: () => dir.mount.read(path) });
+        // Large files of a mount that can, are read where they are wanted.
+        if (st.size > 1 << 22 && dir.mount.readInto) found.into = (b, at) => dir.mount.readInto(path, b, at);
+      }
     }
     dir.names.set(name, found);
     return found;
@@ -100,7 +108,11 @@ export function createHost(options = {}) {
       const trailing = path.endsWith('/');
       if (next && next.target !== undefined && (!last || follow || trailing)) {
         const w = walk(next.target, true, dir, depth + 1);
-        if (last) return w;
+        if (last) {
+          // "link-to-file/" names a directory, which the target is not.
+          if (trailing && w.node && !w.node.names) fail(E.NOTDIR);
+          return w;
+        }
         next = w.node;
       }
       if (last) {
@@ -147,6 +159,10 @@ export function createHost(options = {}) {
     mkdirs('/dev').names.set(name, node(S_CHR | 0o666, { device: name }));
   }
   for (const [path, contents] of Object.entries(options.files || {})) put(path, contents);
+  const transient = (options.transient || []).map((path) => {
+    delete options.files[path];
+    return need(path, true);
+  });
   for (const [path, mount] of Object.entries(options.mounts || {})) {
     Object.assign(mkdirs(path), { mount, path: path.replace(/\/$/, '') });
   }
@@ -189,9 +205,19 @@ export function createHost(options = {}) {
     }
     return place({ node: n, position: 0, flags });
   };
+  const copy = (n, p, from, count) => {
+    if (n.data === null && n.into) {
+      for (let done = 0; done < count;) {
+        const got = n.into(view().subarray(p + done, p + count), from + done);
+        if (!got) fail(E.IO);
+        done += got;
+      }
+    } else view().set(load(n).data.subarray(from, from + count), p);
+  };
   const readFile = (file, p, count, at) => {
     const m = view();
     if (file.console !== undefined) {
+      for (const n of transient.splice(0)) { n.data = new Uint8Array(0); n.size = 0; }
       const got = read(count).subarray(0, count);
       m.set(got, p);
       return got.length;
@@ -205,10 +231,9 @@ export function createHost(options = {}) {
       else random(m.subarray(p, p + count));
       return count;
     }
-    load(n);
     const from = at ?? file.position;
     const some = Math.max(0, Math.min(count, n.size - from));
-    m.set(n.data.subarray(from, from + some), p);
+    copy(n, p, from, some);
     if (at === undefined) file.position += some;
     return some;
   };
@@ -287,6 +312,18 @@ export function createHost(options = {}) {
   // Mappings come from the end of the memory, or from what munmap gave back.
   let top = 0;
   const holes = [];
+  // Store zeros only where something else is: reading a page that was never
+  // written takes no real memory, writing zeros over it does.
+  const zero = (start, length) => {
+    view();
+    for (let at = start, end = start + length; at < end; at += 65536) {
+      const size = Math.min(65536, end - at);
+      const words = new Int32Array(u8.buffer, at, size >> 2);
+      let i = 0;
+      while (i < words.length && words[i] === 0) i++;
+      if (i < words.length || size & 3) u8.fill(0, at, at + size);
+    }
+  };
   const grab = (length) => {
     const size = Math.ceil(length / PAGE) * PAGE;
     if (!size) fail(E.INVAL);
@@ -296,7 +333,7 @@ export function createHost(options = {}) {
         const p = h.start;
         h.start += size; h.size -= size;
         if (!h.size) holes.splice(i, 1);
-        view().fill(0, p, p + size);
+        zero(p, size);
         return p;
       }
     }
@@ -316,7 +353,7 @@ export function createHost(options = {}) {
     if (start + size === top) {
       top = start;
       // What is above `top' must read as zeros when it is given out again.
-      view().fill(0, start, start + size);
+      zero(start, size);
       return 0;
     }
     holes.push({ start, size });
@@ -334,12 +371,14 @@ export function createHost(options = {}) {
     let p;
     if (flags & 0x10) {
       if (address + length > memory.buffer.byteLength) fail(E.NOMEM);
-      view().fill(0, address, address + length);
+      zero(address, length);
       p = address;
     } else p = grab(length);
     if (!(flags & 0x20)) {
-      const n = load(fileOf(fd).node);
-      view().set(n.data.subarray(offset, Math.min(n.size, offset + length)), p);
+      const n = fileOf(fd).node;
+      // A shared mapping writes back into the bytes kept here.
+      if (flags & 1) load(n);
+      copy(n, p, offset, Math.max(0, Math.min(n.size - offset, length)));
       if (flags & 1) shared.set(p, { n, offset, length });
     }
     return p;
@@ -413,7 +452,11 @@ export function createHost(options = {}) {
     0: (fd, p, n) => readFile(fileOf(fd), p, n),
     1: (fd, p, n) => writeFile(fileOf(fd), p, n),
     2: (p, flags, mode) => open(cstring(p), flags, mode),
-    3: (fd) => { fileOf(fd); fds[fd] = undefined; return 0; },
+    3: (fd) => {
+      fileOf(fd);
+      fds[fd] = undefined;
+      return 0;
+    },
     4: (p, out) => stat(need(cstring(p), true), out),
     5: (fd, out) => stat(fileOf(fd).node, out),
     6: (p, out) => stat(need(cstring(p), false), out),
@@ -433,7 +476,7 @@ export function createHost(options = {}) {
     17: (fd, p, n, at) => readFile(fileOf(fd), p, n, at),
     18: (fd, p, n, at) => writeFile(fileOf(fd), p, n, at),
     21: (p) => { need(cstring(p), true); return 0; },
-    28: (p, n, advice) => { if (advice === 4) view().fill(0, p, Math.min(p + n, u8.length)); return 0; },
+    28: (p, n, advice) => { if (advice === 4) zero(p, Math.max(0, Math.min(n, view().length - p))); return 0; },
     32: (fd) => place(fileOf(fd)),
     33: (from, to) => { fds[to] = fileOf(from); return to; },
     35: () => 0,

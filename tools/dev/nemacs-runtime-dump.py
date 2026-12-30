@@ -146,7 +146,7 @@ def keys(args, env, paths, stages):
                   for suffix in ("", ".cold", ".artifact.cold")]
     key = digest([str(args.root), sorted(env.items()), FORMAT,
                   [(str(p), fingerprint(p, set()))
-                   for p in companions + args.preload + args.input]])
+                   for p in companions + args.preload + args.final_preload + args.input]])
     stage_inputs = [
         None,
         [(str(path), fingerprint(path, excludes))
@@ -299,6 +299,8 @@ def main():
     parser.add_argument("--cache", type=Path, default=Path("build/runtime-dump-cache"))
     parser.add_argument("--cache-bytes", type=int, default=2 * 1024**3)
     parser.add_argument("--timeout", default="1800s", help="deadline per NeLisp process")
+    parser.add_argument("--final-preload", type=Path, nargs="*", default=[],
+                        help="files loaded last, over what the bundle defines")
     parser.add_argument("--preload", type=Path, nargs=3, default=[
         Path(f"scripts/nemacs-runtime-{name}-preload.el")
         for name in ("process", "frame-tab", "image")])
@@ -317,6 +319,7 @@ def main():
     for name in ("binary", "bundle", "output", "cache", "reinit"):
         setattr(args, name, absolute(getattr(args, name)))
     args.preload = [absolute(path) for path in args.preload]
+    args.final_preload = [absolute(path) for path in args.final_preload]
     args.input = [absolute(path) for path in args.input]
     args.compact = args.root / "tools/dev/nemacs-runtime-dump-compact.el"
     args.home = absolute(args.home or os.environ.get("NELISP_HOME") or args.root)
@@ -443,6 +446,9 @@ def main():
                    # Reclaim absolute filename strings replaced above; warming
                    # can be a no-op, so its conditional collection is insufficient.
                    "(garbage-collect)"]
+    # As text: by now the image's load path is relocated, so `load' would
+    # look for the file below the saved root.
+    final_forms[-1:-1] = [f"(progn\n{path.read_text()}\n)" for path in args.final_preload]
     stages = [
         preload + [f"(nemacs-runtime-image-setup-paths {root})"],
         [f"(nemacs-runtime-image-load-bootstrap {root} {bundle})"],

@@ -1,3 +1,9 @@
+wasm-eval	ok	39/39	
+wasm-elc	ok	16/16	
+wasm-differences	ok	6/6	
+wasm-numbers	ok	17/17	
+wasm-obarray-print	ok	36/36	
+wasm-regexp-buffer	ok	26/26	
 par-add-to-list-mutation	ok	3/3	
 par-apply-bytecode	ok	2/2	
 par-bcinterp-frames	ok	6/6	
@@ -20,10 +26,10 @@ par-dedup-remq	ok	2/2
 par-describe-variable-help	ok	3/3	
 par-eat-load-nconc	ok	9/9	
 par-editcore-motion	ok	1657/1657	
-par-elc-load	fail	29/37	compressing par-elc-byte8-0-3.elc.gz...
+par-elc-load	fail	29/37	compressing par-elc-byte8-1-3.elc.gz...
 par-eval-core-exits	ok	5/5	
 par-eval-entry	ok	2/2	
-par-expand-file-name	fail	63/64	got ((predicates . "file-link/") (nil t t t)) | want ((predicates . "file-link/") (nil t nil nil))
+par-expand-file-name	ok	64/64	
 par-face-text-fast-tier	ok	45/45	
 par-file-name-extension	ok	17/17	
 par-file-speed2	ok	3/3	
@@ -42,7 +48,7 @@ par-json-serialize	ok	13/13
 par-keymap-live-lookup	ok	1/1	
 par-keymap-remap-default-reverse	ok	1/1	
 par-language-environment	ok	12/12	
-par-load-average	fail	0/2	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): error: ("load-average not implemented for this operating system")
+par-load-average	fail	0/2	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): error: ("load-average: there are no load figures in WebAssembly")
 par-loadpath-directory-files	ok	7/7	
 par-locate-library-suffixes	ok	2/2	
 par-macro-lexical-binding	ok	5/5	
@@ -50,9 +56,9 @@ par-mapconcat-fns	ok	3558/3558
 par-match-data-retrieval	ok	57/57	
 par-mode-line-percent	ok	5/5	
 par-mule-skk	ok	10/10	
-par-natcall-varref	fail	0/12	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): error: ("Cannot initialize the NeLisp native compiler")
-par-native-comp-async-large-load-path	fail	0/1	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): error: ("Cannot find libgccjit library")
-par-native-comp-jit-redefinition	fail	0/1	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): error: ("The bytecode loads did not queue both late JIT jobs")
+par-natcall-varref	fail	0/12	packages/emacs-lib-core/src/comp-run.el: Warning: ‘when-let’ is an obsolete macro (as of 31.1); use ‘when-let*’ or ‘and-let*’ instead.
+par-native-comp-async-large-load-path	fail	0/1	packages/emacs-lib-core/src/comp-run.el: Warning: ‘when-let’ is an obsolete macro (as of 31.1); use ‘when-let*’ or ‘and-let*’ instead.
+par-native-comp-jit-redefinition	fail	0/1	packages/emacs-lib-core/src/comp-run.el: Warning: ‘when-let’ is an obsolete macro (as of 31.1); use ‘when-let*’ or ‘and-let*’ instead.
 par-native-load-without-linker	fail	0/1	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): wrong-type-argument: (stringp nil)
 par-obarray-callbacks	ok	8/8	
 par-obarray-live-slots	ok	1/1	
@@ -64,7 +70,7 @@ par-preload-window-split	ok	3/3
 par-prim1-get-text-property	ok	5/5	
 par-prim1-string-to-syntax	ok	1/1	
 par-print-stream	ok	51/51	
-par-process-vc-sentinel	fail	0/1	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): error: ("git (\"init\" \"-q\") failed: ")
+par-process-vc-sentinel	fail	0/1	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): file-missing: ("Searching for program" "Processes are not available on this host" "git")
 par-pt1-hash	ok	40/40	
 par-pt1-timefmt	ok	226/226	
 par-r4-help	ok	3/3	
@@ -89,9 +95,9 @@ par-save-excursion	ok	22/22
 par-search-chars-shared	ok	1/1	
 par-simple-vendor	ok	5/5	
 par-sort-loop	ok	384/384	
-par-sqlite-ffi	fail	0/2	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): nl-ffi-loader-unsupported: (:dependency-unsupported "/usr/lib/x86_64-linux-gnu/libsqlite3.so.0" "libc.so.6" "/usr/lib/x86_64-linu
+par-sqlite-ffi	fail	0/2	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): error: ("sqlite-open: there are no SQLite databases in WebAssembly")
 par-string-prefix-bytecode	ok	3/3	
-par-subprocess	fail	0/117	got (cp-nil (1)) | want (cp-nil (0))
+par-subprocess	fail	0/129	got (cp-nil (file-missing "Searching for program" "Processes are not available on this host" "printf")) | want (cp-nil (0))
 par-symbol-cell-values	ok	5/5	
 par-syntax-family	ok	485/485	
 par-syntax-lookup-all	ok	328/328	

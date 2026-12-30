@@ -26,19 +26,24 @@ onmessage = async ({ data: { shared } }) => {
     return new Uint8Array(await r.arrayBuffer());
   };
   try {
-    const [module, image, program] = await Promise.all(
-      [bytes('nelisp.wasm'), bytes('nemacs-runtime.dump'), bytes('repl.el')]);
-    const options = {
-      args: ['nelisp', '--cold-load-from', '/demo/nemacs-runtime.dump', '--eval',
-        '(progn (nemacs-runtime-dump-reinit) (load "/demo/repl.el" nil t t))'],
-      // Without HOME the runtime would look for a password database.
-      env: { NELISP_HOME: '/nelisp', HOME: '/demo', LANG: 'C.UTF-8' },
-      files: { '/demo/nemacs-runtime.dump': image, '/demo/repl.el': program,
-        '/nelisp/lisp/.keep': '', '/nelisp/packages/.keep': '' },
-      write: (fd, out) => postMessage({ fd, text: decoder.decode(out, { stream: true }) }),
-      read,
-    };
-    const code = await run(await WebAssembly.compile(module), options);
+    // One copy of each file: the module is compiled while it arrives, and the
+    // host drops the image once the runtime has read it.
+    const options = await (async () => {
+      const [image, program] = await Promise.all([bytes('nemacs-runtime.dump'), bytes('repl.el')]);
+      return {
+        args: ['nelisp', '--cold-load-from', '/demo/nemacs-runtime.dump', '--eval',
+          '(progn (nemacs-runtime-dump-reinit) (load "/demo/repl.el" nil t t))'],
+        // Without HOME the runtime would look for a password database.
+        env: { NELISP_HOME: '/nelisp', HOME: '/demo', LANG: 'C.UTF-8' },
+        files: { '/demo/nemacs-runtime.dump': image, '/demo/repl.el': program,
+          '/nelisp/lisp/.keep': '', '/nelisp/packages/.keep': '' },
+        transient: ['/demo/nemacs-runtime.dump'],
+        write: (fd, out) => postMessage({ fd, text: decoder.decode(out, { stream: true }) }),
+        read,
+      };
+    })();
+    const module = await WebAssembly.compileStreaming(fetch('nelisp.wasm'));
+    const code = await run(module, options);
     postMessage({ done: `the runtime exited with status ${code}` });
   } catch (error) {
     postMessage({ done: String(error.stack || error) });
