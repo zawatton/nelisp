@@ -21,6 +21,9 @@ cc=${CC:-gcc}
     -L"$output" -lproduct_a -lproduct_b -Wl,-rpath,'$ORIGIN' -pthread -o "$output/product-shared-test"
 timeout 90 "$output/product-shared-test"
 timeout 90 "$output/product-shared-test" --mapping "$NELISP_RUNTIME_IMAGE"
+"$cc" -O2 -Wall -Wextra -Werror -I"$output" "$root/test/runtime-library-resources.c" \
+    -L"$output" -lproduct_a -lproduct_b -Wl,-rpath,'$ORIGIN' -o "$output/resources-test"
+timeout 200 "$output/resources-test"
 # The .pc files carry the exact import SONAMEs and private link dependencies.
 read -r -a dependencies <<< "$(PKG_CONFIG_PATH="$output" pkg-config --static --libs-only-l product_a | sed -e 's/^-lproduct_a //')"
 "$cc" -O2 -Wall -Wextra -Werror -no-pie -I"$output" "$root/test/runtime-library-product.c" \
