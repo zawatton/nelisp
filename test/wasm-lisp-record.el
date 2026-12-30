@@ -16,11 +16,11 @@
   "A tree node."
   key left right)
 
-(defun insert (tree key)
+(defun node-insert (tree key)
   (cond ((null tree) (node-new :key key))
         ((< key (node-key tree))
-         (setf (node-left tree) (insert (node-left tree) key)) tree)
-        (t (setf (node-right tree) (insert (node-right tree) key)) tree)))
+         (setf (node-left tree) (node-insert (node-left tree) key)) tree)
+        (t (setf (node-right tree) (node-insert (node-right tree) key)) tree)))
 (defun walk (tree acc)
   (if tree
       (walk (node-left tree) (cons (node-key tree) (walk (node-right tree) acc)))
@@ -48,7 +48,7 @@
             (list (eq p (copy-point p)) (equal p (copy-point p)) (equal p (make-point :x 2)))))
 (nlw-test (setf (point-x 5) 1))
 (nlw-test (walk (let ((tree nil))
-                  (dolist (k '(5 3 8 1 4 9)) (setq tree (insert tree k)))
+                  (dolist (k '(5 3 8 1 4 9)) (setq tree (node-insert tree k)))
                   tree)
                 nil))
 (nlw-test (node-is (node-dup (node-new :key 1))))
