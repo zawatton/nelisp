@@ -26784,11 +26784,11 @@ eval applyfn.")
           (if (= r 0) 2 (if (= (nl_val_tag r) 0) 0 1)))))
     ;; In place `nreverse' of a list of conses made by `nelisp_cons_construct_w'.
     (defun wf_cmpl_nreverse (l)
-      (let* ((prev 3) (cur l) (nxt 0))
+      (let* ((prev (vw-nil)) (cur l) (nxt 0))
         (seq
          (while (= (nl_val_tag cur) 7)
            (seq (setq nxt (nl_cons_cdr_word cur))
-                (extern-call nl_consbox_set_cdr (- cur 2) prev)
+                (extern-call nl_consbox_set_cdr (vw-addr cons cur) prev)
                 (setq prev cur)
                 (setq cur nxt)))
          prev)))
@@ -27057,7 +27057,7 @@ eval applyfn.")
         (if (if (= fw (vw-exit)) 1 (if (= fw (vw-decline)) 1 (= fw (vw-nil))))
             (wf_cmpl_slow_w args env mode)
           (wf_cmpl_fn_call_w args env mode fw))))
-    (defun wf_cmpl_parg (args) (if (> (m5_list_len args 0) 2) (wf_arg_word args 2) 3))
+    (defun wf_cmpl_parg (args) (if (> (m5_list_len args 0) 2) (wf_arg_word args 2) (vw-nil)))
     ;; The three arguments are read from ARGS again wherever they are used: the list is the
     ;; caller's root, a word held in a local across an allocation is not.
     (defun wf_cmpl_w (args env mode)
