@@ -345,7 +345,10 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
         ;; Object handles: the values live in a Lisp vector, so the collector
         ;; sees and may move them; a handle holds only its index.
         (data-blob nl_library_objects_init ,(string-to-list "(defvar nelisp-library--objects (make-vector 64 nil))") rodata)
-        (data-blob nl_library_objects_clear ,(string-to-list "(aset nelisp-library--objects 00 nil)") data)
+        ;; Writable copy made at create: a second initialized `data' blob beside
+        ;; the static map makes the COFF unit crash at create.
+        (data-blob nl_library_objects_clear_text ,(string-to-list "(aset nelisp-library--objects 00 nil)") rodata)
+        (data-blob nl_library_objects_clear ,(make-list 40 0) bss)
         (data-blob nl_library_objects_name ,(string-to-list "nelisp-library--objects") rodata)
         (data-blob nl_library_aref (97 114 101 102) rodata)
         (data-blob nl_library_aset (97 115 101 116) rodata)
@@ -557,6 +560,7 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
                                                    (heap-read-u64 (data-addr nl_library_static_map) (+ (* i 16) 8)))
                                    (setq i (+ i 1)))))
                           (syscall-direct 3 fd 0 0 0 0 0) (ptr-write-u64 ctl 40 -1)
+                          (extern-call memcpy (data-addr nl_library_objects_clear) (data-addr nl_library_objects_clear_text) 37)
 
                           (if (and (/= (logand (heap-read-u64 ctl 136) 1) 0)
                                    (/= (,scan-name 5) 0))
