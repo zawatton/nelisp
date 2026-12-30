@@ -353,13 +353,58 @@ resources, and running application shutdown hooks on explicit destroy, remain
 pending. The startup source files are embedded and evaluated; packaging
 arbitrary application data files as in step b remains pending.
 
-The Windows DLL and import library remain pending. The writable isolated
-Wine prefix now reaches wineserver socket creation, which fails with
-=bind: Operation not permitted=. The escalated smoke command was rejected
-because approval was unavailable. The supplied Windows build caches contain
-120 native units; an offline PE DLL link of those units fails on unresolved
-=nl_arena_base= in =alloc-str.obj=. A matching complete native capture and
-image collector are still needed, followed by the MinGW host tests under Wine.
+*** Windows x86-64 DLL (part 4)
+
+=lisp/nelisp-runtime-library-windows.el= builds =PRODUCT-1.dll=, the MinGW
+import library =libPRODUCT.dll.a=, the MSVC-named =PRODUCT.lib=, a module
+definition file, the same C header as Linux and a pkg-config file.  Inputs are
+a capture of the reader's units for =windows-x86_64=
+(=test/runtime-library-windows-capture.el=), the stock reader linked from the
+same units and its cold image (=test/runtime-library-windows-bake.el=).  The
+builder relinks the capture, requires the bytes to equal the stock reader,
+collects the static fields of the image with a private helper (run under Wine
+on a Linux host; 200 fields in the tested image) and resolves them against the
+reader's symbols.
+
+The entry points (handles, calls, errors, the outer nonlocal exit) are the
+Linux forms, rewritten only where they touch the operating system:
+
+- Each public entry runs on a private stack of 64 MiB (the reader's frames
+  assume far more than a host thread has).  The thread's stack bounds in the
+  TEB are switched and restored; Win64 callee-saved registers are preserved.
+  =setjmp= and =longjmp= are the library's own, so no SEH unwinding is used.
+  The listing is =test/runtime-library-windows-switch.s=.
+- =VirtualAlloc=, =VirtualFree= and =ExitProcess= called by the reader's units
+  are redirected: destroy releases every reservation, and =kill-emacs= or an
+  exhausted arena returns a status.
+- The image is *not* mapped.  It is read from the DLL file (found with
+  =GetModuleHandleExW= and the section table) into =VirtualAlloc= memory and
+  relocated, as the stock Windows cold loader does.  It is not aligned to
+  64 KiB in the file.
+- Log messages arrive through the callback; =nl_text= is passed by reference
+  as the Win64 convention requires.
+
+=test/runtime-library-windows-product.sh= builds two products and runs a MinGW
+host under Wine: two runtimes in one process, wrong thread, signal, throw,
+=kill-emacs=, busy destroy, NUL and invalid UTF-8, handles, garbage
+collection, log callback, unchanged directory, environment, standard output
+handle, stack bounds and child process, five create/destroy cycles and a
+damaged image digest.  All passed with the post-prelude cold image.
+
+Measured under Wine on CPUs 4, 5, 20, 21 (load about 17 to 24), three runs:
+first create 39 to 46 ms, second 40 to 44 ms; the Unix process's private
+memory was 216 MB with two 107 MB DLLs loaded and no runtime, +54 MB for the
+first runtime, +53 MB for the second, and back to 216.5 MB after both
+destroys.  Wine keeps a DLL whose sections are not page aligned in the file in
+private memory, so the baseline says little about Windows.  The stock reader
+is 74.3 MB and its image 33.2 MB.
+
+Not done on Windows: a run on real Windows; an editor-sized image (the tested
+one holds the prelude only); mapping the image; forced allocation failure;
+unwind tables (a host exception cannot be propagated through a call into the
+library, and a crash in the library ends the host, as on Linux); release of
+files, processes or other handles which Lisp code opened; =TerminateProcess=
+is not redirected (no use against the host was looked for).
 
 The bare =--make-library= directory-output failure came from a missing
 =directory-name-p= in the bootstrap prelude. GNU Emacs 31.1 implements it
