@@ -2,6 +2,6 @@
 # Launch NeLisp through the shared Emacs command-line frontend.
 launcher="$(dirname "$0")/emacs-lib/nemacs"
 if [[ "${NEMACS_FIRST_PAINT_TRACE:-}" == 1 ]]; then
-  export NEMACS_FIRST_PAINT_STARTED_AT="${EPOCHREALTIME}"
+  export NEMACS_FIRST_PAINT_STARTED_AT="${EPOCHREALTIME:-}"
 fi
 exec "$launcher" --driver=nelisp "$@"

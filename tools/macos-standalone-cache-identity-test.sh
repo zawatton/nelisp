@@ -66,8 +66,8 @@ rm -f "$EXE"
 sha256_file() {
   if command -v shasum >/dev/null 2>&1; then
     shasum -a 256 "$1" | awk '{print $1}'
-  elif command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | awk '{print $1}'
+  elif command -v sha256sum >/dev/null 2>&1; then  # macos-ok: probed
+    sha256sum "$1" | awk '{print $1}'  # macos-ok: probed
   else
     openssl dgst -sha256 "$1" | awk '{print $NF}'
   fi
