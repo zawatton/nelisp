@@ -1,5 +1,6 @@
 ;;; p13-test.el --- Structural compile validation controls -*- lexical-binding: t; -*-
 ;; SPDX-License-Identifier: GPL-3.0-or-later
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (require 'bytecomp)

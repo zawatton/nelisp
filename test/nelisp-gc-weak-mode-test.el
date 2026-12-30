@@ -1,4 +1,5 @@
 ;;; nelisp-gc-weak-mode-test.el --- Weak classifier early rejection -*- lexical-binding: t; -*-
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (unless (fboundp 'gc-immediate-pin--production)

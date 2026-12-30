@@ -1,6 +1,6 @@
 #+TITLE: 252. One tagged Lisp value word
 #+STATUS: PROPOSED
-#+BASE: origin/lane/speed-base-r178 (82acc15d173bacb182c4224993a3d6b549076c66)
+#+BASE: origin/lane/speed-base-r178 (82acc15d173bacb182c4224993a3d6b549076c66); state section: origin/lane/cloud-base-r188d
 
 * Decision
 
@@ -288,6 +288,202 @@ Win64 after each backend proves its own relocation, roots, unwind and
 FFI contracts. Roll back a switched target with its coherent v1 release
 set. The scratch profile must keep rejecting standalone builds until
 all preparation and atomic acceptance gates are ready.
+
+* State at r188d (cloud/value1-s)
+
+Measured on =origin/lane/cloud-base-r188d= and the preparation on this
+branch. The switch is the environment variable
+=NELISP_VALUE_LAYOUT_SCRATCH= at build time; unset means the published
+layout v1.
+
+** What owns the layout now
+
+=lisp/nelisp-value-layout.el= owns the WORD. Native units spell it with the
+=vw-= forms: =vw-is=, =vw-isnt=, =vw-tag=, =vw-bits=, =vw-addr=, =vw-ref=,
+=vw-retag=, =vw-off CLASS FIELD=, =vw-fixnum=, =vw-fixnum-shl=, =vw-nil=,
+=vw-t= and =vw-slot=. =nelisp-value-layout-lower= turns them into primitive
+forms where a unit enters the compiler:
+=nelisp-standalone--abi-box-split-source= (runtime) and
+=nelisp-aot-compiler--prepare-source= (the rest); also
+=nelisp-standalone--box-census-record=, so the box census and unit dump read
+what the compiler gets. The x86_64 and arm64 emitters take their immediates
+from =nelisp-value-layout-constant=, =nelisp-heap-accessors= from the same
+profile. =tools/value-layout/word-forms.py= made the rewrite and lists what
+is left; =make value-word-gate= refuses new direct uses (69 baselined besides =ref24=: header
+mark bits, octal and UTF-8 byte masks, alignment, bind states). Tests that
+read unit source require =test/nelisp-test-lowered-source.el=.
+
+With the switch off the unit sources of all 119 units equal the base
+(=tools/value-layout/unit-sources.el=), and =target/nelisp-dynamic= equals the
+base binary except the three recorded source hashes (156 of 45,409,592
+bytes; =tools/value-layout/same-runtime.py=).
+
+** Stages: done and left
+
+| Stage | Done | Left |
+|-------+------+------|
+| 0 | Profiles =v1= and =doc252=, their kinds and the C oracle in =test/nelisp-value-layout-test.el=. Reserved results =:exit=, =:decline=. | The runtime still returns raw 0 for an exit and raw 2 for a decline (=nl_apply_builtin_w=, =nl_env_lookup_val_done_w=, =wf_bytecode_call_enter=; contracts in =bench/census/valrep-activation-audit.md=). Both numbers are values under Doc 252 (0 is nil, 2 is fixnum 0). The =swap= trial showed the hazard already with tags: see "Trial". |
+| 1–2 | WORD call edges: =test/abi-apply-word-test.py=, =abi-fx-result-word-test.py=, =abi-definer-word-test.py=, =abi-reader-word-test.py=, =abi-reader-control-word-test.py=. | =nl_val_clone_into= and =nl_sexp_clone_into= (=lisp/nelisp-cc-val-load.el= and the builder) are still called: 219 clone sites in the box census. |
+| 3 | Direct words in =nl_record_slot_ptr= and =nl_vector_slot_ptr= (census: 0 textual callers). =abi-slot-producer-census-test.py= passes. | 1,372 static 32-byte allocations, 169 + 145 calls of =nl_cons_car_ptr= and =nl_cons_cdr_ptr=, 30 + 84 record and vector =ref-ptr= calls, 64 =wf_copy32=, and the root =nl_gc_pin_imm_word= (an integer may carry an address). |
+| 4 / 9 | One edit (a profile) changes the class numbers in every native unit and both emitters. | Everything in "Order of the remaining edits". |
+| 5 | =nelisp-value-layout-word-kind= names the classifier results, used by =nl_val_tag= (=lisp/nelisp-cc-val-load.el=). Class tests, addresses, field offsets and fixnum encodings use the shared forms. | Tests for a view (=vw-is view=), slots of 32 bytes (=vw-slot=), and the literal results in "What the check cannot see". |
+| 6 | =nl_cold_reloc_pack_write= takes the string class from the profile. =bf_arena_walk_verify_w=, =bf_arena_swizzle_verify_w=, =bf_arena_load_relocate_verify_w= classify edges. | The image records no layout number: a dump of another profile is refused only because the binary digest differs. nil is 3 in every image field and must become 0, today the same as an empty field. |
+| 7 | =nelisp-value-layout-version= 1 is an input of the native ABI hash. The GNU codec (=nelisp-eln-abi.el=, =nelisp-eln-objects.el=) already uses the target tags. | Rows of =nelisp-fxir-native-data.el= name constants by pool index and hold no WORD. =nelisp-eln-registration.el= tests classes 6 and 2 in Lisp at 4 places. |
+| 8 | =abi-ffi-word-test.py= passes. | No change here: =wf_argval=, =wf_write_int_w= and =nelisp-standalone--build-ffi-dispatch= still see v1 words. |
+
+** Census
+
+=tools/ai/valrep-encoding-census.py --counts=:
+
+| Family | r188d | with the forms |
+|--------+-------+----------------|
+| literal | 5,620 | 5,163 |
+| ambiguous | 10,674 | 6,201 |
+| named | 5,311 | 5,449 |
+| of these: masked tag tests | 2,224 | 588 |
+| 32-byte allocations (lexical) | 1,223 | 95 |
+| word arithmetic | 232 | 62 |
+
+The lexical census does not know the =vw-= forms; the remaining masked tests
+compare an object kind (mask 63), not a WORD class.
+
+=NELISP_BOX_CENSUS= / =tools/ai/box-census.py summary= is identical to the base
+(it reads lowered source): 119 units, 9,049 definitions, 1,372 32-byte
+allocations, 314 cons slot adapters, 114 vector and record ones, 219 clones,
+64 slot copies, 119,759 raw header reads.
+
+** What the check cannot see
+
+- A result written as 3 or 7 outside a two-armed =if=, for example
+  =(if (<= pt lo) 7 (if ...))=, and =ptr-write-u64= stores of 3 or 7. Some are
+  counts or states. They need the owner's reading before nil can move to 0.
+- Comparisons =(= X 3)= where nothing in the definition proves that X is a
+  WORD.
+- Symbols. They share the class of vectorlike objects, so =vw-is vectorlike=
+  says nothing about them; definitions that then test the symbol kinds 4, 16
+  or 19 must each say which they mean when Doc 252 gives symbols class 0 and a
+  base.
+- The reverse direction: =word-forms.py= can mistake a byte pointer advanced by
+  2, 4 or 6 for a WORD offset or reference (found in the JSON reader and
+  writer after the r188d merge; =POSITIONS= in the tool lists those
+  definitions). Such a false form builds identical v1 code, so only review or
+  a trial layout catches it.
+
+** Trial
+
+=NELISP_VALUE_LAYOUT_SCRATCH= at build time selects a trial profile (default
+off). =doc252= itself cannot build a runtime: views occupy class 000, nil and t
+are the literals 3 and 7, and packed relocations store =ptag>>1=, so the odd
+classes 3, 5 and 7 do not fit. The trials renumber within the three aligned
+classes.
+
+| Profile | cons | string | vectorlike | Result |
+|---------+------+--------+------------+--------|
+| =v1= | 2 | 4 | 6 | published |
+| =swap= | 6 | 4 | 2 | links; without a guard it segfaults in =nl_sf_definer_lookup_w=; with =:null-guard= the prelude fails at top-level form 1714 |
+| =swap-sv= | 2 | 6 | 4 | links; segfaults in =nelisp_frame_stack_find_walk_bucket_m= |
+
+Minimal examples, both with =target/nelisp-dynamic --eval '(+ 1 2)'=:
+
+1. =swap= without the guard: the raw decline result 2 reaches a
+   =vw-is vectorlike= test, which then reads the header at address 0. The raw
+   results must leave the value domain (stage 0) before any class can take 2.
+2. =swap= with the guard: =wrong-type-argument (symbolp (, hook))=.
+3. =swap-sv=: the frame walk reads a header through a word of class 4 that is
+   not a vectorlike object.
+
+Cause found for 2 and 3: only vectorlike references are built with
+=vw-ref=. =word-forms.py= never converted =(+ ADDRESS 2)= (cons) or
+=(+ ADDRESS 4)= (string). The lexical search finds 312 =(+ NAME 2)= in 166
+native definitions and 116 =(+ NAME 4)= in 75; most are positions (=i=, =pc=,
+=at=, =n=), so each needs a reading. Until that is done no renumbering of cons
+or string can run. =value-word-gate= now counts these (family =ref24=, 297
+sites in 20 files baselined) and refuses new ones.
+
+** Limits and verdicts
+
+Owner's limits against the r188d base, Linux x86-64 =target/nelisp-dynamic=.
+
+| Limit | Measured | Verdict |
+|-------+----------+---------|
+| Switch off: same binary | 156 of 45,409,592 B differ, all in 3 recorded source hashes; 119 unit sources equal | pass |
+| Instructions per row <= +0.3 % (>= 40 rows) | switch off: same code. Trial: not runnable | not measured |
+| Memory budget (heap after Org) | base 137,132,096 B arena, VmRSS 212,236 kB. Trial: not runnable | not measured |
+| Code size | base .text 32,817,234 B, binary 45,409,592 B. =swap= (with guard) .text +460,400 B (+1.40 %), binary +458,752 B. =swap-sv= +0 B | renumbering itself is free; the guard is not |
+| Comparison, moving collector, image tests | trial: not runnable | not measured |
+
+The guard in =swap= is a trial device only; the real change moves the
+statuses instead.
+
+** Order of the remaining edits
+
+The review of 2026-12-30 establishes the following order.
+
+0. Re-land the layout forms on r194, port compiler and emitter changes, and
+   establish the gate and source identity before proceeding.
+1. Route cons and string reference construction through =vw-ref=, auditing
+   every =ref24= row. Build =swap= and =swap-sv= and verify arithmetic and the
+   prelude load.
+2. Name the exit and decline results, audit small-word guards and remaining
+   literal nil/t comparisons, and run the =swap-nt= trial.
+3. Run =fx3=, =swap-wide=, =slot40= and status trials. List changed definitions
+   that did not execute.
+4. Remove views as WORDs by family and replace 32-byte slots where a WORD
+   suffices. Measure the savings.
+5. Introduce symbol and float classes and establish the static symbol base
+   for class 0, including conservative stack scanning.
+6. Record the layout number in the image, separate nil from the empty field,
+   and give relocation classes three bits.
+7. Decide whether a consumer needs raw GNU WORDs before the owner activates
+   the tag map, collector and relocation walkers, image and native ABI version
+   together. The review estimates no further instruction or byte savings from
+   the atomic switch itself.
+
+* State at r194 (lane/val2)
+
+The r188d branch has been re-landed on =849fa9e59= without merging it.
+The word-form rewrite was repeated against the current sources. The new
+file byte scan's =pos= is a byte index, and the dense FX opcode matcher
+receives lowered forms before its pattern match. With the switch unset,
+the 119 prelink runtime unit sources are byte-identical (34,378,582 bytes).
+The =value-word-gate= passes with 69 other direct forms and 340 =ref24=
+rows, and fails when a direct =(logand w 7)= is planted. The negative
+control was removed. Seven Python gate tests and six host layout tests pass.
+
+The prewarm replay cannot produce the new authenticated driver because its
+stub units lack =nl_root_pin_begin_v2=. The full-build mode of
+=unit-sources.el= captured all 120 units on both trees, byte-identically
+(34,758,860 bytes). The reproducible dynamic binaries are 51,776,232 bytes
+each, with 154 differing bytes confined to the three recorded source hashes
+(=same-runtime.py= PASS). Step 0 is accepted.
+
+** Step 1 audit
+
+All 340 initial =ref24= rows were read. Forty-one were layout-sensitive:
+19 cons references, 19 string references, two tagged bounds and one vector
+field displacement. The three folded cons references in the JSON link run
+also use =vw-ref= with an explicit constant offset. Four cons cdr
+displacements had been spelled as vectorlike references; they now use
+=vw-off cons 8=. Four fixnum decrements and three ordinary positions had
+been misclassified as addresses or references, and were corrected.
+
+The gate now baselines 285 reviewed non-reference =ref24= rows (positions,
+counts, fixnum increments and raw metadata), plus the previous 69 forms.
+The full published-layout build yields the same 120 unit sources
+(34,758,860 bytes). Its 51,776,232-byte binary differs from the r194 base
+in 158 bytes within the three recorded source hashes (=same-runtime.py=
+PASS). The planted mask negative control still fails.
+
+The =swap= trial links but both =--eval '(+ 1 2)'= and the explicit prelude
+load exit 139. The first reported failure is prelude form 1755,
+=wrong-type-argument (listp t)= in =cdr= called by =backquote-process=;
+later primitive alias forms fail similarly. The =swap-sv= trial also links
+and both commands exit 139. Its first error is at the same prelude form,
+=void-variable (defvar)=, followed by =void-variable (defalias)= in primitive
+alias expansion. The failures occur before the requested evaluation or
+explicit prelude reload. The causes have not been isolated. Batch debugging
+was blocked by ptrace permission and escalation was unavailable. Step 1's
+required trial acceptance remains open; steps 2 and later were not started.
 
 * Instruction evidence and savings model
 

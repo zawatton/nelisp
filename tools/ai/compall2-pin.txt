@@ -554,3 +554,7 @@ nelisp--markers-over
 nelisp--markers-place
 nelisp--visible-column-walk
 princ
+nelisp-value-layout--class-key
+nelisp-value-layout--lower-form
+nelisp-value-layout--test
+nelisp-value-layout-lower

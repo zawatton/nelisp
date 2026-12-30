@@ -81,7 +81,7 @@
           (if (= right-tag 16) 0
             ;; Doc 226 D9 stage 3: an interned symbol's object WORD is a key
             ;; like its view; the two forms of one symbol are equal.
-            (if (if (= (logand left 7) 6) (= right-tag 4) (if (= (logand right 7) 6) (= left-tag 4) 0))
+            (if (if (vw-is vectorlike left) (= right-tag 4) (if (vw-is vectorlike right) (= left-tag 4) 0))
                 (extern-call nl_symbol_word_eq left right)
             ;; Interned symbols share their name buffer. Other string keys
             ;; retain the existing byte comparison fallback.
@@ -192,12 +192,12 @@
       ;; Doc 226 D9 stage 3.2: a completed interned symbol object carries its
       ;; name's hash in the high half of its +40 word (`nl_symobj_meta'), the
       ;; value computed below; zero means "not cached".
-      (if (/= (if (= (logand str-ptr 7) 6)
-                  (if (= (logand (heap-read-u64 (- str-ptr 6) 0) 63) 4)
-                      (logand (sar (heap-read-u64 (- str-ptr 6) 40) 32) 4294967295)
+      (if (/= (if (vw-is vectorlike str-ptr)
+                  (if (= (logand (heap-read-u64 (vw-addr vectorlike str-ptr) 0) 63) 4)
+                      (logand (sar (heap-read-u64 (vw-addr vectorlike str-ptr) 40) 32) 4294967295)
                     0)
                 0) 0)
-          (logand (sar (heap-read-u64 (- str-ptr 6) 40) 32) 4294967295)
+          (logand (sar (heap-read-u64 (vw-addr vectorlike str-ptr) 40) 32) 4294967295)
       (let* ((kind (sexp-tag str-ptr))
              ;; These classes have physical inline String fields. Mutable
              ;; and unsupported kinds retain the existing bytes fallback.

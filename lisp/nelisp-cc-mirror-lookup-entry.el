@@ -137,9 +137,9 @@ written wrong, so the check must fire.  Anything else: no check."
       ;; 7aa3ed8b): a miss is always safe, a crash is not.
       ;; Doc 226 D9: a symbol object's WORD (class 110, kind 4 or 16) lives
       ;; in a symbol_block cell outside the chunks; its header is the check.
-      (if (= (logand sym-ptr 7) 6)
-          (if (or (= (logand (heap-read-u64 (- sym-ptr 6) 0) 63) 4)
-                  (= (logand (heap-read-u64 (- sym-ptr 6) 0) 63) 16)) 1 0)
+      (if (vw-is vectorlike sym-ptr)
+          (if (or (= (logand (heap-read-u64 (vw-addr vectorlike sym-ptr) 0) 63) 4)
+                  (= (logand (heap-read-u64 (vw-addr vectorlike sym-ptr) 0) 63) 16)) 1 0)
       (if (and (= (extern-call nl_gc_in_arena sym-ptr) 0)
                (= (extern-call nl_root_pin_slot_active sym-ptr) 0)
                (= (extern-call nl_rootstack_slot_active sym-ptr) 0))
@@ -197,20 +197,20 @@ written wrong, so the check must fire.  Anything else: no check."
     (defun nl_symcell_entry (mirror-ptr name)
       ;; An immediate where the mirror should be (gc-port's symcells root with its
       ;; low bit set, the self-test's hidden-root control): no table to consult.
-      (if (= (logand mirror-ptr 1) 1) 1
+      (if (vw-is immediate mirror-ptr) 1
       (let* ((buf (heap-read-u64 name 16))
              (base (heap-read-u64 268436288 0)))
         (if (and (> buf (+ base 16777224))
                  (< buf (heap-read-u64 268436296 0)))
-            (let* ((mp (if (= (logand mirror-ptr 7) 6) (- mirror-ptr 6)
+            (let* ((mp (if (vw-is vectorlike mirror-ptr) (vw-addr vectorlike mirror-ptr)
                          (heap-read-u64 mirror-ptr 8)))
                    (hw (heap-read-u64 mp 16))
-                   (ht (if (= (logand hw 7) 6) (- hw 6) (heap-read-u64 hw 8))))
+                   (ht (if (vw-is vectorlike hw) (vw-addr vectorlike hw) (heap-read-u64 hw 8))))
               (if (< (sar (heap-read-u64 ht 0) 8) 4) 1
                 (let* ((idx (logand (heap-read-u64 (- buf 8) 0) 4294967295)))
                   (if (= idx 0) 0
                     (let* ((cw (heap-read-u64 ht 40))
-                           (cells (if (= (logand cw 7) 6) (- cw 6)
+                           (cells (if (vw-is vectorlike cw) (vw-addr vectorlike cw)
                                     (heap-read-u64 cw 8))))
                       (if (>= idx (sar (heap-read-u64 cells 0) 8)) 0
                         (let* ((entry (heap-read-u64 (+ cells (* idx 8)) 8)))
@@ -223,8 +223,8 @@ written wrong, so the check must fire.  Anything else: no check."
           ;; view holds there.
           (let* ((p (heap-read-u64 name 8)))
             (if (> p 4294967296)
-                (if (= (logand p 7) 0)
-                    (if (= (logand (heap-read-u64 p 0) 63) 4) (+ p 6) 1)
+                (if (vw-is view p)
+                    (if (= (logand (heap-read-u64 p 0) 63) 4) (vw-ref vectorlike p) 1)
                   1)
               1))))))
 
@@ -268,7 +268,7 @@ written wrong, so the check must fire.  Anything else: no check."
                         (setq i (+ i 1))))
                  (extern-call nl_record_set_slot
                               (nl_word_payload (nl_record_slot_word mirror-ptr 0))
-                              3 (+ fresh 6))
+                              3 (vw-ref vectorlike fresh))
                  1)))))))
     (defun nl_symcell_refresh (mirror-ptr key)
       (if (if (= key 0) 1 (= (logand key 1) 1)) 0
@@ -307,9 +307,9 @@ written wrong, so the check must fire.  Anything else: no check."
       ;; safepoint occurs here. Reject non-key values before hashing; the
       ;; generic entry below retains full address authentication for callers
       ;; without this ownership proof (including its cold-load hardening).
-      (if (if (= name 0) 1 (= (logand name 1) 1)) 0
-        (let* ((direct (= (logand name 7) 6))
-               (tag (if direct (logand (heap-read-u8 (- name 6) 0) 63)
+      (if (if (= name 0) 1 (vw-is immediate name)) 0
+        (let* ((direct (vw-is vectorlike name))
+               (tag (if direct (logand (heap-read-u8 (vw-addr vectorlike name) 0) 63)
                       (sexp-tag name))))
           (if (= tag 4)
               (if direct name
@@ -319,7 +319,7 @@ written wrong, so the check must fire.  Anything else: no check."
                     ,(nelisp-cc-mirror-lookup-entry--cell-use 'name))))
             (if (= tag 16)
                 (if direct name
-                  (if (> (heap-read-u64 name 8) 65535) (+ (heap-read-u64 name 8) 6)
+                  (if (> (heap-read-u64 name 8) 65535) (vw-ref vectorlike (heap-read-u64 name 8))
                     (nelisp_mirror_lookup_hashed mirror-ptr name)))
               (if (or (= tag 5) (= tag 14))
                   (nelisp_mirror_lookup_hashed mirror-ptr name)
@@ -363,11 +363,11 @@ written wrong, so the check must fire.  Anything else: no check."
         ;; have no global entry (every lexical variable reference and
         ;; `setq' checks one) land on an empty bucket.  A pointer head is
         ;; the bucket's first Cons view.
-        (if (if (= (logand sym-ptr 7) 6) 1
+        (if (if (vw-is vectorlike sym-ptr) 1
               (if (= (sexp-tag sym-ptr) 16) (> (heap-read-u64 sym-ptr 8) 65535) 0))
             ;; Doc 226 D9: a symbol object WORD (kind 4 or 16) is its own entry,
             ;; and the view of an uninterned symbol carries its object.
-            (if (= (logand sym-ptr 7) 6) sym-ptr (+ (heap-read-u64 sym-ptr 8) 6))
+            (if (vw-is vectorlike sym-ptr) sym-ptr (vw-ref vectorlike (heap-read-u64 sym-ptr 8)))
         (let ((cell (if (= (sexp-tag sym-ptr) 4)
                         (nl_symcell_entry mirror-ptr sym-ptr) 1)))
           (if (= cell 1)

@@ -49,14 +49,6 @@ Selecting a row here does not select a runtime backend."
       (_ (or (plist-get parameters parameter)
              (error "Unknown value width parameter %S" parameter))))))
 
-(defun nelisp-value-width-lp64-reference-address (word tag)
-  "Emit the LP64 address of WORD with the already identified TAG."
-  `(- ,word ,tag))
-
-(defun nelisp-value-width-lp64-reference-word (address tag)
-  "Emit the LP64 word for aligned ADDRESS and TAG."
-  `(+ ,address ,tag))
-
 (provide 'nelisp-value-width)
 
 ;;; nelisp-value-width.el ends here

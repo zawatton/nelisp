@@ -1,6 +1,7 @@
 ;;; nelisp-cc-fxir-native-condition-facts-test.el --- Native facts consumer -*- lexical-binding: t; -*-
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (defvar nelisp-cc-fxir-native-windows)

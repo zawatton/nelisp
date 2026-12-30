@@ -1,5 +1,6 @@
 ;;; nelisp-evalfast-test.el --- Evaluator floor probes -*- lexical-binding: t; -*-
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 

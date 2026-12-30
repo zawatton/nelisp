@@ -5,6 +5,7 @@
 ;; without the generic lookup, `nl_directcall_id' or `nl_directcall_invoke'.  Every
 ;; shape it does not own answers 2 with nothing written.
 
+(require 'nelisp-test-lowered-source)
 (require 'nelisp-directcall-test)
 
 ;; Memory model (word-addressed by byte offset): env 1000 (policy word 1112, state

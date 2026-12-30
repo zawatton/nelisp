@@ -1,5 +1,6 @@
 ;;; nelisp-interp-primitives-test.el --- Interpreter argv transport -*- lexical-binding: t; -*-
 
+(require 'nelisp-test-lowered-source)
 (require 'nelisp-bytecode-stackset-fast-test)
 
 ;; Generate the interpreter once per test load.  Its large admission table

@@ -188,7 +188,7 @@
     ;; `nl_jit_split_inner'.  Arity 3 (odd); compiler inserts
     ;; rsp alignment correction.
     (defun nl_jit_split_alloc (str-arg omit-nil-p out)
-      (nl_jit_split_inner str-arg omit-nil-p out (alloc-bytes 32 8)))
+      (nl_jit_split_inner str-arg omit-nil-p out (alloc-bytes (vw-slot) 8)))
 
     ;; ---- public trampoline --------------------------------------------------
     ;;

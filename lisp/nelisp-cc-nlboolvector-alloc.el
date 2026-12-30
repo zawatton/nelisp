@@ -181,7 +181,7 @@
            box))
 
     (defun nl_bv_write_sexp_w (_pad box)
-      (let ((r (alloc-bytes 32 8)))
+      (let ((r (alloc-bytes (vw-slot) 8)))
         (seq (ptr-write-u8 r 0 10)
              (ptr-write-u64 r 8 box)
              r)))
@@ -208,7 +208,7 @@
 
     (defun nl_alloc_bool_vector_pos_w (n init-bit _pad bytelen full rem)
       (nl_alloc_bool_vector_with_data_w
-       0 (alloc-bytes 32 8)
+       0 (alloc-bytes (vw-slot) 8)
        (alloc-bytes (if (= bytelen 0) 1 bytelen) 1)
        n bytelen full rem init-bit))
 
@@ -242,7 +242,7 @@
     ;; Doc 215 word ABI: the result WORD, or 0 after a stashed generic error when the legacy form answered 0.
     ;; `nl_alloc_bool_vector_from_bytes_with_data' keeps its C-ABI (nonzero/0) and is unchanged.
     (defun nl_alloc_bool_vector_from_bytes_with_data_w (_pad box data src n bytelen full rem)
-      (let* ((result-slot (alloc-bytes 32 8)))
+      (let* ((result-slot (alloc-bytes (vw-slot) 8)))
         (if (/= (nl_alloc_bool_vector_from_bytes_with_data result-slot box data src n bytelen full rem) 0)
             result-slot
           (nl_abi_fail 1 0))))
@@ -250,13 +250,13 @@
     (defun nl_alloc_bool_vector_from_bytes_pos
         (n src result-slot bytelen full rem)
       (nl_alloc_bool_vector_from_bytes_with_data
-       result-slot (alloc-bytes 32 8)
+       result-slot (alloc-bytes (vw-slot) 8)
        (alloc-bytes (if (= bytelen 0) 1 bytelen) 1)
        src n bytelen full rem))
     ;; Doc 215 word ABI: the result WORD, or 0 after a stashed generic error when the legacy form answered 0.
     ;; `nl_alloc_bool_vector_from_bytes_pos' keeps its C-ABI (nonzero/0) and is unchanged.
     (defun nl_alloc_bool_vector_from_bytes_pos_w (n src _pad bytelen full rem)
-      (let* ((result-slot (alloc-bytes 32 8)))
+      (let* ((result-slot (alloc-bytes (vw-slot) 8)))
         (if (/= (nl_alloc_bool_vector_from_bytes_pos n src result-slot bytelen full rem) 0)
             result-slot
           (nl_abi_fail 1 0))))
@@ -271,7 +271,7 @@
     ;; Doc 215 word ABI: the result WORD, or 0 after a stashed generic error when the legacy form answered 0.
     ;; `nl_alloc_bool_vector_from_bytes' keeps its C-ABI (nonzero/0) and is unchanged.
     (defun nl_alloc_bool_vector_from_bytes_w (n src _pad)
-      (let* ((result-slot (alloc-bytes 32 8)))
+      (let* ((result-slot (alloc-bytes (vw-slot) 8)))
         (if (/= (nl_alloc_bool_vector_from_bytes n src result-slot) 0)
             result-slot
           (nl_abi_fail 1 0))))

@@ -5,6 +5,7 @@
 ;; record's slots directly, as GNU data.c Faref/Faset do for RECORDP (PVSIZE):
 ;; index 0 is the type word, K > 0 is data slot K-1, K may equal the slot count.
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-standalone-build)
