@@ -23,6 +23,7 @@ void rows (void)
   O ("kinfo.ppid", struct kinfo_proc, kp_eproc.e_ppid);
   O ("kinfo.pgid", struct kinfo_proc, kp_eproc.e_pgid);
   O ("kinfo.tpgid", struct kinfo_proc, kp_eproc.e_tpgid);
+  O ("kinfo.tdev", struct kinfo_proc, kp_eproc.e_tdev);
   O ("rusage.user", struct rusage_info_v0, ri_user_time);
   O ("rusage.system", struct rusage_info_v0, ri_system_time);
   O ("rusage.pageins", struct rusage_info_v0, ri_pageins);

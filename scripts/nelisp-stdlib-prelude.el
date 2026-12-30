@@ -28069,7 +28069,11 @@ absent; it is documented as \"unknown\", not as a process id."
   "Count \"processor\t:\" field lines in /proc/cpuinfo, or nil if unreadable."
   (let ((raw (and (fboundp 'nelisp--syscall-read-file)
                    (nelisp--syscall-read-file "/proc/cpuinfo"))))
-    (and (stringp raw)
+    (if (not (stringp raw))
+        ;; macOS has no /proc: hw.logicalcpu.
+        (and (boundp 'system-type) (eq system-type 'darwin)
+             (require 'emacs-darwin-info nil t)
+             (emacs-darwin-info-processors))
          (let ((len (length raw)) (i 0) (bol t) (count 0))
            (while (< i len)
              (when (and bol (<= (+ i 10) len)

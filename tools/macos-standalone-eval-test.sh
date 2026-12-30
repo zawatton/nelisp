@@ -63,9 +63,9 @@ BUILD=("$EMACS" --batch -Q -L lisp -L src -L scripts
 # binary of an earlier build of these inputs is still in place.
 if [ "$REUSE_STAMPED" -eq 1 ]; then
   bash tools/nelisp-standalone-reader-build.sh --target "$TARGET" \
-    --output "$REPO_ROOT/target/nelisp-standalone-eval" -- "${BUILD[@]}"
+    --output "$REPO_ROOT/target/nelisp-standalone-eval" -- "${BUILD[@]}"  # macos-ok: BUILD is never empty
 else
-  "${BUILD[@]}"
+  "${BUILD[@]}"  # macos-ok: BUILD is never empty
 fi
 
 case "$TARGET" in

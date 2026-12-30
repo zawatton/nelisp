@@ -667,7 +667,15 @@ macho-acceptance-emit:
 	  --eval '(setq load-prefer-newer t)' \
 	  -l nelisp-macho-acceptance -f nelisp-macho-acceptance-emit
 
-macho-acceptance-test: macho-acceptance-emit
+# The shell scripts which run on macOS (bash 3.2, BSD userland), and the
+# pseudo terminal driver of the `nemacs -nw' acceptance stage.
+.PHONY: macos-shell-lint
+macos-shell-lint:
+	sh tools/macos-shell-lint.sh
+	sh tools/macos-shell-lint-selftest.sh
+	sh tools/macos-nemacs-nw-pty-selftest.sh
+
+macho-acceptance-test: macos-shell-lint macho-acceptance-emit
 	sh scripts/macho-acceptance-check.sh dist/macho-acceptance
 
 standalone-eval-clean:
