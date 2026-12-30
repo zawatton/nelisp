@@ -37265,10 +37265,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; Sign from the raw bit, not f64-lt, so -0.0 / -nan emit `-' (Doc 159 §12).
       (if (= (logand (sar fb 63) 1) 1)
           (seq (mut-str-push-byte ms 45)
-               (let* ((mb (seq (nl_sexp_write_float scratch
-                                 (f64-sub (i64-to-f64 0) (bits-to-f64 fb)))
-                               (heap-read-u64 scratch 8))))
-                 (m5_fmt_dispatch ms mb conv prec buf scratch)))
+               ;; Clear the sign bit as an integer: the generic call with a
+               ;; float argument is not marshalled right on Win64.
+               (m5_fmt_dispatch ms (logand fb 9223372036854775807)
+                                conv prec buf scratch))
         (m5_fmt_dispatch ms fb conv prec buf scratch)))
     (defun m5_hex_digit (d)
       (if (< d 10) (+ 48 d) (+ 87 d)))
@@ -51213,11 +51213,10 @@ Wave-2 (C) adds tagged arithmetic and bf_str_lt (byte-lexicographic).")
   (if (not (memq (nelisp-standalone-arena-rewrite-target)
                  '(windows-x86_64 windows-aarch64)))
       nelisp-standalone--process-posix-dispatch-arms
-    ;; The first windows arm (`nelisp-process-call-process') is the POSIX
-    ;; fork arm; Windows has no fork, so calling it crashed.  Leave it out so
-    ;; it falls through to the catchable unsupported-primitive error below.
+    ;; `nelisp-process-call-process' is the CreateProcessW body of
+    ;; `nelisp-standalone--fileio-process-call-forms' on Windows.
     (let ((real (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
-                    (cdr nelisp-standalone--process-windows-real-arms)
+                    nelisp-standalone--process-windows-real-arms
                   (list (car nelisp-standalone--process-windows-real-arms)
                         (nth 3 nelisp-standalone--process-windows-real-arms))))
           (unsupported (list :word 'seq
