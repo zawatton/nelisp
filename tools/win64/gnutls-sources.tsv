@@ -1,0 +1,23 @@
+# Where the source of each DLL of gnutls-dlls.tsv is, and the licence texts
+# which the MSYS2 package does not carry.  Tab separated: package, name of the
+# MSYS2 source package, upstream source release (or -), its SHA-256 (or -),
+# licence files taken from that release (or -), version of the source package (that of
+# the DLL package), its size in bytes, its SHA-256.  The release hashes are of the
+# files as fetched on 2026-12-29; upstream signatures were not checked (no keys).
+# A source package is mingw-w64-NAME-VERSION.src.tar.zst in
+# https://repo.msys2.org/mingw/sources/ and holds the upstream source, the patches
+# and the PKGBUILD (winpthreads: a bare clone of the whole mingw-w64 repository).
+brotli	brotli	-	-	-	1.2.1-2	650471	44b8240951571f703c4429b4742374dc4eb389f94351cc223efa8edd56deb304
+gettext-runtime	gettext	-	-	-	1.0-2	10272091	e4a6f83ff683db86611d31aeca2f5299c2faf28ad2ca6ff35ceb6a3e8e2c5a67
+gmp	gmp	https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz	a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898	COPYING COPYING.LESSERv3 COPYINGv2 COPYINGv3	6.3.0-3	2097857	b6c3b65a1d7139fd143b1bc5dd210e59cf5ec8b846692a044732bddfcfe24770
+gnutls	gnutls	https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.14.tar.xz	7e2d258071f5db9620aa7ff34259331d004f7beafa3eb18560cfaf60acfbf02a	COPYING COPYING.LESSERv2	3.8.14-5	7383359	8de7a718d0182a34e2628eddb3fed31352275e6639eeab4a5d0959921d61ce5f
+libffi	libffi	-	-	-	3.8.3-1	1776975	3739a70984138b1c3e87672d43320de2d7363f89f6d857c1fdf51786f7f64e42
+libiconv	libiconv	-	-	-	1.19.1-1	5104269	ed46bb1b524ad9bd9d843091bf7b18ab23e5cd21fef6de743c8c943bdc11dabe
+libidn2	libidn2	https://ftp.gnu.org/gnu/libidn/libidn2-2.3.8.tar.gz	f557911bf6171621e1f72ff35f5b1825bb35b52ed45325dcdee931e5d3c0787a	COPYING COPYING.LESSERv3 COPYING.unicode COPYINGv2	2.3.8-5	2147264	0d8c964fc0a203bd982070c736e0fad9ca53db409c95e215b907f8a384d2e3ec
+libtasn1	libtasn1	-	-	-	4.21.0-3	1754617	80cda487735bd6a0ea1ce8147371989ea65e2e491d44ca5f30a02ca878eaff0d
+libunistring	libunistring	-	-	-	1.5-1	4869845	fb3b29814966cc85ae2e44a4e66f59336d38fa597f3262de960d20e3984756ea
+libwinpthread	winpthreads	-	-	-	14.0.0.r777.g38da246f8-2	64561635	7d9ae822487749732b49471da08490e239f3d690ff23faf6e18fe4faa5913c7a
+nettle	nettle	https://ftp.gnu.org/gnu/nettle/nettle-4.0.tar.gz	3addbc00da01846b232fb3bc453538ea5468da43033f21bb345cb1e9073f5094	COPYING.LESSERv3 COPYINGv2 COPYINGv3	4.0-1	2630115	453187e86139bce3c5b94542cc709ead7f523f0fc33ce4cc2b8fe9d5a9719cdd
+p11-kit	p11-kit	https://github.com/p11-glue/p11-kit/releases/download/0.26.6/p11-kit-0.26.6.tar.xz	5fda95dc89964af32dbd8e01b139c166717cf96c4fee3d601bcd60bdb23d23c6	COPYING	0.26.6-2	1164701	b6b6d0b0fab63fb61c77b876c772f31aab48e91c9f9e8b8731868fe62ce3c11b
+zlib	zlib	-	-	-	1.4-3	1325610	eb1622b2b3d51f1f9e9ad763a681338730a2a2b8c1adafdd4f3a5bd5388dca65
+zstd	zstd	-	-	-	1.6.0-1	2530643	cbb7c46ed61864321b58e272f7330d8c9926d19697d79398d24c91c05e8d459d

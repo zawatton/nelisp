@@ -1545,16 +1545,27 @@ BODY must not run Lisp of the user, such as a filter."
       (setq ai (ptr-read-u64 ai 40)))
     (nreverse out)))
 
+(defconst nelisp-net--windows-gai-messages
+  '((10047 . "Address family for hostname not supported")
+    (10109 . "Servname not supported for ai_socktype")
+    (11001 . "Name or service not known")
+    (11002 . "Temporary failure in name resolution")
+    (11003 . "Non-recoverable failure in name resolution"))
+  "Winsock getaddrinfo codes and the message GNU reports for that failure.
+ws2_32 exports no gai_strerror.")
+
 (defun nelisp-net--gai-message (code)
   "Return the message of the getaddrinfo(3) error CODE, a C int."
   (let ((function (nelisp-net--c-function "gai_strerror")))
     (setq code (logand code #xffffffff))
-    (if function
-        (nelisp-net--c-string
-         (ptr-call function
-                   (if (>= code #x80000000) (- code #x100000000) code)
-                   0 0 0 0 0))
-      "Name or service not known")))
+    (cond
+     (function
+      (nelisp-net--c-string
+       (ptr-call function
+                 (if (>= code #x80000000) (- code #x100000000) code)
+                 0 0 0 0 0)))
+     ((cdr (assq code nelisp-net--windows-gai-messages)))
+     (t "Name or service not known"))))
 
 (defun nelisp-net--getaddrinfo (host service family socktype flags)
   "Look up HOST and SERVICE, strings or nil.
@@ -1914,7 +1925,10 @@ Return (FD . ADDRESS), or the errno of the failure."
                            s (nelisp-net--get proc :contact)))))
             (cond
              (server
-              (when (and (/= (car sa) 1) (not (memq :reuseaddr set)))
+              ;; Not on Windows: there SO_REUSEADDR lets a second socket take
+              ;; a port which another one listens on, and GNU leaves it unset.
+              (when (and (/= (car sa) 1) (not (eq system-type 'windows-nt))
+                         (not (memq :reuseaddr set)))
                 (nelisp-net--setsockopt s 1 2 1))
               (setq result (cons s (nelisp-net--listen-on
                                     proc s sa address backlog))))
@@ -3090,7 +3104,9 @@ one place both callers of it would then inherit it from."
 (when (fboundp 'nl-ffi-call)
   (dolist (feature `(,@(and (eq system-type 'gnu/linux) '((:type seqpacket)))
                      (:type datagram)
-                     (:nowait t) (:family local) (:family ipv4) (:family ipv6)
+                     (:nowait t)
+                     ,@(and (not (eq system-type 'windows-nt)) '((:family local)))
+                     (:family ipv4) (:family ipv6)
                      (:service t) (:server t) :bindtodevice :broadcast
                      :dontroute :keepalive :linger :oobinline :priority
                      :reuseaddr :nodelay))

@@ -43,6 +43,9 @@ def make_certificates():
     openssl("req", "-x509", *key, "-subj", "/CN=par-net3 CA", "-days", "2",
             "-addext", "basicConstraints=critical,CA:true",
             "-keyout", "root.key", "-out", "root.pem")
+    openssl("req", "-x509", *key, "-subj", "/CN=untrusted CA", "-days", "2",
+            "-addext", "basicConstraints=critical,CA:true",
+            "-keyout", "untrusted-root.key", "-out", "untrusted-root.pem")
     for name, san in (("good", "DNS:localhost,IP:127.0.0.1"),
                       ("other", "DNS:other.example")):
         (work / f"{name}.ext").write_text(
@@ -52,6 +55,24 @@ def make_certificates():
         openssl("x509", "-req", "-in", f"{name}.csr", "-CA", "root.pem",
                 "-CAkey", "root.key", "-CAcreateserial", "-days", "1",
                 "-extfile", f"{name}.ext", "-out", f"{name}.pem")
+
+    (work / "expired.ext").write_text(
+        "basicConstraints=critical,CA:false\nsubjectAltName=DNS:localhost\n")
+    (work / "expired.cnf").write_text(
+        "[ ca ]\ndefault_ca = CA_default\n[ CA_default ]\n"
+        "database = index.txt\nnew_certs_dir = newcerts\nserial = ca.srl\n"
+        "private_key = root.key\ncertificate = root.pem\ndefault_md = sha256\n"
+        "policy = policy_any\n[ policy_any ]\ncommonName = supplied\n"
+        "[ v3_req ]\nbasicConstraints = critical,CA:false\n"
+        "subjectAltName = DNS:localhost\n")
+    (work / "newcerts").mkdir()
+    (work / "index.txt").write_text("")
+    (work / "ca.srl").write_text("01\n")
+    openssl("req", "-new", *key, "-subj", "/CN=localhost",
+            "-keyout", "expired.key", "-out", "expired.csr")
+    openssl("ca", "-batch", "-config", "expired.cnf", "-in", "expired.csr",
+            "-out", "expired.pem", "-startdate", "20200101000000Z",
+            "-enddate", "20200102000000Z", "-extensions", "v3_req", "-notext")
 
 
 def pattern(size):
@@ -416,11 +437,12 @@ def main():
     os.umask(0o077)
     make_certificates()
     lines = []
-    for name in ("https", "http", "other"):
+    for name in ("https", "http", "other", "expired"):
         server = Server(("127.0.0.1", 0), Handler)
         if name != "http":
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            pair = "good" if name == "https" else "other"
+            pair = {"https": "good", "other": "other",
+                    "expired": "expired"}[name]
             context.load_cert_chain(work / f"{pair}.pem", work / f"{pair}.key")
             server.context = context
         lines.append(f"{name} {server.server_address[1]}\n")
