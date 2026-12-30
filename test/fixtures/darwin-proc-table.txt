@@ -10,6 +10,7 @@ kinfo.svgid 404
 kinfo.ppid 560
 kinfo.pgid 564
 kinfo.tpgid 576
+kinfo.tdev 572
 rusage.user 16
 rusage.system 24
 rusage.pageins 48
