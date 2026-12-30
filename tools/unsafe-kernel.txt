@@ -411,7 +411,7 @@ lisp/nelisp-runtime-prims-decl.el
 # helpers moved out of the prelude).
 # 2026-11-12: +2, lisp/nelisp-com-dsl.el and lisp/nelisp-com-wstr-lib.el.
 # 2026-11-13: +1, lisp/nelisp-runtime-prims-decl.el (declarations only).
-kernel-files 151
+kernel-files 153
 pinned-kernel-touch lisp/nelisp-runtime-prims-decl.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-emit.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-shared-emit.el
@@ -548,3 +548,13 @@ pinned-kernel-touch lisp/nelisp-darwin-libsystem.el
 # 149 -> 150: the file above.
 
 # 150 -> 151: lisp/nelisp-darwin-libsystem.el (cloud/macos2-s), the libSystem calls of the macOS reader.
+
+# The library with the complete runtime (Doc 257 step c).  Its C interface copies strings and numbers between the host's
+# memory and the arena, keeps the runtime's state in private cells, maps the image embedded in the library file and patches
+# the addresses of static objects in it; all of that is raw memory by definition.
+lisp/nelisp-runtime-library.el
+pinned-kernel-touch lisp/nelisp-runtime-library.el
+# The same for the Windows DLL (file mapping or VirtualAlloc, thread and stack bounds).
+lisp/nelisp-runtime-library-windows.el
+pinned-kernel-touch lisp/nelisp-runtime-library-windows.el
+# 151 -> 153: the two files above.

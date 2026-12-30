@@ -63,7 +63,7 @@
     (defun m5_sort_value_error (a b env)
       (seq (bf_signal_w
             (nelisp_cons_construct_w (m5_sort_symbol env 5)
-             (nelisp_cons_construct_w (nelisp_cons_construct_w a (nelisp_cons_construct_w b (vw-nil) 0) 0) (vw-nil) 0) 0) 0) 3))
+                                     (nelisp_cons_construct_w (nelisp_cons_construct_w a (nelisp_cons_construct_w b (vw-nil) 0) 0) (vw-nil) 0) 0) 0) 3))
     (defun m5_sort_value_order (a b depth env)
       ;; 2 delegates opaque types, circular lists and depth errors to the
       ;; retained policy; 3 propagates an already stashed condition.
@@ -205,9 +205,9 @@
              (word (if (/= (nl_val_tag args) 7)
                        (bf_signal_w
                         (nelisp_cons_construct_w (m5_sort_symbol env 3)
-                         (nelisp_cons_construct_w
-                          (nelisp_cons_construct_w (m5_sort_symbol env 4)
-                           (nelisp_cons_construct_w 1 (vw-nil) 0) 0) (vw-nil) 0) 0) 0)
+                                                 (nelisp_cons_construct_w
+                                                  (nelisp_cons_construct_w (m5_sort_symbol env 4)
+                                                                           (nelisp_cons_construct_w 1 (vw-nil) 0) 0) (vw-nil) 0) 0) 0)
                      (m5_sort_dispatch args env))))
         (seq (nl_root_release env mark) word))))
   "Native WORD sorting interface.")

@@ -135,16 +135,16 @@
       ;; Lisp owns registration; the setter merely calls the stored provider.
       (let* ((entry (extern-call nelisp_mirror_lookup_entry mirror name)))
         (if (if (= entry 0) 0
-                (if (> (nl_ent_n entry) 5)
-                    (= (nelisp_env_entry_slot_tag entry 5) 8) 0))
+              (if (> (nl_ent_n entry) 5)
+                  (= (nelisp_env_entry_slot_tag entry 5) 8) 0))
             (let* ((redirect (nl_ent_w entry 5)))
               (if (> (vector-len redirect) 2)
                   (let* ((buffer (extern-call nelisp_env_lookup_value_w
-                                   mirror frames (nl_vector_slot_word redirect 0) 0)))
+                                              mirror frames (nl_vector_slot_word redirect 0) 0)))
                     (if (= (extern-call nl_sb_default_bound_here frames name buffer) 1) 0
                       (let* ((out (alloc-bytes (vw-slot) 8)))
                         (extern-call bf_apply_named_1 (- frames 32)
-                          (nl_vector_slot_word redirect 2) name out))))
+                                     (nl_vector_slot_word redirect 2) name out))))
                 0))
           0)))
 

@@ -65,7 +65,7 @@ ENTRIES is an alist mapping the ABI function slots to native symbol
 names.  These symbols are supplied by the product's runtime units."
   (nelisp-library-runtime--validate-product product)
   (let* ((fields '(create call destroy make_integer make_float make_string
-                   get_integer get_float get_string release last_error))
+                          get_integer get_float get_string release last_error))
          (size (* 8 (1+ (length fields))))
          (bytes (cons size (make-list (1- size) 0)))
          (table (intern (concat product "_api_table")))
@@ -837,9 +837,9 @@ The executable's capture is never modified."
          (stderr-file (expand-file-name "collector.stderr" directory))
          (prepared (nelisp-library-runtime--replace-units units (list "nl_fa_field_kind") marker digest))
          (code (nelisp-library-runtime--product-code-unit "collector" 0 (nelisp-library-runtime--u64 image-bytes 8) 0
-                                      (list (list 0 (quote nl_empty_vector) 0)) (list "unused") end 0 (expand-file-name image-path)))
+                                                          (list (list 0 (quote nl_empty_vector) 0)) (list "unused") end 0 (expand-file-name image-path)))
          (entry (nelisp-library-runtime--entry-unit "nl_library_collect_start" "nl_library_collect_main"
-                                 (list #x48 #x83 #xe4 #xf0 #xe8 0 0 0 0 #x89 #xc7 #xb8 #x3c 0 0 0 #x0f #x05 #x0f #x0b) 5))
+                                                    (list #x48 #x83 #xe4 #xf0 #xe8 0 0 0 0 #x89 #xc7 #xb8 #x3c 0 0 0 #x0f #x05 #x0f #x0b) 5))
          (all (append (list (nelisp-library-runtime--data-unit "nl_library_bss_start" 8 (quote bss))) prepared
                       (list (nelisp-library-runtime--data-unit "nl_library_bss_end" 8 (quote bss)) code entry
                             (nelisp-library-runtime--data-unit "nl_library_image" (unibyte-string 0) (quote rodata))

@@ -1953,7 +1953,7 @@ again."
                 ,(if (eq op '*)
                      `(or (nelisp-aot--raw-op = ,a 0)
                           (nelisp-aot--raw-op =
-                           (nelisp-aot--raw-op / ,result ,a) ,b))
+                                              (nelisp-aot--raw-op / ,result ,a) ,b))
                    t))
            ,(if word
                 `(nelisp-aot--raw-as-word
@@ -19739,51 +19739,51 @@ Header content stays dynamic and its original guarded read stays here."
       (or (nelisp-aot-compiler--emit-literal-word-tag-test-x86
            test tag-node k-node k buf label (eq jump-if-true (eq op '=)))
           (let* ((x (nelisp-aot-compiler--ir-get tag-node :ptr))
-             (xo (nelisp-aot-compiler--x86-leaf-operand x))
-             (r (if (eq (car xo) :reg)
-                    (cadr xo)
-                  (nelisp-aot-compiler--emit-value-into-x86 x buf 'rax)
-                  'rax))
-             ;; Where to go when the tag equals K / differs from K.
-             (want-equal (eq jump-if-true (eq op '=)))
-             (skip (nelisp-aot-compiler--gensym "tag-skip"))
-             (on-equal (if want-equal label skip))
-             (on-differ (if want-equal skip label)))
-        (when (= k 0)
-          ;; nil is the immediate word 3.
-          (nelisp-aot-compiler--x86-alu-imm buf 'cmp (list :reg r) (nelisp-value-layout-constant :nil))
-          (nelisp-asm-x86_64-jcc-rel32 buf 'je on-equal))
-        ;; Any other odd word is an immediate whose tag (t or Int) is not K.
-        (nelisp-aot-compiler--x86-op buf t (unibyte-string #xF7) 0 (list :reg r)
-                                     (nelisp-aot-compiler--disp32-bytes 1))
-        (nelisp-asm-x86_64-jcc-rel32 buf 'jne on-differ)
-        ;; A pointer word: the tag byte of its box, exactly as
-        ;; `--emit-sexp-tag' reads it on the word heap -- a word whose low
-        ;; three bits are 6 addresses its box at word - 6, and the tag is
-        ;; the byte's low six bits.
-        (let ((legacy (nelisp-aot-compiler--gensym "tag-legacy"))
-              (cons-lbl (nelisp-aot-compiler--gensym "tag-cons")))
-          (unless (eq r 'rdi)
-            (nelisp-asm-x86_64-mov-reg-reg buf 'rdi r))
-          (nelisp-asm-x86_64-mov-imm32 buf 'rax 7)
-          (nelisp-asm-x86_64-and-reg-reg buf 'rax 'rdi)
-          ;; Doc 216 S2.1, as `--emit-sexp-tag': a direct cons WORD
-          ;; (payload | 2) is a Cons and has no tag byte to load.
-          (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :cons))
-          (nelisp-asm-x86_64-jz-rel32 buf cons-lbl)
-          (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :vectorlike))
-          (nelisp-asm-x86_64-jnz-rel32 buf legacy)
-          (nelisp-asm-x86_64-sub-imm32 buf 'rdi (nelisp-value-layout-constant :vectorlike))
-          (nelisp-asm-x86_64-define-label buf legacy)
-          (nelisp-heap-accessors-x86_64-movzx-reg-byte-mem buf 'rax 'rdi)
-          (nelisp-aot-compiler--x86-alu-imm buf 'logand '(:reg rax) 63)
-          (nelisp-aot-compiler--x86-alu-imm buf 'cmp '(:reg rax) k)
-          (nelisp-asm-x86_64-jcc-rel32 buf (if want-equal 'je 'jne) label)
-          (nelisp-asm-x86_64-jmp-rel32 buf skip)
-          (nelisp-asm-x86_64-define-label buf cons-lbl)
-          (nelisp-asm-x86_64-jmp-rel32 buf (if (= k nelisp-sexp--tag-cons) on-equal on-differ)))
-        (nelisp-asm-x86_64-define-label buf skip)
-        t)))))
+                 (xo (nelisp-aot-compiler--x86-leaf-operand x))
+                 (r (if (eq (car xo) :reg)
+                        (cadr xo)
+                      (nelisp-aot-compiler--emit-value-into-x86 x buf 'rax)
+                      'rax))
+                 ;; Where to go when the tag equals K / differs from K.
+                 (want-equal (eq jump-if-true (eq op '=)))
+                 (skip (nelisp-aot-compiler--gensym "tag-skip"))
+                 (on-equal (if want-equal label skip))
+                 (on-differ (if want-equal skip label)))
+            (when (= k 0)
+              ;; nil is the immediate word 3.
+              (nelisp-aot-compiler--x86-alu-imm buf 'cmp (list :reg r) (nelisp-value-layout-constant :nil))
+              (nelisp-asm-x86_64-jcc-rel32 buf 'je on-equal))
+            ;; Any other odd word is an immediate whose tag (t or Int) is not K.
+            (nelisp-aot-compiler--x86-op buf t (unibyte-string #xF7) 0 (list :reg r)
+                                         (nelisp-aot-compiler--disp32-bytes 1))
+            (nelisp-asm-x86_64-jcc-rel32 buf 'jne on-differ)
+            ;; A pointer word: the tag byte of its box, exactly as
+            ;; `--emit-sexp-tag' reads it on the word heap -- a word whose low
+            ;; three bits are 6 addresses its box at word - 6, and the tag is
+            ;; the byte's low six bits.
+            (let ((legacy (nelisp-aot-compiler--gensym "tag-legacy"))
+                  (cons-lbl (nelisp-aot-compiler--gensym "tag-cons")))
+              (unless (eq r 'rdi)
+                (nelisp-asm-x86_64-mov-reg-reg buf 'rdi r))
+              (nelisp-asm-x86_64-mov-imm32 buf 'rax 7)
+              (nelisp-asm-x86_64-and-reg-reg buf 'rax 'rdi)
+              ;; Doc 216 S2.1, as `--emit-sexp-tag': a direct cons WORD
+              ;; (payload | 2) is a Cons and has no tag byte to load.
+              (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :cons))
+              (nelisp-asm-x86_64-jz-rel32 buf cons-lbl)
+              (nelisp-asm-x86_64-cmp-imm32 buf 'rax (nelisp-value-layout-constant :vectorlike))
+              (nelisp-asm-x86_64-jnz-rel32 buf legacy)
+              (nelisp-asm-x86_64-sub-imm32 buf 'rdi (nelisp-value-layout-constant :vectorlike))
+              (nelisp-asm-x86_64-define-label buf legacy)
+              (nelisp-heap-accessors-x86_64-movzx-reg-byte-mem buf 'rax 'rdi)
+              (nelisp-aot-compiler--x86-alu-imm buf 'logand '(:reg rax) 63)
+              (nelisp-aot-compiler--x86-alu-imm buf 'cmp '(:reg rax) k)
+              (nelisp-asm-x86_64-jcc-rel32 buf (if want-equal 'je 'jne) label)
+              (nelisp-asm-x86_64-jmp-rel32 buf skip)
+              (nelisp-asm-x86_64-define-label buf cons-lbl)
+              (nelisp-asm-x86_64-jmp-rel32 buf (if (= k nelisp-sexp--tag-cons) on-equal on-differ)))
+            (nelisp-asm-x86_64-define-label buf skip)
+            t)))))
 
 (defun nelisp-aot-compiler--emit-binary-operands (a b buf)
   "Emit A and B into rax/r10 or x0/x9, preserving observable source order.
@@ -20167,7 +20167,7 @@ retain the existing spill path.  Affine RDI/RSI scratch is disabled."
                       (form (nelisp-aot-compiler--x86-affine-form arg)))
                   (when (and (car-safe form) (null (cdar form))
                              (= (cdaar form) 4) (= (logand (cdr form) (nelisp-value-layout-constant :fixnum-mask))
-                                  (nelisp-value-layout-constant :fixnum-tag)))
+                                                   (nelisp-value-layout-constant :fixnum-tag)))
                     ;; Keep canonical 4*N+1 WORD-constructor call sites on
                     ;; the established CG5 byte layout, although computing
                     ;; the same bits directly would be semantically valid.

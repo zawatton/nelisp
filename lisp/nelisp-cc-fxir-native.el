@@ -562,8 +562,8 @@ form, needed by the guarded (redefinable) primitives."
       ;; (110) by its header kind out of line (`nc_pred6'); a legacy view goes
       ;; out.  nc3: the string and object classes are decided here too.
       (`(consp . 1) `(if (vw-is cons ,a) 7 (if (vw-is immediate ,a) 3
-                                                (if (vw-is string ,a) 3
-                                                  (if (vw-is vectorlike ,a) (nc_pred6 58 ,a) 0)))))
+                                             (if (vw-is string ,a) 3
+                                               (if (vw-is vectorlike ,a) (nc_pred6 58 ,a) 0)))))
       ;; Bnot: nil is the word 3 (or a legacy view); every other direct word is not nil.
       ((or `(null . 1) `(not . 1)) `(if (vw-is nil ,a) 7 (if (vw-isnt view ,a) 3 0)))
       ;; Beq: identical words, different immediates and different direct
@@ -581,11 +581,11 @@ form, needed by the guarded (redefinable) primitives."
                 (if (vw-is cons ,a) (vw-is cons ,b) 0))
               3 (if (= (wf_bytecode_w_eqw ,a ,b) 1) (vw-t) (vw-nil)))))
       (`(integerp . 1) `(if (vw-is fixnum ,a) 7 (if (vw-is immediate ,a) 3
-                                                    (if (vw-is vectorlike ,a) (nc_pred6 168 ,a)
-                                                      (if (vw-is view ,a) 0 3)))))
+                                                  (if (vw-is vectorlike ,a) (nc_pred6 168 ,a)
+                                                    (if (vw-is view ,a) 0 3)))))
       (`(numberp . 1) `(if (vw-is fixnum ,a) 7 (if (vw-is immediate ,a) 3
-                                                   (if (vw-is vectorlike ,a) (nc_pred6 167 ,a)
-                                                     (if (vw-is view ,a) 0 3)))))
+                                                 (if (vw-is vectorlike ,a) (nc_pred6 167 ,a)
+                                                   (if (vw-is view ,a) 0 3)))))
       (`(symbolp . 1) `(if (vw-is immediate ,a) (if (vw-is fixnum ,a) (vw-nil) (vw-t))
                          (if (vw-is vectorlike ,a) (nc_pred6 57 ,a)
                            (if (vw-is view ,a) 0 3))))
@@ -653,8 +653,8 @@ form, needed by the guarded (redefinable) primitives."
                 (if (= tag 0) 0 3)))
           0))
       (`(listp . 1) `(if (vw-is nil ,a) 7 (if (vw-is cons ,a) 7
-                                     (if (vw-is vectorlike ,a) (nc_pred6 60 ,a)
-                                       (if (vw-is view ,a) 0 3)))))
+                                            (if (vw-is vectorlike ,a) (nc_pred6 60 ,a)
+                                              (if (vw-is view ,a) 0 3)))))
       ;; Bleq / Bgeq on two fixnums (GNU arithcompare's fixnum case).
       (`(<= . 2) `(if (if (vw-is fixnum ,a) (vw-is fixnum ,b) 0) (if (<= ,a ,b) (vw-t) (vw-nil)) 0))
       (`(>= . 2) `(if (if (vw-is fixnum ,a) (vw-is fixnum ,b) 0) (if (>= ,a ,b) (vw-t) (vw-nil)) 0))
@@ -1010,11 +1010,11 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
     (cons (append (car args)
                   (list (cons nil fast)
                         (cons (nelisp-cc-fxir-native--op-fallible-p :inline) `(if (= ,r -1)
-                                     (seq ,@(mapcar #'cdr (nelisp-cc-fxir-native--win))
-                                          (setq st (nc_arith env ,(nelisp-cc-fxir-native--cv k) mem oslot
-                                                             ,(+ op (* 256 (length vals))) ,a ,b))
-                                          (if (= st 0) (setq ,r (ptr-read-u64 mem 0)) 0))
-                                   0))))
+                                                                                  (seq ,@(mapcar #'cdr (nelisp-cc-fxir-native--win))
+                                                                                       (setq st (nc_arith env ,(nelisp-cc-fxir-native--cv k) mem oslot
+                                                                                                          ,(+ op (* 256 (length vals))) ,a ,b))
+                                                                                       (if (= st 0) (setq ,r (ptr-read-u64 mem 0)) 0))
+                                                                                0))))
           r)))
 
 (defun nelisp-cc-fxir-native--if (c a b)
@@ -1101,16 +1101,16 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
          (cons (append (car lt)
                        (nelisp-cc-fxir-native--win)
                        (list (cons (nelisp-cc-fxir-native--op-fallible-p :catch) `(seq (setq ,depth (vw-fixnum-shl nb))
-                                           (nc_catch_push env ,node ,(cdr lt))
-                                           ,(nelisp-cc-fxir-native--value-block lb r)
-                                           (nc_catch_pop env ,node)
-                                           (if (> st 0)
-                                               (if (= (nc_catch_match ,node) 1)
-                                                   (seq (setq nb (nc_unbind_to env nb (sar ,depth 2)))
-                                                        (setq ,r (nl_ct_caught_word (nl_exit_val_w) 0))
-                                                        (setq st 0))
-                                                 0)
-                                             0)))))
+                                                                                       (nc_catch_push env ,node ,(cdr lt))
+                                                                                       ,(nelisp-cc-fxir-native--value-block lb r)
+                                                                                       (nc_catch_pop env ,node)
+                                                                                       (if (> st 0)
+                                                                                           (if (= (nc_catch_match ,node) 1)
+                                                                                               (seq (setq nb (nc_unbind_to env nb (sar ,depth 2)))
+                                                                                                    (setq ,r (nl_ct_caught_word (nl_exit_val_w) 0))
+                                                                                                    (setq st 0))
+                                                                                             0)
+                                                                                         0)))))
                r)))
       (:condition-case
        (let* ((vs (nth 1 n))
@@ -1130,13 +1130,13 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                            ,(nelisp-cc-fxir-native--value-block (cdr h) r))
                     ,chain)))
          (cons (list (cons (nelisp-cc-fxir-native--op-fallible-p :condition-case) `(seq (setq ,depth (vw-fixnum-shl nb))
-                                   ,(nelisp-cc-fxir-native--value-block lb r)
-                                   (if (= st 0)
-                                       ,(if ls
-                                            `(seq ,(if var `(setq ,var ,r) 0)
-                                                  ,(nelisp-cc-fxir-native--value-block ls r))
-                                          0)
-                                     (if (> st 0) ,chain 0)))))
+                                                                                        ,(nelisp-cc-fxir-native--value-block lb r)
+                                                                                        (if (= st 0)
+                                                                                            ,(if ls
+                                                                                                 `(seq ,(if var `(setq ,var ,r) 0)
+                                                                                                       ,(nelisp-cc-fxir-native--value-block ls r))
+                                                                                               0)
+                                                                                          (if (> st 0) ,chain 0)))))
                r)))
       (:unwind-protect
        (let* ((lb (nelisp-cc-fxir-native--lower (nth 1 n)))
@@ -1145,21 +1145,21 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
               (rc (nelisp-cc-fxir-native--temp)) (fl (nelisp-cc-fxir-native--temp))
               (tg (nelisp-cc-fxir-native--temp)) (vl (nelisp-cc-fxir-native--temp)))
          (cons (list (cons (nelisp-cc-fxir-native--op-fallible-p :unwind-protect) `(seq (setq ,depth (vw-fixnum-shl nb))
-                                   ,(nelisp-cc-fxir-native--value-block lb r)
-                                   (if (> st 0)
-                                       (seq (setq ,rc (vw-fixnum-shl st))
-                                            (setq ,fl (vw-fixnum-shl (heap-read-u64 268435472 0)))
-                                            (setq ,tg (nl_exit_tag_w))
-                                            (setq ,vl (nl_exit_val_w))
-                                            (setq nb (nc_unbind_to env nb (sar ,depth 2)))
-                                            (setq st 0))
-                                     (setq ,rc 1))
-                                   ,(nelisp-cc-fxir-native--block (car lc))
-                                   (if (= st 0)
-                                       (if (= ,rc 1) 0
-                                         (seq (nc_exit_put ,tg ,vl (sar ,fl 2))
-                                              (setq st (sar ,rc 2))))
-                                     0))))
+                                                                                        ,(nelisp-cc-fxir-native--value-block lb r)
+                                                                                        (if (> st 0)
+                                                                                            (seq (setq ,rc (vw-fixnum-shl st))
+                                                                                                 (setq ,fl (vw-fixnum-shl (heap-read-u64 268435472 0)))
+                                                                                                 (setq ,tg (nl_exit_tag_w))
+                                                                                                 (setq ,vl (nl_exit_val_w))
+                                                                                                 (setq nb (nc_unbind_to env nb (sar ,depth 2)))
+                                                                                                 (setq st 0))
+                                                                                          (setq ,rc 1))
+                                                                                        ,(nelisp-cc-fxir-native--block (car lc))
+                                                                                        (if (= st 0)
+                                                                                            (if (= ,rc 1) 0
+                                                                                              (seq (nc_exit_put ,tg ,vl (sar ,fl 2))
+                                                                                                   (setq st (sar ,rc 2))))
+                                                                                          0))))
                r))))))
 
 (defun nelisp-cc-fxir-native--lower (n)
@@ -1172,7 +1172,7 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
        (nelisp-cc-fxir-native--frame-forms 0)
        (cons (append (butlast (nelisp-cc-fxir-native--win))
                      (list (cons (nelisp-cc-fxir-native--op-fallible-p :varref) `(setq st ,(nelisp-cc-fxir-native--memchk
-                                               `(wf_bytecode_w_varref env ,(nelisp-cc-fxir-native--cv (nth 1 n)) mem 0))))
+                                                                                            `(wf_bytecode_w_varref env ,(nelisp-cc-fxir-native--cv (nth 1 n)) mem 0))))
                            (cons nil `(setq ,r (ptr-read-u64 mem 0)))))
              r)))
     (:alias
@@ -1180,7 +1180,7 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
        (nelisp-cc-fxir-native--frame-forms 0)
        (cons (append (butlast (nelisp-cc-fxir-native--win))
                      (list (cons (nelisp-cc-fxir-native--op-fallible-p :alias) `(setq st ,(nelisp-cc-fxir-native--memchk
-                                               `(m5_fx_alias_ref ,(nelisp-cc-fxir-native--cv (nth 1 n)) env mem 0))))
+                                                                                           `(m5_fx_alias_ref ,(nelisp-cc-fxir-native--cv (nth 1 n)) env mem 0))))
                            (cons nil `(setq ,r (ptr-read-u64 mem 0)))))
              r)))
     (:setslot
@@ -1193,11 +1193,11 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
             (window (nelisp-cc-fxir-native--win))
             (r (nelisp-cc-fxir-native--temp)))
        (cons (list (cons (nelisp-cc-fxir-native--op-fallible-p :late-ref) `(if (= ,slot 2)
-                               (seq ,@(mapcar #'cdr window)
-                                    (setq st ,(nelisp-cc-fxir-native--memchk
-                                               `(nc_late_varref env ,name mem)))
-                                    (if (= st 0) (setq ,r (ptr-read-u64 mem 0)) 0))
-                             (setq ,r ,(if (nth 3 n) `(nl_cons_cdr_word ,slot) slot)))))
+                                                                               (seq ,@(mapcar #'cdr window)
+                                                                                    (setq st ,(nelisp-cc-fxir-native--memchk
+                                                                                               `(nc_late_varref env ,name mem)))
+                                                                                    (if (= st 0) (setq ,r (ptr-read-u64 mem 0)) 0))
+                                                                             (setq ,r ,(if (nth 3 n) `(nl_cons_cdr_word ,slot) slot)))))
              r)))
     (:late-set
      (let* ((slot (nelisp-cc-fxir-native--local (nth 1 n)))
@@ -1206,11 +1206,11 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
             (name (nelisp-cc-fxir-native--cv (nth 3 n))))
        (cons (append (car value)
                      (list (cons (nelisp-cc-fxir-native--op-fallible-p :late-set) `(if (= ,slot 2)
-                                         (setq st (nc_late_varset env ,name ,v))
-                                       ,(if (nth 4 n)
-                                            `(seq (wf_dirty_fx_cdr ,slot)
-                                                  (ptr-write-u64 (vw-addr cons ,slot) 8 (nl_word_canon ,v)))
-                                          `(setq ,slot ,v))))))
+                                                                                       (setq st (nc_late_varset env ,name ,v))
+                                                                                     ,(if (nth 4 n)
+                                                                                          `(seq (wf_dirty_fx_cdr ,slot)
+                                                                                                (ptr-write-u64 (vw-addr cons ,slot) 8 (nl_word_canon ,v)))
+                                                                                        `(setq ,slot ,v))))))
              v)))
     (:late-special-p
      (let ((slot (nelisp-cc-fxir-native--local (nth 1 n))) (r (nelisp-cc-fxir-native--temp)))
@@ -1286,7 +1286,7 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                             (let ((slot (nelisp-cc-fxir-native--local (nth 1 it)))
                                   (name (nelisp-cc-fxir-native--cv (nth 3 it)))
                                   (init (if (nth 4 it) `(nl_cons_cdr_word ,v) v)))
-;; Read the live declared_special bit of a symbol object inline: a
+                              ;; Read the live declared_special bit of a symbol object inline: a
                               ;; symbol object whose low six flag bits are 4 and whose bit
                               ;; is clear is lexical at once, so a `defvar' run by any callee
                               ;; is seen and no call is made.  Anything else (special, other
@@ -1296,11 +1296,11 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                                           `(if (if (= (logand (if (vw-is vectorlike ,name) (ptr-read-u64 (vw-addr vectorlike ,name) 0) 0) 16447) 4)
                                                    1
                                                  (= (nc_late_special_p env ,name) 0))
-                                                 (setq ,slot ,v)
-                                               (seq (setq st (nc_late_varbind env ,name ,init))
-                                                    (if (= st 0)
-                                                        (seq (setq ,slot 2) (setq nb (+ nb 1)))
-                                                      0))))))))))))
+                                               (setq ,slot ,v)
+                                             (seq (setq st (nc_late_varbind env ,name ,init))
+                                                  (if (= st 0)
+                                                      (seq (setq ,slot 2) (setq nb (+ nb 1)))
+                                                    0))))))))))))
        (let ((body (nelisp-cc-fxir-native--lower (nth 2 n))))
          (if (and (null depth) (= nspec 0))
              (cons (append stmts (car body)) (cdr body))
@@ -1630,7 +1630,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                                entry)))
                   (seq
                    (ptr-write-u64 slot 0
-                     (nelisp_cons_construct_w cell (ptr-read-u64 slot 0) 0))
+                                  (nelisp_cons_construct_w cell (ptr-read-u64 slot 0) 0))
                    (setq layout (nl_cons_cdr_word layout)))))
               (ptr-write-u64 slot 0 (nelisp_cons_construct_w (ptr-read-u64 slot 0) tail 0))
               (ptr-write-u64 slot 0 (nelisp_cons_construct_w symbol (ptr-read-u64 slot 0) 0))
@@ -1683,7 +1683,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                     (leaf (if (= valid 1)
                               (if (if (> argc 0) (<= argc 2) 0)
                                   (nl_directcall_leaf_value id (heap-read-u64 stk 0)
-                                    (if (= argc 2) (heap-read-u64 stk 8) 3) env) 0)
+                                                            (if (= argc 2) (heap-read-u64 stk 8) 3) env) 0)
                             0))
                     (d (cond
                         ((/= leaf 0) (seq (ptr-write-u64 resw 0 leaf) 0))

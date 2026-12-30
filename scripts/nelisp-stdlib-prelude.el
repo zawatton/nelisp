@@ -2684,14 +2684,15 @@ ACTION is `upper', `lower', `capitalize', or `initials'."
 ;; answered "/" -- turning a relative nothing into the filesystem root,
 ;; which is as wrong as a path result gets.
 ;; GNU Emacs fileio.c, Fdirectory_name_p: CHECK_STRING and IS_DIRECTORY_SEP.
-(defun directory-name-p (name)
-  "Return non-nil if NAME ends with a directory separator character."
-  (nelisp--check-string name)
-  (let ((n (length name)))
-    (and (> n 0)
-         (let ((last (aref name (1- n))))
-           (or (= last ?/)
-               (and (nelisp--windows-paths-p) (= last ?\\)))))))
+(unless (fboundp 'directory-name-p)
+  (defun directory-name-p (name)
+    "Return non-nil if NAME ends with a directory separator character."
+    (nelisp--check-string name)
+    (let ((n (length name)))
+      (and (> n 0)
+           (let ((last (aref name (1- n))))
+             (or (= last ?/)
+                 (and (nelisp--windows-paths-p) (= last ?\\))))))))
 
 (defun file-name-as-directory (path)
   "Return PATH with a trailing `/' appended if needed."

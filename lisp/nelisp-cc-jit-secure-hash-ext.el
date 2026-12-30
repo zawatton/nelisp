@@ -202,15 +202,15 @@
        (ptr-write-u64 buf 656 0)
        (or (while (< (heap-read-u64 buf 656) 16)
              (ptr-write-u64 buf
-               (* (heap-read-u64 buf 656) 8)
-               (nl_h32_mask
-                (logior
-                 (shl (heap-read-u8 bytes (+ byte-off (* (heap-read-u64 buf 656) 4))) 24)
-                 (logior
-                  (shl (heap-read-u8 bytes (+ byte-off (vw-fixnum (heap-read-u64 buf 656)))) 16)
-                  (logior
-                   (shl (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 656) 4) 2))) 8)
-                   (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 656) 4) 3))))))))
+                            (* (heap-read-u64 buf 656) 8)
+                            (nl_h32_mask
+                             (logior
+                              (shl (heap-read-u8 bytes (+ byte-off (* (heap-read-u64 buf 656) 4))) 24)
+                              (logior
+                               (shl (heap-read-u8 bytes (+ byte-off (vw-fixnum (heap-read-u64 buf 656)))) 16)
+                               (logior
+                                (shl (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 656) 4) 2))) 8)
+                                (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 656) 4) 3))))))))
              (ptr-write-u64 buf 656 (+ (heap-read-u64 buf 656) 1)))
            1)))
 
@@ -1062,15 +1062,15 @@
        (ptr-write-u64 buf 200 0)
        (or (while (< (heap-read-u64 buf 200) 16)
              (ptr-write-u64 buf
-               (* (heap-read-u64 buf 200) 8)
-               (nl_h32_mask
-                (logior
-                 (heap-read-u8 bytes (+ byte-off (* (heap-read-u64 buf 200) 4)))
-                 (logior
-                  (shl (heap-read-u8 bytes (+ byte-off (vw-fixnum (heap-read-u64 buf 200)))) 8)
-                  (logior
-                   (shl (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 200) 4) 2))) 16)
-                   (shl (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 200) 4) 3))) 24))))))
+                            (* (heap-read-u64 buf 200) 8)
+                            (nl_h32_mask
+                             (logior
+                              (heap-read-u8 bytes (+ byte-off (* (heap-read-u64 buf 200) 4)))
+                              (logior
+                               (shl (heap-read-u8 bytes (+ byte-off (vw-fixnum (heap-read-u64 buf 200)))) 8)
+                               (logior
+                                (shl (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 200) 4) 2))) 16)
+                                (shl (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 200) 4) 3))) 24))))))
              (ptr-write-u64 buf 200 (+ (heap-read-u64 buf 200) 1)))
            1)))
 

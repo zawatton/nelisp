@@ -940,31 +940,31 @@
                 (state (+ (heap-read-u64 table 24) 4294967297)))
            (seq (ptr-write-u64 table 24 state)
                 (nelisp_reader_p_label_put header placeholder
-                  (- 0 (* 2 (logand state 4294967295))))))
+                                           (- 0 (* 2 (logand state 4294967295))))))
          (let* ((w (nelisp_reader_p_parse_at_w str-ptr cursor-slot 0 pool (+ depth 1)))
                 (table (heap-read-u64 header 8)))
            (seq
             (ptr-write-u64 table 24 (- (heap-read-u64 table 24) 4294967296))
             (if (or (= w 0) (= w 2) (= w placeholder))
-               (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
-             (let* ((entry (nelisp_reader_p_label_bucket table placeholder)))
-               (if (= (nl_val_tag w) 7)
-                   ;; GNU fills the original cons, including when the RHS
-                   ;; is itself a different label's cons.
-                   (seq (cons-set-car placeholder (nl_cons_car_word w))
-                        (cons-set-cdr placeholder (nl_cons_cdr_word w))
-                        (ptr-write-u64 entry 8 0)
-                        placeholder)
-                 (seq
-                  (let* ((pending (heap-read-u64 entry 8)))
-                    (if (= (logand pending 1) 1)
-                        (seq (ptr-write-u64 entry 8 w)
-                             (ptr-write-u64 table 16 (logior (heap-read-u64 table 16) 1))
-                             (nelisp_reader_p_label_put header
-                               (+ (* (- 0 (sar pending 1)) 4) 3) w))
-                      (ptr-write-u64 entry 8 0)))
-                  (nelisp_reader_p_label_put header label w)
-                  w)))))))))
+                (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
+              (let* ((entry (nelisp_reader_p_label_bucket table placeholder)))
+                (if (= (nl_val_tag w) 7)
+                    ;; GNU fills the original cons, including when the RHS
+                    ;; is itself a different label's cons.
+                    (seq (cons-set-car placeholder (nl_cons_car_word w))
+                         (cons-set-cdr placeholder (nl_cons_cdr_word w))
+                         (ptr-write-u64 entry 8 0)
+                         placeholder)
+                  (seq
+                   (let* ((pending (heap-read-u64 entry 8)))
+                     (if (= (logand pending 1) 1)
+                         (seq (ptr-write-u64 entry 8 w)
+                              (ptr-write-u64 table 16 (logior (heap-read-u64 table 16) 1))
+                              (nelisp_reader_p_label_put header
+                                                         (+ (* (- 0 (sar pending 1)) 4) 3) w))
+                       (ptr-write-u64 entry 8 0)))
+                   (nelisp_reader_p_label_put header label w)
+                   w)))))))))
 
     (defun nelisp_reader_p_parse_label_ref (result-slot pool depth)
       (let* ((w (nelisp_reader_p_parse_label_ref_w 0 pool depth)))
@@ -1488,7 +1488,7 @@
                     (let* ((jobs (heap-read-u64 header 24))
                            (job (nelisp_cons_construct_w object data 0)))
                       (ptr-write-u64 header 24
-                        (nelisp_cons_construct_w job (if (= jobs 0) 3 jobs) 0)))
+                                     (nelisp_cons_construct_w job (if (= jobs 0) 3 jobs) 0)))
                   (nelisp_reader_p_hash_fill_table data object 0 0)))
               object))))))
 
@@ -1734,9 +1734,9 @@
                (while (< index 128)
                  (seq
                   (vector-slot-set mirror index
-                    (nelisp_reader_p_chartab_node_child cache index brand))
+                                   (nelisp_reader_p_chartab_node_child cache index brand))
                   (vector-slot-set mirror (+ index 128)
-                    (nelisp_reader_p_chartab_node_child second index brand))
+                                   (nelisp_reader_p_chartab_node_child second index brand))
                   (setq index (+ index 1))))
                (setq index 68)
                (while (< index (vector-len raw))
