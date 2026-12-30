@@ -157,7 +157,8 @@ Reject every other occurrence of `args', including bindings and escapes.
 A call handing `args' whole to a helper of `nelisp-argframe-inline-helpers'
 is opened in place (with MODE, only the argv side; the list side keeps the
 call).  `(nl_argframe_list_only X)' keeps X on the list route: the argv side
-declines with the WORD decline there, which its callers answer by running the list route on
+declines with the WORD decline there, which its callers answer by running
+the list route on
 the same evaluated words; it may only wrap work that no effect precedes."
   (cond
    ((or (eq form 'args) (and mode (eq form mode)))
