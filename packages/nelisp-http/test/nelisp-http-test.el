@@ -799,6 +799,12 @@ so the http cache + robots namespaces start empty for each test."
 (defun nelisp-http-test--silent-process-sentinel (_process _event)
   nil)
 
+(defun nelisp-http-test--open-fds ()
+  "Return the number of open descriptors, 0 where the system has no /proc."
+  (if (file-directory-p "/proc/self/fd")
+      (length (directory-files "/proc/self/fd" nil "^[0-9]+$"))
+    0))
+
 (ert-deftest nelisp-http-test-async-timeout-cleans-up-once ()
   "Async timeout calls back once and leaves no process, buffer, timer or fd."
   ;; GNU opens its child-signal pipe and event descriptor with the first
@@ -808,7 +814,7 @@ so the http cache + robots namespaces start empty for each test."
   (let ((processes-before (length (process-list)))
         (buffers-before (length (buffer-list)))
         (timers-before (length timer-list))
-        (fds-before (length (directory-files "/proc/self/fd" nil "^[0-9]+$")))
+        (fds-before (nelisp-http-test--open-fds))
         fake-buffer process calls callback-error returned)
     (cl-letf (((symbol-function 'url-retrieve)
                (lambda (_url _callback _cbargs _silent _inhibit-cookies)
@@ -833,7 +839,7 @@ so the http cache + robots namespaces start empty for each test."
       (should (= (length (process-list)) processes-before))
       (should (= (length (buffer-list)) buffers-before))
       (should (= (length timer-list) timers-before))
-      (should (= (length (directory-files "/proc/self/fd" nil "^[0-9]+$"))
+      (should (= (nelisp-http-test--open-fds)
                  fds-before)))))
 
 (ert-deftest nelisp-http-test/redirect-to-http-refuses-a-body ()
