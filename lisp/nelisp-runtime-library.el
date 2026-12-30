@@ -206,7 +206,7 @@ pkg-config file."
           (mapconcat #'nelisp-library-runtime--read-bytes files "\n")
           "\n)"))
 
-(defun nelisp-library-runtime--product-code-unit
+(defun nelisp-library-runtime--product-forms
     (product image-size image-span app-size static-map exports static-end
              trailer-offset &optional collector-path)
   "Compile private runtime entry points and the precise static-field walk.
@@ -217,9 +217,6 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
         (scan-name (intern (concat product "_scan")))
         (entry-names (cl-loop for fn in exports for i from 0 collect (cons fn (intern (format "nl_library_export_%d" i)))))
         (state (intern (concat product "_state"))))
-    (nelisp-link-unit-from-aot
-     "runtime-product.o"
-     (nelisp-aot-compile-to-link-unit
       `(seq
         (data-blob ,state ,(make-list 56 0) bss)
         (defun ,boot (path)
@@ -713,8 +710,15 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
                          (seq (setq rc (if (= jump 0) (nl_library_call_inner name args count out) jump))
                               (if (/= jump 0) (ptr-write-u64 rt 24 jump) 0)
                               (ptr-write-u64 rt 32 rc) (ptr-write-u64 rt 8 0) rc))))))))
-        )
-      :arch (quote x86_64) :format (quote elf)))))
+        )))
+
+(defun nelisp-library-runtime--product-code-unit (&rest args)
+  "Compile the Linux private entry points; ARGS are those of the forms."
+  (nelisp-link-unit-from-aot
+   "runtime-product.o"
+   (nelisp-aot-compile-to-link-unit
+    (apply #'nelisp-library-runtime--product-forms args)
+    :arch 'x86_64 :format 'elf)))
 
 (defun nelisp-library-runtime--read-bytes (file)
   (with-temp-buffer (set-buffer-multibyte nil) (insert-file-contents-literally file) (buffer-string)))
