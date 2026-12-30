@@ -1221,8 +1221,8 @@ See `wf_aot_swp' and `wf_aot_fb'."
            (if (vw-is vectorlike a)
                (if (if (= (logand (ptr-read-u8 a (vw-off vectorlike 0)) 63) 4) 1 (= (logand (ptr-read-u8 a (vw-off vectorlike 0)) 63) 16))
                    (let* ((v (nelisp_env_lookup_function_w (+ env 0) (+ env 64) a 0)))
-                     (if (= v 0) 0
-                       (if (= v 2) 3 (if (= (nl_word_tag64 v) 0) (vw-nil) (vw-t)))))
+                     (if (= v (vw-exit)) (vw-exit)
+                       (if (= v (vw-decline)) (vw-nil) (if (= (nl_word_tag64 v) 0) (vw-nil) (vw-t)))))
                  0)
              0))))))
 
@@ -1572,8 +1572,8 @@ See `wf_aot_swp' and `wf_aot_fb'."
                               (if (vw-is vectorlike sa)
                                   (if (/= (wf_bytecode_w_symobj_p sa) 0)
                                       (let* ((fv (nelisp_env_lookup_function_w (+ env 0) (+ env 64) sa 0)))
-                                        (if (= fv 0) 0
-                                          (if (= fv 2) 3 (if (= (nl_word_tag64 fv) 0) 3 fv))))
+                                        (if (= fv (vw-exit)) (vw-exit)
+                                          (if (= fv (vw-decline)) (vw-nil) (if (= (nl_word_tag64 fv) 0) (vw-nil) fv))))
                                     0)
                                 0))
                             (defun wf_aot_assq (a b)

@@ -35,6 +35,13 @@
 (require 'emacs-frame-pixels)
 (require 'emacs-faces-builtins)
 
+;; The runtime reads a buffer's property tree directly; under GNU Emacs these tests ask the host's current buffer.
+(defvar nelisp--current-buffer nil)
+(unless (fboundp 'nelisp-buffer-text-properties)
+  (defalias 'nelisp-buffer-text-properties #'ignore))
+(unless (fboundp 'nelisp--tp-plist-at)
+  (defalias 'nelisp--tp-plist-at (lambda (pos _root) (text-properties-at (1+ pos)))))
+
 (defvar emacs-redisplay--line-face-generation 0)
 (defvar emacs-cc-xfaces-1-change-tick 0)
 (defvar emacs-redisplay--visible-text-face-windows

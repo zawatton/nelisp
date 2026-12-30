@@ -415,7 +415,8 @@
 # 2026-12-26 integration: 8705 -> 8719, arm64img thread and image paths (standalone-build +13).
 # 2026-12-30 r195: 8719 -> 8846, the C interface of the runtime library (Doc 257 step c) in two kernel files.
 # r195 with the WebAssembly lane: 8846 -> 9127 (emitter, linker and host of the runtime module, reasons in unsafe-kernel.txt).
-unsafe-call 9127
+# 2026-12-30 (lib3): 9127 -> 9167, object handles in the runtime library (+9) and its resource wrappers (+31).
+unsafe-call 9167
 # 8719 -> 8970: merge of cloud/wasm3-s (wasm1-3).  lisp/nelisp-wasm-lisp.el
 # and lisp/nelisp-wasm-lisp-gc.el are code generators (Doc 192 sec 8): the
 # calls are the text of the runtime they compile into a wasm module and reach
@@ -909,7 +910,8 @@ pinned-kernel-call scripts/nemacs-runtime-process-preload.el 27
 # (clone's stack argument, and the child's environment word); both calls are in that one translation.
 pinned-kernel-call lisp/nelisp-darwin-libsystem.el 10
 # Doc 257 step c (r195): the C interface of the library with the complete runtime.
-pinned-kernel-call lisp/nelisp-runtime-library.el 130
+pinned-kernel-call lisp/nelisp-runtime-library.el 139
+pinned-kernel-call lisp/nelisp-runtime-library-resources.el 31
 pinned-kernel-call lisp/nelisp-runtime-library-windows.el 25
 pinned-kernel-call lisp/nelisp-wasm-lisp.el 216
 pinned-kernel-call lisp/nelisp-wasm-lisp-gc.el 65

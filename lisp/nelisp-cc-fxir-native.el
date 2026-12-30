@@ -529,7 +529,7 @@ form, needed by the guarded (redefinable) primitives."
       ((or `(gethash . 2) `(gethash . 3))
        `(if (and ,(nelisp-cc-fxir-native--subr-guard (or site 'site) 118)
                  ,(nelisp-cc-fxir-native--readonly-leaf-guard))
-            (nl_directcall_hash_get_leaf_w ,a ,b ,(or c 3)) 0))
+            (nl_directcall_hash_get_leaf_w ,a ,b ,(or c '(vw-nil))) 0))
       ;; `fboundp' / `boundp' of a direct symbol object, behind the live
       ;; function-cell guard; a declined case (0) takes the generic call, which
       ;; also owns the errors.
@@ -542,12 +542,12 @@ form, needed by the guarded (redefinable) primitives."
             (,(if (eq name 'fboundp) 'nc_fboundp_fast 'nc_boundp_fast) env ,a)
           0))
       ;; Bcar / Bcdr on a direct cons; nil gives nil.
-      (`(car . 1) `(if (vw-is cons ,a) (ptr-read-u64 (vw-addr cons ,a) 0) (if (vw-is nil ,a) 3 0)))
-      (`(cdr . 1) `(if (vw-is cons ,a) (ptr-read-u64 (vw-addr cons ,a) 8) (if (vw-is nil ,a) 3 0)))
+      (`(car . 1) `(if (vw-is cons ,a) (ptr-read-u64 (vw-addr cons ,a) 0) (if (vw-is nil ,a) (vw-nil) 0)))
+      (`(cdr . 1) `(if (vw-is cons ,a) (ptr-read-u64 (vw-addr cons ,a) 8) (if (vw-is nil ,a) (vw-nil) 0)))
       ((or `(car-safe . 1) `(cdr-safe . 1))
        `(if (vw-is cons ,a)
             (ptr-read-u64 (vw-addr cons ,a) ,(if (eq name 'car-safe) 0 8))
-          (if (if (vw-is immediate ,a) 1 (vw-is string ,a)) 3 0)))
+          (if (if (vw-is immediate ,a) 1 (vw-is string ,a)) (vw-nil) 0)))
       ;; Match the bytecode cons write, including its escape/dependency barrier.
       ((or `(setcar . 2) `(setcdr . 2))
        (let ((carp (eq name 'setcar)))
@@ -561,17 +561,17 @@ form, needed by the guarded (redefinable) primitives."
       ;; cons (010) and a string (100) are decided by their class; an object
       ;; (110) by its header kind out of line (`nc_pred6'); a legacy view goes
       ;; out.  nc3: the string and object classes are decided here too.
-      (`(consp . 1) `(if (vw-is cons ,a) 7 (if (vw-is immediate ,a) 3
-                                             (if (vw-is string ,a) 3
-                                               (if (vw-is vectorlike ,a) (nc_pred6 58 ,a) 0)))))
+      (`(consp . 1) `(if (vw-is cons ,a) (vw-t) (if (vw-is immediate ,a) (vw-nil)
+                                                  (if (vw-is string ,a) (vw-nil)
+                                                    (if (vw-is vectorlike ,a) (nc_pred6 58 ,a) 0)))))
       ;; Bnot: nil is the word 3 (or a legacy view); every other direct word is not nil.
-      ((or `(null . 1) `(not . 1)) `(if (vw-is nil ,a) 7 (if (vw-isnt view ,a) 3 0)))
+      ((or `(null . 1) `(not . 1)) `(if (vw-is nil ,a) (vw-t) (if (vw-isnt view ,a) (vw-nil) 0)))
       ;; Beq: identical words, different immediates and different direct
       ;; conses are decided by identity. An immediate cannot be one of the
       ;; ordinary symbol objects (kinds 4 and 16). Keep positioned symbols
       ;; and legacy views in the word helper so their identity is preserved.
       (`(eq . 2)
-       `(if (= ,a ,b) 7
+       `(if (= ,a ,b) (vw-t)
           (if (if (vw-is immediate ,a)
                   (if (vw-is immediate ,b) 1
                     (if (and (vw-is vectorlike ,b) (>= ,b 4096))
@@ -579,16 +579,16 @@ form, needed by the guarded (redefinable) primitives."
                           (or (= kind 4) (= kind 16)))
                       0))
                 (if (vw-is cons ,a) (vw-is cons ,b) 0))
-              3 (if (= (wf_bytecode_w_eqw ,a ,b) 1) (vw-t) (vw-nil)))))
-      (`(integerp . 1) `(if (vw-is fixnum ,a) 7 (if (vw-is immediate ,a) 3
-                                                  (if (vw-is vectorlike ,a) (nc_pred6 168 ,a)
-                                                    (if (vw-is view ,a) 0 3)))))
-      (`(numberp . 1) `(if (vw-is fixnum ,a) 7 (if (vw-is immediate ,a) 3
-                                                 (if (vw-is vectorlike ,a) (nc_pred6 167 ,a)
-                                                   (if (vw-is view ,a) 0 3)))))
+              (vw-nil) (if (= (wf_bytecode_w_eqw ,a ,b) 1) (vw-t) (vw-nil)))))
+      (`(integerp . 1) `(if (vw-is fixnum ,a) (vw-t) (if (vw-is immediate ,a) (vw-nil)
+                                                       (if (vw-is vectorlike ,a) (nc_pred6 168 ,a)
+                                                         (if (vw-is view ,a) 0 (vw-nil))))))
+      (`(numberp . 1) `(if (vw-is fixnum ,a) (vw-t) (if (vw-is immediate ,a) (vw-nil)
+                                                      (if (vw-is vectorlike ,a) (nc_pred6 167 ,a)
+                                                        (if (vw-is view ,a) 0 (vw-nil))))))
       (`(symbolp . 1) `(if (vw-is immediate ,a) (if (vw-is fixnum ,a) (vw-nil) (vw-t))
                          (if (vw-is vectorlike ,a) (nc_pred6 57 ,a)
-                           (if (vw-is view ,a) 0 3))))
+                           (if (vw-is view ,a) 0 (vw-nil)))))
       ((or `(recordp . 1) `(vectorp . 1))
        `(if ,(nelisp-cc-fxir-native--subr-guard
               (or site 'site) (+ 17 (if (eq name 'recordp) 126 92)))
@@ -598,11 +598,11 @@ form, needed by the guarded (redefinable) primitives."
                     (if (= (logand (ptr-read-u8 (vw-addr vectorlike ,a) 0) 63)
                            ,(if (eq name 'recordp) 12 8))
                         (vw-t) (vw-nil)))
-                (if (= tag 0) 0 3)))
+                (if (= tag 0) 0 (vw-nil))))
           0))
-      (`(stringp . 1) `(if (vw-is string ,a) 7
+      (`(stringp . 1) `(if (vw-is string ,a) (vw-t)
                          (if (vw-is vectorlike ,a) (nc_pred6 59 ,a)
-                           (if (vw-is view ,a) 0 3))))
+                           (if (vw-is view ,a) 0 (vw-nil)))))
       ;; type-of predicates: header-kind tests of an object word (class 110),
       ;; guarded by the live function cell (directcall id + 17 as `recordp').
       ((or `(hash-table-p . 1) `(nelisp--native-hash-table-p . 1)
@@ -618,7 +618,7 @@ form, needed by the guarded (redefinable) primitives."
                 (if (= tag (vw-tag vectorlike))
                     (if (< ,a 4096) 0
                       (if (= (logand (ptr-read-u8 (vw-addr vectorlike ,a) 0) 63) ,(cdr spec)) (vw-t) (vw-nil)))
-                  (if (= tag 0) 0 3)))
+                  (if (= tag 0) 0 (vw-nil))))
             0)))
       ;; type-of: the native kernel, guarded by the live function cell (id 141);
       ;; a decline (0) takes the generic call.
@@ -634,8 +634,8 @@ form, needed by the guarded (redefinable) primitives."
               (if (= tag (vw-tag vectorlike))
                   (if (< ,a 4096) 0
                     (let* ((k (logand (ptr-read-u8 (vw-addr vectorlike ,a) 0) 63)))
-                      (if (= k 9) 7 (if (= k 8) 0 (if (= k 12) 0 3)))))
-                (if (= tag 0) 0 3)))
+                      (if (= k 9) (vw-t) (if (= k 8) 0 (if (= k 12) 0 (vw-nil))))))
+                (if (= tag 0) 0 (vw-nil))))
           0))
       ;; A Lisp primitive: kind 23 with a name in the last slot (size 2 or 5).
       (`(nelisp--lisp-primitive-p . 1)
@@ -648,13 +648,13 @@ form, needed by the guarded (redefinable) primitives."
                           (let* ((size (sar h 8)))
                             (if (if (= size 2) 1 (= size 5))
                                 (if (= (ptr-read-u64 (vw-addr vectorlike ,a) (* size 8)) 0) (vw-nil) (vw-t))
-                              3))
-                        3)))
-                (if (= tag 0) 0 3)))
+                              (vw-nil)))
+                        (vw-nil))))
+                (if (= tag 0) 0 (vw-nil))))
           0))
-      (`(listp . 1) `(if (vw-is nil ,a) 7 (if (vw-is cons ,a) 7
-                                            (if (vw-is vectorlike ,a) (nc_pred6 60 ,a)
-                                              (if (vw-is view ,a) 0 3)))))
+      (`(listp . 1) `(if (vw-is nil ,a) (vw-t) (if (vw-is cons ,a) (vw-t)
+                                                 (if (vw-is vectorlike ,a) (nc_pred6 60 ,a)
+                                                   (if (vw-is view ,a) 0 (vw-nil))))))
       ;; Bleq / Bgeq on two fixnums (GNU arithcompare's fixnum case).
       (`(<= . 2) `(if (if (vw-is fixnum ,a) (vw-is fixnum ,b) 0) (if (<= ,a ,b) (vw-t) (vw-nil)) 0))
       (`(>= . 2) `(if (if (vw-is fixnum ,a) (vw-is fixnum ,b) 0) (if (>= ,a ,b) (vw-t) (vw-nil)) 0))
@@ -665,7 +665,7 @@ form, needed by the guarded (redefinable) primitives."
                      (nc_rem_fast ,a ,b) 0))
       ;; Bequal: identical words, else `wf_eqd' (the public equal's own
       ;; decision; 2 -- records, cycles, deep nesting -- takes the generic call).
-      (`(equal . 2) `(if (= ,a ,b) 7 (nc_equal_fast ,a ,b)))
+      (`(equal . 2) `(if (= ,a ,b) (vw-t) (nc_equal_fast ,a ,b)))
       ;; Bmemq / Bassq / Bnth / Bnthcdr: list walks out of line.
       (`(memq . 2) `(nc_memq_fast ,a ,b))
       (`(assq . 2) `(nc_assq_fast ,a ,b))

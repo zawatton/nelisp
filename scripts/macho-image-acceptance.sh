@@ -1,7 +1,8 @@
 #!/bin/sh
 # Try the macOS arm64 reader on an Apple silicon Mac and write one log that
 # says what failed.  Needs macOS 12 or later and nothing else: no Homebrew, no
-# root, no Xcode, no Emacs.
+# root, no Xcode, no Emacs.  Only the `nemacs -nw' stage needs python3 and a
+# runtime dump or bootstrap bundle.
 #
 #   sh scripts/macho-image-acceptance.sh [-o LOG] [READER]
 #
@@ -227,6 +228,21 @@ if [ -f "$list" ]; then
   checked=$((checked + total))
   failed=$((failed + total - passed))
   say "comparison tests: $passed of $total match GNU"
+fi
+
+# ---- The terminal editor: open a file, type, save, quit in a pseudo terminal.
+# It needs python3 and a runtime dump or the bootstrap bundle to bake one from
+# (scripts/macos-nemacs-nw-acceptance.sh); MACHO_ACCEPTANCE_NW=required makes
+# a missing input a failure.  The stand-in cannot run the launcher.
+bundle=${NEMACS_NW_BUNDLE:-$root/build/nemacs-bootstrap.el}
+if [ -z "$runner" ] &&
+   { [ -n "${NEMACS_NW_DUMP:-}" ] || [ -r "$bundle" ] ||
+     [ "${MACHO_ACCEPTANCE_NW:-}" = required ]; }; then
+  run "nemacs -nw: open, type, save, quit" 3600 0 - \
+    sh "$root/scripts/macos-nemacs-nw-acceptance.sh" -o "$work/nw.log" "$copy"
+  [ -f "$work/nw.log" ] && cat "$work/nw.log" >> "$log"
+else
+  say "note: the nemacs -nw stage was not run (no runtime dump or bootstrap bundle)"
 fi
 
 # ---- The sample images of the Mach-O writer, if they were written.

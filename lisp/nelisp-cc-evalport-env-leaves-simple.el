@@ -126,7 +126,7 @@
     (defun nl_env_lookup_val_done_s (rc env outw)
       (if (/= rc 0) rc
         (let* ((w (ptr-read-u64 outw 0)))
-          (if (if (< w 8) 0
+          (if (if (vw-tiny w) 0
                 (let* ((tag (logand w 7)))
                   (if (= tag 0) 1
                     (if (= tag (vw-tag vectorlike))
@@ -138,12 +138,12 @@
     (defun nl_env_lookup_val_done_w (w env _pad _pad1)
       ;; Only an uninterned symbol can be the marker. Direct words for
       ;; other values already have the type available without a view.
-      (if (if (< w 8) 0
+      (if (if (vw-tiny w) 0
             (let* ((tag (logand w 7)))
               (if (= tag 0) 1
                 (if (= tag (vw-tag vectorlike))
                     (= (logand (ptr-read-u64 (vw-addr vectorlike w) 0) 63) 16) 0))))
-          (if (= (extern-call nl_uninterned_symbol_equal w (+ env 64)) 1) 2 w)
+          (if (= (extern-call nl_uninterned_symbol_equal w (+ env 64)) 1) (vw-decline) w)
         w))
     ;; An entry can exist solely for its function cell.  Its value is still
     ;; unbound; never expose that internal marker as a successful lookup.

@@ -189,8 +189,8 @@
         (if (= (nl_thread_mirror_mutation_guard env alias) 1) 0
           (let* ((base-name
                   (seq (wf_word_store_out (heap-read-u64 roots 16)
-                         (if (or (= (nl_val_tag base) 0) (= (nl_val_tag base) 1))
-                             (nl_pa_constant_name base) base))
+                                          (if (or (= (nl_val_tag base) 0) (= (nl_val_tag base) 1))
+                                              (nl_pa_constant_name base) base))
                        (heap-read-u64 roots 16)))
                  (terminal (nl_pa_terminal env (nelisp_mirror_lookup_entry env base-name)
                                            base-name alias)))
@@ -202,15 +202,15 @@
                 (seq
                  (wf_word_store_out (heap-read-u64 roots 24) terminal)
                  (setq terminal (heap-read-u64 roots 24))
-                 (if (and (/= saved 0) (/= saved 2))
+                 (if (and (/= saved (vw-exit)) (/= saved (vw-decline)))
                      (seq (wf_word_store_out (heap-read-u64 roots 32) saved)
                           (setq saved (heap-read-u64 roots 32))) 0)
                  (if (or (= (nl_val_tag base) 0) (= (nl_val_tag base) 1)
                          (= (bf_keyword_raw base-name) 1))
                      (seq (nl_ent_set base-entry 0 base)
                           (nl_ent_set base-entry 3 7)) 0)
-                 (if (and (/= saved 0) (/= saved 2)
-                          (= (bf_dynamic_lookup_w env terminal 0) 2))
+                 (if (and (/= saved (vw-exit)) (/= saved (vw-decline))
+                          (= (bf_dynamic_lookup_w env terminal 0) (vw-decline)))
                      (seq
                       ;; GNU calls this initialization a let notification.
                       (if (/= (logand (heap-read-u64 env 112) 1048576) 0)
@@ -226,18 +226,18 @@
                    ;; A watcher can reenter, resize the source entry or alter
                    ;; the proposed chain. Never publish through a cached record.
                    (if (= (nl_pa_terminal env (nelisp_mirror_lookup_entry env base-name)
-                                           base-name alias) 0) 0
-                   (seq (setq alias-entry (nl_pa_entry env alias))
-                        (wf_dirty)
-                        (nl_ent_set alias-entry 4 base-name)
-                        (if (> (nl_ent_n alias-entry) 5)
-                            (nl_ent_set alias-entry 5 3) 0)
-                        (bf_declare_special env alias)
-                        (bf_declare_special env base-name)
-                        ;; The result outlives the wrapper's temporary roots.
-                        (if (= (nl_val_tag base) 0) 3
-                          (if (= (nl_val_tag base) 1) 7
-                            (nl_word_clone base)))))))))))))
+                                          base-name alias) 0) 0
+                     (seq (setq alias-entry (nl_pa_entry env alias))
+                          (wf_dirty)
+                          (nl_ent_set alias-entry 4 base-name)
+                          (if (> (nl_ent_n alias-entry) 5)
+                              (nl_ent_set alias-entry 5 3) 0)
+                          (bf_declare_special env alias)
+                          (bf_declare_special env base-name)
+                          ;; The result outlives the wrapper's temporary roots.
+                          (if (= (nl_val_tag base) 0) 3
+                            (if (= (nl_val_tag base) 1) 7
+                              (nl_word_clone base)))))))))))))
     (defun nl_pa_alias_pairs_w (env _pad)
       ;; Read native routing, including uninterned names. Shadowed entries
       ;; from a five-to-six-slot upgrade must not appear twice.
