@@ -7145,7 +7145,7 @@ it shares with cons and symbol blocks.")
                (ib (heap-read-u64 (+ base ,(nelisp-intern-layout :control-base)) 0)) (ie (heap-read-u64 (+ base ,(nelisp-intern-layout :control-cursor)) 0)))
           (seq
            (if (= dir 3)
-               (if (= ptag 4) 0
+               (if (= ptag (vw-tag string)) 0
                  (if (= (nl_dump_in_heap waddr) 0) 0
                    (if (= (nl_oor_foreign_p tgt ib ie) 0) 0
                      (seq (if (< (heap-read-u64 (data-addr nl_oor_diag) 0) 8)
@@ -19653,7 +19653,7 @@ list groups retain the original leaves/default exactly."
                  (base (- ds 1024))
                  (ib (heap-read-u64 (+ base ,(nelisp-intern-layout :control-base)) 0))
                  (ie (heap-read-u64 (+ base ,(nelisp-intern-layout :control-cursor)) 0))
-                 (tlog (if (= ptag 4) (nl_dump_string_logoff tgt) (nl_mc_logoff tgt))))
+                 (tlog (if (= ptag (vw-tag string)) (nl_dump_string_logoff tgt) (nl_mc_logoff tgt))))
             (if (= dir 1)
                 (seq (ptr-write-u64 (+ (data-addr nl_float_state) 88) 0
                                     (+ (heap-read-u64 (+ (data-addr nl_float_state) 88) 0) 1))
@@ -25698,7 +25698,7 @@ eval applyfn.")
              (pre (if (vw-is fixnum pc) (sar pc 2) 0))
              (target (heap-read-u64 roots tslot)))
         (seq
-         (ptr-write-u64 roots 64 3)
+         (ptr-write-u64 roots 64 (vw-nil))
         ;; The profiler counts a function at each push and pop of its record.
         (if (or (= pre 0) (vw-isnt vectorlike target) (< argc 1) (> argc 2)
                 (/= (logand (heap-read-u64 env 112) 4) 0)
@@ -25741,7 +25741,7 @@ eval applyfn.")
                               (let* ((i 0))
                                 (seq
                                  (while (< i argc)
-                                   (seq (ptr-write-u64 roots (+ 32 (* i 8)) 3) (setq i (+ i 1))))
+                                   (seq (ptr-write-u64 roots (+ 32 (* i 8)) (vw-nil)) (setq i (+ i 1))))
                                  (let* ((frame (nl_n4_push_words env (heap-read-u64 roots 0)
                                                                  (+ roots 32) argc)))
                                    (if (= frame 0) 0
@@ -25750,24 +25750,24 @@ eval applyfn.")
                                       ;; here on; optional ones are reset by each step.
                                       (setq i 0)
                                       (while (<= i depth)
-                                        (seq (ptr-write-u64 (+ pre 64) (* i 8) 3) (setq i (+ i 1))))
+                                        (seq (ptr-write-u64 (+ pre 64) (* i 8) (vw-nil)) (setq i (+ i 1))))
                                       (ptr-write-u64 roots 56
                                         (vw-fixnum-shl (+ (+ (shl code-len 24) (shl depth 8)) (+ (shl maxargs 1) rest))))
                                       (ptr-write-u64 roots 64 (vw-fixnum-shl frame))
                                       1)))))))))))))))))))
     (defun nl_prepcall_end (env roots)
       ;; Release the record of a prepared walk, if one is live.
-      (if (= (ptr-read-u64 roots 64) 3) 0
+      (if (= (ptr-read-u64 roots 64) (vw-nil)) 0
         (let* ((state (ptr-read-u64 env 176)))
           (seq (ptr-write-u64 state 0 (- (ptr-read-u64 state 0) 1))
-               (ptr-write-u64 roots 64 3)
+               (ptr-write-u64 roots 64 (vw-nil))
                0))))
     (defun nl_prepcall_step (env roots tslot argc)
       ;; One call with the arguments in ROOTS+32..; the value goes to ROOTS+24.  0 done,
       ;; 1 a signal is stashed (the record is gone), 2 nothing ran: the record is released
       ;; and the caller takes the general call from now on.
       (let* ((fw64 (ptr-read-u64 roots 64)))
-        (if (= fw64 3) 2
+        (if (= fw64 (vw-nil)) 2
           (if (/= (logand (ptr-read-u64 env 112) 4) 0)
               (seq (nl_prepcall_end env roots) 2)
             (let* ((pre0 (sar (ptr-read-u64 roots 48) 2))
@@ -25777,7 +25777,7 @@ eval applyfn.")
                    (depth (logand (shr info 8) 65535))
                    (slots (+ (logand (shr info 1) 127) (logand info 1)))
                    (target (ptr-read-u64 roots tslot))
-                   (rp (+ (- target 6) 16))
+                   (rp (+ (vw-addr vectorlike target) 16))
                    (code (ptr-read-u64 rp 8))
                    (constants (ptr-read-u64 rp 16))
                    (mem (+ pre0 64))
@@ -25787,19 +25787,19 @@ eval applyfn.")
                    (mark (if single (ptr-read-u64 (data-addr nl_rootstack_top) 0) (nl_root_mark env)))
                    (k argc))
               (seq
-              (ptr-write-u64 pre0 0 3) (ptr-write-u64 pre0 8 3)
-              (ptr-write-u64 pre0 16 3) (ptr-write-u64 pre0 24 3)
-              (ptr-write-u64 foot 0 3) (ptr-write-u64 foot 8 target)
-              (ptr-write-u64 foot 16 3) (ptr-write-u64 foot 24 code)
-              (ptr-write-u64 foot 32 constants) (ptr-write-u64 foot 40 3)
+              (ptr-write-u64 pre0 0 (vw-nil)) (ptr-write-u64 pre0 8 (vw-nil))
+              (ptr-write-u64 pre0 16 (vw-nil)) (ptr-write-u64 pre0 24 (vw-nil))
+              (ptr-write-u64 foot 0 (vw-nil)) (ptr-write-u64 foot 8 target)
+              (ptr-write-u64 foot 16 (vw-nil)) (ptr-write-u64 foot 24 code)
+              (ptr-write-u64 foot 32 constants) (ptr-write-u64 foot 40 (vw-nil))
               ;; A backtrace of the previous call has replaced the lazy words by
               ;; the list of that call's arguments.
-              (ptr-write-u64 frame 8 3)
+              (ptr-write-u64 frame 8 (vw-nil))
               (ptr-write-u64 frame 24 (+ (* (+ roots 32) 65536) argc))
               (ptr-write-u64 mem 0 (ptr-read-u64 roots 32))
               (if (= argc 2) (ptr-write-u64 mem 8 (ptr-read-u64 roots 40)) 0)
               (while (< k slots)
-                (seq (ptr-write-u64 mem (* k 8) 3) (setq k (+ k 1))))
+                (seq (ptr-write-u64 mem (* k 8) (vw-nil)) (setq k (+ k 1))))
               ;; `nl_prepcall_begin' has checked that the first opcode is one the fast
               ;; loop starts with.  A return of the outermost frame completes here, as
               ;; in `wf_cb_lean_call'; anything else goes on in the resume entry.
@@ -25814,9 +25814,9 @@ eval applyfn.")
                                   (< (sar (ptr-read-u64 pre0 0) 2) 255)
                                   (< pc code-len) (>= sp 1)
                                   (= (ptr-read-u8 code-data pc) 135)
-                                  (= (ptr-read-u64 foot 40) 3))
+                                  (= (ptr-read-u64 foot 40) (vw-nil)))
                              (seq (ptr-write-u64 roots 24 (ptr-read-u64 mem (* (- sp 1) 8)))
-                                  (ptr-write-u64 pre0 16 3)
+                                  (ptr-write-u64 pre0 16 (vw-nil))
                                   (if single (ptr-write-u64 (data-addr nl_rootstack_top) 0 mark)
                                     (nl_root_release env mark))
                                   0)
@@ -25828,10 +25828,10 @@ eval applyfn.")
                     ;; own frame: then the record is finished as after any call
                     ;; and the walk goes on with the general call.
                     (if (= (ptr-read-u8 frame 18) 0) 0
-                      (seq (ptr-write-u64 roots 64 3)
+                      (seq (ptr-write-u64 roots 64 (vw-nil))
                            (let* ((w (nl_n4_finish_w (heap-read-u64 roots 24) env 0 frame)))
                              (if (= w 0) 1 (seq (ptr-write-u64 roots 24 w) 0)))))
-                  (seq (ptr-write-u64 roots 64 3)
+                  (seq (ptr-write-u64 roots 64 (vw-nil))
                        (nl_n4_finish_w 0 env 0 frame)
                        1)))))))))
     ;; One walk callback: the prepared call when `nl_prepcall_begin' made one, else
@@ -40114,7 +40114,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (if (= state 0) 0
           (if (= (heap-read-u64 state 0) 0) 0
             (let* ((frame (nl_n4_record state (- (heap-read-u64 state 0) 1))))
-              (seq (ptr-write-u64 frame 8 3)
+              (seq (ptr-write-u64 frame 8 (vw-nil))
                    (ptr-write-u8 frame 16 1)
                    (ptr-write-u64 frame 24 (if (= argc 0) 0 (+ (* base 65536) argc)))
                    0))))))
@@ -76630,7 +76630,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
     (if (= code 0) (nl_n4_snapshot_w env 0)
       (let* ((handle (sexp-int-unwrap (nl_apply_list_nth payload 0)))
              (found (nl_n4_find state handle)))
-        (if (= found 0) 3
+        (if (= found 0) (vw-nil)
           (let* ((index (- found 1)) (frame (nl_n4_record state index)))
             (if (= code 4) (if (= (heap-read-u8 frame 18) 0) (vw-nil) (vw-t))
               (if (= code 1) (nl_n4_locals_w env index 0)
@@ -78338,20 +78338,20 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
     (defun nl_n4_cut_capture (env)
       (let* ((state (ptr-read-u64 env 176))
              (link (if (= state 0) 0 (ptr-read-u64 state 16))))
-        (if (= link 0) 3 (nl_n4_cut_of_link link))))
+        (if (= link 0) (vw-nil) (nl_n4_cut_of_link link))))
     (defun nl_n4_cut_of_link (link)
       (let* ((aux (- (ptr-read-u64 link 16) 8))
              (count (sar (ptr-read-u64 aux 96) 2))
              (tail (ptr-read-u64 aux 8)))
         (if (> count 0) (vw-fixnum-shl (+ aux (+ 104 (shl count 4))))
-          (if (= tail 3) (vw-fixnum-shl aux) tail))))
+          (if (= tail (vw-nil)) (vw-fixnum-shl aux) tail))))
     (defun nl_n4_owner_view (owner)
       ;; Slot2 remains the frame-registry cache. Only private reflection owners
       ;; have slot3; ordinary frame stacks retain their three-slot ABI.
-      (if (> (record-slot-count owner) 3) (nl_record_slot_word owner 3) 3))
+      (if (> (record-slot-count owner) 3) (nl_record_slot_word owner 3) (vw-nil)))
     (defun nl_n4_cut_rebase_word (cut aux index tail)
       (if (= cut (vw-fixnum (+ aux (+ 104 (* index 16)))))
-          (if (= tail 3) (vw-fixnum aux) tail) cut))
+          (if (= tail (vw-nil)) (vw-fixnum aux) tail) cut))
     (defun nl_n4_cut_rebase_view (view aux index tail)
       (if (and (= (nl_val_tag view) 8) (= (vector-len view) 4))
           (seq
@@ -78366,7 +78366,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
       (let* ((state (heap-read-u64 env 176)))
         (if (= state 0) 0
           (let* ((old (vw-fixnum-shl (+ aux (+ 104 (shl index 4)))))
-                 (new (if (= tail 3) (vw-fixnum-shl aux) tail))
+                 (new (if (= tail (vw-nil)) (vw-fixnum-shl aux) tail))
                  (count (heap-read-u64 state 0))
                  (i 0))
             (seq
@@ -78376,10 +78376,10 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                  (seq
                   (if (= (heap-read-u64 frame 56) old)
                       (ptr-write-u64 frame 56 new) 0)
-                  (if (= view 3) 0 (nl_n4_cut_rebase_view view aux index tail))))
+                  (if (= view (vw-nil)) 0 (nl_n4_cut_rebase_view view aux index tail))))
                (setq i (+ i 1)))
              (let ((view (nl_n4_owner_view (+ env 32))))
-               (if (= view 3) 0 (nl_n4_cut_rebase_view view aux index tail))))))))
+               (if (= view (vw-nil)) 0 (nl_n4_cut_rebase_view view aux index tail))))))))
     (defun nl_n4_cut_owner (env cut)
       (let* ((state (heap-read-u64 env 176))
              (link (if (= state 0) 0 (heap-read-u64 state 16)))
@@ -78427,7 +78427,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                (if (= link owner) (setq older 1) 0)
                (setq link (heap-read-u64 link 8))) answer)))))
     (defun nl_n4_view_visible (env view link node slot)
-      (if (= view 3) 1
+      (if (= view (vw-nil)) 1
         (if (and (= (nl_val_tag view) 8) (= (vector-len view) 4))
             (let* ((suspended (nl_n4_cut_prefix env (nl_vector_slot_word view 2) link node slot)))
               (if (< suspended 0) 0
@@ -78540,7 +78540,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                   (frames-data (ptr-read-u64 env 40)))
             (seq
              (ptr-write-u64 frame 0 function)
-             (ptr-write-u64 frame 8 3)
+             (ptr-write-u64 frame 8 (vw-nil))
              (ptr-write-u64 frame 16 (logior 257 (shl (logand (ptr-read-u64 env 112) 2097152) 3)))
              (ptr-write-u64 frame 24 (+ (* argp 65536) argc))
              (ptr-write-u64 frame 32 (sar (ptr-read-u64 frames-data 24) 2))
@@ -78549,12 +78549,12 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
              ;; another native call between publishing the frame words.
              (ptr-write-u64 frame 56
                (let* ((link (ptr-read-u64 state 16)))
-                 (if (= link 0) 3
+                 (if (= link 0) (vw-nil)
                    (let* ((aux (- (ptr-read-u64 link 16) 8))
                           (count (sar (ptr-read-u64 aux 96) 2))
                           (tail (ptr-read-u64 aux 8)))
                      (if (> count 0) (vw-fixnum-shl (+ aux (+ 104 (shl count 4))))
-                       (if (= tail 3) (vw-fixnum-shl aux) tail))))))
+                       (if (= tail (vw-nil)) (vw-fixnum-shl aux) tail))))))
              (ptr-write-u64 state 0 (+ depth 1))
              frame)))))
     ;; The general push for `nl_n4_push_words': allocates the chunk on first use,
@@ -78566,7 +78566,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                  (frames-data (heap-read-u64 env 40)))
             (seq
              (ptr-write-u64 frame 0 (if (vw-is vectorlike function) function (nl_word_canon function)))
-             (ptr-write-u64 frame 8 3)
+             (ptr-write-u64 frame 8 (vw-nil))
              (ptr-write-u64 frame 16 (logior 257 (shl (logand (heap-read-u64 env 112) 2097152) 3)))
              (ptr-write-u64 frame 24 (+ (* argp 65536) argc))
              (ptr-write-u64 frame 32 (sar (heap-read-u64 frames-data 24) 2))
@@ -78638,7 +78638,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
     ;; An argument list as a WORD: nil (a nil view, or none) is 3.
     (defun nl_n4_list_word (v)
       (if (vw-is cons v) v
-        (if (= v 0) 3 (if (= (nl_val_tag v) 0) 3 (nl_word_canon v)))))
+        (if (= v 0) (vw-nil) (if (= (nl_val_tag v) 0) (vw-nil) (nl_word_canon v)))))
     ;; The operator as a value view for a stash or a dispatcher: the WORD
     ;; itself, an immediate through a view.
     (defun nl_n4_op_view (frame)
@@ -82199,7 +82199,7 @@ two flag bits 20 and 21."
                            (if (= v 0)
                                ;; Preserve owned arguments for error backtraces.
                                (nl_n4_materialize frame)
-                             (seq (ptr-write-u64 frame 8 3)
+                             (seq (ptr-write-u64 frame 8 (vw-nil))
                                   (ptr-write-u64 frame 24 0)))
                            v))))))))))))
       ;; A subr D = (builtin NM): its primitive, else the ordinary apply on the
