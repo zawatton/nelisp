@@ -1,4 +1,4 @@
-.PHONY: typecheck-test typecheck-gate typecheck-vendor typecheck-baseline-update typecheck-test-prims typecheck-prims-crosscheck typecheck-prims-gen lisp-byte-compile version-consistency actor-bench all aot-differential bench bench-aot-checked-arith bench-aot-tco clean compile compile-keep compile-parallel gc-bench jit-unverified neln-loader-test nl-check-gate nl-dev-loop nl-safe-bench nl-safe-native-bench nl-violation-corpus ns-gate ns-inventory parens-check soak soak-1h soak-full soak-worker standalone-reader-recursion-guard-smoke test test-fast test-jit test-nojit test-one test-parallel unsafe-inventory wasm-dtw-compile wasm-dtw-site wasm-dtw-site-smoke wasm-dtw-skeleton-smoke wasm-dtw-smoke wasm-dtw-transpile wasm-runtime-image-smoke wasm-smoke \
+.PHONY: typecheck-test typecheck-gate typecheck-vendor typecheck-baseline-update typecheck-test-prims typecheck-prims-crosscheck typecheck-prims-gen lisp-byte-compile version-consistency actor-bench all aot-differential bench bench-aot-checked-arith bench-aot-tco clean compile compile-keep compile-parallel gc-bench jit-unverified neln-loader-test nl-check-gate nl-dev-loop nl-safe-bench nl-safe-native-bench nl-violation-corpus ns-gate ns-inventory parens-check soak soak-1h soak-full soak-worker standalone-reader-recursion-guard-smoke test test-fast test-jit test-nojit test-one test-parallel unsafe-inventory wasm-dtw-compile wasm-dtw-site wasm-dtw-site-smoke wasm-dtw-skeleton-smoke wasm-dtw-smoke wasm-dtw-transpile wasm-runtime-image-smoke wasm-smoke wasm-lisp-smoke \
         sqlite-module sqlite-module-clean \
         release-artifact release-checksum soak-blocker soak-post-ship \
         bench-actual bench-allocator bench-allocator-heavy \
@@ -191,8 +191,8 @@ wasm-smoke:
 	                     (ptr-read-u8 dest 33))))))) \
 	     \"target/wasm-smoke/symbol-lit-probe.wasm\" \
 	     :arch 'wasm32 :format 'wasm))"
-	node tools/wasm-driver.mjs target/wasm-smoke/f.wasm f 42
-	node tools/wasm-driver.mjs target/wasm-smoke/f-locals.wasm f 9
+	node $(NELISP_NODE_FLAGS) tools/wasm-driver.mjs target/wasm-smoke/f.wasm f 42
+	node $(NELISP_NODE_FLAGS) tools/wasm-driver.mjs target/wasm-smoke/f-locals.wasm f 9
 	# Doc 192 §3 Phase A/B: an 8-GP-argument `extern-call' -- one more
 	# argument than `nelisp_aot_builtin_calln''s own six-argument fixed
 	# ABI prefix takes before a single user argument, Doc 192 §1.2's
@@ -201,7 +201,7 @@ wasm-smoke:
 	# (`lisp/nelisp-aot-compiler.el'), the compile step above signals
 	# `:extern-call-too-many-gp-args' for this defun specifically; see
 	# `tools/wasm-arg-budget-env.mjs' for the full defect-class citation.
-	node tools/wasm-driver.mjs --env-module tools/wasm-arg-budget-env.mjs \
+	node $(NELISP_NODE_FLAGS) tools/wasm-driver.mjs --env-module tools/wasm-arg-budget-env.mjs \
 	  target/wasm-smoke/arg-budget-sum8.wasm arg-budget-sum8 36 \
 	  1 2 3 4 5 6 7 8
 	# Doc 192 §3 Phase B: `sexp-write-symbol-lit' materializes a literal
@@ -220,16 +220,59 @@ wasm-smoke:
 	# len(2)*1e4 + byte0('e'=101)*100 + byte1('q'=113) = 163230213,
 	# verifying the header, the inline-payload offset convention, and
 	# both literal bytes in one return value.
-	node tools/wasm-driver.mjs \
+	node $(NELISP_NODE_FLAGS) tools/wasm-driver.mjs \
 	  target/wasm-smoke/symbol-lit-probe.wasm symbol-lit-probe 163230213 0
 	@echo "GATE-COUNT checked=4 findings=0"
+
+# Doc 192 section 9: the runtime itself in WebAssembly, and its editor image,
+# which the module writes itself (the same bundle and bake as natively).
+.PHONY: wasm-runtime wasm-runtime-dump
+wasm-runtime:
+	@mkdir -p build/wasm
+	NELISP_STANDALONE_TARGET=linux-x86_64 $(EMACS) --batch -Q -L lisp -L src -L scripts -l nelisp-wasm-build \
+		-f nelisp-wasm-build-batch build/wasm/nelisp.wasm
+
+wasm-runtime-dump:
+	# The stage cache does not key on the module, and a new module rejects old stages.
+	rm -rf build/wasm/dump-cache build/nemacs-bootstrap.el.providers-*
+	NELISP_WASM_SAVE_UNDER=$(CURDIR)/build $(MAKE) -f mk/emacs-lib.mk build-nelisp-bootstrap bake-runtime-dump \
+		"EMACS=emacs --batch" NELISP_ROOT=. NELISP_BIN=tools/wasm/nelisp-wasm \
+		NEMACS_RUNTIME_DUMP=build/wasm/nemacs-runtime.dump NEMACS_RUNTIME_DUMP_CACHE=build/wasm/dump-cache \
+		NEMACS_RUNTIME_EXTRA_PRELOAD=scripts/nemacs-runtime-wasm-preload.el
+
+# Build the runtime and its image, evaluate on the plain module, and run the
+# kept list of test files; any result that differs from the list fails.  A
+# wanted change is recorded with the --table option of run-rows.py.
+.PHONY: wasm-runtime-gate
+WASM_GATE_JOBS ?= 2
+wasm-runtime-gate:
+	$(MAKE) wasm-runtime
+	$(MAKE) wasm-runtime-dump
+	out=$$(tools/wasm/nelisp-wasm --eval '(prin1 (list (+ 1 2) (expt 2 70) (format "%.2f" 1.5)))' </dev/null); \
+		echo "$$out"; case "$$out" in '(3 1180591620717411303424 "1.50")'*) ;; *) echo "wasm smoke differs"; exit 1;; esac
+	python3 tools/wasm/run-rows.py build/wasm/nelisp.wasm --dump build/wasm/nemacs-runtime.dump \
+		--jobs $(WASM_GATE_JOBS) --expect tools/wasm/rows.expected
+
+# The demo page's files compressed, and the page in a headless Firefox (no
+# browser starts under `ulimit -v', so a control group caps its memory).
+.PHONY: wasm-page-compress wasm-page-test
+wasm-page-compress:
+	node tools/wasm/compress.mjs build/wasm/nelisp.wasm build/wasm/nemacs-runtime.dump
+wasm-page-test:
+	systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 node tools/wasm/page-test.mjs
+
+# Doc 192 §8: programs in the wasm Lisp subset print what GNU prints.
+wasm-lisp-smoke:
+	$(EMACS) --batch -Q -L lisp -L src -L test --eval '(setq load-prefer-newer t)' \
+	  -l test/nelisp-wasm-lisp-test.el -f ert-run-tests-batch-and-exit
 
 # Extra node options for the wasm smokes, empty by default.  Under a
 # `ulimit -v' address-space cap node cannot reserve its Wasm guard regions
 # ("Cannot allocate Wasm memory"); --disable-wasm-trap-handler uses explicit
-# bounds checks instead and needs no reservation.  tools/ai/main-ci-reds/
-# run-heavy.sh sets it; CI runs without a cap and leaves it empty.
-NELISP_NODE_FLAGS ?=
+# bounds checks instead and needs no reservation.  The default adds it when
+# such a cap is in force (this is why wasm-dtw-skeleton-smoke failed on some
+# machines); CI runs without a cap and gets no flag.
+NELISP_NODE_FLAGS ?= $(shell [ "$$(ulimit -v)" = unlimited ] || echo --disable-wasm-trap-handler)
 wasm-runtime-image-smoke:
 	mkdir -p target/wasm-runtime-image
 	HOME="$(CURDIR)" XDG_CONFIG_HOME="$(CURDIR)" $(EMACS) --batch -Q -L lisp -L src \
@@ -255,7 +298,7 @@ wasm-runtime-image-smoke:
 	fi
 
 wasm-dtw-skeleton-smoke:
-	@if node tools/wasm-proofs/p4-run-all.mjs; then \
+	@if node $(NELISP_NODE_FLAGS) tools/wasm-proofs/p4-run-all.mjs; then \
 	  echo "GATE-COUNT checked=1 findings=0"; \
 	else \
 	  echo "GATE-COUNT checked=1 findings=1"; exit 1; \
@@ -1656,6 +1699,11 @@ ns-gate:
 .PHONY: raw-syscall-gate
 raw-syscall-gate:
 	python3 tools/raw-syscall-gate.py
+
+# Doc 252: native sources spell the value WORD layout with the shared forms.
+.PHONY: value-word-gate
+value-word-gate:
+	@python3 tools/value-layout/word-forms.py check tools/value-layout/word-forms-baseline.tsv
 
 parens-check:
 	$(EMACS) --batch -Q -L packages/nl-parens/src -l tools/nl-parens-check.el

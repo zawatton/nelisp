@@ -270,6 +270,30 @@ name identifies the selected kind.
 PKG_CONFIG_PATH="$PWD/out/so" pkg-config --cflags --libs arithmetic
 #+end_src
 
+* Libraries with the complete Lisp runtime
+
+A runtime product embeds the NeLisp runtime, a cold image and one Lisp
+application, and offers a C interface: =PRODUCT_runtime(1, &api)= returns a
+table with =create=, =call=, =destroy=, handle functions for integers, floats
+and strings, and =last_error=.  Only the thread which created a runtime may
+call it; one runtime per product and process; =destroy= answers
+=NL_ERROR_BUSY= while handles remain; a Lisp error, throw or =kill-emacs=
+returns a status and never ends the host.  The status codes and structures are
+in the generated header.
+
+- Linux: =nelisp-library-runtime-build-linux= writes =libPRODUCT.so.1=,
+  =libPRODUCT.a=, the header and a pkg-config file (see
+  =test/runtime-library-product.sh=).
+- Windows: =nelisp-library-runtime-build-windows= writes =PRODUCT-1.dll=,
+  =libPRODUCT.dll.a=, =PRODUCT.lib= and the header (see
+  =test/runtime-library-windows-product.sh=).  Link with =-lPRODUCT= and ship
+  the DLL beside the program.  The DLL imports =winsqlite3.dll= (part of
+  Windows 10; Wine needs a stand-in).  =PRODUCT.lib= was not tried with MSVC.
+
+Both builders need the captured native units and matching image of the reader
+build; there is no =--make-library= command for them yet.  Design and limits:
+=docs/design/257-full-lisp-libraries.org=, "Step c".
+
 * macOS work remaining
 
 - Add an =MH_DYLIB= writer and link path with Darwin export visibility,

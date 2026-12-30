@@ -1,4 +1,5 @@
 ;;; nelisp-n4-cut-test.el --- Exact binding cut contracts -*- lexical-binding: t; -*-
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (defconst n4-cut-test--source
@@ -13,7 +14,7 @@
     (insert-file-contents n4-cut-test--source)
     (goto-char (point-min))
     (let (forms)
-      (condition-case nil (while t (push (read (current-buffer)) forms))
+      (condition-case nil (while t (push (nelisp-value-layout-lower (read (current-buffer))) forms))
         (end-of-file nil))
       forms)))
 (defun n4-cut-test--check-arity (forms)
@@ -174,7 +175,8 @@
   (with-temp-buffer
     (insert-file-contents source) (goto-char (point-min))
     (search-forward (concat "(defun " (symbol-name name) " "))
-    (goto-char (match-beginning 0)) (read (current-buffer))))
+    (goto-char (match-beginning 0))
+    (nelisp-value-layout-lower (read (current-buffer)))))
 (defun n4-cut-test--old-definition (name)
   (let* ((root (or (getenv "N4_CUT_SEED")
                    (expand-file-name "../../seed/" (file-name-directory n4-cut-test--source))))

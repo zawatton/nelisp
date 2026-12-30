@@ -6,6 +6,7 @@
 ;; host functions, and compared with host Emacs's own `forward-word' over many texts, points,
 ;; counts and narrowings (point written back and the value word).
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-cc-fx-call-primitives)

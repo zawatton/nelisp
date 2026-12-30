@@ -1443,6 +1443,9 @@ standalone-string-block-leak-smoke|lisp/nelisp-cc-string-blocks.el|s#(or (= tb 0
 # harness checked=1 findings=0 passed=1 failed=0 skipped=0.
 tier-check-contract|test/fixtures/tier-contract-candidate.tsv|s/subr-fixture[[:space:]]subr/subr-fixture\ttree/|a native subr provider is demoted to tree
 
+# Doc 252: the direct v1 cons tag compiles but breaks when the layout changes.
+value-word-gate|lisp/nelisp-cc-sexp-clone-into.el|s/(vw-addr cons src)/(- src 2)/|a native unit spells the cons tag directly instead of through the shared layout forms
+
 # delq must unlink from the list it is given (test/standalone-delq-read-smoke.el).
 # Injection: work on a copy, as the old non-destructive delq did.
 # Since r190 the prelude's delq is only the reference beside the native one, so the injection installs it as well.

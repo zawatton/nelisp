@@ -1,4 +1,5 @@
 ;;; nelisp-native-arithmetic-direct-test.el --- Shared builtin body controls -*- lexical-binding: t; -*-
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 ;; NELISP_ARITHMETIC_SOURCE loads a mutant source in place of the library.
@@ -25,7 +26,10 @@
                   (insert-file-contents nelisp-arithmetic-direct-test--builder)
                   (search-forward "(defconst nelisp-standalone--applyfn-dispatch-table")
                   (goto-char (match-beginning 0))
-                  (eval (nth 2 (read (current-buffer))) t))))
+                  ;; `copy-tree': lowering may share a subform, and the
+                  ;; hash below prints shared structure.
+                  (copy-tree (nelisp-value-layout-lower
+                              (eval (nth 2 (read (current-buffer))) t))))))
     (should (equal (caar table) '(:u8 "+")))
     ;; 4bd8c139a: the "+" arm is now a WORD body (fixnum fast path, marker
     ;; normalisation, then the former shared float/sum body); the table grew

@@ -1225,7 +1225,14 @@ ns-prefix-violation 2499
 # the builtins and read-char, the overlay builders, window margins, the environment lookup at tty start, current-buffer readers.
 # 2026-12-30 r193-2: 3801 -> 3804, three references of emacs-keymap--property-maps-p to the current buffer object, its overlay store and its text properties.
 # 2026-12-30 r194: ns-private-escape 3804 -> 3809: the networking layer (TLS, zlib, name lookup) uses private helpers of the process adapter and the reader.
-ns-private-escape 3809
+# 2026-12-30 r195: ns-private-escape 3809 -> 3828: the library builder uses private helpers of the standalone linker, and the value-word layout those of the compiler.
+# r195 with the WebAssembly lane: 3828 -> 3865 (its emitter uses private helpers of the compiler).
+ns-private-escape 3865
+# 3809 -> 3844: merge of cloud/wasm3-s.  The wasm emitter and build driver
+# call the private unit builders of the standalone build instead of copying
+# them, and the wasm front end names the private helpers of its own prelude.
+# 3844 -> 3846: emacs-process-builtins.el and emacs-process.el call the
+# prelude's nelisp--check-processes (hosts without processes, wasm).
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
 # 2026-12-26 (net3): 4727 -> 4728: the pipe-process constructor numbers a taken
 # name with `emacs-process--unique-name', as subprocesses do.
@@ -2454,7 +2461,7 @@ pinned-collision ns-collision-divergent	buffer-live-p	packages/emacs-lib-core/sr
 pinned-collision ns-collision-divergent	buffer-substring	packages/emacs-lib-core/src/emacs-buffer.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	08f524af86f4
 pinned-collision ns-collision-divergent	buffer-substring-no-properties	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-stub.el	c00e98e3b4c9
 pinned-collision ns-collision-divergent	build-files	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-parity-core-vars.el	e1e192e47c03
-pinned-collision ns-collision-divergent	call-process	packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	dd77ff2c354f
+pinned-collision ns-collision-divergent	call-process	packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	23b7becec660
 pinned-collision ns-collision-divergent	ceiling	lisp/nelisp-stdlib.el scripts/nelisp-stdlib-prelude.el	f9968086fb3a
 pinned-collision ns-collision-divergent	char-syntax	packages/emacs-lib-core/src/emacs-syntax-table.el scripts/nelisp-stdlib-prelude.el	aebbbc2a34f4
 pinned-collision ns-collision-divergent	check-coding-system	packages/emacs-lib-core/src/emacs-cc-coding-1.el packages/emacs-lib-core/src/emacs-parity-shims.el	b87dc5abd43f
@@ -2611,7 +2618,7 @@ pinned-collision ns-collision-divergent	make-directory	lisp/nelisp-build-host.el
 pinned-collision ns-collision-divergent	make-indirect-buffer	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el	d6f12e47b71d
 pinned-collision ns-collision-divergent	make-mode-line-mouse-map	packages/emacs-lib-core/src/emacs-bindings-gnu.el packages/emacs-lib-core/src/emacs-mode-builtins.el scripts/nelisp-stdlib-prelude.el	b36857d077b8
 pinned-collision ns-collision-divergent	make-pipe-process	lisp/nelisp-process-buffer.el scripts/nelisp-stdlib-prelude.el	5a524fc3d46f
-pinned-collision ns-collision-divergent	make-process	packages/emacs-lib-core/src/emacs-process-builtins.el packages/nelisp-process-adapter/src/nelisp-process-adapter.el scripts/nelisp-stdlib-prelude.el	025e84da6a50
+pinned-collision ns-collision-divergent	make-process	packages/emacs-lib-core/src/emacs-process-builtins.el packages/nelisp-process-adapter/src/nelisp-process-adapter.el scripts/nelisp-stdlib-prelude.el	7681e100cbea
 pinned-collision ns-collision-divergent	make-sparse-keymap	packages/emacs-lib-core/src/emacs-keymap-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	311368829d27
 pinned-collision ns-collision-divergent	make-symbolic-link	packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	59e87774a714
 pinned-collision ns-collision-divergent	make-temp-file	packages/emacs-lib-core/src/emacs-fileio-builtins.el scripts/nelisp-stdlib-prelude.el	7a4cf6037fdd
@@ -2742,7 +2749,7 @@ pinned-collision ns-collision-divergent	sqlite-close	packages/emacs-lib-core/src
 pinned-collision ns-collision-divergent	sqlite-execute	packages/emacs-lib-core/src/emacs-sqlite-ffi.el packages/emacs-lib-core/src/emacs-sqlite.el	7fb38eb8ea4f
 pinned-collision ns-collision-divergent	sqlite-open	packages/emacs-lib-core/src/emacs-sqlite-ffi.el packages/emacs-lib-core/src/emacs-sqlite.el	e83e2859fdad
 pinned-collision ns-collision-divergent	standard-output	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-c-vars-gnu.el scripts/nelisp-stdlib-prelude.el	75925e774afb
-pinned-collision ns-collision-divergent	start-process	packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	778f9888b420
+pinned-collision ns-collision-divergent	start-process	packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	008faf45e88b
 pinned-collision ns-collision-divergent	substring-no-properties	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el scripts/nelisp-stdlib-prelude.el	a4cbca85cd03
 pinned-collision ns-collision-divergent	switch-to-buffer	packages/emacs-lib-core/src/emacs-buffer-ui.el packages/emacs-lib-core/src/emacs-fileio.el	dd4939522a04
 pinned-collision ns-collision-divergent	tab-bar-current-tab	packages/emacs-lib-core/src/tab-bar.el scripts/nemacs-runtime-image-preload.el	4f6b29fd41aa

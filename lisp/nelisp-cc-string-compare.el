@@ -11,13 +11,13 @@
     (defun m5_string_order_words (a b)
       ;; Public native entry for sort: checked string WORDs, negative/zero/
       ;; positive order, GNU string-lessp semantics (no raw-byte promotion).
-      (let* ((da (= (logand a 7) 4)) (db (= (logand b 7) 4))
-             (pa (if da (ptr-read-u64 (- a 4) 24) (nl_bi_strptr a)))
-             (pb (if db (ptr-read-u64 (- b 4) 24) (nl_bi_strptr b)))
-             (la (if da (if (>= (ptr-read-u64 (- a 4) 8) 0) (ptr-read-u64 (- a 4) 8)
-                       (logand (ptr-read-u64 (- a 4) 0) 9223372036854775807)) (m5_strlen a)))
-             (lb (if db (if (>= (ptr-read-u64 (- b 4) 8) 0) (ptr-read-u64 (- b 4) 8)
-                       (logand (ptr-read-u64 (- b 4) 0) 9223372036854775807)) (m5_strlen b)))
+      (let* ((da (vw-is string a)) (db (vw-is string b))
+             (pa (if da (ptr-read-u64 (vw-addr string a) 24) (nl_bi_strptr a)))
+             (pb (if db (ptr-read-u64 (vw-addr string b) 24) (nl_bi_strptr b)))
+             (la (if da (if (>= (ptr-read-u64 (vw-addr string a) 8) 0) (ptr-read-u64 (vw-addr string a) 8)
+                       (logand (ptr-read-u64 (vw-addr string a) 0) 9223372036854775807)) (m5_strlen a)))
+             (lb (if db (if (>= (ptr-read-u64 (vw-addr string b) 8) 0) (ptr-read-u64 (vw-addr string b) 8)
+                       (logand (ptr-read-u64 (vw-addr string b) 0) 9223372036854775807)) (m5_strlen b)))
              (end (if (< la lb) la lb)) (i 0) (ca 0) (cb 0) (last (- end 8)) (word 0))
         (seq
          ;; Skip a common ASCII prefix by words: equal bytes from 128 up are
@@ -124,15 +124,15 @@
                  ;; Case folding belongs to the current Lisp case table,
                  ;; including user changes to ASCII mappings.
                  (if (/= (nl_val_tag fold) 0) 2
-                   (if (= mode 2) (if (= (m5_streq a b) 1) 7 3)
+                   (if (= mode 2) (if (= (m5_streq a b) 1) (vw-t) (vw-nil))
                      (if (and (= mode 4) (> la lb)) 3
                        (let* ((r (if (= mode 0) (m5_string_order_words a b)
                                    (if (= mode 1) (m5_string_order_words b a)
                                      (m5_string_compare_range a sa ea b sb
-                                       (if (= mode 4) la eb) 1)))))
-                         (if (= mode 3) (if (= r 0) 7 (+ (shl r 2) 1))
-                           (if (= mode 4) (if (= r 0) 7 3)
-                             (if (< r 0) 7 3))))))))))
+                                                              (if (= mode 4) la eb) 1)))))
+                         (if (= mode 3) (if (= r 0) 7 (vw-fixnum-shl r))
+                           (if (= mode 4) (if (= r 0) (vw-t) (vw-nil))
+                             (if (< r 0) (vw-t) (vw-nil)))))))))))
           2))))
   "WORD-only compiler lowering for canonical string comparison definitions.")
 

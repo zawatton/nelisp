@@ -181,7 +181,7 @@
             env 0 s1)))
     (defun nl_sf_cc_box (_p0 _p1)
       ;; A nil view for the matcher, which rewrites its argument in place.
-      (let* ((b (alloc-bytes 32 8)))
+      (let* ((b (alloc-bytes (vw-slot) 8)))
         (seq (ptr-write-u64 b 0 0) (ptr-write-u64 b 8 0)
              (ptr-write-u64 b 16 0) (ptr-write-u64 b 24 0) b)))
 

@@ -139,7 +139,7 @@
     ;; Arity 4 (even) ✓.
     ;; One extern-call in the single execution path ✓.
     (defun nelisp_env_bl_frame (frames-ptr name-ptr val-ptr scratch-ptr)
-      (let ((cell-slot (alloc-bytes 32 8)))
+      (let ((cell-slot (alloc-bytes (vw-slot) 8)))
         (and
          (cell-make val-ptr cell-slot)
          (extern-call nelisp_frame_bind

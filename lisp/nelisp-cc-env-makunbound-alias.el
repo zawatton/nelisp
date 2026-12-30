@@ -25,7 +25,7 @@
                 ;; Authenticate and resolve the edge before any mutation.
                 ;; These two raw buffers never hold owned Lisp references.
                 (let ((terminal-address (alloc-bytes 8 8))
-                      (nil-scratch (alloc-bytes 32 8))
+                      (nil-scratch (alloc-bytes (vw-slot) 8))
                       (status 1))
                   (sexp-write-nil nil-scratch)
                   (setq status
@@ -67,7 +67,7 @@
       ;; Match the established signal stash layout used by bf_setting_constant.
       ;; Doc 215: NAME-BYTES is the symbol-name byte buffer, not a value
       ;; box; nil is passed to the cons constructor as the WORD 3.
-      (let ((sig-tag (alloc-bytes 32 8)) (sig-val (alloc-bytes 32 8)) (name-bytes (alloc-bytes 32 1)))
+      (let ((sig-tag (alloc-bytes (vw-slot) 8)) (sig-val (alloc-bytes (vw-slot) 8)) (name-bytes (alloc-bytes 32 1)))
         (ptr-write-u64 name-bytes 0 8515571774868650339)
         (ptr-write-u64 name-bytes 8 3271139874151428705)
         (ptr-write-u64 name-bytes 16 8386658473162862185)
@@ -80,7 +80,7 @@
     (defun nelisp_env_makunbound_alias_signal_malformed (_offender _pad)
       ;; Malformed internal metadata is an infrastructure error, never a
       ;; fabricated setting-constant condition.
-      (let ((sig-tag (alloc-bytes 32 8)) (sig-val (alloc-bytes 32 8)) (name-bytes (alloc-bytes 8 8)))
+      (let ((sig-tag (alloc-bytes (vw-slot) 8)) (sig-val (alloc-bytes (vw-slot) 8)) (name-bytes (alloc-bytes 8 8)))
         (ptr-write-u64 name-bytes 0 491496043109)
         (nl_alloc_symbol name-bytes 5 sig-tag)
         (sexp-write-nil sig-val)

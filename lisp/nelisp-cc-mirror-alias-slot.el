@@ -20,7 +20,7 @@
       ;; `record-type-tag' is a raw borrowed copy, not refcounted. The entry
       ;; remains live through this synchronous `symbol-eq' (no GC point); do
       ;; not drop the borrowed copy. Initialize and free only the raw slot.
-      (let ((matches (alloc-bytes 32 8)))
+      (let ((matches (alloc-bytes (vw-slot) 8)))
         (sexp-write-nil matches)
         (if (= (sexp-tag entry-ptr) 12)
             (seq (record-type-tag entry-ptr matches)

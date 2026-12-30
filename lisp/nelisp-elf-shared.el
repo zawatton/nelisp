@@ -139,13 +139,13 @@ the argument of `nelisp-elf-shared--version-needs'."
         (when versions (push (cons (car import) (nreverse versions)) needs))))
     (list (nreverse symbols) (nreverse needs))))
 
-(cl-defun nelisp-elf-shared-bytes (unit &key exports imports soname version init fini)
+(cl-defun nelisp-elf-shared-bytes (unit &key exports imports soname version init fini nodelete)
   "Return the shared library made from the x86-64 link UNIT.
 UNIT has the keys of `nelisp-aot-compile-to-link-unit'.  EXPORTS lists the
 public function names.  IMPORTS lists (SONAME SYMBOL...), where a symbol may
 be \"NAME@VERSION\".  SONAME is this library's own name and VERSION the
 symbol version of its exports.  INIT and FINI name functions of UNIT that
-the loader runs."
+the loader runs.  NODELETE pins the library for the lifetime of the process."
   (let* ((page nelisp-elf-shared--page)
          (align #'nelisp-elf--align-up)
          (text (nelisp-elf--coerce-unibyte (plist-get unit :text)))
@@ -218,7 +218,7 @@ the loader runs."
              (and (> rela-size 0)
                   (list (cons 7 rela-at) (cons 8 rela-size) (cons 9 nelisp-elf--rela-size)))
              (list (cons 30 8)          ; DF_BIND_NOW
-                   (cons #x6ffffffb 1)  ; DF_1_NOW
+                   (cons #x6ffffffb (if nodelete 9 1)) ; DF_1_NOW | DF_1_NODELETE
                    (cons #x6ffffffc verdef-at) (cons #x6ffffffd 2))
              (and needs (list (cons #x6ffffffe verneed-at) (cons #x6fffffff (length needs))))
              (list (cons #x6ffffff0 versym-at))
@@ -229,6 +229,11 @@ the loader runs."
       (error "nelisp-elf-shared: only x86-64 is supported"))
     (unless (and exports soname version)
       (error "nelisp-elf-shared: :exports, :soname and :version are required"))
+    ;; Do not treat a relocation against another section as a text offset.
+    (dolist (reloc (plist-get unit :relocs))
+      (unless (memq (or (plist-get reloc :section) 'text) '(text data))
+        (error "nelisp-elf-shared: unsupported relocation section %S"
+               (plist-get reloc :section))))
     ;; A first pass with provisional addresses fixes the number of entries.
     (dolist (symbol (plist-get unit :symbols))
       (unless (eq (plist-get symbol :section) 'undef)
@@ -345,7 +350,7 @@ the loader runs."
                    (and (> rela-size 0) (list ".rela.dyn" 4 2 rela-at rela 2 0 8 24))
                    (and (> import-count 0) (list ".plt" 1 6 plt-at plt 0 0 16 16))
                    (list ".text" 1 6 text-at code 0 0 64 0)
-                   (and (not (equal rodata "")) (list ".rodata" 1 2 rodata-at rodata 0 0 64 0))
+                   (and (not (equal rodata "")) (list ".rodata" 1 2 rodata-at rodata 0 0 (or (plist-get unit :rodata-alignment) 64) 0))
                    (list ".dynamic" 6 3 relro-at dynamic-bytes 3 0 16 16)
                    (and (> import-count 0)
                         (list ".got" 1 3 got-at (make-string got-size 0) 0 0 8 8))

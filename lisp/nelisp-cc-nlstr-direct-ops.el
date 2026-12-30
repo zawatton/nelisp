@@ -244,7 +244,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; key-kind, key, byte-length, hash, name-Sexp, last-mark-epoch, canonical record-type WORD.
     ;; Key-kind 1 is an interned/tag-4 name buffer; 2 is a tag-16 identity.
     (defun nl_symname_copy32 (src to off)
-      (if (= (logand src 7) 4)
+      (if (vw-is string src)
           (seq (nl_string_store_view src to) 1)
         (if (>= off 32) 1
           (seq (ptr-write-u64 to off (heap-read-u64 src off))
@@ -389,7 +389,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; Doc 215 word ABI: the result WORD, or 0 after a stashed generic error when the legacy form answered 0.
     ;; `nl_symbol_name_copy_out' keeps its C-ABI (nonzero/0) and is unchanged.
     (defun nl_symbol_name_copy_out_w (entry _pad)
-      (let* ((out (alloc-bytes 32 8)))
+      (let* ((out (alloc-bytes (vw-slot) 8)))
         (if (/= (nl_symbol_name_copy_out entry out) 0)
             out
           (nl_abi_fail 1 0))))
@@ -422,7 +422,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
                ;; Use the ordinary name constructor: its independently owned
                ;; mutable string must not alias the immutable intern key.
                (if (= (nl_symbol_name_value env symbol-root name-root) 0) 0
-                 (let* ((owned (alloc-bytes 32 8)))
+                 (let* ((owned (alloc-bytes (vw-slot) 8)))
                    ;; The root is reread after allocation/possible compaction.
                    ;; Symbol identity is its interned name; this shallow owned
                    ;; view retains that name without another byte allocation.
@@ -438,13 +438,13 @@ lifetime of a Sexp value.  No `let' binding needed.")
                result))))))
 
     (defun nl_record_type_own (word)
-      (if (/= (logand word 7) 0) word
+      (if (vw-isnt view word) word
         (if (= (nl_val_tag word) 4)
             (nl_record_type_intern_own word)
           (let* ((storage (alloc-bytes 8 8)))
             (nl_val_clone_into word storage)))))
     (defun nl_record_type_own_env (env word)
-      (if (/= (logand word 7) 0) word
+      (if (vw-isnt view word) word
         (if (= (nl_val_tag word) 4)
             (nl_record_type_intern_own_env env word)
           (let* ((storage (alloc-bytes 8 8)))
@@ -468,7 +468,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; Doc 215 word ABI: the result WORD, or 0 after a stashed generic error when the legacy form answered 0.
     ;; `nl_uninterned_symbol_write' keeps its C-ABI (nonzero/0) and is unchanged.
     (defun nl_uninterned_symbol_write_w (bytes-ptr n identity _pad char-buf)
-      (let* ((result-slot (alloc-bytes 32 8)))
+      (let* ((result-slot (alloc-bytes (vw-slot) 8)))
         (if (/= (nl_uninterned_symbol_write bytes-ptr n identity result-slot char-buf) 0)
             result-slot
           (nl_abi_fail 1 0))))
@@ -477,7 +477,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; its view into RESULT-SLOT; IDENTITY is no longer used (the object's
     ;; address is the identity).
     (defun nl_alloc_uninterned_symbol (bytes-ptr n identity result-slot)
-      (let* ((name (alloc-bytes 32 8)))
+      (let* ((name (alloc-bytes (vw-slot) 8)))
         (seq (nl_alloc_str bytes-ptr n name)
              (let* ((w (nl_sym_make_uninterned name 0)))
                (if (= w 0) 0 (seq (nl_sym_view_into w result-slot) 1))))))
@@ -655,7 +655,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
     (defun nl_alloc_symbol_w (bytes-ptr len _pad)
       (if (= (nl_name_is_nil bytes-ptr len) 1) 3
         (if (= (nl_name_is_t bytes-ptr len) 1) 7
-          (let ((object (alloc-bytes 32 8)))
+          (let ((object (alloc-bytes (vw-slot) 8)))
             (seq (nl_alloc_symbol bytes-ptr len object) object)))))
 
     ;; A front cache for `nl_alloc_symbol': callers that intern the same
@@ -730,7 +730,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; Doc 215 word ABI: the result WORD, or 0 after a stashed generic error when the legacy form answered 0.
     ;; `nl_alloc_symbol_plain_named' keeps its C-ABI (nonzero/0) and is unchanged.
     (defun nl_alloc_symbol_plain_named_w (name-slot n _pad)
-      (let* ((result-slot (alloc-bytes 32 8)))
+      (let* ((result-slot (alloc-bytes (vw-slot) 8)))
         (if (/= (nl_alloc_symbol_plain_named name-slot n result-slot) 0)
             result-slot
           (nl_abi_fail 1 0))))
@@ -746,7 +746,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; Doc 215 word ABI: the result WORD, or 0 after a stashed generic error when the legacy form answered 0.
     ;; `nl_intern_finish_named' keeps its C-ABI (nonzero/0) and is unchanged.
     (defun nl_intern_finish_named_w (slot n name-slot _pad)
-      (let* ((result-slot (alloc-bytes 32 8)))
+      (let* ((result-slot (alloc-bytes (vw-slot) 8)))
         (if (/= (nl_intern_finish_named slot n name-slot result-slot) 0)
             result-slot
           (nl_abi_fail 1 0))))
@@ -782,7 +782,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
     (defun nl_alloc_symbol_named_w (bytes-ptr len name-slot _pad)
       (if (= (nl_name_is_nil bytes-ptr len) 1) 3
         (if (= (nl_name_is_t bytes-ptr len) 1) 7
-          (let ((object (alloc-bytes 32 8)))
+          (let ((object (alloc-bytes (vw-slot) 8)))
             (if (/= (nl_alloc_symbol_named bytes-ptr len name-slot object) 0)
                 object (nl_abi_fail 1 0))))))
 
@@ -802,8 +802,8 @@ lifetime of a Sexp value.  No `let' binding needed.")
     (defun nl_symbol_name_value (env symbol-slot out)
       ;; Doc 226 D9: a symbol object (or the view of one) holds its name.
       ;; Answers 1 after writing OUT, as the C-ABI forms below do.
-      (if (= (logand symbol-slot 7) 6)
-          (seq (nl_sexp_clone_into (heap-read-u64 (- symbol-slot 6) 8) out) 1)
+      (if (vw-is vectorlike symbol-slot)
+          (seq (nl_sexp_clone_into (heap-read-u64 (vw-addr vectorlike symbol-slot) 8) out) 1)
       (if (if (= (heap-read-u8 symbol-slot 0) 16)
               (> (heap-read-u64 symbol-slot 8) 65535) 0)
           (seq (nl_sexp_clone_into (heap-read-u64 (heap-read-u64 symbol-slot 8) 8) out) 1)
@@ -834,24 +834,24 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; what the string builtins answer, and what the dump relocates.
     (defun nl_symbol_name_result (out)
       (let* ((h (nl_string_view_header out)))
-        (if (= h 0) out (+ h 4))))
+        (if (= h 0) out (vw-ref string h))))
     ;; GNU's Fsymbol_name answers XSYMBOL (w)->u.s.name itself.  Decision item A: the
     ;; name cell of a symbol object W (interned or not) holds that String's WORD, which
     ;; is the answer, with no copy of the cell into a slot; 0 when W is not a symbol
     ;; object whose name cell holds a String WORD (an object not yet named, a view), and
     ;; the general path answers.
     (defun nl_symbol_name_fast (w)
-      (if (= (logand w 7) 6)
-          (let* ((k (logand (heap-read-u64 (- w 6) 0) 63))
-                 (nm (heap-read-u64 (- w 6) 8)))
-            (if (= (logand nm 7) 4)
+      (if (vw-is vectorlike w)
+          (let* ((k (logand (heap-read-u64 (vw-addr vectorlike w) 0) 63))
+                 (nm (heap-read-u64 (vw-addr vectorlike w) 8)))
+            (if (vw-is string nm)
                 (if (= k 4) nm (if (= k 16) nm 0))
               0))
         0))
     ;; Doc 215 word ABI: the result WORD, or 0 after a stashed generic error when the legacy form answered 0.
     ;; `nl_symbol_name_value' keeps its C-ABI (nonzero/0) and is unchanged.
     (defun nl_symbol_name_value_w (env symbol-slot _pad)
-      (let* ((out (alloc-bytes 32 8)))
+      (let* ((out (alloc-bytes (vw-slot) 8)))
         (if (/= (nl_symbol_name_value env symbol-slot out) 0)
             out
           (nl_abi_fail 1 0))))
@@ -892,7 +892,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; Doc 215 word ABI: the result WORD, or 0 after a stashed generic error when the legacy form answered 0.
     ;; `nl_symbol_name_value_create' keeps its C-ABI (nonzero/0) and is unchanged.
     (defun nl_symbol_name_value_create_w (env symbol-slot _pad)
-      (let* ((out (alloc-bytes 32 8)))
+      (let* ((out (alloc-bytes (vw-slot) 8)))
         (if (/= (nl_symbol_name_value_create env symbol-slot out) 0)
             out
           (nl_abi_fail 1 0))))
@@ -923,7 +923,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; Doc 215 word ABI: the result WORD, or 0 after a stashed generic error when the legacy form answered 0.
     ;; `nl_symbol_name_immediate' keeps its C-ABI (nonzero/0) and is unchanged.
     (defun nl_symbol_name_immediate_w (env tag _pad)
-      (let* ((out (alloc-bytes 32 8)))
+      (let* ((out (alloc-bytes (vw-slot) 8)))
         (if (/= (nl_symbol_name_immediate env tag out) 0)
             out
           (nl_abi_fail 1 0))))
@@ -960,7 +960,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; Doc 215 word ABI: the result WORD, or 3 (nil) when the legacy form answered 0 (a miss, no signal).
     ;; `nl_intern_lookup_finish' keeps its C-ABI (nonzero/0) and is unchanged.
     (defun nl_intern_lookup_finish_w (slot n _pad)
-      (let* ((result-slot (alloc-bytes 32 8)))
+      (let* ((result-slot (alloc-bytes (vw-slot) 8)))
         (if (/= (nl_intern_lookup_finish slot n result-slot) 0)
             result-slot
           3)))
@@ -1003,7 +1003,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
               (if (= (heap-read-u64 slot 0) 0) 3
                 ;; A miss creates no view. On a hit, allocation may run callbacks that
                 ;; unintern or replace the probed name, so repeat the original lookup.
-                (let ((object (alloc-bytes 32 8)))
+                (let ((object (alloc-bytes (vw-slot) 8)))
                   (if (/= (nl_intern_lookup_pos bytes-ptr n object) 0) object 3))))))))
 
     ;; Public entry: nl_intern_lookup(bytes_ptr, len, result_slot).
@@ -1239,7 +1239,7 @@ helper threads the runtime value through without any `let' binding.")
       (nl_alloc_mut_str_inner
        (if (= n 0) 1 n)
        result-slot
-       (alloc-bytes 32 8)))
+       (alloc-bytes (vw-slot) 8)))
 
     ;; Public entry: nl_alloc_mut_str(cap, result_slot).
     ;; cap:         i64      — requested capacity; clamped to 0 if negative.
@@ -1255,14 +1255,14 @@ helper threads the runtime value through without any `let' binding.")
 
     (defun nl_alloc_unibyte_mut_str_pos (n dest-slot)
       (nl_alloc_unibyte_mut_str_inner
-       (if (= n 0) 1 n) dest-slot (alloc-bytes 32 8)))
+       (if (= n 0) 1 n) dest-slot (alloc-bytes (vw-slot) 8)))
 
     (defun nl_alloc_unibyte_mut_str (cap result-slot)
       (nl_alloc_unibyte_mut_str_pos
        (if (< cap 0) 0 cap) result-slot))
     ;; Doc 215 builtin word ABI: nl_alloc_unibyte_mut_str_w returns the result WORD; nl_alloc_unibyte_mut_str keeps the direct slot-writing form (hot leaf).
     (defun nl_alloc_unibyte_mut_str_w (cap _pad)
-      (let* ((s (alloc-bytes 32 8)))
+      (let* ((s (alloc-bytes (vw-slot) 8)))
         (seq (nl_alloc_unibyte_mut_str cap s) s))))
   "AOT direct-symbol source for `nl_alloc_mut_str'.
 

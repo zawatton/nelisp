@@ -1126,6 +1126,20 @@ Used by the §99.A smoke + ld-can-link tests.  Total 12 bytes of .text."
             (should (= (aref bytes (+ 64 11)) #x05))))
       (ignore-errors (delete-file path)))))
 
+(ert-deftest nelisp-elf-write-rel-page-aligned-rodata ()
+  "ET_REL preserves the requested page alignment of embedded image data."
+  (let* ((payload (unibyte-string 17 29 43 71))
+         (unit (append (list :rodata payload :rodata-alignment 4096)
+                       (nelisp-elf-write-test--rel-exit-42-plist)))
+         (bytes (nelisp-elf--build-rel unit))
+         (shoff (nelisp-elf--read-le64 bytes 40))
+         (rodata-header (+ shoff (* 2 64)))
+         (offset (nelisp-elf--read-le64 bytes (+ rodata-header 24))))
+    (should (= (nelisp-elf--read-le64 bytes (+ rodata-header 48)) 4096))
+    (should (= (% offset 4096) 0))
+    (should (equal (substring bytes offset (+ offset (length payload)))
+                   payload))))
+
 (ert-deftest nelisp-elf-write-rel-readelf-h ()
   "`readelf -h' confirms the emitted .o is ET_REL (= `Relocatable file')."
   (skip-unless (executable-find "readelf"))

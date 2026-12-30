@@ -2,6 +2,7 @@
 ;; Guarded so that a `require' from another test plus the Makefile `-l' define
 ;; the tests only once.
 (unless (featurep 'nelisp-checked-promotion-test)
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (defconst cp--root (file-name-directory (directory-file-name (file-name-directory load-file-name))))
@@ -12,7 +13,7 @@
         (insert-file-contents (expand-file-name path cp--root)) (goto-char 1)
         (condition-case nil
             (while t
-              (let ((todo (list (read (current-buffer)))))
+              (let ((todo (list (nelisp-value-layout-lower (read (current-buffer))))))
                 (while todo
                   (let ((x (pop todo)))
                     (when (consp x)
