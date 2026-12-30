@@ -382,3 +382,9 @@ emacs-keymap-builtins--plain-menu-key-p	new in r193-2; body changed after the la
 nelisp--hash-without-helper	r194: used only when no hash program exists (Windows); never on Linux
 emacs-subr-extras--passwd-file	one read of /etc/passwd per user lookup, only where getent cannot run (r195)
 nemacs-runtime-image-preload--home-settings	runs once, during the image bake (r195)
+nelisp--locate-tree-root	r198: runs once at start, only when the program was moved away from its build tree
+nelisp--relocate-tree	r198: runs once at start, only when the program was moved away from its build tree
+nelisp--tree-path	r198: runs once at start, only when the program was moved away from its build tree
+nelisp--tree-prefix-p	r198: runs once at start, only when the program was moved away from its build tree
+nelisp--tree-sidecar	r198: runs once at start, only when the program was moved away from its build tree
+nelisp--getenv-entry-fold	r198: getenv on Windows only
