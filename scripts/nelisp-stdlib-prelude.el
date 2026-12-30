@@ -27735,15 +27735,27 @@ Compare the stored bytes, as GNU getenv_internal_1 does."
 (defun nelisp--getenv-entry-fold (variable env)
   "Return the first entry for VARIABLE in ENV, ignoring case.
 GNU getenv_internal_1 does so on Windows, where PATH is named Path."
-  (let ((size (length variable))
+  ;; Bytes and ASCII letters only: this runs while the prelude is loaded,
+  ;; before the case tables exist.
+  (let ((size (string-bytes variable))
         (match nil))
     (while (and (consp env) (not match))
       (let ((entry (car env)))
-        (when (and (stringp entry)
-                   (>= (length entry) size)
-                   (or (= (length entry) size) (= (aref entry size) ?=))
-                   (eq t (compare-strings variable nil nil entry 0 size t)))
-          (setq match entry)))
+        (when (stringp entry)
+          (let ((bytes (string-bytes entry)))
+            (when (and (>= bytes size)
+                       (or (= bytes size) (= (string-byte entry size) ?=)))
+              (let ((index 0)
+                    (same t))
+                (while (and same (< index size))
+                  (let ((a (string-byte entry index))
+                        (b (string-byte variable index)))
+                    (when (and (>= a ?A) (<= a ?Z)) (setq a (+ a 32)))
+                    (when (and (>= b ?A) (<= b ?Z)) (setq b (+ b 32)))
+                    (setq same (= a b)))
+                  (setq index (1+ index)))
+                (when same
+                  (setq match entry)))))))
       (setq env (cdr env)))
     match))
 
