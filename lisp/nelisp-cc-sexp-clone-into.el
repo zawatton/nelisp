@@ -163,7 +163,7 @@
       ;; storage Sexp at DST.  (word&3)==1 Int -> tag2 + (sar word 2); word==3
       ;; Nil(tag0); word==7 T(tag1).
       (if (vw-is fixnum word)
-          (seq (ptr-write-u64 dst_ptr 0 2) (ptr-write-u64 dst_ptr 8 (sar word 2))
+          (seq (ptr-write-u64 dst_ptr 0 2) (ptr-write-u64 dst_ptr 8 (vw-fixnum-sar word))
                (ptr-write-u64 dst_ptr 16 0) (ptr-write-u64 dst_ptr 24 0) dst_ptr)
         (if (vw-is nil word)
             (seq (ptr-write-u64 dst_ptr 0 0) (ptr-write-u64 dst_ptr 8 0)

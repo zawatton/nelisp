@@ -7164,7 +7164,7 @@ it shares with cons and symbol blocks.")
       ;; offenders in `nl_oor_diag' for a bad word, else 0.
       (defun nl_dump_verify_word (waddr lim)
         (let* ((w (heap-read-u64 waddr 0)))
-          (if (= (logand w 1) 1) 0
+          (if (vw-is immediate w) 0
             (let* ((tg (- w (vw-bits w))))
               (if (< tg 4096) 0
                 (if (< tg lim) 0
@@ -8265,12 +8265,12 @@ it shares with cons and symbol blocks.")
     (defun nl_cons_car_word (arg)
       (if ,(nelisp-value-layout-word-test :cons 'arg)
           (heap-read-u64 ,(nelisp-value-layout-word-address :cons 'arg) 0)
-        (if (= (logand arg 1) 1) 0
+        (if (vw-is immediate arg) 0
           (if (= (heap-sexp-tag-word arg) 7) (heap-read-u64 (heap-sexp-payload arg) 0) 0))))
     (defun nl_cons_cdr_word (arg)
       (if ,(nelisp-value-layout-word-test :cons 'arg)
           (heap-read-u64 ,(nelisp-value-layout-word-address :cons 'arg) 8)
-        (if (= (logand arg 1) 1) 0
+        (if (vw-is immediate arg) 0
           (if (= (heap-sexp-tag-word arg) 7) (heap-read-u64 (heap-sexp-payload arg) 8) 0))))
     ;; Doc 215 word-transport helpers used by tools/ai/box-apply.py.
     ;; (ptr-read-u64 VIEW 0) of a materialised view: the full tag word.
@@ -8279,7 +8279,7 @@ it shares with cons and symbol blocks.")
     ;; value, 0 for nil and t, else the box's payload word.
     (defun nl_word_payload (w)
       (if (vw-is immediate w)
-          (if (vw-is fixnum w) (sar w 2) 0)
+          (if (vw-is fixnum w) (vw-fixnum-sar w) 0)
         (if (vw-is string w)
             (let* ((header (vw-addr string w)))
               (if (< (heap-read-u64 header 8) 0) header
@@ -8532,7 +8532,7 @@ it shares with cons and symbol blocks.")
                             (if (= (logand (sar h 8) 3) 3) (logand (sar h 16) 3) 0))
                         (if (< (sar (heap-read-u64 (nl_word_payload w) 0) 8) 9) 0
                           (let* ((d (nl_record_slot_word w 7)))
-                            (if (vw-is fixnum d) (sar d 2) 0))))
+                            (if (vw-is fixnum d) (vw-fixnum-sar d) 0))))
                     0))
              (v (if (or (= fwd 0) (= fwd 3)) val
                   (if (if (vw-is view val)
@@ -8610,16 +8610,16 @@ it shares with cons and symbol blocks.")
                            ;; (trapped_write 2, set by add-variable-watcher); a NOWRITE
                            ;; constant (1) keeps its field.
                            (seq (nl_so_flags_set b 16384
-                                                 (if (= (logand (if (vw-is fixnum v) (sar v 2) 0) 64) 0)
+                                                 (if (= (logand (if (vw-is fixnum v) (vw-fixnum-sar v) 0) 64) 0)
                                                      0 16384))
                                 (if (= (logand (sar (heap-read-u64 b 0) 10) 3) 1) 0
                                   (nl_so_flags_set b 3072
-                                                   (if (= (logand (if (vw-is fixnum v) (sar v 2) 0) 128) 0)
+                                                   (if (= (logand (if (vw-is fixnum v) (vw-fixnum-sar v) 0) 128) 0)
                                                        0 2048))))
                          (if (= k 7)
                              (if (vw-is fixnum v)
                                  (nl_so_flags_set b 197376
-                                                  (+ 768 (* (logand (sar v 2) 3) 65536)))
+                                                  (+ 768 (* (logand (vw-fixnum-sar v) 3) 65536)))
                                (if (= r 3) (nl_so_flags_set b 197376 0) 0))
                            (extern-call nl_val_clone_into v (+ b 8))))))))
                1)))))))
@@ -8980,7 +8980,7 @@ it shares with cons and symbol blocks.")
     ;; a pointer WORD passes through, an immediate gets a fresh view.
     (defun nl_ent_ptr (w k)
       (let ((word (nl_ent_w w k)))
-        (if (= (logand word 1) 0) word
+        (if (vw-is heap word) word
           (extern-call nl_val_load word (alloc-bytes (vw-slot) 8)))))
     ;; The fixed-size record's former capacity field retains its type WORD.
     ;; Public slot indexes and the inline type view stay unchanged.
@@ -8997,7 +8997,7 @@ it shares with cons and symbol blocks.")
                                    (nl_record_slot_word value i))
                     (setq i (+ i 1))))
              (ptr-write-u64 box 0 (+ (* n 256) kind)) (vw-ref vectorlike box))))
-    (defun nl_word_int (w) (sar w 2))
+    (defun nl_word_int (w) (vw-fixnum-sar w))
     ;; Doc 215 builtin word ABI adapters.  A WORD is never 0, so 0 carries
     ;; "failed, signal stashed"; 2 (never a WORD either) is reserved for
     ;; "not handled" (nl_apply_special_w).
@@ -11005,7 +11005,7 @@ that are no slots (rbx and its padding)."
                  (if (< (heap-read-u64 strings 112) pin-low)
                      (setq pin-low (heap-read-u64 strings 112)) 0)
                  (ptr-write-u64 (heap-read-u64 ctx 0)
-                                (- (heap-read-u64 ctx 8) 16) (shl pin-low 2))))
+                                (- (heap-read-u64 ctx 8) 16) (vw-fixnum-scale-shl pin-low))))
               (ptr-write-u64 ctx 32 0)
               (ptr-write-u64 ctx 16 ok)
               ok))))))
@@ -11335,7 +11335,7 @@ that are no slots (rbx and its padding)."
     (defun nl_gc_mark_pool_slots (base i cap)
       (let ((k i))
         (while (< k cap)
-          (seq (let ((slot (+ base (* k 32))))
+          (seq (let ((slot (+ base (* k (vw-slot)))))
                  (if (= (heap-read-u64 slot 24) 215)
                      (nl_gc_mark_word (heap-read-u64 slot 0))
                    (nl_gc_mark_slot slot)))
@@ -11392,7 +11392,7 @@ that are no slots (rbx and its padding)."
     ;; Every rejected cons keeps the normal precise tracing path.
     (defun nl_gc_weak_table_mode (box)
       (let* ((meta (ptr-read-u64 box 0)))
-        (if (or (< meta 4096) (= (logand meta 1) 1)) 0
+        (if (or (< meta 4096) (vw-is immediate meta)) 0
           (if (= (nl_val_tag meta) 8)
               (if (< (nl_vector_length meta) 11) 0
                 (nl_gc_weak_table_mode_meta meta))
@@ -11400,9 +11400,9 @@ that are no slots (rbx and its padding)."
     ;; Full marker/name access still accepts direct WORDs and legacy views.
     (defun nl_gc_weak_table_mode_meta (meta)
       (let ((weak (ptr-read-u64 (nl_gc_weak_meta_slot meta 4) 0)))
-        (if (or (< weak 4096) (= (logand weak 1) 1)) 0
+        (if (or (< weak 4096) (vw-is immediate weak)) 0
           (let ((marker (ptr-read-u64 (nl_gc_weak_meta_slot meta 0) 0)))
-            (if (or (< marker 4096) (= (logand marker 1) 1)) 0
+            (if (or (< marker 4096) (vw-is immediate marker)) 0
               (if
                   (and (= (nl_val_tag marker) 4)
                        (= (heap-sexp-length marker) 10))
@@ -11656,7 +11656,7 @@ that are no slots (rbx and its padding)."
                   (ptr-write-u64 pairs (* i 16) (vw-nil))
                   (ptr-write-u64 (+ pairs 8) (* i 16) (vw-nil))
                   (ptr-write-u64 hash (* i 8) -3)
-                  (ptr-write-u64 m 16 (- (heap-read-u64 m 16) 4)))))
+                  (ptr-write-u64 m 16 (- (heap-read-u64 m 16) (vw-fixnum-delta 1))))))
            (setq j (- j 1))) 0)))
     (defun nl_gc_weak_visit (box remove work)
       ;; GNU sweep_weak_table holds raw vector data pointers throughout its
@@ -11672,10 +11672,10 @@ that are no slots (rbx and its padding)."
              (n (if (> (heap-read-u64 m 16) 1) (vector-len index) 0)) (bucket 0) (changed 0))
         (seq
          (while (< bucket n)
-           (let ((i (sar (heap-read-u64 index_data (* bucket 8)) 2)) (prev -1))
+           (let ((i (vw-fixnum-sar (heap-read-u64 index_data (* bucket 8)))) (prev -1))
              (while (< -1 i)
                (let* ((next_word (heap-read-u64 next_data (* i 8)))
-                      (after (sar next_word 2))
+                      (after (vw-fixnum-sar next_word))
                       (key (heap-read-u64 pairs_data (* i 16)))
                       (value (heap-read-u64 (+ pairs_data 8) (* i 16)))
                       (key_live (if (= mode 2) 0 (nl_gc_weak_survives key)))
@@ -11706,7 +11706,7 @@ that are no slots (rbx and its padding)."
                        (ptr-write-u64 pairs_data (* i 16) (vw-nil))
                        (ptr-write-u64 (+ pairs_data 8) (* i 16) (vw-nil))
                        (ptr-write-u64 hash_data (* i 8) -3)
-                       (ptr-write-u64 m 16 (- (heap-read-u64 m 16) 4)))))
+                       (ptr-write-u64 m 16 (- (heap-read-u64 m 16) (vw-fixnum-delta 1))))))
                   (setq i after)))))
            (setq bucket (+ bucket 1))) changed)))
 
@@ -11719,12 +11719,12 @@ that are no slots (rbx and its padding)."
             (while (> box 0)
               (seq
                (if (= (nl_gc_weak_visit box 0 0) 1) (setq changed 1) 0)
-               (setq box (sar (ptr-read-u64
-                              (nl_gc_weak_meta_slot (ptr-read-u64 box 0) 10) 0) 2))))))
+               (setq box (vw-fixnum-sar (ptr-read-u64
+                              (nl_gc_weak_meta_slot (ptr-read-u64 box 0) 10) 0)))))))
          (setq box (ptr-read-u64 (data-addr nl_gc_weak_head) 0))
          (while (> box 0)
            (let* ((meta (ptr-read-u64 box 0))
-                  (next (sar (ptr-read-u64 (nl_gc_weak_meta_slot meta 10) 0) 2)))
+                  (next (vw-fixnum-sar (ptr-read-u64 (nl_gc_weak_meta_slot meta 10) 0))))
              (seq (nl_gc_weak_visit box 1 0)
                   (ptr-write-u64 (nl_gc_weak_meta_slot meta 10) 0 1)
                   (setq box next))))
@@ -11751,7 +11751,7 @@ that are no slots (rbx and its padding)."
                      (if (= (logand (heap-read-u64 link 0) 2) 0)
                          (seq (ptr-write-u64 link 0 (logior (heap-read-u64 link 0) 2))
                               (if (= (nl_gc_weak_visit box 0 work) 1) (setq changed 1) 0)) 0)
-                     (setq box (sar (heap-read-u64 link 0) 2)))))
+                     (setq box (vw-fixnum-sar (heap-read-u64 link 0))))))
                 (if (= (heap-read-u64 work 24) -1) 0
                   (if (= (nl_gc_weak_pending_scan work 0) 1) (setq changed 1) 0))
                 ;; Marking an endpoint can discover another weak table,
@@ -11773,7 +11773,7 @@ that are no slots (rbx and its padding)."
                 (setq box (heap-read-u64 (data-addr nl_gc_weak_head) 0))
                 (while (> box 0)
                   (let* ((link (nl_gc_weak_meta_slot (heap-read-u64 box 0) 10))
-                         (next (sar (heap-read-u64 link 0) 2)))
+                         (next (vw-fixnum-sar (heap-read-u64 link 0))))
                     (seq (ptr-write-u64 link 0 1) (setq box next))))
                 (ptr-write-u64 (data-addr nl_gc_weak_head) 0 0)))
              (if (= (heap-read-u64 work 0) 0) 0
@@ -12709,7 +12709,7 @@ that are no slots (rbx and its padding)."
              (word (nl_ent_w (heap-read-u64 p 0) 0))
              (pct (nl_ent_w (heap-read-u64 p 8) 0))
              (floor (if (vw-is fixnum word)
-                        (let ((n (sar word 2))) (if (< n 80000) 80000 n))
+                        (let ((n (vw-fixnum-sar word))) (if (< n 80000) 80000 n))
                       (if (= (nl_val_tag word) 13)
                           (if (= (nl_big_sign word) 0) 4611686018427387903 80000)
                         800000)))
@@ -12922,7 +12922,7 @@ that are no slots (rbx and its padding)."
        (let* ((gobj (heap-read-u64 (data-addr nl_gc_done_cell) 0)))
          (if (= gobj 0) 0
            (let* ((gcell (+ (vw-addr vectorlike gobj) 16)) (gw (heap-read-u64 gcell 0)))
-             (if (vw-is fixnum gw) (ptr-write-u64 gcell 0 (+ gw 4)) 0))))
+             (if (vw-is fixnum gw) (ptr-write-u64 gcell 0 (+ gw (vw-fixnum-delta 1))) 0))))
        (nl_gc_debt_rearm_for (heap-read-u64 (data-addr nl_gc_stats) 16))
        (nl_gc_time_finish)))
     ;; 1 when the debt trigger is armed and the debt has reached it.
@@ -13569,7 +13569,7 @@ that are no slots (rbx and its padding)."
                                           (- (heap-read-u64 index 8) 16))))
                   0)
                 0
-              (nl_gc_pin_int_addr (sar w 2)))
+              (nl_gc_pin_int_addr (vw-fixnum-sar w)))
           0)))
     (defun nl_gc_pin_int_addr (v)
       (if (< v 65536) 0
@@ -13578,8 +13578,8 @@ that are no slots (rbx and its padding)."
         ;; execute gcmark2's sweep notification below.
         (if (if (= (heap-read-u64 (data-addr nl_gc_start_index) 16) 1)
                 (let* ((index (data-addr nl_gc_start_index)))
-                  (< v (sar (heap-read-u64 (heap-read-u64 index 0)
-                                           (- (heap-read-u64 index 8) 16)) 2)))
+                  (< v (vw-fixnum-sar (heap-read-u64 (heap-read-u64 index 0)
+                                           (- (heap-read-u64 index 8) 16)))))
               0)
             0
         (if (= (nl_gc_conserv_string_area v) 1) 0
@@ -14775,7 +14775,7 @@ that are no slots (rbx and its padding)."
       (let* ((old (heap-read-u64 addr 0))
              (tag (vw-bits old))
              (base (- old tag))
-             (new (if (= (logand old 1) 1) 0 (nl_compact_fwd base))))
+             (new (if (vw-is immediate old) 0 (nl_compact_fwd base))))
         (seq (if (= new 0) 0 (ptr-write-u64 addr 0 (+ new tag))) old)))
     (defun nl_compact_rw_word (word)
       (if (vw-is immediate word) 0
@@ -14825,7 +14825,7 @@ that are no slots (rbx and its padding)."
     ;; it put (it only flips mark1->3) while its children get forwarded.
     (defun nl_compact_rw_pool_slots (base i cap)
       (if (< i cap)
-          (seq (let ((slot (+ base (* i 32))))
+          (seq (let ((slot (+ base (* i (vw-slot)))))
                  (if (= (heap-read-u64 slot 24) 215)
                      (nl_compact_rw_word (nl_compact_rw_word_edge slot))
                    (nl_compact_rw_slot slot)))
@@ -15962,7 +15962,7 @@ argument (reachability + in-arena bounds checks).")
           ;; Legacy view callers keep a view result throughout.  In particular,
           ;; evaluating a nil/int view must not decode it just to box it again.
           (if (and (= (heap-read-u64 (+ env 96) 0) 0)
-                   (= (sar (nl_record_slot_word (+ env 32) 1) 2) 0))
+                   (= (vw-fixnum-sar (nl_record_slot_word (+ env 32) 1)) 0))
               (seq (nelisp_frame_scope_push (+ env 32))
                    (nelisp_eval_call_root_done
                     (nelisp_eval_call_inner form_ptr env out) env))
@@ -15998,7 +15998,7 @@ argument (reachability + in-arena bounds checks).")
           ;; Active recursive evaluations already have their root.  Avoid
           ;; decoding the frame record on every argument/body evaluation.
           (if (and (= (heap-read-u64 (+ env 96) 0) 0)
-                   (= (sar (nl_record_slot_word (+ env 32) 1) 2) 0))
+                   (= (vw-fixnum-sar (nl_record_slot_word (+ env 32) 1)) 0))
               (seq (nelisp_frame_scope_push (+ env 32))
                    (nelisp_eval_call_root_done
                     (nelisp_eval_call_inner_w form_ptr env 0) env))
@@ -17698,7 +17698,7 @@ list groups retain the original leaves/default exactly."
                     (let* ((tg (sexp-tag w))) (if (= tg 2) 1 (if (= tg 3) 1 0)))
                   (if (vw-is fixnum w) 1 0))
                 (let* ((d (nl_cons_cdr_word args)))
-                  (if (= (logand d 1) 1) 0 (wf_first_non_number d)))
+                  (if (vw-is immediate d) 0 (wf_first_non_number d)))
               ;; Only the error path needs a view of the offending value.
               (wf_word_view w)))
         0))
@@ -17721,7 +17721,7 @@ list groups retain the original leaves/default exactly."
                     (let* ((tg (sexp-tag w))) (if (= tg 2) 1 (if (= tg 3) 1 (if (= tg 13) 1 0))))
                   (if (vw-is fixnum w) 1 0))
                 (let* ((d (nl_cons_cdr_word args)))
-                  (if (= (logand d 1) 1) 0 (wf_first_non_number_or_bignum d)))
+                  (if (vw-is immediate d) 0 (wf_first_non_number_or_bignum d)))
               ;; The offending value's WORD: its only consumer conses it.
               w))
         0))
@@ -17741,9 +17741,9 @@ list groups retain the original leaves/default exactly."
     (defun wf_numeric_has_marker (args)
       (if (= (sexp-tag args) 7)
           (let* ((a (nl_cons_car_word args)))
-            (if (if (= (logand a 1) 1) 0 (wf_numeric_marker_p a)) 1
+            (if (if (vw-is immediate a) 0 (wf_numeric_marker_p a)) 1
               (let* ((d (nl_cons_cdr_word args)))
-                (if (= (logand d 1) 1) 0 (wf_numeric_has_marker d)))))
+                (if (vw-is immediate d) 0 (wf_numeric_has_marker d)))))
         0))
     ;; GNU data.c arith_driver / Fplus test FIXNUMP on every argument before
     ;; any float, marker or bignum handling.  1 when ARGS is a non-empty list
@@ -17752,7 +17752,7 @@ list groups retain the original leaves/default exactly."
       (if (= (sexp-tag args) 7)
           (if (vw-is fixnum (nl_cons_car_word args))
               (let* ((d (nl_cons_cdr_word args)))
-                (if (= (logand d 1) 1) 1 (wf_fixnum_args_p d)))
+                (if (vw-is immediate d) 1 (wf_fixnum_args_p d)))
             0)
         0))
     (defun wf_numeric_detached_marker ()
@@ -17812,7 +17812,7 @@ list groups retain the original leaves/default exactly."
          1)))
     ;; Doc 215 builtin word ABI: wf_numeric_marker_value_w returns the result WORD (0 = signal stashed); wf_numeric_marker_value keeps the (rc, OUT) ABI.
     (defun wf_numeric_marker_value_w (word _pad check)
-  (if (and (= (logand word 1) 0) (= (wf_numeric_marker_p word) 1))
+  (if (and (vw-is heap word) (= (wf_numeric_marker_p word) 1))
       (if (= (nl_val_tag (nl_record_slot_word word 0)) 0)
           (nl_abi_fail (wf_numeric_detached_marker) 0)
         (nl_record_slot_word word 1))
@@ -18120,7 +18120,7 @@ list groups retain the original leaves/default exactly."
       (if (vw-is fixnum a) (if (vw-is fixnum b) 1 0) 0))
     (defun wf_cdr_has_more (args)
       (let* ((word (heap-read-u64 (nl_word_payload args) 8)))
-        (if (= (logand word 1) 0)
+        (if (vw-is heap word)
             (if (= (sexp-tag word) 7) 1 0)
           0)))
     ;; Doc 158: CHAINED (variadic) numeric comparison.  `<'/`<='/`>'/`>='/`='
@@ -18210,7 +18210,7 @@ list groups retain the original leaves/default exactly."
              (ptr-write-u64 dst_ptr 24 (heap-read-u64 src 24)) 0))))
     ;; Doc 215 builtin word ABI: wf_write_int_w returns the result WORD (0 = signal stashed); wf_write_int keeps the (rc, OUT) ABI.
     (defun wf_write_int_w (_pad v)
-      (if (if (< v -2305843009213693952) 1 (if (> v 2305843009213693951) 1 0))
+      (if (if (< v (vw-fixnum-min)) 1 (if (> v (vw-fixnum-max)) 1 0))
           (let* ((s (alloc-bytes (vw-slot) 8)))
             (seq (ptr-write-u64 s 0 2) (ptr-write-u64 s 8 v)
                  (ptr-write-u64 s 16 0) (ptr-write-u64 s 24 0) s))
@@ -18220,7 +18220,7 @@ list groups retain the original leaves/default exactly."
     ;; Keep raw compatibility writers unchanged; arithmetic boundaries
     ;; needing a canonical Lisp integer use the existing bignum finish.
     (defun wf_write_integer_w (_pad v)
-      (if (or (< v -2305843009213693952) (> v 2305843009213693951))
+      (if (or (< v (vw-fixnum-min)) (> v (vw-fixnum-max)))
           (let* ((limbs (alloc-bytes 8 4))
                  (sign (nl_bignum_int_limbs v limbs))
                  (count (nl_bignum_canon_count limbs 2)))
@@ -18335,7 +18335,7 @@ list groups retain the original leaves/default exactly."
     ;; Doc 215 builtin word ABI: the expanded WORD (a fresh cons box, or the
     ;; atom's own word).  The old names keep the (rc, OUT) ABI as adapters.
     (defun bf_expand_word_w (w _pad)
-      (if (= (logand w 1) 1) w
+      (if (vw-is immediate w) w
         (bf_expand_slot_w w 0)))
     (defun bf_expand_words_list_w (dp i len _pad)
       (if (if (< i len) 0 1)
@@ -18724,9 +18724,9 @@ list groups retain the original leaves/default exactly."
     ;; address range -- the case the scan envelope used to skip.
     (defun nl_conserv_selftest_hold (c _pad)
       (seq (nl_gc_collect_from_recorded_roots 0)
-           (if (= (heap-read-u64 (vw-addr cons c) 0) 173) 1 0)))
+           (if (= (heap-read-u64 (vw-addr cons c) 0) (vw-fixnum-literal 43)) 1 0)))
     (defun nl_conserv_selftest_w (_pad)
-      (let* ((c (nelisp_cons_construct_w 173 (vw-nil) 0))
+      (let* ((c (nelisp_cons_construct_w (vw-fixnum-literal 43) (vw-nil) 0))
              (g (logand c -524288))
              (chunk (heap-read-u64 268436160 0)) (lo 0) (hi 0) (s 0) (e 0))
         (seq
@@ -18738,7 +18738,7 @@ list groups retain the original leaves/default exactly."
                 (setq chunk (heap-read-u64 chunk 48))))
          (nelisp_cons_construct_w
           (vw-fixnum (nl_conserv_selftest_hold c 0))
-          (nelisp_cons_construct_w (if (if (< g lo) 1 (>= g hi)) 5 1) (vw-nil) 0)
+          (nelisp_cons_construct_w (if (if (< g lo) 1 (>= g hi)) (vw-fixnum-literal 1) 1) (vw-nil) 0)
           0))))
     ;; (nelisp--debug-switch 44): (LIVE FREE BLOCKS ALLOCATED) float cells, as 42
     ;; answers for symbols; (nelisp--debug-switch 45): Doc 223 float blocks and the
@@ -18897,7 +18897,7 @@ list groups retain the original leaves/default exactly."
                     (setq i (+ i 1))))
              (ptr-write-u64 h 16 (vw-fixnum n))
              (ptr-write-u64 h 24 (vw-ref vectorlike b))
-             (ptr-write-u64 h 32 5)
+             (ptr-write-u64 h 32 (vw-fixnum-literal 1))
              (ptr-write-u64 h 40 (vw-ref vectorlike c))
              (ptr-write-u64 r 16 (vw-ref vectorlike h))
              (nl_symcells_set (if (= hide 1) (+ r 7) (vw-ref vectorlike r)))
@@ -18968,7 +18968,7 @@ list groups retain the original leaves/default exactly."
                  (r (nl_symcells_selftest_check 0)))
             (seq (nl_symcells_attach ctx)
                  (if (vw-is fixnum d)
-                     (if (> (sar d 2) 0) (vw-fixnum r) (vw-fixnum -101))
+                     (if (> (vw-fixnum-sar d) 0) (vw-fixnum r) (vw-fixnum -101))
                    (vw-fixnum -101)))))))
     (defun nl_symcells_selftest_w (args)
       ;; (nelisp--debug-switch 60): `nl_symcells_get', nil when 0;
@@ -20094,10 +20094,10 @@ list groups retain the original leaves/default exactly."
     ;; A fixnum element is read from its WORD; only a boxed one gets a view.
     ;; Doc 215 builtin word ABI: wf_sum_w returns the result WORD (0 = signal stashed); wf_sum keeps the (rc, OUT) ABI.
     (defun wf_sum_w (list_ptr acc _pad)
-      (if (= (logand list_ptr 1) 1) (wf_write_int_w 0 acc)
+      (if (vw-is immediate list_ptr) (wf_write_int_w 0 acc)
       (if (= (heap-sexp-tag-word list_ptr) 7)
         (if (vw-is fixnum (nl_cons_car_word list_ptr))
-          (wf_sum_fix_w list_ptr acc (sar (nl_cons_car_word list_ptr) 2) 0)
+          (wf_sum_fix_w list_ptr acc (vw-fixnum-sar (nl_cons_car_word list_ptr)) 0)
           (let* ((car_ptr (nl_cons_car_ptr list_ptr)))
             (if (= (sexp-tag car_ptr) 13)
                 (let* ((abuf (alloc-bytes 8 4)) (asign (nl_bignum_int_limbs acc abuf))
@@ -20114,8 +20114,8 @@ list groups retain the original leaves/default exactly."
       (nl_abi_word_to_rc (wf_sum_w list_ptr acc 0) out))
     ;; Doc 215 builtin word ABI: wf_sum_fix_w returns the result WORD (0 = signal stashed).
     (defun wf_sum_fix_w (list_ptr acc v _pad)
-                (if (or (and (> v 0) (> acc (- 2305843009213693951 v)))
-                        (and (< v 0) (< acc (- -2305843009213693952 v))))
+                (if (or (and (> v 0) (> acc (- (vw-fixnum-max) v)))
+                        (and (< v 0) (< acc (- (vw-fixnum-min) v))))
                     (let* ((abuf (alloc-bytes 8 4)) (asign (nl_bignum_int_limbs acc abuf))
                            (acount (nl_bignum_canon_count abuf 2))
                            (ebuf (alloc-bytes 8 4)) (esign (nl_bignum_int_limbs v ebuf))
@@ -20183,8 +20183,8 @@ list groups retain the original leaves/default exactly."
                              (and (or (or (>= v 1073741824) (<= v -1073741824))
                                       (or (>= acc 1073741824) (<= acc -1073741824)))
                                   (/= (/ prod acc) v)))
-                        (> prod 2305843009213693951)
-                        (< prod -2305843009213693952))
+                        (> prod (vw-fixnum-max))
+                        (< prod (vw-fixnum-min)))
                     (let* ((abuf (alloc-bytes 8 4)) (asign (nl_bignum_int_limbs acc abuf))
                            (acount (nl_bignum_canon_count abuf 2))
                            (ebuf (alloc-bytes 8 4)) (esign (nl_bignum_int_limbs v ebuf))
@@ -20271,8 +20271,8 @@ list groups retain the original leaves/default exactly."
                        (rcount (nl_bignum_sub_raw asign abuf acount e_sign e_ptr e_count rbuf sign_slot)))
                   (wf_subtail_big_w (nl_cons_cdr_ptr list_ptr) (heap-read-u64 sign_slot 0) rbuf rcount 0))
               (let* ((v (heap-read-u64 car_ptr 8)))
-                (if (or (and (< v 0) (> acc (+ 2305843009213693951 v)))
-                        (and (> v 0) (< acc (+ -2305843009213693952 v))))
+                (if (or (and (< v 0) (> acc (+ (vw-fixnum-max) v)))
+                        (and (> v 0) (< acc (+ (vw-fixnum-min) v))))
                     (let* ((abuf (alloc-bytes 8 4)) (asign (nl_bignum_int_limbs acc abuf))
                            (acount (nl_bignum_canon_count abuf 2))
                            (ebuf (alloc-bytes 8 4)) (esign (nl_bignum_int_limbs v ebuf))
@@ -20336,6 +20336,7 @@ list groups retain the original leaves/default exactly."
                 ;; return 5, breaking every `(ash v (- (* i 8)))' byte-extraction.
                 (if (= (heap-sexp-tag-word rest) 7)
                     (wf_subtail_w rest first 0)
+                  ;; This is the Lisp integer bound, not the immediate payload bound.
                   (if (or (and (< first 0) (> 0 (+ 2305843009213693951 first)))
                           (and (> first 0) (< 0 (+ -2305843009213693952 first))))
                       (let* ((rbuf (alloc-bytes 8 4)))
@@ -21034,7 +21035,7 @@ list groups retain the original leaves/default exactly."
     ;; Slot address of a live handle whose generation matches, else 0.
     (defun nl_region_slot_addr (hw)
       (if (vw-is fixnum hw)
-          (let* ((h (sar hw 2)))
+          (let* ((h (vw-fixnum-sar hw)))
             (if (< h 0) 0
               (let* ((st (+ (data-addr nl_region_table) (* (logand h 63) 32))))
                 (if (= (heap-read-u64 st 24) 1)
@@ -21049,7 +21050,7 @@ list groups retain the original leaves/default exactly."
     (defun nl_region_open_w (bw)
       (if (vw-isnt fixnum bw)
           (nl_abi_fail (bf_wrong_type_fixnump bw) 0)
-        (let* ((n (sar bw 2)) (tb (data-addr nl_region_table))
+        (let* ((n (vw-fixnum-sar bw)) (tb (data-addr nl_region_table))
                (live (heap-read-u64 tb 2056)))
           ;; The 256 MiB budget is 2^28 = 0x10000000, which the DSL linker
           ;; relocates as an arena address (literals >= 0x10000000 are heap
@@ -21104,7 +21105,7 @@ list groups retain the original leaves/default exactly."
     (defun nl_region_index (hw _st iw lim)
       (if (vw-isnt fixnum iw)
           (seq (bf_wrong_type_fixnump iw) -1)
-        (let* ((i (sar iw 2)))
+        (let* ((i (vw-fixnum-sar iw)))
           (if (< i 0) (seq (bf_args_out_of_range hw iw) -1)
             (if (>= i lim) (seq (bf_args_out_of_range hw iw) -1)
               i)))))
@@ -21120,7 +21121,7 @@ list groups retain the original leaves/default exactly."
           (let* ((i (nl_region_index hw st iw (heap-read-u64 st 8))))
             (if (< i 0) (nl_abi_fail 0 0)
               (if (vw-isnt fixnum vw) (nl_abi_fail (bf_wrong_type_fixnump vw) 0)
-                (let* ((v (sar vw 2)))
+                (let* ((v (vw-fixnum-sar vw)))
                   (if (or (< v 0) (> v 255)) (nl_abi_fail (bf_args_out_of_range hw vw) 0)
                     (seq (ptr-write-u8 (+ (heap-read-u64 st 0) i) 0 v) vw)))))))))
     (defun nl_region_i64_ref_w (hw iw)
@@ -21135,7 +21136,7 @@ list groups retain the original leaves/default exactly."
           (let* ((i (nl_region_index hw st iw (sar (heap-read-u64 st 8) 3))))
             (if (< i 0) (nl_abi_fail 0 0)
               (if (vw-isnt fixnum vw) (nl_abi_fail (bf_wrong_type_fixnump vw) 0)
-                (seq (ptr-write-u64 (heap-read-u64 st 0) (* i 8) (sar vw 2)) vw)))))))
+                (seq (ptr-write-u64 (heap-read-u64 st 0) (* i 8) (vw-fixnum-sar vw)) vw)))))))
     ;; (OPEN-COUNT LIVE-BYTES PEAK-BYTES): the one region primitive that allocates.
     ;; Doc 238 B0: `nelisp--function-epoch', the read-only global function epoch.
     (defun nl_function_epoch_w (_pad)
@@ -21179,7 +21180,7 @@ list groups retain the original leaves/default exactly."
         0))
     (defun wf_ft_int_at (list_ptr n)
       (let* ((p (wf_ft_nth list_ptr n)))
-        (if (= p 0) 0 (if (vw-is fixnum p) (sar p 2) (heap-read-u64 p 8)))))
+        (if (= p 0) 0 (if (vw-is fixnum p) (vw-fixnum-sar p) (heap-read-u64 p 8)))))
     (defun wf_ft_ints_ok (list_ptr n)
       (if (= n 0)
           1
@@ -21223,9 +21224,9 @@ list groups retain the original leaves/default exactly."
                     (let* ((a (nl_cons_car_word p)))
                       (if (vw-is fixnum a)
                           (if (vw-is fixnum d)
-                              (if (> (sar d 2) 0)
-                                  (if (< (sar a 2) 9007199254740992)
-                                      (if (> (sar a 2) -9007199254740992) 1 0) 0) 0) 0) 0))))
+                              (if (> (vw-fixnum-sar d) 0)
+                                  (if (< (vw-fixnum-sar a) 9007199254740992)
+                                      (if (> (vw-fixnum-sar a) -9007199254740992) 1 0) 0) 0) 0) 0))))
               0)))))
     ;; 0 = wrote OUT, 1 = P is not a time specification.  The CALLER raises
     ;; the signal: the message string needs `nl_alloc_str'/`bf_error', which
@@ -21249,9 +21250,9 @@ list groups retain the original leaves/default exactly."
                     (let* ((a (nl_cons_car_word p)))
                       (if (= (nl_val_tag a) 2)
                           (if (= (nl_val_tag d) 2)
-                              (if (> (if (= (logand d 1) 0) (heap-sexp-payload d) (sar d 2)) 0)
-                                  (wf_ft_write_w (wf_ft_div_bits (if (= (logand a 1) 0) (heap-sexp-payload a) (sar a 2))
-                                                                 (if (= (logand d 1) 0) (heap-sexp-payload d) (sar d 2))
+                              (if (> (if (vw-is heap d) (heap-sexp-payload d) (vw-fixnum-sar d)) 0)
+                                  (wf_ft_write_w (wf_ft_div_bits (if (vw-is heap a) (heap-sexp-payload a) (vw-fixnum-sar a))
+                                                                 (if (vw-is heap d) (heap-sexp-payload d) (vw-fixnum-sar d))
                                                                  sc) 0 sc)
                                 (nl_abi_fail 1 0))
                             (nl_abi_fail 1 0))
@@ -21364,7 +21365,7 @@ list groups retain the original leaves/default exactly."
     ;; wf_word_int: the payload of an Int (fixnum WORD or Int box), or the
     ;; raw payload word of a boxed number such as a float.
     (defun wf_word_int (w)
-      (if (= (logand w 1) 1) (sar w 2) (heap-read-u64 w 8)))
+      (if (vw-is immediate w) (vw-fixnum-sar w) (heap-read-u64 w 8)))
     ;; wf_word_view transports pointer WORDs unchanged, including canonical
     ;; tagged pointers.  Only an immediate is materialised as a 32-byte
     ;; compatibility view.  Consumers must use semantic tag/payload accessors.
@@ -22479,7 +22480,7 @@ list groups retain the original leaves/default exactly."
     (defun nl_fa_pool_slots (base i cap ds span dest cin cout dir)
       (let* ((k i))
         (while (< k cap)
-          (nl_seq2 (nl_fa_slot (+ base (* k 32)) ds span dest cin cout dir)
+          (nl_seq2 (nl_fa_slot (+ base (* k (vw-slot))) ds span dest cin cout dir)
                    (setq k (+ k 1))))
         0))
     (defun nl_fa_pool (base cap ds span dest cin cout dir)
@@ -23212,7 +23213,7 @@ eval applyfn.")
     ;; else recurses with a smaller bound, so a cyclic key terminates (a miss).
     (defun wf_key_eq_slot (x y depth)
       (if (= x y) 1
-        (if (and (= (logand x 1) 1) (= (logand y 1) 1)) 0
+        (if (and (vw-is immediate x) (vw-is immediate y)) 0
           (if (<= depth 1) 0
             (if (= (bf_eq2 x y) 1) 1 (wf_key_eq_depth x y (- depth 1)))))))
     (defun wf_key_eq_vec (a b depth)
@@ -23602,7 +23603,7 @@ eval applyfn.")
                      (let* ((fmeta (if (vw-is vectorlike table_ptr) (ptr-read-u64 (vw-addr vectorlike table_ptr) 8) 0)))
                        (if (vw-is vectorlike fmeta)
                            (if (>= (sar (ptr-read-u64 (vw-addr vectorlike fmeta) 0) 8) 15)
-                               (let* ((fc (sar (ptr-read-u64 (vw-addr vectorlike fmeta) 48) 2)))
+                               (let* ((fc (vw-fixnum-sar (ptr-read-u64 (vw-addr vectorlike fmeta) 48))))
                                  (if (and (<= fc -101) (>= fc -103)) (- 0 (+ fc 101)) -1))
                              -1)
                          -1))
@@ -23876,7 +23877,7 @@ eval applyfn.")
     ;; address of the view. Inline floats have value bits rather than an
     ;; independently boxed identity; preserve that representation contract.
     (defun nl_ht_identity_key_hash (key_ptr mode)
-      (if (and (= mode 2) (/= (logand key_ptr 1) 1) (= (heap-sexp-tag-word key_ptr) 13))
+      (if (and (= mode 2) (vw-isnt immediate key_ptr) (= (heap-sexp-tag-word key_ptr) 13))
           (nl_ht_key_hash key_ptr 8)
         (bf_identity_hash key_ptr)))
     (defun nl_ht_write_marker_sym_w (_pad)
@@ -23937,7 +23938,7 @@ eval applyfn.")
     (defun nl_ht_marker_word (meta i) (nl_vector_slot_word meta i))
     (defun nl_ht_marker_word_set (meta i w)
       (seq (ptr-write-u64 (+ (nl_word_payload meta) 8) (* i 8) w) 0))
-    (defun nl_ht_int (vec i) (sar (nl_vector_slot_word vec i) 2))
+    (defun nl_ht_int (vec i) (vw-fixnum-sar (nl_vector_slot_word vec i)))
     (defun nl_ht_set_int (vec i n) (nl_ht_marker_word_set vec i (vw-fixnum n)))
     (defun nl_ht_index_size (n)
       (let ((size 1)) (seq (while (<= size n) (setq size (* size 2))) size)))
@@ -23974,7 +23975,7 @@ eval applyfn.")
               (if (< hw 0) 0
                 (let* ((h (if (= recompute 1)
                               (nl_ht_hash (nl_vector_slot_word pairs (* i 2)) mode)
-                            (sar hw 2)))
+                            (vw-fixnum-sar hw)))
                        (at (* 8 (nl_ht_hash_index h n))))
                   (seq (if (= recompute 1) (ptr-write-u64 hb (* i 8) (vw-fixnum h)) 0)
                        (ptr-write-u64 nb (* i 8) (ptr-read-u64 ib at))
@@ -24039,8 +24040,8 @@ eval applyfn.")
       ;; vectorlike WORD is the WORD minus 6.
       (let* ((fm (if (vw-is vectorlike table) (ptr-read-u64 (vw-addr vectorlike table) 8) 0)))
         (if (if (vw-is vectorlike fm)
-                (if (= (sar (ptr-read-u64 (vw-addr vectorlike fm) 56) 2) (ptr-read-u64 268436376 0))
-                    (= (sar (ptr-read-u64 (vw-addr vectorlike fm) 64) 2) (vw-addr vectorlike fm))
+                (if (= (vw-fixnum-sar (ptr-read-u64 (vw-addr vectorlike fm) 56)) (ptr-read-u64 268436376 0))
+                    (= (vw-fixnum-sar (ptr-read-u64 (vw-addr vectorlike fm) 64)) (vw-addr vectorlike fm))
                   0)
               0)
             0
@@ -24057,7 +24058,7 @@ eval applyfn.")
              (index (nl_ht_data_slot table))
              (pb (if (vw-is vectorlike pairs) (+ pairs (vw-off vectorlike 8)) (+ (nl_word_payload pairs) 8)))
              (ib (if (vw-is vectorlike index) (+ index (vw-off vectorlike 8)) (+ (nl_word_payload index) 8)))
-             (i (sar (ptr-read-u64 ib (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- ib 8) 0) 8)))) 2))
+             (i (vw-fixnum-sar (ptr-read-u64 ib (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- ib 8) 0) 8))))))
              (hb 0) (nb 0) (found -1))
         (seq
          (while (and (>= i 0) (< found 0))
@@ -24070,12 +24071,12 @@ eval applyfn.")
                       (seq (setq hb (if (vw-is vectorlike hw) (+ hw (vw-off vectorlike 8)) (+ (nl_word_payload hw) 8)))
                            (setq nb (if (vw-is vectorlike nw) (+ nw (vw-off vectorlike 8)) (+ (nl_word_payload nw) 8)))))
                   0)
-                (if (and (/= mode 0) (/= hash (sar (ptr-read-u64 hb (* 8 i)) 2)))
-                    (setq i (sar (ptr-read-u64 nb (* 8 i)) 2))
+                (if (and (/= mode 0) (/= hash (vw-fixnum-sar (ptr-read-u64 hb (* 8 i)))))
+                    (setq i (vw-fixnum-sar (ptr-read-u64 nb (* 8 i))))
                   (if (= (bf_eq2 key other) 1) (setq found i)
-                    (if (and (= hash (sar (ptr-read-u64 hb (* 8 i)) 2))
+                    (if (and (= hash (vw-fixnum-sar (ptr-read-u64 hb (* 8 i))))
                              (= (nl_ht_key_match key other mode) 1))
-                        (setq found i) (setq i (sar (ptr-read-u64 nb (* 8 i)) 2)))))))))
+                        (setq found i) (setq i (vw-fixnum-sar (ptr-read-u64 nb (* 8 i)))))))))))
          found)))
     ;; Existing compiler/cache users consume 0 for absent, index+1 otherwise.
     (defun nl_ht_find_in (table key)
@@ -24108,7 +24109,7 @@ eval applyfn.")
                      (if (vw-isnt vectorlike index) (nl_ht_hash_put_slow table key value hash)
                        (if (vw-isnt fixnum cnt) (nl_ht_hash_put_slow table key value hash)
                          (if (< fw 0) (nl_ht_hash_put_slow table key value hash)
-                           (let* ((i (sar fw 2))
+                           (let* ((i (vw-fixnum-sar fw))
                                   (bucket (nl_ht_hash_index hash (sar (ptr-read-u64 (vw-addr vectorlike index) 0) 8)))
                                   (head (ptr-read-u64 (+ index (vw-off vectorlike 8)) (* 8 bucket))))
                              (seq (ptr-write-u64 h 112 (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i)))
@@ -24117,7 +24118,7 @@ eval applyfn.")
                                   (ptr-write-u64 (+ hashes (vw-off vectorlike 8)) (* 8 i) (vw-fixnum hash))
                                   (ptr-write-u64 (+ next (vw-off vectorlike 8)) (* 8 i) head)
                                   (ptr-write-u64 (+ index (vw-off vectorlike 8)) (* 8 bucket) (vw-fixnum i))
-                                  (ptr-write-u64 h 16 (+ cnt 4))
+                                  (ptr-write-u64 h 16 (+ cnt (vw-fixnum-delta 1)))
                                   i))))))))))))))
     (defun nl_ht_hash_put_slow (table key value hash)
       (seq
@@ -24216,12 +24217,12 @@ eval applyfn.")
                               (if (< nb 4096) 0
                                 (if (/= (ptr-read-u64 nb 0) 7089075026832613736) 0
                                   (if (/= (ptr-read-u16 (+ nb 8) 0) 25964) 0
-                                    (let* ((c (sar (ptr-read-u64 h 48) 2)))
+                                    (let* ((c (vw-fixnum-sar (ptr-read-u64 h 48))))
                                       (if (> c -101) 0
                                         (if (< c -103) 0
                                           (if (/= (ptr-read-u64 h 72) (vw-nil)) 0
-                                            (if (/= (sar (ptr-read-u64 h 56) 2) (ptr-read-u64 268436376 0)) 0
-                                              (if (/= (sar (ptr-read-u64 h 64) 2) h) 0 h))))))))))))))))))))))
+                                            (if (/= (vw-fixnum-sar (ptr-read-u64 h 56)) (ptr-read-u64 268436376 0)) 0
+                                              (if (/= (vw-fixnum-sar (ptr-read-u64 h 64)) h) 0 h))))))))))))))))))))))
     (defun nl_ht_fast_find (h table key mode)
       ;; H came from nl_ht_fast_hdr for TABLE, a direct hash-table word.
       ;; Return the index of KEY, -1 for absent or -2 to decline.
@@ -24233,7 +24234,7 @@ eval applyfn.")
               (if (vw-isnt vectorlike index) -2
                 (let* ((ib (+ index (vw-off vectorlike 8))) (pb (+ pairs (vw-off vectorlike 8))) (hb (+ hashes (vw-off vectorlike 8))) (nb (+ next (vw-off vectorlike 8)))
                        (hash (if (= mode 0) (nl_ht_key_hash key 8) (nl_ht_identity_key_hash key mode)))
-                       (i (sar (ptr-read-u64 ib (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- ib 8) 0) 8)))) 2))
+                       (i (vw-fixnum-sar (ptr-read-u64 ib (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- ib 8) 0) 8))))))
                        ;; DK: an `equal' lookup of a direct string key, compared
                        ;; against direct string entries by header (no tag,
                        ;; length or data-pointer calls per probe).
@@ -24246,7 +24247,7 @@ eval applyfn.")
                         (if (= key other) (setq r 1)
                           (if (= dk 1)
                               (if (vw-is string other)
-                                  (setq r (if (= hash (sar (ptr-read-u64 hb (* 8 i)) 2))
+                                  (setq r (if (= hash (vw-fixnum-sar (ptr-read-u64 hb (* 8 i))))
                                               (nl_ht_dstr_eq (vw-addr string key) (vw-addr string other))
                                             0)))))
                         (if (= r 2)
@@ -24258,7 +24259,7 @@ eval applyfn.")
                              ;; check before the hash (mutable key aliases).
                              ;; The identical-WORD hit above does no extra work.
                              ((and (/= mode 0)
-                                   (/= hash (sar (ptr-read-u64 hb (* 8 i)) 2)))
+                                   (/= hash (vw-fixnum-sar (ptr-read-u64 hb (* 8 i)))))
                               (setq r 0))
                              ;; Two different symbol objects cannot be equal
                              ;; in a built-in test. Views and positioned
@@ -24268,12 +24269,12 @@ eval applyfn.")
                                    (= (logand (ptr-read-u8 other (vw-off vectorlike 0)) 63) 4))
                               (setq r 0))
                              ((= (bf_eq2 key other) 1) (setq r 1))
-                             ((and (= hash (sar (ptr-read-u64 hb (* 8 i)) 2))
+                             ((and (= hash (vw-fixnum-sar (ptr-read-u64 hb (* 8 i))))
                                    (= (nl_ht_key_match key other mode) 1))
                               (setq r 1))
                              (t (setq r 0))))
                         (if (= r 1) (setq found i)
-                          (setq i (sar (ptr-read-u64 nb (* 8 i)) 2))))))
+                          (setq i (vw-fixnum-sar (ptr-read-u64 nb (* 8 i))))))))
                    found))))))))
     (defun nl_ht_fast_rem (h table key mode)
       ;; 0 key removed or absent, -2 a vector is not a direct one (decline).
@@ -24285,12 +24286,12 @@ eval applyfn.")
               (let* ((ib (+ index (vw-off vectorlike 8)))
                      (hash (if (= mode 0) (nl_ht_key_hash key 8) (nl_ht_identity_key_hash key mode)))
                      (bucket (nl_ht_hash_index hash (sar (ptr-read-u64 (- ib 8) 0) 8)))
-                     (i (sar (ptr-read-u64 ib (* 8 bucket)) 2)) (prev -1) (done 0))
+                     (i (vw-fixnum-sar (ptr-read-u64 ib (* 8 bucket)))) (prev -1) (done 0))
                 (seq (while (and (>= i 0) (= done 0))
                        (if (= (nl_ht_key_match key (ptr-read-u64 (+ pairs (vw-off vectorlike 8)) (* 16 i)) mode) 1)
                            (seq (nl_ht_remove_index table bucket prev i) (setq done 1))
                          (seq (setq prev i)
-                              (setq i (sar (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i)) 2)))))
+                              (setq i (vw-fixnum-sar (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i)))))))
                      0)))))))
     (defun nl_ht_remove_index (table bucket prev i)
       ;; Raw-offset unlink for the ordinary shape; any other shape takes the
@@ -24313,7 +24314,7 @@ eval applyfn.")
                              (ptr-write-u64 (+ hashes (vw-off vectorlike 8)) (* 8 i) -3)
                              (ptr-write-u64 (+ next (vw-off vectorlike 8)) (* 8 i) (ptr-read-u64 h 112))
                              (ptr-write-u64 h 112 (vw-fixnum i))
-                             (ptr-write-u64 h 16 (- cnt 4))
+                             (ptr-write-u64 h 16 (- cnt (vw-fixnum-delta 1)))
                              0)))))))))))
     (defun nl_ht_remove_index_slow (table bucket prev i)
       (let* ((meta (nl_ht_meta_slot table)) (pairs (nl_ht_marker_word meta 11))
@@ -24740,7 +24741,7 @@ eval applyfn.")
            (seq
             (setq n (+ n 1))
             (setq cur (nl_cons_cdr_word cur))
-            (if (= (logand cur 1) 0)
+            (if (vw-is heap cur)
                 (if (= (heap-sexp-tag-word cur) 7)
                     (seq
                      (setq left (- left 1))
@@ -24848,7 +24849,7 @@ eval applyfn.")
               (if (= lw (vw-exit))
                   (nl_abi_fail 1 0)
                 (if (if (= (heap-sexp-tag-word list_ptr) 7) 1 (= (heap-sexp-tag-word list_ptr) 0))
-                    (let* ((len (sar lw 2))
+                    (let* ((len (vw-fixnum-sar lw))
                            (m (if (= state 3) (heap-read-u64 n_ptr 8) 1))
                            (keep (- len m)))
                       (if (<= keep 0)
@@ -25012,7 +25013,7 @@ eval applyfn.")
               (seq
                (while (and (< size 128) (vw-is cons cur))
                  (let* ((cell (vw-addr cons cur)) (ch (ptr-read-u64 cell 0)))
-                   (if (and (vw-is fixnum ch) (>= ch 1) (<= ch 509))
+                   (if (and (vw-is fixnum ch) (>= ch 1) (<= ch (vw-fixnum-literal 127)))
                        (seq (setq size (+ size 1)) (setq cur (ptr-read-u64 cell 8)))
                      (setq cur 0))))
                (if (vw-is nil cur)
@@ -25024,7 +25025,7 @@ eval applyfn.")
                           (while (< i size)
                             (let* ((cell (vw-addr cons cur2)))
                               (seq
-                               (ptr-write-u8 dst i (sar (ptr-read-u64 cell 0) 2))
+                               (ptr-write-u8 dst i (vw-fixnum-sar (ptr-read-u64 cell 0)))
                                (setq cur2 (ptr-read-u64 cell 8))
                                (setq i (+ i 1)))))
                           word))))
@@ -25042,9 +25043,9 @@ eval applyfn.")
             (if (vw-is fixnum fw)
                 (let* ((tw (wf_arg_word args 2))
                        (h (vw-addr string w)) (nchars (ptr-read-u64 h 0)) (sb (ptr-read-u64 h 8))
-                       (from (sar fw 2))
+                       (from (vw-fixnum-sar fw))
                        (to (if (or (= tw 0) (vw-is nil tw)) nchars
-                             (if (vw-is fixnum tw) (sar tw 2) -1))))
+                             (if (vw-is fixnum tw) (vw-fixnum-sar tw) -1))))
                   (if (< from 0) 0
                     (if (< to from) 0
                       (if (> to nchars) 0
@@ -25572,7 +25573,7 @@ eval applyfn.")
           (if (and (= kind 1) (/= (wf_cb_target env fw) target)) 2
             (let* ((frame (nl_n4_push_words env fw (+ roots 32) argc))
                    (pre (let* ((pc (ptr-read-u64 roots 48)))
-                          (if (vw-is fixnum pc) (sar pc 2) 0)))
+                          (if (vw-is fixnum pc) (vw-fixnum-sar pc) 0)))
                    ;; vmfast2: lean frame first (`wf_cb_lean_call'); 2 means nothing ran.
                    (lean (if (= pre 0) 2 (wf_cb_lean_call target roots argc env pre)))
                    (st (if (/= lean 2) lean
@@ -25616,10 +25617,10 @@ eval applyfn.")
                     (vw-isnt string code) (< argc 1) (> argc 2)
                     (/= (logand (heap-read-u64 env 112) 4) 0))
                 2
-              (let* ((template (sar dw 2))
+              (let* ((template (vw-fixnum-sar dw))
                      (rest (logand (shr template 7) 1))
                      (maxargs (sar template 8))
-                     (depth (sar sw 2))
+                     (depth (vw-fixnum-sar sw))
                      (slots (+ maxargs rest)))
                 (if (or (< template 0) (> maxargs 127)
                         (< argc (logand template 127)) (> argc maxargs)
@@ -25672,8 +25673,8 @@ eval applyfn.")
                                     (pc (if (< state 0) code-len (sar state 17)))
                                     (sp (logand state 131071)))
                                (if (and (>= state 0)
-                                        (= (sar (ptr-read-u64 pre 8) 2) mem)
-                                        (< (sar (ptr-read-u64 pre 0) 2) 255)
+                                        (= (vw-fixnum-sar (ptr-read-u64 pre 8)) mem)
+                                        (< (vw-fixnum-sar (ptr-read-u64 pre 0)) 255)
                                         (< pc code-len) (>= sp 1)
                                         (= (ptr-read-u8 code-data pc) 135)
                                         (= (ptr-read-u64 foot 40) (vw-nil)))
@@ -25695,7 +25696,7 @@ eval applyfn.")
     ;; functions while a record is live.  1 prepared, 0 the general call applies.
     (defun nl_prepcall_begin (env roots tslot argc)
       (let* ((pc (ptr-read-u64 roots 48))
-             (pre (if (vw-is fixnum pc) (sar pc 2) 0))
+             (pre (if (vw-is fixnum pc) (vw-fixnum-sar pc) 0))
              (target (heap-read-u64 roots tslot)))
         (seq
          (ptr-write-u64 roots 64 (vw-nil))
@@ -25713,10 +25714,10 @@ eval applyfn.")
                  (if (or (vw-isnt fixnum dw) (vw-isnt fixnum sw)
                          (vw-isnt string code))
                      0
-                   (let* ((template (sar dw 2))
+                   (let* ((template (vw-fixnum-sar dw))
                           (rest (logand (shr template 7) 1))
                           (maxargs (sar template 8))
-                          (depth (sar sw 2))
+                          (depth (vw-fixnum-sar sw))
                           (slots (+ maxargs rest)))
                      (if (or (< template 0) (> maxargs 127)
                              (< argc (logand template 127)) (> argc maxargs)
@@ -25770,9 +25771,9 @@ eval applyfn.")
         (if (= fw64 (vw-nil)) 2
           (if (/= (logand (ptr-read-u64 env 112) 4) 0)
               (seq (nl_prepcall_end env roots) 2)
-            (let* ((pre0 (sar (ptr-read-u64 roots 48) 2))
-                   (frame (sar fw64 2))
-                   (info (sar (ptr-read-u64 roots 56) 2))
+            (let* ((pre0 (vw-fixnum-sar (ptr-read-u64 roots 48)))
+                   (frame (vw-fixnum-sar fw64))
+                   (info (vw-fixnum-sar (ptr-read-u64 roots 56)))
                    (code-len (shr info 24))
                    (depth (logand (shr info 8) 65535))
                    (slots (+ (logand (shr info 1) 127) (logand info 1)))
@@ -25810,8 +25811,8 @@ eval applyfn.")
                      (pc (if (< state 0) code-len (sar state 17)))
                      (sp (logand state 131071))
                      (st (if (and (>= state 0)
-                                  (= (sar (ptr-read-u64 pre0 8) 2) mem)
-                                  (< (sar (ptr-read-u64 pre0 0) 2) 255)
+                                  (= (vw-fixnum-sar (ptr-read-u64 pre0 8)) mem)
+                                  (< (vw-fixnum-sar (ptr-read-u64 pre0 0)) 255)
                                   (< pc code-len) (>= sp 1)
                                   (= (ptr-read-u8 code-data pc) 135)
                                   (= (ptr-read-u64 foot 40) (vw-nil)))
@@ -25872,8 +25873,8 @@ eval applyfn.")
                  (seq
                   (setq ent 0)
                   (if (and (vw-is vectorlike v12) (vw-is vectorlike v11))
-                      (if (>= i (sar (ptr-read-u64 (vw-addr vectorlike m) 32) 2)) (setq go 0)
-                        (if (>= (sar (ptr-read-u64 (+ (vw-addr vectorlike v12) (+ 8 (* i 8))) 0) 2) 0)
+                      (if (>= i (vw-fixnum-sar (ptr-read-u64 (vw-addr vectorlike m) 32))) (setq go 0)
+                        (if (>= (vw-fixnum-sar (ptr-read-u64 (+ (vw-addr vectorlike v12) (+ 8 (* i 8))) 0)) 0)
                             (seq
                              (ptr-write-u64 roots 32 (ptr-read-u64 (+ (vw-addr vectorlike v11) (+ 8 (* i 16))) 0))
                              (ptr-write-u64 roots 40 (ptr-read-u64 (+ (vw-addr vectorlike v11) (+ 16 (* i 16))) 0))
@@ -25928,8 +25929,8 @@ eval applyfn.")
         (seq
          (while (= result 0)
            (if (and (vw-is vectorlike v12) (vw-is vectorlike v11))
-               (if (>= i (sar (ptr-read-u64 (vw-addr vectorlike m) 32) 2)) (setq result (vw-nil))
-                 (if (>= (sar (ptr-read-u64 (+ (vw-addr vectorlike v12) (+ 8 (* i 8))) 0) 2) 0)
+               (if (>= i (vw-fixnum-sar (ptr-read-u64 (vw-addr vectorlike m) 32))) (setq result (vw-nil))
+                 (if (>= (vw-fixnum-sar (ptr-read-u64 (+ (vw-addr vectorlike v12) (+ 8 (* i 8))) 0)) 0)
                      (setq result (nl_mh_put cell
                                              (ptr-read-u64 (+ (vw-addr vectorlike v11) (+ 8 (* i 16))) 0)
                                              (ptr-read-u64 (+ (vw-addr vectorlike v11) (+ 16 (* i 16))) 0)
@@ -25948,9 +25949,9 @@ eval applyfn.")
       (let ((table (wf_arg_word args 0)) (iw (wf_arg_word args 1)) (cell (wf_arg_word args 2)))
         (if (= (bf_hash_table_p_raw table) 0)
             (nl_abi_fail (bf_wrong_type_hash_table table) 0)
-          (if (if (vw-isnt fixnum iw) 1 (if (< (sar iw 2) 0) 1 (vw-isnt cons cell)))
+          (if (if (vw-isnt fixnum iw) 1 (if (< (vw-fixnum-sar iw) 0) 1 (vw-isnt cons cell)))
               (nl_abi_fail (bf_wrong_type_hash_table iw) 0)
-            (nl_mh_next table (sar iw 2) cell)))))
+            (nl_mh_next table (vw-fixnum-sar iw) cell)))))
     (defun wf_mapc_length_w (seqw)
       ;; GNU Fmapc calls length before the first callback. Brent's walk also
       ;; rejects dotted/circular lists even when FUNCTION is invalid.
@@ -26017,7 +26018,7 @@ eval applyfn.")
       (let* ((lenw (wf_mapc_length_w sq)))
         (if (= lenw (vw-exit)) (vw-exit)
           (if (= lenw 1) (nl_word_canon sq)
-            (let* ((n (if (vw-is fixnum lenw) (sar lenw 2) (nl_word_payload lenw)))
+            (let* ((n (if (vw-is fixnum lenw) (vw-fixnum-sar lenw) (nl_word_payload lenw)))
                    (i 0) (byte 0) (result (vw-nil)) (kind 0) (rc 0)
                    (tag (if (vw-is cons sq) 7 (nl_val_tag sq)))
                    (mark (nl_root_mark env)) (roots (nl_root_frame env 12)))
@@ -26113,21 +26114,21 @@ eval applyfn.")
     ;; leave this element and the cache to the general route) or 5 (never).
     (defun wf_mapcar_cap_setup (roots env)
       (let* ((fw (nl_cl_unwrap (heap-read-u64 roots 0))) (c1 (nl_cons_cdr_word fw)) (head (nl_cons_car_word fw)))
-        (if (/= (m5_fx_word_cons_p c1 0) 1) 5
-          (if (if (= (logand head 1) 1) 1
+        (if (/= (m5_fx_word_cons_p c1 0) 1) (vw-fixnum-literal 1)
+          (if (if (vw-is immediate head) 1
                 (if (/= (sexp-tag head) 4) 1 (/= (nl_apply_name_eq_closure head) 1)))
-              5
+              (vw-fixnum-literal 1)
             (if (/= (logand (heap-read-u64 (+ env 112) 0) 2097152) 0) 0
               (let* ((captured (nl_cons_car_word c1))
                      (np (m5_fx_cap_count captured 0)) (c2 (nl_cons_cdr_word c1)))
-                (if (= np 0) 5
-                  (if (/= (m5_fx_word_cons_p c2 0) 1) 5
+                (if (= np 0) (vw-fixnum-literal 1)
+                  (if (/= (m5_fx_word_cons_p c2 0) 1) (vw-fixnum-literal 1)
                     (let* ((rec (m5_fx_peek_body (nl_cons_cdr_word c2) env)))
-                      (if (< rec 2) (if (= rec 0) 0 5)
-                        (if (= (m5_fx_cap_record_matches rec captured (nl_cons_car_word c2) np) 0) 5
+                      (if (< rec 2) (if (= rec 0) 0 (vw-fixnum-literal 1))
+                        (if (= (m5_fx_cap_record_matches rec captured (nl_cons_car_word c2) np) 0) (vw-fixnum-literal 1)
                           (let* ((cv (nl_vector_slot_word rec 7))
                                  (nparams (m5_fx_cap_arity_code cv np 1)))
-                            (if (< nparams 0) 5
+                            (if (< nparams 0) (vw-fixnum-literal 1)
                               (wf_mapcar_cap_fill roots rec np nparams captured))))))))))))))
     (defun wf_mapcar_cap_fill (roots rec k nparams captured)
       (let* ((v (vw-ref vectorlike (nl_alloc_vector (+ k 4))))
@@ -26136,7 +26137,7 @@ eval applyfn.")
         (seq
          ;; This private cache retains references without changing the callee.
          (wf_dirty_escape)
-         (ptr-write-u64 (+ v (vw-off vectorlike 8)) 0 309)
+         (ptr-write-u64 (+ v (vw-off vectorlike 8)) 0 (vw-fixnum-literal 77))
          (ptr-write-u64 (+ v (vw-off vectorlike 16)) 0 rec)
          (ptr-write-u64 (+ v (vw-off vectorlike 24)) 0 (vw-fixnum nparams))
          (while (if (< i k) (= ok 1) 0)
@@ -26146,14 +26147,14 @@ eval applyfn.")
                 (ptr-write-u64 (+ v (+ (vw-off vectorlike 8) (* 8 (+ 3 i)))) 0 pair)
               (setq ok 0))
             (setq i (+ i 1))))
-         (if (= ok 1) (seq (ptr-write-u64 roots 48 v) v) 5))))
+         (if (= ok 1) (seq (ptr-write-u64 roots 48 v) v) (vw-fixnum-literal 1)))))
     ;; One element through the cap cache CACHE: 0 ok, 2 declined (the
     ;; general route runs this element), 1 failed.
     (defun wf_mapcar_cap_call (roots env cache)
       (if (if (/= (logand (heap-read-u64 (+ env 112) 0) 2097152) 0) 1
             (= (nl_sb_worker_p env) 1))
           2
-        (let* ((nparams (sar (nl_vector_slot_word cache 2) 2))
+        (let* ((nparams (vw-fixnum-sar (nl_vector_slot_word cache 2)))
                (k (- (logand nparams 65535) 1)) (buf (+ cache (vw-off vectorlike 32))))
           (seq
            (wf_dirty_escape)
@@ -26180,7 +26181,7 @@ eval applyfn.")
             (if (and (= (ptr-read-u64 roots 56) (m5_fx_prepare_epoch))
                      (= (logand (ptr-read-u64 env 112) 2097152) 0)
                      (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
-                (let* ((descriptor (- -1 (sar cache 2)))
+                (let* ((descriptor (- -1 (vw-fixnum-sar cache)))
                        (status (m5_fx_call_words_entry
                                 (ptr-read-u64 roots 64) fw (+ roots 32) 1
                                 env 0 (+ roots 24)
@@ -26188,20 +26189,20 @@ eval applyfn.")
                   (if (= status 0) 0 (if (= status -3) 2 1)))
               (seq
                (ptr-write-u64 roots 64 (vw-nil))
-               (ptr-write-u64 roots 48 9)
+               (ptr-write-u64 roots 48 (vw-fixnum-literal 2))
                (wf_mapcar_fx_call roots env)))
-          (if (= cache 5) 2
+          (if (= cache (vw-fixnum-literal 1)) 2
           ;; Doc 243 S4.3: a cap cache (`wf_mapcar_cap_setup').
-          (if (if (vw-is vectorlike cache) (= (nl_vector_slot_word cache 0) 309) 0)
+          (if (if (vw-is vectorlike cache) (= (nl_vector_slot_word cache 0) (vw-fixnum-literal 77)) 0)
               (wf_mapcar_cap_call roots env cache)
             (if (/= (m5_fx_word_cons_p fw 0) 1) 2
-              (if (if (= cache 9) 0
+              (if (if (= cache (vw-fixnum-literal 2)) 0
                     (let* ((c1 (nl_cons_cdr_word fw)))
                       (if (/= (m5_fx_word_cons_p c1 0) 1) 1
                         (/= (m5_fx_env_ok (nl_cons_car_word c1) 0) 1))))
                   (let* ((s (wf_mapcar_cap_setup roots env)))
                     (if (= s 0) 2
-                      (if (= s 5) (seq (ptr-write-u64 roots 48 5) 2)
+                      (if (= s (vw-fixnum-literal 1)) (seq (ptr-write-u64 roots 48 (vw-fixnum-literal 1)) 2)
                         (wf_mapcar_cap_call roots env s))))
                 (wf_mapcar_fx_arm roots env fw))))))))
     ;; Look FW's record up, arm the walk when allowed and run one element.
@@ -26209,7 +26210,7 @@ eval applyfn.")
       (let* ((stamp (m5_fx_prepare_epoch))
              (rec (m5_fx_covered fw 1 env 0)))
         (if (= rec 0)
-            (seq (ptr-write-u64 roots 48 9) 2)
+            (seq (ptr-write-u64 roots 48 (vw-fixnum-literal 2)) 2)
           (let* ((original (ptr-read-u64 roots 64))
                  (box (m5_fx_prepared_box original))
                  (arity (m5_fx_arity_code rec 1)))
@@ -26229,7 +26230,7 @@ eval applyfn.")
                   (ptr-write-u64 roots 48 (nl_imm_int (- -1 (+ (shl arity 4) 5)))))
                (seq
                 (ptr-write-u64 roots 64 (vw-nil))
-                (ptr-write-u64 roots 48 9)))
+                (ptr-write-u64 roots 48 (vw-fixnum-literal 2))))
              (let* ((st (m5_fx_call_words_arity rec fw (+ roots 32) 1 env 0 (+ roots 24) arity)))
                (if (= st 0) 0 (if (= st -3) 2 1))))))))
     (defun wf_cb_subr_argv (env roots)
@@ -26905,7 +26906,7 @@ eval applyfn.")
         (seq
          (while (= go 1)
            (if (>= i n) (setq go 0)
-             (if (< (sar (heap-read-u64 hb (* i 8)) 2) 0) (setq i (+ i 1))
+             (if (< (vw-fixnum-sar (heap-read-u64 hb (* i 8))) 0) (setq i (+ i 1))
                (let* ((key (heap-read-u64 kb (* i 16))))
                  (if (vw-is string key)
                      (let* ((h (vw-addr string key)) (b8 (ptr-read-u64 h 8))
@@ -27628,7 +27629,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (bf_set_dynamic_value env bare (wf_bytecode_w_view value scratch)))
             (bf_wrong_type_symbolp original)))))
     (defun wf_bytecode_slot (slots index)
-      (+ slots (* index 32)))
+      (+ slots (* index (vw-slot))))
     (defun wf_bytecode_copy (dst src)
       ;; The rooted VM's slots are full Sexp boxes.  Do not infer the slot
       ;; representation from its tag here: a vector/constant view may be a
@@ -27939,14 +27940,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  (fix (if (vw-is fixnum l) (vw-is fixnum r) 0)))
             (if (if (= fix 1) 0 (or (/= (wf_bytecode_w_tag l) 2) (/= (wf_bytecode_w_tag r) 2)))
                 2
-              (let* ((a (if (= fix 1) (sar l 2) (wf_bytecode_w_int l)))
-                     (b (if (= fix 1) (sar r 2) (wf_bytecode_w_int r))))
+              (let* ((a (if (= fix 1) (vw-fixnum-sar l) (wf_bytecode_w_int l)))
+                     (b (if (= fix 1) (vw-fixnum-sar r) (wf_bytecode_w_int r))))
                 ;; Physical Int objects are valid WORD operands too. Unlike
                 ;; immediates, they can contain a full i64: keep the original
                 ;; i62 input bound before doing any potentially overflowing op.
                 (if (if (= fix 1) 0
-                      (or (< a -2305843009213693952) (> a 2305843009213693951)
-                          (< b -2305843009213693952) (> b 2305843009213693951)))
+                      (or (< a (vw-fixnum-min)) (> a (vw-fixnum-max))
+                          (< b (vw-fixnum-min)) (> b (vw-fixnum-max))))
                     2
                 ;; A small product cannot overflow before the range check.
                 (if (and (= opcode 95)
@@ -27984,7 +27985,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            ((vw-is fixnum caps)
             (if (= n 1) (if (= opcode 148) (nl_rxentry_span_start caps) (nl_rxentry_span_end caps)) (vw-nil)))
            ((= (nl_la_vector_p caps) 1)
-            (let* ((index (sar n 2)))
+            (let* ((index (vw-fixnum-sar n)))
               (if (>= index (nl_vector_length caps)) (vw-nil)
                 (let* ((span (ptr-read-u64 caps (+ (vw-off vectorlike 8) (* index 8)))))
                   (cond
@@ -28022,7 +28023,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                               (if (< (nl_record_length old) 14) -1
                                 (let* ((sz (nl_record_slot_word old 13)))
                                   (if (vw-isnt fixnum sz) -1
-                                    (let* ((limit (+ (sar sz 2) 1)) (v (sar p 2)))
+                                    (let* ((limit (+ (vw-fixnum-sar sz) 1)) (v (vw-fixnum-sar p)))
                                       (seq
                                        (ptr-write-u64 (+ (nl_word_payload m) 16) 8
                                                       (vw-fixnum-shl (if (< v 1) 1 (if (> v limit) limit v))))
@@ -28096,8 +28097,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           2
         (let* ((data (heap-sexp-payload function))
                (head (heap-read-u64 data 0)) (tail (heap-read-u64 data 8)))
-          (if (or (<= head 4096) (/= (logand head 1) 0)
-                  (<= tail 4096) (/= (logand tail 1) 0))
+          (if (or (<= head 4096) (vw-isnt heap head)
+                  (<= tail 4096) (vw-isnt heap tail))
               2
             (if (or (/= (sexp-tag head) 4) (/= (sexp-tag tail) 7)
                     (/= (symbol-name-eq head "builtin") 1))
@@ -28105,7 +28106,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (let* ((tail-data (heap-sexp-payload tail))
                      (name (heap-read-u64 tail-data 0)))
                 (if (or (/= (heap-read-u64 tail-data 8) (vw-nil))
-                        (<= name 4096) (/= (logand name 1) 0))
+                        (<= name 4096) (vw-isnt heap name))
                     2
                   (if (or (/= (sexp-tag name) 4)
                           (/= (symbol-name-eq name "-") 1))
@@ -28114,12 +28115,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (if (or (/= (sexp-tag left) 2) (/= (sexp-tag right) 2))
                           2
                         (let* ((a (heap-sexp-payload left)) (b (heap-sexp-payload right)))
-                          (if (or (< a -2305843009213693952) (> a 2305843009213693951)
-                                  (< b -2305843009213693952) (> b 2305843009213693951))
+                          (if (or (< a (vw-fixnum-min)) (> a (vw-fixnum-max))
+                                  (< b (vw-fixnum-min)) (> b (vw-fixnum-max)))
                               2
                             (let* ((value (- a b)))
-                              (if (or (< value -2305843009213693952)
-                                      (> value 2305843009213693951))
+                              (if (or (< value (vw-fixnum-min))
+                                      (> value (vw-fixnum-max)))
                                   2
                                 (seq (wf_write_int result value) 0)))))))))))))))
     (defun wf_bytecode_call_primitive_slow (env mem sp opcode)
@@ -28405,12 +28406,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (or (/= (logand header 127) 17) (< (sar header 8) 4)) 0
         (let* ((template (ptr-read-u64 record 16))
                (stack (ptr-read-u64 record 40))
-               (shape (sar template 2))
+               (shape (vw-fixnum-sar template))
                (maxargs (sar shape 8)))
           (if (or (vw-isnt fixnum template) (vw-isnt fixnum stack)
                   (/= (logand shape -32768) 0) (/= (logand shape 128) 0)
                   (< argc (logand shape 127)) (> argc maxargs)
-                  (< (sar stack 2) maxargs) (> (sar stack 2) 131063))
+                  (< (vw-fixnum-sar stack) maxargs) (> (vw-fixnum-sar stack) 131063))
               0 1))))
     (defun wf_native_call_alloc (env header args argc out)
       ;; Only the live compact Subr descriptor may admit an allocating
@@ -28520,11 +28521,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; writing a materialized view would not update the owning vector.
       (let* ((words (+ (nl_word_payload state) 8))
              (epoch (atomic-fetch-add 268435544 0))
-             (depth (sar (nl_record_slot_word (+ env 32) 1) 2))
-             (cached (if (and (= (sar (heap-read-u64 words 40) 2) epoch)
-                              (= (sar (heap-read-u64 words 48) 2) env)
-                              (= (sar (heap-read-u64 words 56) 2) depth))
-                         (sar (heap-read-u64 words 64) 2)
+             (depth (vw-fixnum-sar (nl_record_slot_word (+ env 32) 1)))
+             (cached (if (and (= (vw-fixnum-sar (heap-read-u64 words 40)) epoch)
+                              (= (vw-fixnum-sar (heap-read-u64 words 48)) env)
+                              (= (vw-fixnum-sar (heap-read-u64 words 56)) depth))
+                         (vw-fixnum-sar (heap-read-u64 words 64))
                        (let ((flags (nl_native_poll_flags_v2 env state scratch)))
                          (seq (ptr-write-u64 words 40 (nl_imm_int epoch))
                               (ptr-write-u64 words 48 (nl_imm_int env))
@@ -28825,7 +28826,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         (wf_bytecode_copy self function) (wf_bytecode_copy saved-state state)
                         (wf_write_int action-slot action) (wf_write_nil operands)
                         (wf_bytecode_copy mirror (+ env 0))
-                        (wf_write_int depth (sar (nelisp_frame_slot_raw_word (+ env 32) 1) 2))
+                        (wf_write_int depth (vw-fixnum-sar (nelisp_frame_slot_raw_word (+ env 32) 1)))
                         (wf_write_nil cell)
                         (wf_bytecode_copy frames (+ env 32))
                         (if (= action 0) (wf_write_int cell ticket)
@@ -29056,7 +29057,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                  (ptr-write-u64 268435472 0 saved-kind))
                                           (setq rc 1)))
                                      (seq
-                                      (wf_write_int scratch (- (sar (nelisp_frame_slot_raw_word (+ env 32) 1) 2) 1))
+                                      (wf_write_int scratch (- (vw-fixnum-sar (nelisp_frame_slot_raw_word (+ env 32) 1)) 1))
                                       ;; Binding removal has reached its original shallow-binding
                                       ;; point; retire raw metadata before clearing its owner slot.
                                       (if (= (logand (heap-read-u64 (+ env 112) 0) 1048576) 0)
@@ -29146,7 +29147,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_bytecode_get_word (env sym prop stash)
       (let* ((fast (wf_bytecode_w_get_fast sym (nl_word_canon prop))))
         (if (/= fast 0) fast
-          (let* ((plist (if (= (logand sym 1) 1)
+          (let* ((plist (if (vw-is immediate sym)
                             (let* ((v (if (= sym (vw-nil)) (bf_dynamic_lookup_w env 'nelisp--nil-plist 0)
                                         (bf_dynamic_lookup_w env 'nelisp--t-plist 0))))
                               (if (or (= v (vw-exit)) (= v (vw-decline))) (vw-nil) v))
@@ -29168,8 +29169,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  (fm (if (= direct 1) (ptr-read-u64 (vw-addr vectorlike table) 8) 0)))
             (seq
              (if (if (vw-is vectorlike fm)
-                     (if (= (sar (ptr-read-u64 (vw-addr vectorlike fm) 56) 2) (ptr-read-u64 268436376 0))
-                         (= (sar (ptr-read-u64 (vw-addr vectorlike fm) 64) 2) (vw-addr vectorlike fm))
+                     (if (= (vw-fixnum-sar (ptr-read-u64 (vw-addr vectorlike fm) 56)) (ptr-read-u64 268436376 0))
+                         (= (vw-fixnum-sar (ptr-read-u64 (vw-addr vectorlike fm) 64)) (vw-addr vectorlike fm))
                        0)
                    0)
                  0
@@ -29186,7 +29187,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                 0)
                               (logand (nl_ht_symbol_hash key) 1073741823)
                             (nl_ht_hash key mode)))
-                    (i (sar (ptr-read-u64 ib (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- ib 8) 0) 8)))) 2))
+                    (i (vw-fixnum-sar (ptr-read-u64 ib (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- ib 8) 0) 8))))))
                     (kso -1)
                     (entry 0))
                (seq
@@ -29210,13 +29211,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                       (if (= kind (vw-tag vectorlike))
                                           (/= (logand (ptr-read-u8 other (vw-off vectorlike 0)) 63) 19)
                                         (/= kind 0)))))
-                           (setq i (sar (ptr-read-u64 nb (* 8 i)) 2))
+                           (setq i (vw-fixnum-sar (ptr-read-u64 nb (* 8 i))))
                          (if (or (= (bf_eq2 key other) 1)
                                  (and (= mode 2)
-                                      (= hash (sar (ptr-read-u64 hb (* 8 i)) 2))
+                                      (= hash (vw-fixnum-sar (ptr-read-u64 hb (* 8 i))))
                                       (= (bf_eql2 key other) 1)))
                              (setq entry (+ i 1))
-                           (setq i (sar (ptr-read-u64 nb (* 8 i)) 2))))))))
+                           (setq i (vw-fixnum-sar (ptr-read-u64 nb (* 8 i))))))))))
                 entry))))
         (nl_ht_find_in table key)))
     (defun wf_bytecode_switch (mem sp code-len scratch)
@@ -29228,7 +29229,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (let* ((key (wf_bytecode_w_view (heap-read-u64 (+ mem (* (- sp 2) 8)) 0) scratch))
                (table (heap-read-u64 (+ mem (* (- sp 1) 8)) 0))
                (entry 0))
-          (if (if (= (logand table 1) 1) 1 (if (= (bf_hash_table_p_raw table) 0) 1 0))
+          (if (if (vw-is immediate table) 1 (if (= (bf_hash_table_p_raw table) 0) 1 0))
               -2
             (seq
              (setq entry (wf_bytecode_switch_find table key (nl_ht_test_mode table)))
@@ -29253,7 +29254,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                          offset))
                    -2))))))))
     (defun wf_bytecode_current_frame (frames)
-      (let* ((depth (sar (nl_record_slot_word frames 1) 2)))
+      (let* ((depth (vw-fixnum-sar (nl_record_slot_word frames 1))))
         (if (> depth 0)
             (nl_vector_slot_word (nl_record_slot_word frames 0) (- depth 1))
           0)))
@@ -29285,7 +29286,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (canonical (nl_root_reserve env)) (rooted-value (nl_root_reserve env))
                (scratch (nl_root_reserve env)) (address (alloc-bytes 8 8))
                (entry (nelisp_mirror_lookup_entry (+ env 0) name))
-               (saved (if (= (logand value 1) 1) value rooted-value))
+               (saved (if (vw-is immediate value) value rooted-value))
                (rc 0))
           (seq
            (wf_bytecode_copy canonical name) (wf_word_store_out rooted-value value)
@@ -29326,7 +29327,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_bytecode_unwind_push (env aux kind payload)
       ;; Lisp cleanups and buffer scopes fit the in-place specpdl.
       (if (or (= kind 1) (>= kind 4))
-          (let* ((count (sar (ptr-read-u64 aux 96) 2)))
+          (let* ((count (vw-fixnum-sar (ptr-read-u64 aux 96))))
             (seq
              (if (>= count 24) (seq (wf_bytecode_w_aux_spill env aux) (setq count 0)) 0)
              (let* ((slot (+ aux (+ 104 (* count 16)))))
@@ -29341,7 +29342,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                              (ptr-read-u64 aux 8)))
          0)))
     (defun wf_bytecode_cleanup_kind_p (word)
-      (or (= word 5) (= word 17) (= word 21) (= word 25)))
+      (or (= word (vw-fixnum-literal 1)) (= word (vw-fixnum-literal 4))
+          (= word (vw-fixnum-literal 5)) (= word (vw-fixnum-literal 6))))
     (defun wf_bytecode_unwind_inline_cleanup (env aux slot)
       ;; The cleanup runs after the event ceases to be visible to binding
       ;; walkers. The temporary AUX word keeps its payload rooted across GC.
@@ -29349,10 +29351,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (seq (ptr-write-u64 aux 72 (ptr-read-u64 slot 8))
            (ptr-write-u64 slot 0 (vw-nil))
            (ptr-write-u64 slot 8 (vw-nil))
-           (ptr-write-u64 aux 96 (- (ptr-read-u64 aux 96) 4))
-           (let* ((rc (if (= word 5)
+           (ptr-write-u64 aux 96 (- (ptr-read-u64 aux 96) (vw-fixnum-delta 1)))
+           (let* ((rc (if (= word (vw-fixnum-literal 1))
                           (wf_bytecode_unwind_cleanup env (ptr-read-u64 aux 72))
-                        (wf_bytecode_unwind_buffer_scope env (sar word 2)
+                        (wf_bytecode_unwind_buffer_scope env (vw-fixnum-sar word)
                                                        (ptr-read-u64 aux 72)))))
              (seq (ptr-write-u64 aux 72 (vw-nil)) rc)))))
     (defun wf_bytecode_unwind_cleanup (env cleanup)
@@ -29551,8 +29553,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; of bindings in it may fold the records that are left: the rest is then undone in the list.
       (let* ((rc 0) (left remaining) (target 0) (k 0))
         (seq
-         (while (if (= rc 0) (if (> n 0) (> (sar (ptr-read-u64 aux 96) 2) 0) 0) 0)
-           (let* ((slot (+ aux (+ 88 (* (sar (ptr-read-u64 aux 96) 2) 16)))))
+         (while (if (= rc 0) (if (> n 0) (> (vw-fixnum-sar (ptr-read-u64 aux 96)) 0) 0) 0)
+           (let* ((slot (+ aux (+ 88 (* (vw-fixnum-sar (ptr-read-u64 aux 96)) 16)))))
              (seq
               (if (= (wf_bytecode_cleanup_kind_p (ptr-read-u64 slot 0)) 1)
                   (if (= (wf_bytecode_unwind_inline_cleanup env aux slot) 0) 0 (setq rc 1))
@@ -29585,7 +29587,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (seq
          ;; w3spec: the in-place records are newer than every list event.
          (while (if (= go 1) (> (ptr-read-u64 aux 96) 1) 0)
-           (let* ((slot (+ aux (+ 88 (* (sar (ptr-read-u64 aux 96) 2) 16)))))
+           (let* ((slot (+ aux (+ 88 (* (vw-fixnum-sar (ptr-read-u64 aux 96)) 16)))))
              (if (= (wf_bytecode_cleanup_kind_p (ptr-read-u64 slot 0)) 1)
                  (if (= (wf_bytecode_unwind_inline_cleanup env aux slot) 0) 0
                    (seq (setq rc 1) (setq go 0)))
@@ -29637,7 +29639,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; catch, a node in the shared catch chain. +8 is the raw catch link
       ;; (as in nl_ct_active_prepare_w); +16 TAG and +40 the unwind tail
       ;; are traced. Local handler links are encoded as fixnums.
-      (let* ((free (sar (ptr-read-u64 aux 56) 2))
+      (let* ((free (vw-fixnum-sar (ptr-read-u64 aux 56)))
              (node (if (= free 0) (nl_root_frame env 7) free)))
         (if (= node 0) 1
           (seq
@@ -29660,7 +29662,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_bytecode_handlers_pop (env aux)
       (let* ((handler (ptr-read-u64 aux 0)))
         (if (= handler (vw-nil)) 1
-          (let* ((node (sar handler 2)))
+          (let* ((node (vw-fixnum-sar handler)))
             (seq
              (if (>= (ptr-read-u64 node 24) 0)
                  (ptr-write-u64 (nl_ct_head_slot env) 0 (ptr-read-u64 node 8)) 0)
@@ -29668,7 +29670,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (ptr-write-u64 node 16 (vw-nil))
              (ptr-write-u64 node 40 (vw-nil))
              (ptr-write-u64 node 48 (vw-nil))
-             (ptr-write-u64 node 8 (sar (ptr-read-u64 aux 56) 2))
+             (ptr-write-u64 node 8 (vw-fixnum-sar (ptr-read-u64 aux 56)))
              (ptr-write-u64 aux 56 handler)
              0)))))
     (defun wf_bytecode_handlers_drop_to (env aux previous)
@@ -29685,7 +29687,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((handler (ptr-read-u64 aux 0))
              (unwinds (ptr-read-u64 aux 8)))
         (seq
-         (while (if (= handler (vw-nil)) 0 (= (ptr-read-u64 (sar handler 2) 40) unwinds))
+         (while (if (= handler (vw-nil)) 0 (= (ptr-read-u64 (vw-fixnum-sar handler) 40) unwinds))
            (seq (wf_bytecode_handlers_pop env aux)
                 (setq handler (ptr-read-u64 aux 0))))
          0)))
@@ -29762,14 +29764,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (unwind-rc 0) (new-bindings 0) (result 0))
         (seq
          (while (if (= found 0) (/= cursor (vw-nil)) 0)
-           (let* ((h (sar cursor 2))
-                  (dest (sar (ptr-read-u64 h 24) 2)))
+           (let* ((h (vw-fixnum-sar cursor))
+                  (dest (vw-fixnum-sar (ptr-read-u64 h 24))))
              (if (if (>= dest 0)
                      (if (= (nl_val_tag tag) 0) 0
                        (wf_bytecode_w_eqw tag (ptr-read-u64 h 16)))
                    0)
                  (seq (setq destination dest)
-                      (setq saved-sp (sar (ptr-read-u64 h 32) 2))
+                      (setq saved-sp (vw-fixnum-sar (ptr-read-u64 h 32)))
                       (ptr-write-u64 aux 80 (ptr-read-u64 h 40))
                       (ptr-write-u64 aux 88 (ptr-read-u64 h 48))
                       (setq found 1))
@@ -29779,7 +29781,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (setq unwind-rc
                     (wf_bytecode_unwind_to env aux (heap-read-u64 (+ aux 80) 0)
                                            current-bindings))
-              (setq new-bindings (sar (heap-read-u64 (+ aux 24) 0) 2))
+              (setq new-bindings (vw-fixnum-sar (heap-read-u64 (+ aux 24) 0)))
               (if (= unwind-rc 0)
                   (seq (wf_bytecode_handlers_drop_to env aux (heap-read-u64 (+ aux 88) 0))
                        (ptr-write-u64 (+ aux 32) 0 (vw-fixnum-shl destination))
@@ -29803,14 +29805,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (unwind-rc 0) (new-bindings 0))
         (seq
          (while (if (= found 0) (/= cursor (vw-nil)) 0)
-           (let* ((h (sar cursor 2))
-                  (encoded (sar (ptr-read-u64 h 24) 2)))
+           (let* ((h (vw-fixnum-sar cursor))
+                  (encoded (vw-fixnum-sar (ptr-read-u64 h 24))))
              (if (if (< encoded 0)
                      (if (= (wf_bytecode_condition_matches env tag (ptr-read-u64 h 16)) 1)
                          (= (ptr-read-u64 268435472 0) 1) 0)
                    0)
                  (seq (setq destination (- (- encoded) 1))
-                      (setq saved-sp (sar (ptr-read-u64 h 32) 2))
+                      (setq saved-sp (vw-fixnum-sar (ptr-read-u64 h 32)))
                       (ptr-write-u64 aux 80 (ptr-read-u64 h 40))
                       (ptr-write-u64 aux 88 (ptr-read-u64 h 48))
                       (setq found 1))
@@ -29820,7 +29822,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (setq unwind-rc
                     (wf_bytecode_unwind_to env aux (heap-read-u64 (+ aux 80) 0)
                                            current-bindings))
-              (setq new-bindings (sar (heap-read-u64 (+ aux 24) 0) 2))
+              (setq new-bindings (vw-fixnum-sar (heap-read-u64 (+ aux 24) 0)))
               (if (= unwind-rc 0)
                   (seq
                    (wf_bytecode_handlers_drop_to env aux (heap-read-u64 (+ aux 88) 0))
@@ -29845,26 +29847,26 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (seq
          (while (= go 1)
            (seq
-            (ptr-write-u64 (+ aux 32) 0 -3)
+            (ptr-write-u64 (+ aux 32) 0 (vw-fixnum-literal -1))
             (setq kind (heap-read-u64 268435472 0))
             (if (= kind 2)
                 (seq (setq caught (wf_bytecode_try_throw env aux bindings))
                      (if (= caught 1)
                          (ptr-write-u64
-                          (+ mem (* (sar (heap-read-u64 (+ aux 40) 0) 2) 8)) 0
+                          (+ mem (* (vw-fixnum-sar (heap-read-u64 (+ aux 40) 0)) 8)) 0
                           (nl_exit_val_w))
                        0))
               (if (= kind 1)
                   (wf_bytecode_try_signal env mem aux bindings)
                 0))
-            (let* ((rd (sar (heap-read-u64 (+ aux 32) 0) 2)))
+            (let* ((rd (vw-fixnum-sar (heap-read-u64 (+ aux 32) 0))))
               (if (>= rd 0)
                   (setq go 0)
                 (if (= rd -2)
-                    (setq bindings (sar (heap-read-u64 (+ aux 48) 0) 2))
+                    (setq bindings (vw-fixnum-sar (heap-read-u64 (+ aux 48) 0)))
                   (seq
                    (setq rc (wf_bytecode_unwind_to env aux (vw-nil) bindings))
-                   (setq bindings (sar (heap-read-u64 (+ aux 24) 0) 2))
+                   (setq bindings (vw-fixnum-sar (heap-read-u64 (+ aux 24) 0)))
                    (ptr-write-u64 (+ aux 48) 0 (vw-fixnum-shl bindings))
                    (if (= rc 0) (setq go 0) 0)))))))
          0)))
@@ -30451,10 +30453,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; (`wf_bytecode_w_store'), never by taking its address.
     (defun wf_bytecode_w_load (dst w)
       ;; Word W as a 32-byte view in the rooted slot DST.
-      (if (= (logand w 1) 0) (wf_copy32 dst w) (nl_sci_store_imm w dst)))
+      (if (vw-is heap w) (wf_copy32 dst w) (nl_sci_store_imm w dst)))
     (defun wf_bytecode_w_int (w)
       ;; The integer of a fixnum word, or of an integer box.
-      (if (= (logand w 1) 0) (heap-sexp-payload w) (sar w 2)))
+      (if (vw-is heap w) (heap-sexp-payload w) (vw-fixnum-sar w)))
     (defun wf_bytecode_w_eqv (view w)
       ;; `eq' between the value in VIEW and word W.
       (if (vw-is heap w)
@@ -30463,7 +30465,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (if (= tag 0) (if (vw-is nil w) 1 0)
             (if (= tag 1) (if (vw-is t w) 1 0)
               (if (= tag 2)
-                  (if (vw-is fixnum w) (if (= (nl_word_payload view) (sar w 2)) 1 0) 0)
+                  (if (vw-is fixnum w) (if (= (nl_word_payload view) (vw-fixnum-sar w)) 1 0) 0)
                 ;; Positioned nil and t can be EQ to their immediate forms.
                 (if (= tag 19) (bf_eq2 view w) 0)))))))
     (defun wf_bytecode_w_eqw (a b)
@@ -30531,7 +30533,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (seq
                 (if (vw-is cons e)
                     (let* ((k (ptr-read-u64 (vw-addr cons e) 0)))
-                      (if (if (= k key) 1 (if (= (logand (logand k key) 1) 1) 0 (wf_bytecode_w_eqw k key)))
+                      (if (if (= k key) 1 (if (vw-both-immediate k key) 0 (wf_bytecode_w_eqw k key)))
                           (setq res e) 0))
                   0)
                 (if (= res 0)
@@ -30573,7 +30575,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; element WORD (never 0: a car slot always holds a valid WORD), 3 when the list is shorter, or 0 when the case is
       ;; not this one (nothing changed; the caller's general walk runs).
       (if (vw-isnt fixnum n) 0
-        (let* ((k (sar n 2)) (p l) (i 0) (r 0) (st 0))
+        (let* ((k (vw-fixnum-sar n)) (p l) (i 0) (r 0) (st 0))
           (if (< k 0) 0
             (if (> k 4096) 0
               (seq
@@ -30591,7 +30593,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; this one: a negative or huge N, an atom or dotted tail, a legacy view.  It
       ;; reads only, so a 0 leaves everything untouched for the general walk.
       (if (vw-isnt fixnum n) 0
-        (let* ((k (sar n 2)) (p l) (i 0) (r 0) (st 0))
+        (let* ((k (vw-fixnum-sar n)) (p l) (i 0) (r 0) (st 0))
           (if (< k 0) 0
             (if (> k 4096) 0
               (seq
@@ -30652,13 +30654,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (alloc-bytes (vw-slot) 8))
     (defun wf_bytecode_w_view_into (dst x)
       ;; X is a rooted frame view (an address in a staged frame) or a word.
-      (if (= (logand x 1) 0) (wf_copy32 dst x) (nl_sci_store_imm x dst)))
+      (if (vw-is heap x) (wf_copy32 dst x) (nl_sci_store_imm x dst)))
     (defun wf_bytecode_w_nilp (w)
       (if (= w (vw-nil)) 1
-        (if (= (logand w 1) 1) 0
+        (if (vw-is immediate w) 0
           (if (= (nl_val_tag w) 0) 1 0))))
     (defun wf_bytecode_w_consp (w)
-      (if (= (logand w 1) 1) 0
+      (if (vw-is immediate w) 0
         (if (= (nl_val_tag w) 7) 1 0)))
     (defun wf_bytecode_w_tag (w)
       ;; The 32-byte tag of word W's value: 0 nil, 1 t, 2 fixnum, else the
@@ -30679,14 +30681,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_bytecode_w_out (w out)
       (if (vw-is nil w) (seq (wf_write_nil out) 0)
         (if (vw-is t w) (seq (wf_write_t out) 0)
-          (if (vw-is fixnum w) (seq (wf_write_int out (sar w 2)) 0)
+          (if (vw-is fixnum w) (seq (wf_write_int out (vw-fixnum-sar w)) 0)
             (seq (nl_sexp_clone_into w out) 0)))))
     (defun wf_bytecode_w_eq (a b scratch)
-      (if (= (logand a 1) 1)
-          (if (= (logand b 1) 1)
+      (if (vw-is immediate a)
+          (if (vw-is immediate b)
               (if (= a b) 1 0)
             (bf_eq2 (nl_sci_store_imm a scratch) b))
-        (if (= (logand b 1) 1)
+        (if (vw-is immediate b)
             (bf_eq2 a (nl_sci_store_imm b scratch))
           (bf_eq2 a b))))
     (defun wf_bytecode_w_list (mem first n)
@@ -30887,7 +30889,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (wf_bytecode_poll)))
     ;; The full loop takes a backward branch.
     (defun wf_bytecode_back_edge (cell)
-      (let* ((n (+ (sar (heap-read-u64 cell 0) 2) 1)))
+      (let* ((n (+ (vw-fixnum-sar (heap-read-u64 cell 0)) 1)))
         (if (< n 255)
             (seq (ptr-write-u64 cell 0 (vw-fixnum-shl n)) 0)
           (wf_bytecode_back_poll cell))))
@@ -30899,7 +30901,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((header (ptr-read-u64 fn (vw-off vectorlike 0))))
         (if (or (< (sar header 8) 4) (/= (logand header 64) 0)
                 (< argc 1) (> argc 127)
-                (/= (ptr-read-u64 fn (vw-off vectorlike 16)) (+ (shl argc 10) (vw-fixnum-shl argc))))
+                (/= (ptr-read-u64 fn (vw-off vectorlike 16)) (+ (shl argc (vw-fixnum-shift 8)) (vw-fixnum-shl argc))))
             0
           (let* ((code (ptr-read-u64 fn (vw-off vectorlike 24)))
                  (depth (ptr-read-u64 fn (vw-off vectorlike 40))))
@@ -30910,8 +30912,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                               (logand (ptr-read-u64 code (vw-off string 0)) 9223372036854775807)
                             bytes)
                           1))
-                     (vw-is fixnum depth) (>= (sar depth 2) argc)
-                     (<= (sar depth 2) 131063)
+                     (vw-is fixnum depth) (>= (vw-fixnum-sar depth) argc)
+                     (<= (vw-fixnum-sar depth) 131063)
                      (= (ptr-read-u8 (ptr-read-u64 code (vw-off string 24)) 0) 135)
                      (= (logand (ptr-read-u64 env 112) 4) 0)
                      (< (ptr-read-u64 env 96) 98)
@@ -31200,12 +31202,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_bytecode_w_call_views (env fw mem fi argc)
       ;; The flat OS-path call keeps the view protocol: the operands as
       ;; 32-byte views in a scratch block, consed into the argument list.
-      (let* ((blk (alloc-bytes (+ (* argc 32) 32) 8))
-             (acc (+ blk (* argc 32))) (j 0) (aw 0))
+      (let* ((blk (alloc-bytes (+ (* argc (vw-slot)) (vw-slot)) 8))
+             (acc (+ blk (* argc (vw-slot)))) (j 0) (aw 0))
         (seq
          (while (< j argc)
            (seq (wf_bytecode_w_view_into
-                 (+ blk (* j 32)) (heap-read-u64 (+ mem (* (+ fi (+ 1 j)) 8)) 0))
+                 (+ blk (* j (vw-slot))) (heap-read-u64 (+ mem (* (+ fi (+ 1 j)) 8)) 0))
                 (setq j (+ j 1))))
          (wf_write_nil acc)
          (wf_bytecode_build_args blk 0 argc acc)
@@ -31371,7 +31373,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; Exact typed {WORD13,vector3} additionally becomes proper (3 VECTOR).
       ;; Allocation only; nothing
       ;; collects (GC debt is settled at polls), as for the former push.
-      (let* ((cnt (sar (ptr-read-u64 aux 96) 2)) (i 0) (slot 0))
+      (let* ((cnt (vw-fixnum-sar (ptr-read-u64 aux 96))) (i 0) (slot 0))
         (seq
          (nl_n4_cut_rebase env aux 0 (ptr-read-u64 aux 8))
          (while (< i cnt)
@@ -31383,7 +31385,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                              (ptr-read-u64 slot 0)
                              (if (= (ptr-read-u64 slot 0) 1)
                                  (wf_bytecode_w_cons2 (vw-nil) (vw-nil))
-                               (if (and (= (ptr-read-u64 slot 0) 13)
+                               (if (and (= (ptr-read-u64 slot 0) (vw-fixnum-literal 3))
                                         (= (nl_val_tag (ptr-read-u64 slot 8)) 8)
                                         (= (vector-len (ptr-read-u64 slot 8)) 3))
                                    (wf_bytecode_w_cons2 (ptr-read-u64 slot 8) (vw-nil))
@@ -31440,7 +31442,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_bytecode_w_pop_lean (env aux)
       ;; w3spec: undo the newest in-place record (the caller checked the count
       ;; is at least 1): free its two slots, restore the symbol cell.
-      (let* ((cnt (sar (ptr-read-u64 aux 96) 2))
+      (let* ((cnt (vw-fixnum-sar (ptr-read-u64 aux 96)))
              (slot (+ aux (+ 88 (* cnt 16))))
              (name (ptr-read-u64 slot 0))
              (saved (ptr-read-u64 slot 8)))
@@ -31448,7 +31450,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          (ptr-write-u64 slot 0 (vw-nil))
          (ptr-write-u64 slot 8 (vw-nil))
          (ptr-write-u64 aux 96 (vw-fixnum-shl (- cnt 1)))
-         (if (= (logand saved 1) 0) (wf_dirty_escape) 0)
+         (if (vw-is heap saved) (wf_dirty_escape) 0)
          (wf_bytecode_w_lean_notify env name saved)
          (wf_bytecode_w_lean_store name saved)
          0)))
@@ -31457,7 +31459,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; frame. Record only fixnum zero (WORD 1), disjoint from symbol WORDs,
       ;; in the newest-event array; no redundant saved root or cons is needed.
       ;; At capacity, spill oldest first using the existing kind-0 list ABI.
-      (let* ((cnt (sar (ptr-read-u64 aux 96) 2)))
+      (let* ((cnt (vw-fixnum-sar (ptr-read-u64 aux 96))))
         (seq
          (if (>= cnt 24) (seq (wf_bytecode_w_aux_spill env aux) (setq cnt 0)) 0)
          (ptr-write-u64 (+ aux (+ 104 (* cnt 16))) 0 1)
@@ -31469,7 +31471,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; frames consumed (0 or 1), for unwind_step's REMAINING accounting.
       ;; FRAMES bounds general popping just as the list kind-0 dispatcher does.
       ;; Byte-code-only array callers still contain symbol records exclusively.
-      (let* ((cnt (sar (ptr-read-u64 aux 96) 2))
+      (let* ((cnt (vw-fixnum-sar (ptr-read-u64 aux 96)))
              (slot (+ aux (+ 88 (* cnt 16)))))
         (if (= (ptr-read-u64 slot 0) 1)
             (seq
@@ -31505,7 +31507,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         (let* ((saved0 (ptr-read-u64 (vw-addr vectorlike name) 16))
                                (saved (if (vw-is view saved0) (nl_word_canon saved0) saved0)))
                           (if (= saved 0) 1
-                            (let* ((cnt (sar (ptr-read-u64 aux 96) 2)))
+                            (let* ((cnt (vw-fixnum-sar (ptr-read-u64 aux 96))))
                               (seq
                                ;; vmfast: specpdl capacity (24 records, see wf_bytecode_frame_aux):
                                ;; GNU's specbind stores in place and never conses; only a frame
@@ -31557,7 +31559,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_bytecode_w_fast_unbind (env aux n)
       ;; w3spec: pop N in-place records when the activation holds at least N;
       ;; with none the list code below runs; a mix is declined untouched.
-      (let* ((cnt (sar (ptr-read-u64 aux 96) 2)))
+      (let* ((cnt (vw-fixnum-sar (ptr-read-u64 aux 96))))
         (if (>= cnt n)
             (if (= n 1)
                 ;; A single in-place binding needs neither the validation
@@ -31582,7 +31584,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_bytecode_w_fast_unbind_list (env aux n)
       (let* ((cur (heap-read-u64 (+ aux 8) 0))
              (hd (heap-read-u64 aux 0))
-             (hu (if (= hd (vw-nil)) 0 (ptr-read-u64 (sar hd 2) 40)))
+             (hu (if (= hd (vw-nil)) 0 (ptr-read-u64 (vw-fixnum-sar hd) 40)))
              (k 0) (ok 1) (ev 0) (entry 0) (e1 0))
         (seq
          (while (if (= ok 1) (< k n) 0)
@@ -31781,8 +31783,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        (sw (ptr-read-u64 p 40)))
                   (if (if (vw-isnt fixnum tw) 1 (vw-isnt fixnum sw))
                       -2
-                    (let* ((template (sar tw 2))
-                           (stk (sar sw 2))
+                    (let* ((template (vw-fixnum-sar tw))
+                           (stk (vw-fixnum-sar sw))
                            (maxargs (sar template 8))
                            (rest (logand (sar template 7) 1))
                            (slots (+ maxargs rest)))
@@ -31816,7 +31818,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                           (ptr-write-u64 frame 8 (vw-nil))
                                           (ptr-write-u64 frame 16 fl)
                                           (ptr-write-u64 frame 24 (+ (* (+ mem (* (+ fi 1) 8)) 65536) argc))
-                                          (ptr-write-u64 frame 32 (sar (ptr-read-u64 fd 24) 2))
+                                          (ptr-write-u64 frame 32 (vw-fixnum-sar (ptr-read-u64 fd 24)))
                                           (ptr-write-u64 frame 40 (vw-ref vectorlike fd))
                                           (ptr-write-u64 frame 56 (nl_n4_cut_capture env))
                                           (ptr-write-u64 state 0 (+ n4d 1))
@@ -31924,7 +31926,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; integer payload; N4 state +16 threads it for the thread walkers. Answers
       ;; the aux address, or 0 when the root stack cannot hold it.
       (let* ((a (ptr-read-u64 foot 40)))
-        (if (/= a (vw-nil)) (sar a 2)
+        (if (/= a (vw-nil)) (vw-fixnum-sar a)
           (let* ((aux (wf_bytecode_aux_new env state)))
             (if (= aux 0) 0
               (seq (ptr-write-u64 foot 40 (vw-fixnum-shl aux))
@@ -32030,7 +32032,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (sexp-int-make link (heap-read-u64 state 16))
              (ptr-write-u64 link 16 (+ aux 8))
              (ptr-write-u64 link 24
-                            (sar (nelisp_frame_slot_raw_word (+ env 32) 1) 2))
+                            (vw-fixnum-sar (nelisp_frame_slot_raw_word (+ env 32) 1)))
              (ptr-write-u64 (+ aux 16) 0 link)
              (ptr-write-u64 state 16 link)
              (ptr-write-u64 (+ aux 24) 0 1)
@@ -32184,7 +32186,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (seq
                  (ptr-write-u64 base 8 (- budget 1))
                  (if (vw-is fixnum v)
-                     (let* ((off (sar v 2)))
+                     (let* ((off (vw-fixnum-sar v)))
                        (if (or (< off 0) (>= off len)) (setq rc 11)
                          (if (= (logand (ptr-read-u8 flags off) 1) 0) (setq rc 12)
                            (if (= (ptr-read-u8 data off) 183) (setq rc 21)
@@ -32209,9 +32211,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (let* ((tpl (ptr-read-u64 fn (vw-off vectorlike 16))) (code (ptr-read-u64 fn (vw-off vectorlike 24)))
                (consts (ptr-read-u64 fn (vw-off vectorlike 32))) (dw (ptr-read-u64 fn (vw-off vectorlike 40))))
           (if (vw-isnt fixnum tpl) 2
-            (let* ((tv (sar tpl 2)))
+            (let* ((tv (vw-fixnum-sar tpl)))
               (if (or (< tv 0) (> (sar tv 8) 127)) 3
-                (let* ((maxd (sar dw 2))
+                (let* ((maxd (vw-fixnum-sar dw))
                        (init (+ (sar tv 8) (if (/= (logand tv 128) 0) 1 0))))
                   (if (or (vw-isnt fixnum dw) (< maxd 0) (> maxd 131063)) 4
                     (if (> init maxd) 13
@@ -32466,8 +32468,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (if (/= a 0) (setq ref (vw-fixnum-shl a)) 0))
            0)
          (if (= ref (vw-nil)) 1
-           (if (= (wf_bytecode_w_lean_bind env (wf_vl_bind_cell env name) value (sar ref 2)) 0) 0
-             (wf_vl_bind_default env name value (sar ref 2)))))))
+           (if (= (wf_bytecode_w_lean_bind env (wf_vl_bind_cell env name) value (vw-fixnum-sar ref)) 0) 0
+             (wf_vl_bind_default env name value (vw-fixnum-sar ref)))))))
     ;; GNU's SPECPDL_LET_DEFAULT: a `let' of a buffer-local variable that has no local value in the current
     ;; buffer binds its default.  The record is {(BUFFER . NAME), SAVED}: BUFFER
     ;; tells `nl_sb_aux_default_bound_here' where `setq' must not make a local binding while the `let' lasts
@@ -32479,7 +32481,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
                   (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)))
               1
-            (let* ((blv (ptr-read-u64 name (vw-off vectorlike 16))) (cnt (sar (ptr-read-u64 aux 96) 2))
+            (let* ((blv (ptr-read-u64 name (vw-off vectorlike 16))) (cnt (vw-fixnum-sar (ptr-read-u64 aux 96)))
                    (hdr (if (vw-is vectorlike blv) (ptr-read-u64 blv (vw-off vectorlike 0)) 0)))
               (if (if (/= (logand hdr 63) 8) 1 (if (< (sar hdr 8) 2) 1 (>= cnt 24))) 1
                 (let* ((rv (ptr-read-u64 blv (vw-off vectorlike 8))) (saved (ptr-read-u64 blv (vw-off vectorlike 16)))
@@ -32515,8 +32517,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((ref (ptr-read-u64 foot 40)))
         (if (= ref (vw-nil)) 1
           (if (<= b 0) 1
-            (let* ((ctx (sar ref 2))
-                   (count (sar (ptr-read-u64 ctx 96) 2))
+            (let* ((ctx (vw-fixnum-sar ref))
+                   (count (vw-fixnum-sar (ptr-read-u64 ctx 96)))
                    (slot (+ ctx (+ 88 (* count 16)))))
               (if (if (= b 1)
                       (if (> count 0) (wf_bytecode_cleanup_kind_p (ptr-read-u64 slot 0)) 0)
@@ -32527,7 +32529,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (if (= (wf_bytecode_w_fast_unbind env ctx b) 0) 0 1)))))))
     ;; Op 142 (unwind-protect): record CLEANUP on the running frame.  0 done, 1 declined before any effect.
     (defun wf_vl_uwpush (env foot cleanup)
-      (let* ((ref (ptr-read-u64 foot 40)) (aux (if (= ref (vw-nil)) 0 (sar ref 2))))
+      (let* ((ref (ptr-read-u64 foot 40)) (aux (if (= ref (vw-nil)) 0 (vw-fixnum-sar ref))))
         (seq
          (if (if (= aux 0) (/= (heap-read-u64 env 176) 0) 0)
              (setq aux (wf_bytecode_frame_aux env foot (heap-read-u64 env 176)))
@@ -32537,7 +32539,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; SP is the stack depth without the tag; OPERAND is the landing pc.  0 done, 1 declined before any effect.
     (defun wf_vl_hpush (env foot tag operand sp op)
       (if (if (< sp 0) 1 (>= operand (wf_vl_codelen (heap-read-u64 foot 24)))) 1
-        (let* ((ref (ptr-read-u64 foot 40)) (aux (if (= ref (vw-nil)) 0 (sar ref 2))))
+        (let* ((ref (ptr-read-u64 foot 40)) (aux (if (= ref (vw-nil)) 0 (vw-fixnum-sar ref))))
           (seq
            (if (if (= aux 0) (/= (heap-read-u64 env 176) 0) 0)
                (setq aux (wf_bytecode_frame_aux env foot (heap-read-u64 env 176)))
@@ -32548,7 +32550,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; Op 48 (pophandler): 0 done, 1 declined (no handler here).
     (defun wf_vl_hpop (env foot)
       (let* ((ref (ptr-read-u64 foot 40)))
-        (if (= ref (vw-nil)) 1 (wf_bytecode_handlers_pop env (sar ref 2)))))
+        (if (= ref (vw-nil)) 1 (wf_bytecode_handlers_pop env (vw-fixnum-sar ref)))))
     ;; Ops 97/114/138/140 (save-current-buffer, save-excursion, save-restriction) as the dispatcher runs
     ;; them: 0 done, 1 declined before any effect, 2 signalled.  Called by wf_vl_gen only (may run Lisp).
     ;; A signal or throw left a call made by the running activation (FOOT, operand stack MEM).  When the
@@ -32557,12 +32559,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; is dropped and the value is stored.  Answers the resume pc (from bit 17) and stack count, or -1 with
     ;; nothing changed: cleanups, saved state, list events and every other handler take the full route.
     (defun wf_vl_resume (env foot mem)
-      (let* ((ref (ptr-read-u64 foot 40)) (aux (if (= ref (vw-nil)) 0 (sar ref 2)))
+      (let* ((ref (ptr-read-u64 foot 40)) (aux (if (= ref (vw-nil)) 0 (vw-fixnum-sar ref)))
              (h (if (= aux 0) (vw-nil) (ptr-read-u64 aux 0)))
-             (node (if (= h (vw-nil)) 0 (sar h 2)))
+             (node (if (= h (vw-nil)) 0 (vw-fixnum-sar h)))
              (kind (heap-read-u64 268435472 0)))
         (if (if (= node 0) 1 (/= (ptr-read-u64 node 40) (ptr-read-u64 aux 8))) -1
-          (let* ((count (sar (ptr-read-u64 aux 96) 2)) (dest (sar (ptr-read-u64 node 24) 2))
+          (let* ((count (vw-fixnum-sar (ptr-read-u64 aux 96))) (dest (vw-fixnum-sar (ptr-read-u64 node 24)))
                  (tag (nl_exit_tag_w)) (i 0) (ok 1))
             (seq
              (while (if (= ok 1) (< i count) 0)
@@ -32579,7 +32581,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                 0))
                    (setq ok 0))))
              (if (= ok 0) -1
-               (let* ((sp (sar (ptr-read-u64 node 32) 2)))
+               (let* ((sp (vw-fixnum-sar (ptr-read-u64 node 32))))
                  (seq
                   (while (> count 0)
                     (seq (wf_bytecode_w_pop_lean env aux) (setq count (- count 1))))
@@ -32592,7 +32594,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (atomic-fetch-add 268435544 1)
                   (+ (shl (if (< dest 0) (- (- dest) 1) dest) 17) (+ sp 1))))))))))
     (defun wf_vl_save (env foot base)
-      (let* ((ref (ptr-read-u64 foot 40)) (aux (if (= ref (vw-nil)) 0 (sar ref 2))))
+      (let* ((ref (ptr-read-u64 foot 40)) (aux (if (= ref (vw-nil)) 0 (vw-fixnum-sar ref))))
         (seq
          (if (if (= aux 0) (/= (heap-read-u64 env 176) 0) 0)
              (setq aux (wf_bytecode_frame_aux env foot (heap-read-u64 env 176)))
@@ -32602,7 +32604,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; Return from a frame that has an aux block: when the block is idle, leave the binding chain as the
     ;; older loop's return does and answer 0; 1 = not idle, nothing done.
     (defun wf_vl_ret_aux (env foot)
-      (let* ((aux (sar (ptr-read-u64 foot 40) 2)))
+      (let* ((aux (vw-fixnum-sar (ptr-read-u64 foot 40))))
         (if (= (wf_bytecode_w_aux_idle_p aux) 0) 1
           (seq (ptr-write-u64 (ptr-read-u64 env 176) 16 (ptr-read-u64 (ptr-read-u64 aux 16) 8)) 0))))
     ;; &rest list of a call from the fast loop: cons ARGC-1 down to MAXARGS onto the nil in DST.
@@ -32724,7 +32726,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((bin (if (or (= base 83) (= base 84)) 0 1)))
         (if (<= sp bin) -2
           (let* ((slot (+ mem (* (- (- sp bin) 1) 8)))
-                 (a (ptr-read-u64 slot 0)) (b (if (= bin 1) (ptr-read-u64 slot 8) 5))
+                 (a (ptr-read-u64 slot 0)) (b (if (= bin 1) (ptr-read-u64 slot 8) (vw-fixnum-literal 1)))
                  (na (wf_vl_big_count a)) (nb (wf_vl_big_count b)))
             (if (or (= na 0) (= nb 0)) -2
               ;; BUF: A's limbs, B's limbs, the sign of the sum, the sum.
@@ -32732,10 +32734,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                      (pa buf) (pb (+ buf 8)) (sa 0) (sb 0) (count 0) (w 0))
                 (seq
                  (if (vw-is fixnum a)
-                     (seq (setq sa (nl_bignum_int_limbs (sar a 2) pa)) (setq na (nl_bignum_canon_count pa 2)))
+                     (seq (setq sa (nl_bignum_int_limbs (vw-fixnum-sar a) pa)) (setq na (nl_bignum_canon_count pa 2)))
                    (seq (setq sa (logand (shr (ptr-read-u64 a (vw-off vectorlike 0)) 6) 1)) (setq pa (+ a (vw-off vectorlike 8)))))
                  (if (vw-is fixnum b)
-                     (seq (setq sb (nl_bignum_int_limbs (sar b 2) pb)) (setq nb (nl_bignum_canon_count pb 2)))
+                     (seq (setq sb (nl_bignum_int_limbs (vw-fixnum-sar b) pb)) (setq nb (nl_bignum_canon_count pb 2)))
                    (seq (setq sb (logand (shr (ptr-read-u64 b (vw-off vectorlike 0)) 6) 1)) (setq pb (+ b (vw-off vectorlike 8)))))
                  (if (or (= base 90) (= base 83)) (setq sb (- 1 sb)) 0)
                  (setq count (nl_bignum_add_raw sa pa na sb pb nb (+ buf 24) (+ buf 16)))
@@ -32800,7 +32802,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (let* ((r (vw-addr vectorlike b))
                    (pend (ptr-read-u64 r 104))
                    (w (if (vw-is nil pend)
-                          (let* ((blen (ptr-read-u64 r 112))) (if (vw-is fixnum blen) (+ blen 4) 0))
+                          (let* ((blen (ptr-read-u64 r 112))) (if (vw-is fixnum blen) (+ blen (vw-fixnum-delta 1)) 0))
                         (if (vw-is fixnum pend) pend 0))))
               (if (= w 0) -2 (seq (ptr-write-u64 (+ mem (* sp 8)) 0 w) (+ sp 1)))))))
        ;; following-char, preceding-char, eolp, bolp and char-after on the record
@@ -32835,7 +32837,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; string< (153).  They run no Lisp and allocate nothing; 0 = declined, the generic arm answers.
     (defun wf_vl_elt (seq index _op)
       (if (vw-isnt fixnum index) 0
-        (let* ((i (sar index 2)))
+        (let* ((i (vw-fixnum-sar index)))
           (if (< i 0) 0
             (if (or (vw-is nil seq) (vw-is cons seq))
                 (if (> i 4096) 0
@@ -32887,12 +32889,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (seq
          (while (= r 3)
            (if (= a b) (setq r 1)
-             (if (= (logand (logand a b) 1) 1) (setq r 0)
+             (if (vw-both-immediate a b) (setq r 0)
                (if (if (vw-is cons a) (vw-is cons b) 0)
                    (let* ((x (ptr-read-u64 a (vw-off cons 0))) (y (ptr-read-u64 b (vw-off cons 0)))
                           (e (if (if (vw-is vectorlike x) 1 (vw-is view x)) 3
                                (if (= x y) 1
-                                 (if (= (logand (logand x y) 1) 1) 0
+                                 (if (vw-both-immediate x y) 0
                                    (if (if (vw-is string x) (vw-is string y) 0) (wf_vl_streq x y) 3))))))
                      (seq
                       ;; A symbol or number object needs no more than `wf_eqd'; a vector may head a
@@ -32961,9 +32963,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          ;; Cleanups and buffer scopes: no fast form of their own, so asked first.
          ((= base 41)
           (let* ((foot (ptr-read-u64 (data-addr nl_vmproto_mode) 2152))
-                 (ctx (sar (ptr-read-u64 foot 40) 2)))
+                 (ctx (vw-fixnum-sar (ptr-read-u64 foot 40))))
             (if (= (wf_bytecode_unwind_inline_cleanup
-                    env ctx (+ ctx (+ 88 (* (sar (ptr-read-u64 ctx 96) 2) 16)))) 0) sp -1)))
+                    env ctx (+ ctx (+ 88 (* (vw-fixnum-sar (ptr-read-u64 ctx 96)) 16)))) 0) sp -1)))
          ((or (= base 138) (or (= base 114) (or (= base 140) (= base 97))))
           (let* ((rc (wf_vl_save env (ptr-read-u64 (data-addr nl_vmproto_mode) 2152) base)))
             (if (= rc 0) sp (if (= rc 1) -2 -1))))
@@ -33124,7 +33126,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          ((= base 78)
           (if (< sp 2) -2
             (let* ((sym (heap-read-u64 (+ mem (* (- sp 2) 8)) 0))
-                   (v (if (if (= (logand sym 1) 1) (or (= sym (vw-nil)) (= sym (vw-t)))
+                   (v (if (if (vw-is immediate sym) (or (= sym (vw-nil)) (= sym (vw-t)))
                             (or (= (nl_val_tag sym) 4) (= (nl_val_tag sym) 16)))
                           (wf_bytecode_get_word env sym (heap-read-u64 (+ mem (* (- sp 1) 8)) 0) 1)
                         (if (and (= (nl_val_tag sym) 19) (= (nl_positioned_flag 0) 1))
@@ -33177,10 +33179,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (if (vw-isnt vectorlike meta) 0
             (let* ((h (vw-addr vectorlike meta)) (hd (ptr-read-u64 h 0)))
               (if (if (/= (logand hd 63) 8) 1 (< (sar hd 8) 15)) 0
-                (if (/= (sar (ptr-read-u64 h 64) 2) h) 0
-                  (if (/= (sar (ptr-read-u64 h 56) 2) (ptr-read-u64 268436376 0)) 0
+                (if (/= (vw-fixnum-sar (ptr-read-u64 h 64)) h) 0
+                  (if (/= (vw-fixnum-sar (ptr-read-u64 h 56)) (ptr-read-u64 268436376 0)) 0
                     (if (/= (ptr-read-u64 h 72) (vw-nil)) 0
-                      (let* ((c (sar (ptr-read-u64 h 48) 2)))
+                      (let* ((c (vw-fixnum-sar (ptr-read-u64 h 48))))
                         (if (if (> c -101) 1 (< c -103)) 0 h)))))))))))
     ;; The pair index of KEY in an `eq' or `eql' table when the identical word is stored, -1 when no
     ;; entry has its hash, -2 when `nl_ht_fast_find' must decide.
@@ -33191,22 +33193,22 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (vw-isnt vectorlike hashes) 1
                 (if (vw-isnt vectorlike next) 1 (vw-isnt vectorlike index))))
             -2
-          (let* ((hash (if (vw-is fixnum key) (logand (sar key 2) 1073741823)
+          (let* ((hash (if (vw-is fixnum key) (logand (vw-fixnum-sar key) 1073741823)
                          (nl_ht_identity_key_hash key mode)))
-                 (i (sar (ptr-read-u64 (+ index (vw-off vectorlike 8))
+                 (i (vw-fixnum-sar (ptr-read-u64 (+ index (vw-off vectorlike 8))
                                        (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (vw-addr vectorlike index) 0) 8))))
-                         2))
+                        ))
                  (found -1))
             (seq
              (while (if (>= i 0) (= found -1) 0)
                (if (= key (ptr-read-u64 (+ pairs (vw-off vectorlike 8)) (* 16 i)))
                    (setq found i)
-                 (if (= hash (sar (ptr-read-u64 (+ hashes (vw-off vectorlike 8)) (* 8 i)) 2))
+                 (if (= hash (vw-fixnum-sar (ptr-read-u64 (+ hashes (vw-off vectorlike 8)) (* 8 i))))
                      (setq found -2)
-                   (setq i (sar (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i)) 2)))))
+                   (setq i (vw-fixnum-sar (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i)))))))
              found)))))
     (defun wf_vl_ht_index (h table key)
-      (let* ((mode (- -101 (sar (ptr-read-u64 h 48) 2)))
+      (let* ((mode (- -101 (vw-fixnum-sar (ptr-read-u64 h 48))))
              (i (if (= mode 0) -2 (wf_vl_ht_probe h table key mode))))
         (if (= i -2) (nl_ht_fast_find h table key mode) i)))
     ;; Bswitch on operand words: the checked jump offset, -1 for a key that is not in TABLE, -2 to
@@ -33221,7 +33223,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               -2)
           (let* ((w (ptr-read-u64 (+ (ptr-read-u64 h 96) (vw-off vectorlike 8)) (+ (* 16 i) 8))))
             (if (vw-isnt fixnum w) -2
-              (if (if (< w 0) 1 (>= (sar w 2) (wf_vl_codelen code))) -2 (sar w 2)))))))
+              (if (if (< w 0) 1 (>= (vw-fixnum-sar w) (wf_vl_codelen code))) -2 (vw-fixnum-sar w)))))))
     (defun wf_vl_ht_get (base argc)
       (let* ((key (ptr-read-u64 base 0)) (table (ptr-read-u64 base 8)) (h (wf_vl_ht_hdr table)))
         (if (= h 0) 1
@@ -33238,7 +33240,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; four vectors, the hash and the bucket read once (GNU Fputhash: hash_lookup, hash_put).
       ;; Other keys of an `equal' table, a vector that is not direct, a legacy operand, a hash match under
       ;; another word and a full table take the shared entries.
-      (let* ((mode (- -101 (sar (ptr-read-u64 h 48) 2)))
+      (let* ((mode (- -101 (vw-fixnum-sar (ptr-read-u64 h 48))))
              (pairs (ptr-read-u64 h 96)) (hashes (ptr-read-u64 h 104))
              (next (ptr-read-u64 h 120)) (index (ptr-read-u64 (vw-addr vectorlike table) 16)))
         (if (if (if (= mode 0) (if (vw-is fixnum key) 0 (vw-isnt string key)) 0) 1
@@ -33249,11 +33251,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (if (vw-is view key) 1 (vw-is view value)))))))
             (nl_ht_put_leaf h table key value)
           (let* ((hash (if (vw-is fixnum key)
-                           (logand (sar key 2) (if (= mode 0) 2147483647 1073741823))
+                           (logand (vw-fixnum-sar key) (if (= mode 0) 2147483647 1073741823))
                          (if (= mode 0) (nl_ht_str_hash key) (nl_ht_identity_key_hash key mode))))
                  (at (+ (+ index (vw-off vectorlike 8))
                         (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (vw-addr vectorlike index) 0) 8)))))
-                 (head (ptr-read-u64 at 0)) (i (sar head 2)) (found -1))
+                 (head (ptr-read-u64 at 0)) (i (vw-fixnum-sar head)) (found -1))
             (seq
              (while (if (>= i 0) (= found -1) 0)
                (let* ((other (ptr-read-u64 (+ pairs (vw-off vectorlike 8)) (* 16 i))))
@@ -33262,19 +33264,19 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                    (if (= mode 0)
                        ;; `equal': a fixnum or a direct string is decided here.
                        (if (vw-is string other)
-                           (let* ((same (if (= hash (sar (ptr-read-u64 (+ hashes (vw-off vectorlike 8)) (* 8 i)) 2))
+                           (let* ((same (if (= hash (vw-fixnum-sar (ptr-read-u64 (+ hashes (vw-off vectorlike 8)) (* 8 i))))
                                             (if (vw-is string key)
                                                 (nl_ht_dstr_eq (vw-addr string key) (vw-addr string other)) 0)
                                           0)))
                              ;; 2: unibyte against multibyte, the shared entry compares.
-                             (if (= same 0) (setq i (sar (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i)) 2))
+                             (if (= same 0) (setq i (vw-fixnum-sar (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i))))
                                (setq found (if (= same 1) i -2))))
                          (if (vw-is fixnum other)
-                             (setq i (sar (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i)) 2))
+                             (setq i (vw-fixnum-sar (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i))))
                            (setq found -2)))
-                     (if (= hash (sar (ptr-read-u64 (+ hashes (vw-off vectorlike 8)) (* 8 i)) 2))
+                     (if (= hash (vw-fixnum-sar (ptr-read-u64 (+ hashes (vw-off vectorlike 8)) (* 8 i))))
                          (setq found -2)
-                       (setq i (sar (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i)) 2)))))))
+                       (setq i (vw-fixnum-sar (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i)))))))))
              (if (= found -2) (nl_ht_put_leaf h table key value)
                (seq
                 (wf_dirty_escape)
@@ -33283,14 +33285,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (let* ((free (ptr-read-u64 h 112)) (count (ptr-read-u64 h 16)))
                     (if (if (< free 0) 1 (vw-isnt fixnum count))
                         (nl_ht_hash_put table key value hash)
-                      (seq (setq i (sar free 2))
+                      (seq (setq i (vw-fixnum-sar free))
                            (ptr-write-u64 h 112 (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i)))
                            (ptr-write-u64 (+ pairs (vw-off vectorlike 8)) (* i 16) key)
                            (ptr-write-u64 (+ pairs (vw-off vectorlike 16)) (* i 16) value)
                            (ptr-write-u64 (+ hashes (vw-off vectorlike 8)) (* 8 i) (vw-fixnum hash))
                            (ptr-write-u64 (+ next (vw-off vectorlike 8)) (* 8 i) head)
                            (ptr-write-u64 at 0 free)
-                           (ptr-write-u64 h 16 (+ count 4))))))
+                           (ptr-write-u64 h 16 (+ count (vw-fixnum-delta 1)))))))
                 value)))))))
     (defun wf_vl_ht_put (base)
       (let* ((key (ptr-read-u64 base 0)) (value (ptr-read-u64 base 8)) (table (ptr-read-u64 base 16))
@@ -33315,9 +33317,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (if (vw-isnt vectorlike (ptr-read-u64 h 96)) 1
                         (vw-isnt vectorlike (ptr-read-u64 h 104)))))))
               (if (if (/= (wf_vl_ht_hdr table) 0) 0 (= (bf_hash_table_p_raw table) 0)) 1
-                (seq (ptr-write-u64 (- base 8) 0 (nl_mh_next table (sar iw 2) cell)) 0))
-            (let* ((hashes (vw-addr vectorlike (ptr-read-u64 h 104))) (i (sar iw 2))
-                   (n (sar (ptr-read-u64 h 32) 2)) (at (+ (+ hashes 8) (* i 8))))
+                (seq (ptr-write-u64 (- base 8) 0 (nl_mh_next table (vw-fixnum-sar iw) cell)) 0))
+            (let* ((hashes (vw-addr vectorlike (ptr-read-u64 h 104))) (i (vw-fixnum-sar iw))
+                   (n (vw-fixnum-sar (ptr-read-u64 h 32))) (at (+ (+ hashes 8) (* i 8))))
               (seq
                (while (if (< i n) (< (ptr-read-u64 at 0) 0) 0)
                  (seq (setq i (+ i 1)) (setq at (+ at 8))))
@@ -33390,7 +33392,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_frame_fn (foot verify)
       (let* ((f0 (ptr-read-u64 foot 0)) (f8 (ptr-read-u64 foot 8)))
         (if (if (vw-isnt fixnum f0) 1 (vw-isnt fixnum f8)) 0
-          (let* ((cm (sar f0 2)) (fi (sar (sar f8 2) 1)))
+          (let* ((cm (vw-fixnum-sar f0)) (fi (sar (vw-fixnum-sar f8) 1)))
             (if (if (< cm 4096) 1 (< fi 0)) 0
               (let* ((fw (heap-read-u64 (+ cm (* fi 8)) 0)) (fn 0))
                 (if (vw-isnt vectorlike fw) 0
@@ -33507,7 +33509,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (+ (+ (wf_vl_hpush 0 0 0 0 0 0) (+ (wf_vl_hpop 0 0) (wf_vl_uwpush 0 0 0))) (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_ret_aux 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (+ (wf_vl_call23 0 0 0 0 0 0) (+ (wf_vl_call20 0 0 0 0 0 0) (+ (wf_vl_gen 0 0 0 0 0 0) (+ (wf_vl_bq 0 0 0 0) (+ (wf_vl_lref 0 0) (+ (wf_vl_switch 0 0 0) (+ (wf_vl_bind_default 0 0 0 0) (+ (wf_vl_equal 0 0 0) (+ (wf_vl_elt 0 0 0) (+ (wf_vl_resume 0 0 0) (wf_vl_string_compare 0 0 0))))))))))))))))))
         0))
     (defun wf_vl_prepare_w (fn)
-      (+ (shl (wf_vl_ready fn) 2) (+ 1 (shl (wf_vl_keep fn) 2))))
+      (+ (vw-fixnum-scale-shl (wf_vl_ready fn)) (+ 1 (vw-fixnum-scale-shl (wf_vl_keep fn)))))
     (defun wf_vl_prepared_p_w (fn)
       (vw-fixnum-shl (if (vw-is vectorlike fn)
                          (if (< fn 4096) 0
@@ -33517,7 +33519,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_bytecode_verify_w (fn)
       (vw-fixnum-shl (wf_bytecode_verify fn)))
     (defun wf_bytecode_verify_n_w (fn countw)
-      (vw-fixnum-shl (wf_bytecode_verify_n fn (sar countw 2))))
+      (vw-fixnum-shl (wf_bytecode_verify_n fn (vw-fixnum-sar countw))))
     (defun wf_bytecode_fast_arith (mem sp raw)
       (let* ((n (if (= raw 91) 1 2)))
         (if (< sp n) -1
@@ -33526,14 +33528,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (if (or (vw-isnt fixnum a) (vw-isnt fixnum b)) -1
               (let* ((word
                       (if (= raw 91)
-                          (if (= a -9223372036854775807) -1 (- 2 a))
+                          (if (= a (vw-fixnum-word-min)) -1 (- 2 a))
                         (if (= raw 93) (if (> b a) b a)
                           (if (= raw 94) (if (< b a) b a)
-                            (if (= (sar b 2) 0) -1
+                            (if (= (vw-fixnum-sar b) 0) -1
                               (let* ((q (if (= raw 165)
-                                            (/ (sar a 2) (sar b 2))
-                                          (- (sar a 2) (* (sar b 2) (/ (sar a 2) (sar b 2)))))))
-                                (if (or (> q 2305843009213693951) (< q -2305843009213693952)) -1
+                                            (/ (vw-fixnum-sar a) (vw-fixnum-sar b))
+                                          (- (vw-fixnum-sar a) (* (vw-fixnum-sar b) (/ (vw-fixnum-sar a) (vw-fixnum-sar b)))))))
+                                (if (or (> q (vw-fixnum-max)) (< q (vw-fixnum-min))) -1
                                   (vw-fixnum-shl q)))))))))
                 (if (= word -1) -1
                   (seq (ptr-write-u64 mem (* (- sp n) 8) word)
@@ -33562,7 +33564,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let*
           ((foot (+ mem (* (+ depth 1) 8))) (go length) (raw 0) (a 0) (b 0)
            (target 0) (word 0) (fused 0) (ref 0) (cmp 0) (branch 0)
-           (failed 0) (back (- 255 (sar (ptr-read-u64 cell 0) 2)))
+           (failed 0) (back (- 255 (vw-fixnum-sar (ptr-read-u64 cell 0))))
            ;; callbc: the immediate caller's decoded code state, saved by the in-loop call
            ;; arm and consumed by the in-loop return arm (SD = 0: nothing saved).
            (sd 0) (sl 0) (sk 0) (sn 0)
@@ -33653,7 +33655,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (wf_bytecode_w_unbound_p env value))))
           (setq go 0)
         (if (< raw 14)
-            (if (and (< (+ pc 2) length) (= (heap-read-u8 data (+ pc 1)) 136)) (if (and (> sp 0) (< (+ pc 6) length)) (let* ((tail-op (heap-read-u32 data (+ pc 1))) (tail-slot (+ mem (* (- sp 1) 8))) (tail-value (ptr-read-u64 tail-slot 0)) (tail-target (heap-read-u16 data (+ pc 4)))) (if (or (= (logand tail-op 16777215) 8541320) (= (logand tail-op 16777215) 8541064)) (if (vw-is fixnum tail-value) (if (< tail-target length) (if (if (= (logand tail-op 65535) 21640) (= tail-value 9223372036854775805) (= tail-value -9223372036854775807)) (setq pc (+ pc 2)) (seq (ptr-write-u64 tail-slot 0 (if (= (logand tail-op 65535) 21640) (+ tail-value 4) (- tail-value 4))) (setq pc tail-target))) (setq pc (+ pc 2))) (setq pc (+ pc 2))) (setq pc (+ pc 2)))) (setq pc (+ pc 2))) (seq (ptr-write-u64 mem (* sp 8) value) (setq sp (+ sp 1)) (setq pc (+ pc 1))))
+            (if (and (< (+ pc 2) length) (= (heap-read-u8 data (+ pc 1)) 136)) (if (and (> sp 0) (< (+ pc 6) length)) (let* ((tail-op (heap-read-u32 data (+ pc 1))) (tail-slot (+ mem (* (- sp 1) 8))) (tail-value (ptr-read-u64 tail-slot 0)) (tail-target (heap-read-u16 data (+ pc 4)))) (if (or (= (logand tail-op 16777215) 8541320) (= (logand tail-op 16777215) 8541064)) (if (vw-is fixnum tail-value) (if (< tail-target length) (if (if (= (logand tail-op 65535) 21640) (= tail-value (vw-fixnum-word-max)) (= tail-value (vw-fixnum-word-min))) (setq pc (+ pc 2)) (seq (ptr-write-u64 tail-slot 0 (if (= (logand tail-op 65535) 21640) (+ tail-value (vw-fixnum-delta 1)) (- tail-value (vw-fixnum-delta 1)))) (setq pc tail-target))) (setq pc (+ pc 2))) (setq pc (+ pc 2))) (setq pc (+ pc 2)))) (setq pc (+ pc 2))) (seq (ptr-write-u64 mem (* sp 8) value) (setq sp (+ sp 1)) (setq pc (+ pc 1))))
           (seq (ptr-write-u64 mem (* sp 8) value)
                (setq sp (+ sp 1))
                (setq pc (+ pc (if (= raw 14) 2 3))))))))))
@@ -33735,7 +33737,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                 (if (= (wf_bytecode_w_lean_bind
                                                         env (heap-read-u64 constants (* b 8))
                                                         (heap-read-u64 mem (* (- sp 1) 8))
-                                                        (sar ref 2)) 0)
+                                                        (vw-fixnum-sar ref)) 0)
                                                     (seq (setq sp (- sp 1))
                                                          (setq pc (+ pc a 1)))
                                                   (setq go 0))))))))))))
@@ -33809,13 +33811,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                                          40))
                                                           (exact
                                                            (if ,(if nelisp-standalone--callpath-disabled 0 1)
-                                                               (= tw (+ 1 (+ (shl argc 10) (shl argc 2))))
+                                                               (= tw (+ 1 (+ (shl argc (vw-fixnum-shift 8)) (vw-fixnum-scale-shl argc))))
                                                              0))
                                                           ;; Only the smallest activations try the
                                                           ;; one-opcode entry in the threaded loop.
                                                           (leaf
                                                            (if (and ,(if nelisp-standalone--callpath-disabled 0 1)
-                                                                    (= tw 1029) (<= sw 9) (= argc 1))
+                                                                    (= tw (vw-fixnum-literal 257)) (<= sw (vw-fixnum-literal 2)) (= argc 1))
                                                                (wf_bytecode_leaf_return
                                                                 env func (+ mem (shl (+ fi 1) 3)) argc)
                                                              0)))
@@ -33832,9 +33834,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                            -2
                                                          (let*
                                                              ((template
-                                                               (sar tw 2))
+                                                               (vw-fixnum-sar tw))
                                                               (stk
-                                                               (sar sw 2))
+                                                               (vw-fixnum-sar sw))
                                                               (maxargs
                                                                (if (= exact 1) argc (sar template 8)))
                                                               (rest
@@ -33981,11 +33983,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                                            (ptr-write-u64
                                                                             frame
                                                                             32
-                                                                            (sar
+                                                                            (vw-fixnum-sar
                                                                              (ptr-read-u64
                                                                               fd
                                                                               24)
-                                                                             2))
+                                                                            ))
                                                                            (ptr-write-u64
                                                                             frame
                                                                             40
@@ -34457,7 +34459,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                         (setq target
                                               (if (= raw 56)
                                                   (if (vw-is fixnum a)
-                                                      (sar a 2)
+                                                      (vw-fixnum-sar a)
                                                     65)
                                                 0))
                                         (setq ref 64) (setq cmp 1)
@@ -34659,8 +34661,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                         (+ (heap-read-u8 data (+ pc 1))
                                                            (shl (heap-read-u8 data (+ pc 2)) 8)))))
                                             (if (<= b 0) (setq go 0)
-                                              (let* ((ctx (sar ref 2))
-                                                     (count (sar (ptr-read-u64 ctx 96) 2))
+                                              (let* ((ctx (vw-fixnum-sar ref))
+                                                     (count (vw-fixnum-sar (ptr-read-u64 ctx 96)))
                                                      (slot (+ ctx (+ 88 (* count 16)))))
                                                 (if (if (= b 1)
                                                         (if (> count 0)
@@ -34677,7 +34679,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                      ;; the operand stack in this batch.
                                      (let* ((f (ptr-read-u64 foot 40)))
                                        (if (= f (vw-nil)) (setq go 0)
-                                         (let* ((ctx (sar f 2)))
+                                         (let* ((ctx (vw-fixnum-sar f)))
                                            (if (= raw 48)
                                                (if (= (wf_bytecode_handlers_pop env ctx) 0)
                                                    (setq pc (+ pc 1))
@@ -34755,7 +34757,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                           (setq target
                                                 (if (= raw 56)
                                                     (if (vw-is fixnum a)
-                                                        (sar a 2)
+                                                        (vw-fixnum-sar a)
                                                       65)
                                                   0))
                                           (setq ref 64) (setq cmp 1)
@@ -34966,11 +34968,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                            (if (< sp 2) (setq go 0)
                              (let* ((pa (heap-read-u64 mem (* (- sp 2) 8)))
                                     (pb (heap-read-u64 mem (* (- sp 1) 8)))
-                                    (pn (+ (sar pa 2) (sar pb 2))))
+                                    (pn (+ (vw-fixnum-sar pa) (vw-fixnum-sar pb))))
                                (if (if (vw-is fixnum pa)
                                        (if (vw-is fixnum pb)
-                                           (if (> pn 2305843009213693951) 0
-                                             (if (< pn -2305843009213693952) 0 1))
+                                           (if (> pn (vw-fixnum-max)) 0
+                                             (if (< pn (vw-fixnum-min)) 0 1))
                                          0)
                                      0)
                                    (seq (setq sp (- sp 1))
@@ -34991,10 +34993,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                              (seq
                               (setq a (heap-read-u64 mem (- (* sp 8) 8)))
                               (if (vw-isnt fixnum a) (setq go 0)
-                                (if (= a 9223372036854775805) (setq go 0)
+                                (if (= a (vw-fixnum-word-max)) (setq go 0)
                                   (seq
                                    (ptr-write-u64 mem (- (* sp 8) 8)
-                                                  (+ a 4))
+                                                  (+ a (vw-fixnum-delta 1)))
                                    (setq pc (+ pc 1)))))))
                          (if (= raw 91)
                              (let*
@@ -35024,16 +35026,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                               (seq
                                                (if
                                                    (= a
-                                                      9223372036854775805)
+                                                      (vw-fixnum-word-max))
                                                    -1
-                                                 (+ a 4)))
+                                                 (+ a (vw-fixnum-delta 1))))
                                             (if (= raw 83)
                                                 (seq
                                                  (if
                                                      (= a
-                                                        -9223372036854775807)
+                                                        (vw-fixnum-word-min))
                                                      -1
-                                                   (- a 4)))
+                                                   (- a (vw-fixnum-delta 1))))
                                               (if (= raw 85)
                                                   (seq (if (= a b) (vw-t) (vw-nil)))
                                                 (if (= raw 86)
@@ -35050,17 +35052,17 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                              (if
                                                                  (= raw 92)
                                                                  (+
-                                                                  (sar a 2)
-                                                                  (sar b 2))
+                                                                  (vw-fixnum-sar a)
+                                                                  (vw-fixnum-sar b))
                                                                (-
-                                                                (sar a 2)
-                                                                (sar b 2)))))
+                                                                (vw-fixnum-sar a)
+                                                                (vw-fixnum-sar b)))))
                                                          (if
                                                              (or
                                                               (> n
-                                                                 2305843009213693951)
+                                                                 (vw-fixnum-max))
                                                               (< n
-                                                                 -2305843009213693952))
+                                                                 (vw-fixnum-min)))
                                                              -1
                                                            (vw-fixnum-shl n))))))))))))
                                   (if (= word -1) (setq go 0)
@@ -35214,11 +35216,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                       (aux-word (ptr-read-u64 foot 40)))
                                  (if (or (= return-pc (vw-nil)) (<= sp 0)
                                          (if (= aux-word (vw-nil)) 0
-                                           (= (wf_bytecode_w_aux_idle_p (sar aux-word 2)) 0)))
+                                           (= (wf_bytecode_w_aux_idle_p (vw-fixnum-sar aux-word)) 0)))
                                    (setq go 0)
                                  (let*
                                      ((packed
-                                       (sar (ptr-read-u64 foot 8) 2))
+                                       (vw-fixnum-sar (ptr-read-u64 foot 8)))
                                       (n4 (logand packed 1))
                                       (state (if (or (= n4 1) (/= aux-word (vw-nil)))
                                                  (ptr-read-u64 env 176)
@@ -35243,13 +35245,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                      (let*
                                          ((fi (sar packed 1))
                                           (caller
-                                           (sar (ptr-read-u64 foot 0) 2))
+                                           (vw-fixnum-sar (ptr-read-u64 foot 0)))
                                           (nt (- mem 32)))
                                        (seq
                                         ;; dynbind: leave the binding chain as the activation
                                         ;; epilogue does, before the block is released.
                                         (if (/= aux-word (vw-nil))
-                                            (let* ((aux (sar aux-word 2))
+                                            (let* ((aux (vw-fixnum-sar aux-word))
                                                    (link (ptr-read-u64 aux 16)))
                                               (ptr-write-u64 state 16 (ptr-read-u64 link 8)))
                                           0)
@@ -35278,7 +35280,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                              (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1)))
                                           0)
                                         (ptr-write-u64 cell 16 (vw-t))
-                                        (setq pc (sar return-pc 2))
+                                        (setq pc (vw-fixnum-sar return-pc))
                                         (setq sp (+ fi 1))
                                         (setq mem caller)
                                         (setq depth
@@ -35417,7 +35419,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                  (let* ((f (ptr-read-u64 foot 40)))
                                    (if (or (= f (vw-nil)) (<= sp 0)) (setq go 0)
                                      (seq
-                                      (wf_bytecode_unwind_push env (sar f 2) 1
+                                      (wf_bytecode_unwind_push env (vw-fixnum-sar f) 1
                                                                (ptr-read-u64 mem (* (- sp 1) 8)))
                                       (setq sp (- sp 1))
                                       (setq pc (+ pc 1))))))
@@ -35841,12 +35843,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (let* ((rs (- -2 initial-frame)))
                  (seq
                   (if (= (heap-read-u64 curfp 16) (vw-t))
-                      (seq (setq reload (sar (heap-read-u64 curfp 8) 2))
+                      (seq (setq reload (vw-fixnum-sar (heap-read-u64 curfp 8)))
                            (ptr-write-u64 curfp 16 (vw-nil)))
                     0)
                   (if (< rs 0) (setq done 4)
                     (seq (setq pc (sar rs 17)) (setq sp (logand rs 131071))
-                         (if (>= (sar (heap-read-u64 curfp 0) 2) 255)
+                         (if (>= (vw-fixnum-sar (heap-read-u64 curfp 0)) 255)
                              (wf_bytecode_back_poll curfp)
                            0)))))
              0)
@@ -35922,8 +35924,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                   (setq nested (if (= (heap-read-u64 f2 16) (vw-nil)) 0 1))
                                   (if (= a2 (vw-nil))
                                       (seq (setq aux 0) (setq bindings 0))
-                                    (seq (setq aux (sar a2 2))
-                                         (setq bindings (sar (heap-read-u64 (+ aux 64) 0) 2))
+                                    (seq (setq aux (vw-fixnum-sar a2))
+                                         (setq bindings (vw-fixnum-sar (heap-read-u64 (+ aux 64) 0)))
                                          (ptr-write-u64 (+ aux 64) 0 1)))))
                            (setq unwind-rc 0))
                         0)
@@ -35933,8 +35935,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (if (= aux 0)
                           (let* ((fa (heap-read-u64 foot 40)))
                             (if (= fa (vw-nil)) 0
-                              (seq (setq aux (sar fa 2))
-                                   (setq bindings (sar (heap-read-u64 (+ aux 64) 0) 2)))))
+                              (seq (setq aux (vw-fixnum-sar fa))
+                                   (setq bindings (vw-fixnum-sar (heap-read-u64 (+ aux 64) 0))))))
                         0)
                       (if (and (= done 0) (>= pc code-len)) (setq done 2) 0)
                       (if (and (/= done 0) (/= done 4))
@@ -35942,7 +35944,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                               (seq
                                (setq unwind-rc
                                      (wf_bytecode_unwind_to env aux (vw-nil) bindings))
-                               (setq bindings (sar (heap-read-u64 (+ aux 24) 0) 2))
+                               (setq bindings (vw-fixnum-sar (heap-read-u64 (+ aux 24) 0)))
                                (if (/= unwind-rc 0) (setq done 4) 0))
                             0)
                         0)
@@ -35951,17 +35953,17 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                            (if (/= aux 0)
                                (seq
                                 (wf_bytecode_pending_exit env mem aux bindings)
-                                (setq bindings (sar (heap-read-u64 (+ aux 48) 0) 2))
-                                (if (>= (sar (heap-read-u64 (+ aux 32) 0) 2) 0)
+                                (setq bindings (vw-fixnum-sar (heap-read-u64 (+ aux 48) 0)))
+                                (if (>= (vw-fixnum-sar (heap-read-u64 (+ aux 32) 0)) 0)
                                     (seq
-                                     (setq pc (sar (heap-read-u64 (+ aux 32) 0) 2))
-                                     (setq sp (+ (sar (heap-read-u64 (+ aux 40) 0) 2) 1))
+                                     (setq pc (vw-fixnum-sar (heap-read-u64 (+ aux 32) 0)))
+                                     (setq sp (+ (vw-fixnum-sar (heap-read-u64 (+ aux 40) 0)) 1))
                                      (setq unwind-rc 0)
                                      (ptr-write-u64 268435472 0 0)
                                      (ptr-write-u64 (data-addr nl_bt_snapshot) 0 0)
                                      (atomic-fetch-add 268435544 1)
                                      ;; bytecode.c:980-982: the next backward branch polls.
-                                     (ptr-write-u64 curfp 0 1017)
+                                     (ptr-write-u64 curfp 0 (vw-fixnum-literal 254))
                                      (setq done 0)) 0))
                              0)
                            (and (= done 0) (< pc code-len)))
@@ -35993,14 +35995,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                               ;; (By flag, not by address: a frame popped and another
                               ;; pushed at the same address is a different frame.)
                               (if (= (heap-read-u64 curfp 16) (vw-t))
-                                  (seq (setq reload (sar (heap-read-u64 curfp 8) 2))
+                                  (seq (setq reload (vw-fixnum-sar (heap-read-u64 curfp 8)))
                                        (ptr-write-u64 curfp 16 (vw-nil)))
                                 0)
                               ;; -1: a call made from the fast loop signalled; the
                               ;; pending exit then unwinds as after the full Bcall arm.
                               (if (< state 0) (setq done 4)
                                 (seq (setq pc (sar state 17)) (setq sp (logand state 131071))
-                                     (if (>= (sar (heap-read-u64 curfp 0) 2) 255)
+                                     (if (>= (vw-fixnum-sar (heap-read-u64 curfp 0)) 255)
                                          (wf_bytecode_back_poll curfp)
                                        0))))) ,(nelisp-standalone--ns-form 'first-op))) 0)
                  ;; The opcodes that push a handler, bind, unwind or save state need
@@ -36103,11 +36105,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                     (if (vw-is fixnum l)
                                                         (if (vw-is fixnum r)
                                                             (if (= base 87) (if (< l r) (vw-t) (vw-nil))
-                                                              (if (= base 84) (wf_bytecode_w_fix (+ (sar l 2) 1))
+                                                              (if (= base 84) (wf_bytecode_w_fix (+ (vw-fixnum-sar l) 1))
                                                                 (if (= base 86) (if (> l r) (vw-t) (vw-nil))
-                                                                  (if (= base 92) (wf_bytecode_w_fix (+ (sar l 2) (sar r 2)))
-                                                                    (if (= base 90) (wf_bytecode_w_fix (- (sar l 2) (sar r 2)))
-                                                                      (if (= base 83) (wf_bytecode_w_fix (- (sar l 2) 1))
+                                                                  (if (= base 92) (wf_bytecode_w_fix (+ (vw-fixnum-sar l) (vw-fixnum-sar r)))
+                                                                    (if (= base 90) (wf_bytecode_w_fix (- (vw-fixnum-sar l) (vw-fixnum-sar r)))
+                                                                      (if (= base 83) (wf_bytecode_w_fix (- (vw-fixnum-sar l) 1))
                                                                         (if (= base 85) (if (= l r) (vw-t) (vw-nil))
                                                                           (if (= base 88) (if (<= l r) (vw-t) (vw-nil))
                                                                             (if (= base 89) (if (>= l r) (vw-t) (vw-nil))
@@ -36186,7 +36188,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                        env curfp mem fi operand
                                                        (heap-read-u64 (+ mem (* fi 8)) 0) pc))))
                                           (if (>= isp 0)
-                                              (seq (setq reload (sar (heap-read-u64 curfp 8) 2))
+                                              (seq (setq reload (vw-fixnum-sar (heap-read-u64 curfp 8)))
                                                    (setq pc 0)
                                                    (setq sp (logand isp 65535)))
                                             (if (= isp -1)
@@ -36445,7 +36447,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                        (seq
                                                         (if (= (wf_bytecode_unwind_to
                                                                 env aux (nl_cons_cdr_word (heap-read-u64 (+ aux 8) 0)) bindings) 0)
-                                                            (setq bindings (sar (heap-read-u64 (+ aux 24) 0) 2))
+                                                            (setq bindings (vw-fixnum-sar (heap-read-u64 (+ aux 24) 0)))
                                                           (setq done 4))) 0)))
                                               (setq done 4)))))
                                        ((or (= base 97) (= base 114) (= base 138) (= base 140))
@@ -36492,7 +36494,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                         ;; in-place records cover OPERAND, pop them (they are the newest events
                                         ;; and enclose no handler: a handler push spills them first) without
                                         ;; folding them into the list (wf_bytecode_w_aux_unwinds would cons).
-                                        (let* ((count (sar (ptr-read-u64 aux 96) 2))
+                                        (let* ((count (vw-fixnum-sar (ptr-read-u64 aux 96)))
                                                (event (+ aux (+ 88 (* count 16)))))
                                           (if (if (= operand 1)
                                                   (if (> count 0)
@@ -36504,7 +36506,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                 0
                                               (if (if (> operand 0) (>= count operand) 0)
                                                   (seq (setq done (if (= (wf_bytecode_unwind_records env aux operand bindings) 0) done 4))
-                                                       (setq bindings (sar (heap-read-u64 (+ aux 24) 0) 2)))
+                                                       (setq bindings (vw-fixnum-sar (heap-read-u64 (+ aux 24) 0))))
                                                 (let* ((target (wf_bytecode_w_aux_unwinds env aux))
                                                        (k 0))
                                                   (seq
@@ -36516,8 +36518,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                        (seq (setq bad-op raw) (setq done 2))
                                                      (seq
                                                       (if (= (wf_bytecode_unwind_to env aux target bindings) 0)
-                                                          (setq bindings (sar (heap-read-u64 (+ aux 24) 0) 2))
-                                                        (seq (setq bindings (sar (heap-read-u64 (+ aux 24) 0) 2))
+                                                          (setq bindings (vw-fixnum-sar (heap-read-u64 (+ aux 24) 0)))
+                                                        (seq (setq bindings (vw-fixnum-sar (heap-read-u64 (+ aux 24) 0)))
                                                              (setq done 4))))))))))))
                                        ((= base 165)
                                         (if (< sp 2)
@@ -36538,7 +36540,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                         (if (< sp 2)
                                             (seq (setq bad-op raw) (setq done 2))
                                           (let* ((sym (heap-read-u64 (+ mem (* (- sp 2) 8)) 0))
-                                                 (v (if (if (= (logand sym 1) 1) (or (= sym (vw-nil)) (= sym (vw-t)))
+                                                 (v (if (if (vw-is immediate sym) (or (= sym (vw-nil)) (= sym (vw-t)))
                                                           (or (= (nl_val_tag sym) 4) (= (nl_val_tag sym) 16)))
                                                         (wf_bytecode_get_word env sym (heap-read-u64 (+ mem (* (- sp 1) 8)) 0) 1)
                                                       (if (and (= (nl_val_tag sym) 19)
@@ -36594,11 +36596,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               ;; that owns the handler; either way the activation goes on in the
               ;; frame that called it.
               (if (= nested 1)
-                  (let* ((packed (sar (heap-read-u64 foot 8) 2))
+                  (let* ((packed (vw-fixnum-sar (heap-read-u64 foot 8)))
                          (n4 (logand packed 1))
                          (fi (sar packed 1))
-                         (caller (sar (heap-read-u64 foot 0) 2))
-                         (pcr (sar (heap-read-u64 foot 16) 2))
+                         (caller (vw-fixnum-sar (heap-read-u64 foot 0)))
+                         (pcr (vw-fixnum-sar (heap-read-u64 foot 16)))
                          (state (heap-read-u64 env 176))
                          (val (heap-read-u64 resw 0)))
                     (seq
@@ -38525,11 +38527,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (vw-is fixnum w) 1
         (if (= (nl_word_tag64 w) 2)
             (let* ((value (wf_bytecode_w_int w)))
-              (if (and (>= value -2305843009213693952)
-                       (<= value 2305843009213693951)) 1 0)) 0)))
+              (if (and (>= value (vw-fixnum-min))
+                       (<= value (vw-fixnum-max))) 1 0)) 0)))
     (defun m5_fx_fix (n)
-      (if (> n 2305843009213693951) -1
-        (if (< n -2305843009213693952) -1 (vw-fixnum-shl n))))
+      (if (> n (vw-fixnum-max)) -1
+        (if (< n (vw-fixnum-min)) -1 (vw-fixnum-shl n))))
     (defun nl_directcall_pair_w (id value)
       (if (vw-is cons value)
           (ptr-read-u64 (vw-addr cons value) (if (= id 1) 0 8))
@@ -38719,7 +38721,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (if (< w 4096) 0 (if (= (logand (heap-read-u8 (vw-addr vectorlike w) 0) 63) 3) 1 0))
         0))
     (defun m5_fx_f64_operand_bits (w f)
-      (if (= f 1) (nl_float_bits w) (f64-bits (i64-to-f64 (sar w 2)))))
+      (if (= f 1) (nl_float_bits w) (f64-bits (i64-to-f64 (vw-fixnum-sar w)))))
     (defun m5_fx_float_box (bits)
       (seq (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
            (nl_float_object bits)))
@@ -38729,10 +38731,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (if (if (= fa 1) 0 (vw-isnt fixnum a)) -1
             (if (if (= fb 1) 0 (vw-isnt fixnum b)) -1
               (if (if (if (= op 4) 1 (if (= op 5) 1 (if (= op 100) 1 (= op 103)))) 0
-                    (if (if (= fa 1) 0 (> (sar a 2) 9007199254740992)) 1
-                      (if (if (= fa 1) 0 (< (sar a 2) -9007199254740992)) 1
-                        (if (if (= fb 1) 0 (> (sar b 2) 9007199254740992)) 1
-                          (if (if (= fb 1) 0 (< (sar b 2) -9007199254740992)) 1 0)))))
+                    (if (if (= fa 1) 0 (> (vw-fixnum-sar a) 9007199254740992)) 1
+                      (if (if (= fa 1) 0 (< (vw-fixnum-sar a) -9007199254740992)) 1
+                        (if (if (= fb 1) 0 (> (vw-fixnum-sar b) 9007199254740992)) 1
+                          (if (if (= fb 1) 0 (< (vw-fixnum-sar b) -9007199254740992)) 1 0)))))
                   -1
                 (let* ((x (m5_fx_f64_operand_bits a fa))
                        (y (m5_fx_f64_operand_bits b fb)))
@@ -38885,7 +38887,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              ;; representation exposes the original row ID and code slots.
              (row (if (= compact 1) (ptr-read-u64 rec (vw-off vectorlike 16))
                     (nl_vector_slot_word rec 1)))
-             (id (- -16 (if (vw-is fixnum row) (sar row 2)
+             (id (- -16 (if (vw-is fixnum row) (vw-fixnum-sar row)
                           (wf_bytecode_w_int row))))
              (depth (ptr-read-u64 env 96))
              (entry (if (and (>= id 0) (< id 8192) (< depth 98)
@@ -38915,10 +38917,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  (arest (ptr-read-u64 rec (vw-off vectorlike 56))))
             (if (and (vw-is fixnum amin) (vw-is fixnum amax)
                      (vw-is fixnum arest))
-                (if (or (< argc (sar amin 2))
-                        (and (/= amax -3) (> argc (sar amax 2))))
+                (if (or (< argc (vw-fixnum-sar amin))
+                        (and (/= amax (vw-fixnum-literal -1)) (> argc (vw-fixnum-sar amax))))
                     -1
-                  (if (< arest 0) argc (+ argc (shl (+ (sar arest 2) 1) 16))))
+                  (if (< arest 0) argc (+ argc (shl (+ (vw-fixnum-sar arest) 1) 16))))
               (m5_fx_arity_code rec argc)))
         (m5_fx_arity_code rec argc)))
     (defun m5_fx_callout_resolve (env name cache cached stk sp argc resw xw oslot)
@@ -38940,14 +38942,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         (nl_vector_slot_word cache 2) 0)))
         ;; A warmed FUNCALL site has already resolved the live primitive.
         ;; Its actual operator can use the prepared callee entry immediately.
-        (if (= kindw 53)
+        (if (= kindw (vw-fixnum-literal 13))
             (let* ((st (m5_fx_funcall_site
                         cache (heap-read-u64 (+ stk (* (- sp argc) 8)) 0)
                         stk sp (- argc 1) resw env xw)))
               (if (= st -3)
                   (m5_fx_call_list name fn0 stk sp argc env resw (+ xw 8) oslot)
                 st))
-          (let* ((fn (if (or (/= kindw 0) (= (logand fn0 1) 1) (< fn0 4096)) fn0
+          (let* ((fn (if (or (/= kindw 0) (vw-is immediate fn0) (< fn0 4096)) fn0
                        (if (= (nl_autoload_cell_p fn0) 1)
                            (nl_lookup_fn_autoload_load_cell_w (+ env 0) (+ env 64) name fn0)
                          fn0))))
@@ -38955,7 +38957,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (nl_cons_stash_void_function env name)
               (seq
                (ptr-write-u64 xw 0 fn)
-               (let* ((kind (if (= kindw 0) (m5_fx_site_kind cache fn argc env) (sar kindw 2)))
+               (let* ((kind (if (= kindw 0) (m5_fx_site_kind cache fn argc env) (vw-fixnum-sar kindw)))
                       (direct (if (= kind 0) -3
                                 (if (> kind 20) (m5_fx_globals_run kind stk sp argc resw env oslot)
                                   (if (= kind 13)
@@ -39033,11 +39035,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((a (if (> argc 0) (heap-read-u64 (+ stk (* (- sp argc) 8)) 0) (vw-nil))))
         (if (= kind 21)
             (if (or (= a (vw-nil)) (= a (vw-t))) (m5_fx_take a resw)
-              (if (= (logand a 1) 1) -3
+              (if (vw-is immediate a) -3
                 (if (or (= (nl_val_tag a) 4) (= (nl_val_tag a) 16))
                     (if (= (bf_keyword_raw a) 1) (m5_fx_take a resw)
                       (wf_bytecode_w_varref env a resw scratch)) -3)))
-          (if (= (logand a 1) 1) -3
+          (if (vw-is immediate a) -3
             (if (or (= (nl_val_tag a) 4) (= (nl_val_tag a) 16))
                 (let* ((b (heap-read-u64 (+ stk (* (- sp 1) 8)) 0)))
                   ;; lexpre: PLAINVAL first, as set_internal; else the old path.
@@ -39075,7 +39077,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; definition also sees its kind.
     (defun m5_fx_site_kind (cache fn argc env)
       (if (if (= cache 0) 1 (nl_sb_worker_p env)) (m5_fx_callout_kind fn argc)
-        (if (= (nl_vector_slot_word cache 1) fn) (sar (nl_vector_slot_word cache 2) 2)
+        (if (= (nl_vector_slot_word cache 1) fn) (vw-fixnum-sar (nl_vector_slot_word cache 2))
           (let* ((kind (m5_fx_callout_kind fn argc)))
             (seq
              ;; Classify an unresolved autoload without publishing it as a
@@ -39099,7 +39101,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (if (= frame 0)
             (nelisp_eval_call_stash_excessive_lisp_nesting env (nl_frame_stack_limit env 0))
           (let* ((args (if (= argc 0) (nl_n4_nil_view env) (m5_fx_word_list stk sp argc 0)))
-                 (fv (if (= (logand fn 1) 0) fn (seq (wf_word_store_out vslot fn) vslot))))
+                 (fv (if (vw-is heap fn) fn (seq (wf_word_store_out vslot fn) vslot))))
             (seq
              (if (= argc 0) 0 (ptr-write-u64 lslot 0 args))
              (m5_fx_take (nl_n4_finish_w (nl_n4_apply_raw_w fv args env (nl_n4_op_view frame))
@@ -39220,7 +39222,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (if (= (logand (ptr-read-u64 slot 8) mask-with-address) wanted) 0
               (m5_fx_watch_address_slow slot address mask first))))))
     (defun m5_fx_watch_object (object)
-      (if (and (/= object 0) (= (logand object 1) 0))
+      (if (and (/= object 0) (vw-is heap object))
           (let* ((address (nl_word_payload object)))
             (if (= (nl_val_tag object) 8)
                 (let* ((header (ptr-read-u64 address 0)))
@@ -39400,8 +39402,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             ;; observable activation. Other native rows keep their frame.
             (if (and (= (nl_vector_length code) 6)
                      (= (nl_vector_slot_word code 1) (vw-nil))
-                     (= (nl_vector_slot_word code 0) 69)
-                     (= (nl_vector_slot_word code 2) 5)
+                     (= (nl_vector_slot_word code 0) (vw-fixnum-literal 17))
+                     (= (nl_vector_slot_word code 2) (vw-fixnum-literal 1))
                      (= (nl_vector_slot_word code 4) 1))
                 13 9)
           5)))
@@ -39425,7 +39427,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; FN = (HEAD . C1) read as WORDs (Doc 215): the cells' own child
     ;; pointers, durable, so nothing is materialised and no later lookup can
     ;; clobber them.  A closure is (closure (t) ARGS . BODY).
-    (defun m5_fx_word_cons_p (w _pad) (if (= (logand w 1) 1) 0 (if (= (nl_val_tag w) 7) 1 0)))
+    (defun m5_fx_word_cons_p (w _pad) (if (vw-is immediate w) 0 (if (= (nl_val_tag w) 7) 1 0)))
     ;; prim lane: a captured environment the VM takes -- nil or a list
     ;; whose elements are all `t' or symbols (bare local special declarations
     ;; such as a file's `(defvar NAME)'), with no (NAME . VALUE) binding.
@@ -39463,7 +39465,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (if (/= (m5_fx_word_cons_p w 0) 1) (setq r 0)
                  (let* ((e (nl_cons_car_word w)))
                    (if (if (= (nl_val_tag e) 1) 1
-                         (if (= (logand e 1) 1) 0
+                         (if (vw-is immediate e) 0
                            (if (= (heap-sexp-tag-word e) 4) 1 0)))
                        (setq w (nl_cons_cdr_word w))
                      (setq r 0))))))
@@ -39682,7 +39684,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (/= (m5_fx_word_cons_p c1 0) 1) 0
         (let* ((captured (nl_cons_car_word c1)))
           (if (/= (m5_fx_env_ok captured 0) 1) 0
-            (if (= (logand head 1) 1) 0
+            (if (vw-is immediate head) 0
               (if (/= (sexp-tag head) 4) 0
                 (if (if (= (nl_sym_sid head) (nl_sid_closure)) 0
                         (/= (nl_apply_name_eq_closure head) 1)) 0
@@ -39775,7 +39777,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          (while (if (= found 0) (= (m5_fx_word_cons_p w 0) 1) 0)
            (let* ((v (nl_cons_car_word w)))
              (seq
-              (if (= (logand v 1) 1) 0
+              (if (vw-is immediate v) 0
                 (if (/= (heap-sexp-tag-word v) 8) 0
                   (if (< (nl_vector_length v) 10) 0
                     (if (= (nl_fx_out_of_range v) 1) 0
@@ -39787,7 +39789,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun m5_fx_variant_open (rec)
       (if (< (nl_vector_length rec) 12) 0
         (let* ((w (nl_vector_slot_word rec 11)))
-          (if (vw-is fixnum w) (if (= (sar w 2) 0) 1 0) 0))))
+          (if (vw-is fixnum w) (if (= (vw-fixnum-sar w) 0) 1 0) 0))))
     ;; REC (the head, or 0) answered for the closure's own shape.  On a miss
     ;; with the head still open and no compilation running, add this shape
     ;; once (`nelisp--fx-add-variant') and look again; any other miss answers
@@ -39952,7 +39954,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun m5_fx_list_copy (args _pad)
       (let* ((head 0) (ltail 0) (a args))
         (seq
-         (while (if (= a 0) 0 (if (= (logand a 1) 1) 0 (= (sexp-tag a) 7)))
+         (while (if (= a 0) 0 (if (vw-is immediate a) 0 (= (sexp-tag a) 7)))
            ;; Doc 216 S2.1: each copied cell is a direct cons (box | 2).
            (let* ((box (nl_alloc_consbox)) (cell (vw-ref cons box)))
              (seq (ptr-write-u64 box 0 (nl_word_canon (heap-read-u64 (nl_word_payload a) 0)))
@@ -40086,10 +40088,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun m5_fx_eval_forms_gen (tail env base n)
       (let* ((cur tail) (k 0) (rc 0) (w 0) (tag 0) (cslot (+ base (* n 8))))
         (seq
-         (while (if (= rc 0) (if (< k n) (if (= (logand cur 1) 0) (= (heap-sexp-tag-word cur) 7) 0) 0) 0)
+         (while (if (= rc 0) (if (< k n) (if (vw-is heap cur) (= (heap-sexp-tag-word cur) 7) 0) 0) 0)
            (seq (ptr-write-u64 cslot 0 cur)
                 (setq w (nl_cons_car_word cur))
-                (setq tag (if (= (logand w 1) 1) 0 (nl_val_tag w)))
+                (setq tag (if (vw-is immediate w) 0 (nl_val_tag w)))
                 (let* ((ew (if (< tag 4) w
                              (if (if (= tag 4) 1 (= tag 16))
                                  (nl_ei_var_kw_w (nl_env_lookup_val_w w env 0) w env 0)
@@ -40104,7 +40106,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun m5_fx_arg_count (args _pad)
       (let* ((n 0) (cur args))
         (seq
-         (while (if (= (logand cur 1) 0) (= (heap-sexp-tag-word cur) 7) 0)
+         (while (if (vw-is heap cur) (= (heap-sexp-tag-word cur) 7) 0)
            (seq (setq n (+ n 1)) (setq cur (nl_cons_cdr_word cur))))
          n)))
     ;; The cons evaluator's frame for this call (the top one, as
@@ -40258,10 +40260,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (= (m5_fx_entry_check (nl_vector_slot_word code 1) env) 0))
           (let* ((op (nl_vector_slot_word code 2))
                  (operand (nl_vector_slot_word code 3)))
-            (if (= op 5) operand
-              (if (and (= op 9) (vw-is fixnum operand)
-                       (>= operand 1) (< nparams 65536) (< (sar operand 2) nparams))
-                  (let* ((i (sar operand 2)) (tail args))
+            (if (= op (vw-fixnum-literal 1)) operand
+              (if (and (= op (vw-fixnum-literal 2)) (vw-is fixnum operand)
+                       (>= operand 1) (< nparams 65536) (< (vw-fixnum-sar operand) nparams))
+                  (let* ((i (vw-fixnum-sar operand)) (tail args))
                     (if (/= argw 0) (ptr-read-u64 argw (* i 8))
                       (seq
                        (while (> i 0)
@@ -40315,7 +40317,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; Keep all opcode, handler and common-exit owners on this shared path.
       (if (= aux 0)
           (wf_bytecode_unbind (+ env 32) n)
-        (if (>= (sar (ptr-read-u64 aux 96) 2) n)
+        (if (>= (vw-fixnum-sar (ptr-read-u64 aux 96)) n)
           (seq (while (> n 0)
                  (seq (setq frames (- frames (m5_fx_pop_event env aux frames)))
                       (setq n (- n 1))))
@@ -40413,10 +40415,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             ;; Compiler-emitted opcodes and local indices are immediate.
             ;; Keep the boxed integer decoder for externally supplied code.
             (setq op (seq (setq a (ptr-read-u64 (+ base (* pc 8)) 0))
-                          (if (vw-is immediate a) (sar a 2) (wf_bytecode_w_int a))))
+                          (if (vw-is immediate a) (vw-fixnum-sar a) (wf_bytecode_w_int a))))
             (if (= op 2)
                 (seq (setq a (ptr-read-u64 (+ base (* (+ pc 1) 8)) 0))
-                     (setq b (if (vw-is immediate a) (sar a 2) (wf_bytecode_w_int a)))
+                     (setq b (if (vw-is immediate a) (vw-fixnum-sar a) (wf_bytecode_w_int a)))
                      (ptr-write-u64 (+ stk (* sp 8)) 0 (ptr-read-u64 (+ mem (* b 8)) 0))
                      (setq sp (+ sp 1)) (setq pc (+ pc 2)))
             (if (= op 28)
@@ -40427,7 +40429,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        (setq sp (+ sp 1)) (setq pc (+ pc 2))))
             (if (if (= op 33) 1 (= op 34))
                 (let* ((raw (ptr-read-u64 base (* (+ pc 2) 8)))
-                       (index (if (vw-is fixnum raw) (sar raw 2) (wf_bytecode_w_int raw)))
+                       (index (if (vw-is fixnum raw) (vw-fixnum-sar raw) (wf_bytecode_w_int raw)))
                        (boxed (< index 0))
                        (slot (+ mem (* (if (= boxed 1) (- -1 index) index) 8)))
                        (value (ptr-read-u64 slot 0)))
@@ -40451,7 +40453,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (if (= op 3)
                 (seq (setq sp (- sp 1))
                      (setq a (ptr-read-u64 (+ base (* (+ pc 1) 8)) 0))
-                     (setq b (if (vw-is immediate a) (sar a 2) (wf_bytecode_w_int a)))
+                     (setq b (if (vw-is immediate a) (vw-fixnum-sar a) (wf_bytecode_w_int a)))
                      (ptr-write-u64 (+ mem (* b 8)) 0 (ptr-read-u64 (+ stk (* sp 8)) 0))
                      (setq pc (+ pc 2)))
             (if (= op 1)
@@ -40475,7 +40477,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                      (if (if (vw-is nil a) 1
                            (if (vw-is view a) (= (ptr-read-u8 a 0) 0) 0))
                          (seq (setq a (ptr-read-u64 (+ base (* (+ pc 1) 8)) 0))
-                              (setq b (if (vw-is immediate a) (sar a 2) (wf_bytecode_w_int a)))
+                              (setq b (if (vw-is immediate a) (vw-fixnum-sar a) (wf_bytecode_w_int a)))
                               (if (< b pc)
                                   (if (< (ptr-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
                                 0)
@@ -40483,7 +40485,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        (setq pc (+ pc 2))))
             (if (= op 8)
                 (seq (setq a (ptr-read-u64 (+ base (* (+ pc 1) 8)) 0))
-                     (setq b (if (vw-is immediate a) (sar a 2) (wf_bytecode_w_int a)))
+                     (setq b (if (vw-is immediate a) (vw-fixnum-sar a) (wf_bytecode_w_int a)))
                      (if (< b pc)
                          (if (< (ptr-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
                        0)
@@ -40499,10 +40501,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                (if (= op 6) (if (< a b) (vw-t) (vw-nil))
                                  (if (= op 13) (if (= a b) (vw-t) (vw-nil))
                                    (if (= op 14) (if (> a b) (vw-t) (vw-nil))
-                                     (let* ((v (if (= op 4) (+ (sar a 2) (sar b 2))
-                                                 (- (sar a 2) (sar b 2)))))
-                                       (if (and (>= v -2305843009213693952)
-                                                (<= v 2305843009213693951))
+                                     (let* ((v (if (= op 4) (+ (vw-fixnum-sar a) (vw-fixnum-sar b))
+                                                 (- (vw-fixnum-sar a) (vw-fixnum-sar b)))))
+                                       (if (and (>= v (vw-fixnum-min))
+                                                (<= v (vw-fixnum-max)))
                                            (vw-fixnum-shl v)
                                          -1)))))
                              (if (= (+ (m5_fx_int_p a) (m5_fx_int_p b)) 2)
@@ -40526,8 +40528,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                      (setq r
                            (if (vw-is fixnum a)
                                (if (= op 7)
-                                   (if (= a 9223372036854775805) -1 (+ a 4))
-                                 (if (= a -9223372036854775807) -1 (- a 4)))
+                                   (if (= a (vw-fixnum-word-max)) -1 (+ a (vw-fixnum-delta 1)))
+                                 (if (= a (vw-fixnum-word-min)) -1 (- a (vw-fixnum-delta 1))))
                              (if (= (m5_fx_int_p a) 1)
                                  (m5_fx_fix (if (= op 7) (+ (wf_bytecode_w_int a) 1) (- (wf_bytecode_w_int a) 1)))
                                (m5_fx_float_incdec op a))))
@@ -40542,12 +40544,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (if (if (= op 16) 1 (if (= op 29) 1 (if (= op 30) 1 (= op 31))))
                 (let* ((site (ptr-read-u64 (+ base (* (+ pc 1) 8)) 0))
                        (count (ptr-read-u64 (+ base (* (+ pc 2) 8)) 0))
-                       (argc (if (vw-is fixnum count) (sar count 2) (wf_bytecode_w_int count)))
+                       (argc (if (vw-is fixnum count) (vw-fixnum-sar count) (wf_bytecode_w_int count)))
                        (slot (+ stk (* (if (>= op 30) sp (- sp argc)) 8))))
                   (seq
                    (if (>= op 30)
                        (let* ((index (ptr-read-u64 (+ base (* (+ pc 3) 8)) 0))
-                              (local (if (vw-is fixnum index) (sar index 2)
+                              (local (if (vw-is fixnum index) (vw-fixnum-sar index)
                                        (wf_bytecode_w_int index)))
                               (value (ptr-read-u64 mem (* local 8)))
                               (pair (m5_fx_leaf_pair site value env)))
@@ -40573,7 +40575,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        (seq
                         (if (= op 31)
                             (let* ((index (ptr-read-u64 (+ base (* (+ pc 4) 8)) 0))
-                                   (destination (if (vw-is fixnum index) (sar index 2)
+                                   (destination (if (vw-is fixnum index) (vw-fixnum-sar index)
                                                   (wf_bytecode_w_int index))))
                               (ptr-write-u64 mem (* destination 8) (ptr-read-u64 slot 0)))
                           0)
@@ -40617,7 +40619,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                     (let* ((name (ptr-read-u64 base (* (+ pc 1) 8)))
                            (index (if (= op 20) 0
                                     (let* ((raw (ptr-read-u64 base (* (+ pc 2) 8))))
-                                    (if (vw-is fixnum raw) (sar raw 2)
+                                    (if (vw-is fixnum raw) (vw-fixnum-sar raw)
                                       (wf_bytecode_w_int raw)))))
                            (boxed (< index 0))
                            (slot (if (= op 20) 0
@@ -40671,7 +40673,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                            (seq
                             (setq n (wf_bytecode_w_int (ptr-read-u64 base (* (+ pc 2) 8))))
                             (if (vw-is fixnum slots)
-                                (if (= (ptr-read-u64 mem (* (sar slots 2) 8)) 2)
+                                (if (= (ptr-read-u64 mem (* (vw-fixnum-sar slots) 8)) 2)
                                     (setq n (+ n 1)) 0)
                               (let* ((len (nl_vector_length slots)))
                                 (while (< i len)
@@ -40743,7 +40745,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                     ;; as its environment marker instead of a lexical cell.
                     (if (= op 37)
                         (let* ((raw (ptr-read-u64 base (* (+ pc 1) 8)))
-                               (index (if (vw-is fixnum raw) (sar raw 2)
+                               (index (if (vw-is fixnum raw) (vw-fixnum-sar raw)
                                         (wf_bytecode_w_int raw)))
                                (local (ptr-read-u64 mem (* index 8))))
                           (seq (ptr-write-u64 stk (* sp 8) (if (= local 2) (vw-t) (vw-nil)))
@@ -40834,7 +40836,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (if (= (nl_fx_tbl_entry) 0) 0 (nl_fx_table_entry_word (nl_fx_tbl_entry) 0))))))
     (defun nl_fx_table_entry_word (entry _pad)
       (let* ((w (nl_record_slot_word entry 0)))
-        (if (= (logand w 1) 1) 0 (if (= (bf_hash_table_p_raw w) 1) w 0))))
+        (if (vw-is immediate w) 0 (if (= (bf_hash_table_p_raw w) 1) w 0))))
     ;; SYM and VAL are rooted slots.
     (defun nl_fx_table_refind (env sym val _pad)
       (let* ((buf (alloc-bytes 16 1)))
@@ -40900,8 +40902,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (if (vw-is fixnum w)
                 ;; S4: a fixnum is the anonymous lambda's remaining-call
                 ;; countdown. At 1, let the first-call compiler run.
-                (if (> (sar w 2) 1)
-                    (seq (nl_ht_put_values_w body (nl_imm_int (- (sar w 2) 1)) tbl 0) 0)
+                (if (> (vw-fixnum-sar w) 1)
+                    (seq (nl_ht_put_values_w body (nl_imm_int (- (vw-fixnum-sar w) 1)) tbl 0) 0)
                   1)
               (if (if (vw-is heap w) (= (heap-sexp-tag-word w) 8) 0)
                   (if (= (nl_fx_out_of_range w) 1) 0 w)
@@ -40919,7 +40921,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((n 0) (a args) (code 0))
         (seq
          ;; Retain the legacy raw-zero empty list and iterative arity walk.
-         (while (if (= a 0) 0 (if (= (logand a 1) 1) 0 (= (heap-sexp-tag-word a) 7)))
+         (while (if (= a 0) 0 (if (vw-is immediate a) 0 (= (heap-sexp-tag-word a) 7)))
            (seq (setq n (+ n 1)) (setq a (nl_cons_cdr_word a))))
          (setq code (m5_fx_arity_code rec n))
          (if (< code 0) (vw-decline)
@@ -40929,7 +40931,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((n 0) (a args) (code 0))
         (seq
          ;; ARGS may be a raw 0 (no argument list) as well as nil.
-         (while (if (= a 0) 0 (if (= (logand a 1) 1) 0 (= (sexp-tag a) 7)))
+         (while (if (= a 0) 0 (if (vw-is immediate a) 0 (= (sexp-tag a) 7)))
            (seq (setq n (+ n 1)) (setq a (heap-read-u64 (nl_word_payload a) 8))))
          (setq code (m5_fx_arity_code rec n))
          (if (< code 0) -3
@@ -42537,7 +42539,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (let* ((payload (+ (nl_word_payload target) 16))
                (code (ptr-read-u64 payload 8)) (depth (ptr-read-u64 payload 24)))
           (if (or (/= (ptr-read-u64 payload 0) 1029) (vw-isnt string code)
-                  (vw-isnt fixnum depth) (< depth 13) (> depth 524253)) 0
+                  (vw-isnt fixnum depth) (< depth (vw-fixnum-literal 3)) (> depth (vw-fixnum-literal 131063))) 0
             code))))
     (defun wf_obarray_callback_constant (target opcode)
       (if (< opcode 192) 0
@@ -43038,7 +43040,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                      -1)))
                                 ((if (or (= directive 100) (= directive 105))
                                      (vw-is fixnum arg) 0)
-                                 (let* ((value (sar arg 2)))
+                                 (let* ((value (vw-fixnum-sar arg)))
                                    (if (< value 0) (+ 1 (m5_idigits (- 0 value)))
                                      (m5_idigits value))))
                                 (t -1))))
@@ -43055,7 +43057,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                             (if (if (if (> width 0) (<= width 9) 0)
                                     (if (= conv 100) 1 (= conv 105)) 0)
                                 (if (= (bf_fmt_arg_at (bf_fmt_arg_next args end) end) 0)
-                                    (let* ((value (sar arg 2))
+                                    (let* ((value (vw-fixnum-sar arg))
                                            (len (if (< value 0) (+ 1 (m5_idigits (- 0 value)))
                                                   (m5_idigits value))))
                                       (+ total (if (> width len) width len)))
@@ -43063,7 +43065,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                               -1))
                         -1))))))))))
     (defun bf_fmt_ascii_write_dec (dest pos word)
-      (let* ((value (sar word 2)))
+      (let* ((value (vw-fixnum-sar word)))
         (if (if (>= value 0) (< value 10) 0)
             (seq (ptr-write-u8 dest pos (+ 48 value)) (+ pos 1))
           (let* ((negative (if (< value 0) 1 0))
@@ -43078,7 +43080,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                     (setq magnitude (/ magnitude 10))))
              stop)))))
     (defun bf_fmt_ascii_write_zero_dec (dest pos word width)
-      (let* ((value (sar word 2)) (negative (< value 0))
+      (let* ((value (vw-fixnum-sar word)) (negative (< value 0))
              (magnitude (if (= negative 1) (- 0 value) value))
              (digits (m5_idigits magnitude)) (pad (- width (+ negative digits))))
         (if (<= pad 0) (bf_fmt_ascii_write_dec dest pos word)
@@ -43649,7 +43651,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; 20 bytes, including the sign.
     (defun bf_fmt1_decimal_if_fixnum (value unibyte)
       (if (vw-isnt fixnum value) 0
-        (let* ((n (sar value 2)) (negative (< n 0))
+        (let* ((n (vw-fixnum-sar value)) (negative (< n 0))
                (magnitude (if (= negative 1) (- 0 n) n))
                (bytes (alloc-bytes 24 8)) (pos 23))
           (seq
@@ -47284,7 +47286,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((obj (nl_pa_entry env name)))
         (if (or (= obj 0) (< (nl_ent_n obj) 9)) 0
           (let* ((w (nl_ent_w obj 6))
-                 (bits (if (vw-is fixnum w) (sar w 2) 0))
+                 (bits (if (vw-is fixnum w) (vw-fixnum-sar w) 0))
                  (next (if (= on 1) (logior bits 64) (logand bits -65))))
             (seq
              (if (and (/= next bits) (= (nl_fx_guard_symbol_p (nl_word_canon name)) 1))
@@ -47299,7 +47301,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((obj (nl_pa_entry env name)))
         (if (or (= obj 0) (< (nl_ent_n obj) 9)) 0
           (let* ((w (nl_ent_w obj 6))
-                 (bits (if (vw-is fixnum w) (sar w 2) 0)))
+                 (bits (if (vw-is fixnum w) (vw-fixnum-sar w) 0)))
             (seq (nl_ent_set obj 6
                              (nl_imm_int (if (>= on 1) (logior bits 128)
                                            (logand bits -129))))
@@ -47350,7 +47352,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                     (if (= (nl_ht_find_in table name) 0) 0 1)))
               (let* ((w (nl_ent_w obj 6)))
                 (if (vw-is fixnum w)
-                    (if (= (logand (sar w 2) 64) 0) 0 1)
+                    (if (= (logand (vw-fixnum-sar w) 64) 0) 0 1)
                   0)))))))
     (defun bf_declare_local_value_w (env name _pad)
   ;; NAME comes directly from the argument list as a canonical WORD.
@@ -47372,13 +47374,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_mark_declared_special (mirror frames name)
       ;; Called only when installing a new local cell.  Captured lexical
       ;; cells are installed separately and retain their original kind.
-      (if (> (sar (nelisp_frame_slot_raw_word frames 1) 2) 0)
+      (if (> (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)) 0)
           (if (or (/= (logand (heap-read-u64 (+ mirror 112) 0) 2097152) 0)
                   (= (bf_declared_special_p mirror name) 1)
                   (= (nelisp_frame_local_special_p frames name) 1))
               (let* ((frame (vector-ref-ptr
                              (nl_record_slot_word frames 0)
-                             (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))))
+                             (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)) 1))))
                 (bf_mark_frame_dynamic frame name))
             1)
         1))
@@ -47397,7 +47399,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; of a captured environment around as ordinary Lisp values): a binding whose
     ;; cdr is a Cell is a Cell binding.
     (defun nl_bind_frame_param (frames name value)
-      (let* ((depth (sar (nelisp_frame_slot_raw_word frames 1) 2)))
+      (let* ((depth (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1))))
         (if (= depth 0) 1
           (let* ((frame (vector-ref-ptr (nl_record_slot_word frames 0) (- depth 1)))
                  (head (nelisp_frame_slot_raw_word frame 0)))
@@ -47423,7 +47425,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; globals and dynamic mode do. Ignoring caller/captured local markers
       ;; both preserves formal shadowing and avoids a caller-frame walk.
       (let* ((frame (nl_vector_slot_word (nl_record_slot_word frames 0)
-                                         (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))))
+                                         (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)) 1))))
         ;; A formal binds dynamically only in dynamic-binding mode: under
         ;; lexical-binding GNU 31.1 binds a parameter named after a special
         ;; variable lexically.  The frame's +24 declaration cache is no
@@ -48094,7 +48096,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; Classify only normalized proper (3 VECTOR3); return its owned WORD.
       (if (= (nl_val_tag event) 7)
           (let* ((tail (nl_cons_cdr_word event)))
-            (if (and (= (nl_cons_car_word event) 13) (= (nl_val_tag tail) 7)
+            (if (and (= (nl_cons_car_word event) (vw-fixnum-literal 3)) (= (nl_val_tag tail) 7)
                      (= (nl_val_tag (nl_cons_cdr_word tail)) 0))
                 (let* ((item (nl_cons_car_word tail)))
                   (if (and (= (nl_val_tag item) 8) (= (vector-len item) 3)
@@ -48106,7 +48108,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; roots own its saves. Canonicalizing each link can spill arrays and
       ;; allocate event conses; this cold query retains that existing cost.
       (let* ((frames (+ env 32))
-             (depth (sar (nelisp_frame_slot_raw_word frames 1) 2))
+             (depth (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)))
              (backing (nl_record_slot_word frames 0)) (i 0)
              (found 0) (oldest 2147483647)
              (state (heap-read-u64 env 176))
@@ -48441,14 +48443,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                      env (nl_ent_w obj 4)))
                           (setq hops (+ hops 1)))
                    (if (= r 0)
-                       (seq (if (= (logand val 1) 0) (wf_dirty_escape) 0)
+                       (seq (if (vw-is heap val) (wf_dirty_escape) 0)
                             (nl_ent_set obj 0 val) (setq result 0))
                      (if (= r 3)
                          (if (= (wf_bytecode_w_unbound_p env val) 1)
                              (setq result 1)
                            (let ((v (nl_sym_fwd_value obj val)))
                              (if (= v 0) (setq result 2)
-                               (seq (if (= (logand v 1) 0) (wf_dirty_escape) 0)
+                               (seq (if (vw-is heap v) (wf_dirty_escape) 0)
                                     (nl_ent_set obj 0 v) (setq result 0)))))
                        ;; varaccess: blv cache -- LOCALIZED with a local binding in this buffer
                        (setq result (if (= r 2) (wf_bytecode_w_local_set env obj val) 1)))))))))
@@ -48485,7 +48487,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                      (= (logand (sar h 8) 15) 0)
                      (= (nl_sym_direct_env_p env) 1)
                      (= (nl_sym_object_keyword_p sym) 0))
-                (seq (if (= (logand val 1) 0) (wf_dirty_escape) 0)
+                (seq (if (vw-is heap val) (wf_dirty_escape) 0)
                      (nl_ent_set sym 0 val)
                      1)
               0))
@@ -49142,7 +49144,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
        (seq
         ;; Retire the actual canonical AST cache key before reading another.
         (let* ((previous (nl_cons_car_word state)))
-          (if (= (logand previous 1) 0) (nl_mxcache_evict previous) 0))
+          (if (vw-is heap previous) (nl_mxcache_evict previous) 0))
         (nl_mxcache_evict result)
         (wf_write_nil result)
         (ptr-write-u64 268435472 0 0)
@@ -49638,7 +49640,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (= (sexp-tag src) 5)
           (let* ((hc (nl_cons_car_word cell)) (hb (nl_cons_cdr_word cell)))
             (if (if (= (nl_val_tag hc) 2) (= (nl_val_tag hb) 2) 0)
-                (let* ((c (sar hc 2)) (b (sar hb 2)))
+                (let* ((c (vw-fixnum-sar hc)) (b (vw-fixnum-sar hb)))
                   (if (if (>= c 0) (if (<= c start) (if (>= b 0) (<= b byte-len) 0) 0) 0)
                       (if (= c start) b
                         (nl_u8_cidx_byte_bounded_incl src b byte-len c start))
@@ -50040,7 +50042,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_read_one_from_string_native_inner_w (args env _pad)
       (let* ((src (wf_arg_ptr args 0))
              (hint (let* ((w (wf_arg_word args 1))) (if (= (nl_val_tag w) 7) w 0)))
-             (start (if (/= hint 0) (sar (nl_cons_car_word hint) 2) (wf_argval args 1)))
+             (start (if (/= hint 0) (vw-fixnum-sar (nl_cons_car_word hint)) (wf_argval args 1)))
              (end (wf_argval args 2)) (byte-len (bf_str_len src))
              (hint-byte (if (/= hint 0)
                             (bf_read_one_hint_start src (nl_cons_cdr_word hint) start byte-len)
@@ -50205,8 +50207,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (and (= (sexp-tag a) 7) (= (sexp-tag b) 7))
           (if (= (nl_word_payload a) (nl_word_payload b)) 1 0) 0))
     (defun bf_plist_cons_identity_w (a b)
-      (if (= (logand a 1) 0)
-          (if (= (logand b 1) 0) (bf_plist_cons_identity a b) 0) 0))
+      (if (vw-is heap a)
+          (if (vw-is heap b) (bf_plist_cons_identity a b) 0) 0))
     ;; Returns a WORD; its only callers are the two plist walkers below.
     (defun bf_plist_next_pair (p)
       (if (= (nl_val_tag p) 7)
@@ -50286,7 +50288,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_identity_hash (p)
       ;; Fixnums, nil, t and interned symbol objects are decided from the WORD
       ;; itself (the classification nl_val_tag makes); the rest takes the full body.
-      (if (vw-is fixnum p) (logand (sar p 2) 1073741823)
+      (if (vw-is fixnum p) (logand (vw-fixnum-sar p) 1073741823)
       (if (vw-is nil p) 0
       (if (vw-is t p) 1
       (if (if (vw-is vectorlike p) (= (logand (ptr-read-u64 (vw-addr vectorlike p) 0) 63) 4) 0)
@@ -50354,7 +50356,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_equal_word_slot (word slot)
       (if (vw-is fixnum word)
           (if (= (nl_word_tag64 slot) 2)
-              (if (= (nl_word_payload slot) (sar word 2)) 1 0) 0)
+              (if (= (nl_word_payload slot) (vw-fixnum-sar word)) 1 0) 0)
         (if (vw-is nil word)
             (if (= (nl_word_tag64 slot) 0) 1 0)
           (if (= (nl_word_tag64 slot) 1) 1 0))))
@@ -50384,14 +50386,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              ((= ta 7)
               ;; Preserve CAR short-circuiting and direct recursive edges,
               ;; including the CDR self-tail-call when TCO is enabled.
-              (if (= (if (and (= (logand (heap-read-u64 (heap-sexp-payload a) 0) 1) 0)
-                              (= (logand (heap-read-u64 (heap-sexp-payload b) 0) 1) 0))
+              (if (= (if (and (vw-is heap (heap-read-u64 (heap-sexp-payload a) 0))
+                              (vw-is heap (heap-read-u64 (heap-sexp-payload b) 0)))
                          (bf_equal2 (heap-read-u64 (heap-sexp-payload a) 0)
                                     (heap-read-u64 (heap-sexp-payload b) 0))
                        (bf_equal_words (heap-read-u64 (heap-sexp-payload a) 0)
                                        (heap-read-u64 (heap-sexp-payload b) 0))) 1)
-                  (if (and (= (logand (heap-read-u64 (heap-sexp-payload a) 8) 1) 0)
-                           (= (logand (heap-read-u64 (heap-sexp-payload b) 8) 1) 0))
+                  (if (and (vw-is heap (heap-read-u64 (heap-sexp-payload a) 8))
+                           (vw-is heap (heap-read-u64 (heap-sexp-payload b) 8)))
                       (bf_equal2 (heap-read-u64 (heap-sexp-payload a) 8)
                                  (heap-read-u64 (heap-sexp-payload b) 8))
                     (bf_equal_words (heap-read-u64 (heap-sexp-payload a) 8)
@@ -50477,7 +50479,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           ;; (closure ...) cons); older paths may still hold
                           ;; the bare cons.
                           (primitive
-                           (if (and (> function 4096) (= (logand function 1) 0))
+                           (if (and (> function 4096) (vw-is heap function))
                                (nl_k23_name (nl_word_canon function))
                              0)))
                      ;; A registered NAME which the activation does not carry
@@ -50495,7 +50497,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                 (= (logand (heap-read-u64 frame 16) 65280) 0)
                                 (/= primitive 0))
                            (cons-set-car (nl_exit_val_w) op)
-                         (if (and (> function 4096) (= (logand function 1) 0)
+                         (if (and (> function 4096) (vw-is heap function)
                                   (or (= (nl_val_tag function) 7)
                                       (/= (nl_cl_unwrap function) function)))
                              (cons-set-car (nl_exit_val_w) function) 0))))
@@ -50563,8 +50565,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; payload. The shifted word round-trips iff a left shift fits.
     (defun nl_bit_ash_fixnum_w (a count)
       (if (< count 0)
-          (logior (logand (sar a (if (< count -62) 62 (- 0 count))) -4) 1)
-        (if (>= count 62) 0
+          (logior (logand (sar a (if (< count (vw-fixnum-width -1)) (vw-fixnum-width) (- 0 count))) (vw-fixnum-delta -1)) (vw-fixnum-literal 0))
+        (if (>= count (vw-fixnum-width)) 0
           (let* ((payload (- a 1))
                  (shifted (shl payload count)))
             (if (= (sar shifted count) payload) (+ shifted 1) 0)))))
@@ -50574,12 +50576,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun nl_bit_fixnum_w (id a b)
       (if (vw-isnt fixnum a) (if (= id 225) (vw-nil) 0)
         (cond
-         ((= id 224) (logxor a -4))
+         ((= id 224) (logxor a (vw-fixnum-delta -1)))
          ((= id 225)
-          (let* ((payload (sar a 2)))
+          (let* ((payload (vw-fixnum-sar a)))
             (vw-fixnum-shl (nl_bvx_popcnt (if (< payload 0) (logxor payload -1) payload)))))
          ((vw-isnt fixnum b) 0)
-         ((= id 221) (nl_bit_ash_fixnum_w a (sar b 2)))
+         ((= id 221) (nl_bit_ash_fixnum_w a (vw-fixnum-sar b)))
          ((= id 27) (logand a b))
          ((= id 222) (logior a b))
          ((= id 223) (+ (logxor a b) 1))
@@ -53928,7 +53930,7 @@ never has one."
              (let* ((entry (nl_ht_find_in tbl body)))
                (if (= entry 0) 0
                  (let* ((w (nl_ht_entry_value tbl entry)))
-                   (if (= (logand w 1) 1) 0
+                   (if (vw-is immediate w) 0
                      (if (= (heap-sexp-tag-word w) 8) 0 1)))))))))
       ;; gnu562: CACHE is the call site's cache vector, or 0: a closure FUNCTION
       ;; runs its record from the cache's slots 3 and 4 (`m5_fx_apply_closure')
@@ -54057,7 +54059,7 @@ never has one."
                     (seq
                      (setq fast (nl_cons_cdr_word fast))
                      (setq k (+ k 1))
-                     (if (= (logand k 1) 0)
+                     (if (vw-is heap k)
                          (seq (setq slow (nl_cons_cdr_word slow))
                               (if (and (= slow fast) (= (nl_val_tag fast) 7))
                                   (setq ok 0) 0))
@@ -54259,7 +54261,7 @@ RESOLVED uses the operand base and arity validation from its caller."
                   (if (= word (vw-decline))
                       ;; Original fallback: these same evaluated words, once.
                       (let* ((args (if (= argc 0) (nl_n4_nil_view env) (m5_fx_word_list stk sp argc 0)))
-                             (fv (if (= (logand fn 1) 0) fn (seq (wf_word_store_out vslot fn) vslot))))
+                             (fv (if (vw-is heap fn) fn (seq (wf_word_store_out vslot fn) vslot))))
                         (seq
                          (if (= argc 0) 0 (ptr-write-u64 lslot 0 args))
                          (m5_fx_take (nl_n4_finish_w (nl_n4_apply_raw_w fv args env (nl_n4_op_view frame))
@@ -54296,22 +54298,32 @@ RESOLVED uses the operand base and arity validation from its caller."
           (push (cons index (nth 2 cursor)) arms)
           (setq cursor (nth 3 cursor))))
       (when (<= 4 (length arms) 64)
-        (let* ((table (apply #'unibyte-string (make-list 256 255)))
+        (let* ((shift (nelisp-value-layout-constant :fixnum-shift))
+               (scale (ash 1 shift))
+               (table (apply #'unibyte-string (make-list (* 64 scale) 255)))
                (raw (make-symbol "opcode-word"))
                (class (make-symbol "opcode-class"))
                (dispatch cursor))
-          ;; Index by the stored word. Both odd encodings preserve the
-          ;; existing arithmetic-shift decode for immediate opcodes.
+          ;; Index by the stored word. Every immediate encoding must select
+          ;; the handler of its arithmetic-shift decoded opcode.
           (maphash (lambda (opcode index)
-                     (aset table (+ (* 4 opcode) 1) index)
-                     (aset table (+ (* 4 opcode) 3) index))
+                     (if (nelisp-value-layout-constant :immediate-bit)
+                         (dotimes (tag scale)
+                           (when (= (logand tag 1) 1)
+                             (aset table (+ (* scale opcode) tag) index)))
+                       (aset table (+ (* scale opcode)
+                                      (nelisp-value-layout-constant :fixnum-tag)) index)
+                       (dolist (kind '(:nil :t))
+                         (let ((word (nelisp-value-layout-constant kind)))
+                           (when (= (ash word (- shift)) opcode)
+                             (aset table word index))))))
                    keys)
           ;; Contiguous equality cases select the existing x86 jump table.
           ;; Only a shared handler needs the decoded opcode.
           (dolist (arm arms)
             (let ((body (cdr arm)))
               (when (memq 'op (flatten-tree body))
-                (setq body `(let ((op (sar ,raw 2))) ,body)))
+                (setq body `(let ((op (vw-fixnum-sar ,raw))) ,body)))
               (setq dispatch `(if (= ,class ,(car arm)) ,body ,dispatch))))
           (list table raw class max-op dispatch))))))
 
@@ -54322,18 +54334,20 @@ RESOLVED uses the operand base and arity validation from its caller."
       (cl-labels ((rewrite (node)
                     (pcase node
                       (`(seq (setq op (seq (setq a ,fetch)
-                                           (if (= (logand a 1) 1) (sar a 2)
+                                           (if ,test ,decode
                                              (wf_bytecode_w_int a))))
                              ,dispatch)
-                       (if-let* ((plan (nelisp-standalone--fx-dispatch-table dispatch)))
+                       (if-let* (((equal test (nelisp-value-layout-lower '(vw-is immediate a))))
+                                 ((equal decode (nelisp-value-layout-lower '(vw-fixnum-sar a))))
+                                 (plan (nelisp-standalone--fx-dispatch-table dispatch)))
                            (pcase-let ((`(,bytes ,raw ,class ,max-op ,body) plan))
                              (setq table bytes)
                              `(let* ((,raw ,fetch)
                                      (,class
                                       ;; Keep the ordinary lookup in the hot ELSE arm so x86
                                       ;; falls through the join without a hot-path jump.
-                                      (if (/= (logand ,raw 255) ,raw)
-                                          (if (= (logand ,raw 1) 1) 255
+                                      (if (/= (logand ,raw ,(1- (length bytes))) ,raw)
+                                          (if (vw-is immediate ,raw) 255
                                             (let* ((legacy (wf_bytecode_w_int ,raw)))
                                               (if (if (>= legacy 0) (<= legacy ,max-op) 0)
                                                   (seq (setq ,raw (vw-fixnum legacy))
@@ -55633,7 +55647,7 @@ POSIX-style child-fd setup step (see
 	      (let* ((program_sx (wf_arg_ptr args 0))
 	             (arglst (if (= (heap-sexp-tag-word args) 7)
 	                         (let* ((aw (heap-read-u64 (heap-sexp-payload args) 8)))
-	                           (if (= (logand aw 1) 0) aw (nl_cons_cdr_ptr args)))
+	                           (if (vw-is heap aw) aw (nl_cons_cdr_ptr args)))
 	                       0))
 	             (pipev (alloc-bytes 8 4))
 	             (inpipev (alloc-bytes 8 4))
@@ -57339,7 +57353,7 @@ from the patched combiner-cons (see `nelisp-standalone--patch-combiner-cons').")
     ;; BODY of (NAME ARGS . BODY), or the non-cons tail itself.
     (defun nl_sf_definer_body (args)
       (let* ((tw (nl_cons_cdr_word args)))
-        (if (= (logand tw 1) 0)
+        (if (vw-is heap tw)
             (if (= (sexp-tag tw) 7) (nl_cons_cdr_ptr tw) tw)
           (nl_cons_cdr_ptr args)))))
   "Top-level helper defuns for native `defun' / `defmacro' body normalization.")
@@ -58257,7 +58271,7 @@ Keeps lisp/ pristine (mirrors `--patch-combiner-apply')."
 (defconst nelisp-standalone--macro-cache-apply-eval
   '(defun nl_cons_macro_apply_eval (box_ptr func_ptr tail_ptr env out)
      ;; GNU Emacs stores the callable macro expander directly in the cdr.
-     (let* ((macrofn_ptr (let* ((mw (nl_cons_cdr_word func_ptr))) (if (= (logand mw 1) 0) mw (nl_cons_cdr_ptr func_ptr))))
+     (let* ((macrofn_ptr (let* ((mw (nl_cons_cdr_word func_ptr))) (if (vw-is heap mw) mw (nl_cons_cdr_ptr func_ptr))))
             (exp_slot (alloc-bytes (vw-slot) 8))
             (env_ptr env))
        (let* ((rc_mac (nl_apply_function macrofn_ptr tail_ptr env_ptr exp_slot)))
@@ -58419,7 +58433,7 @@ never sees it), which blocked the anvil-pkg ERT suite at its first test."
 ;; ===================================================================
 (defconst nelisp-standalone--mxcache-macro-apply-eval
   '(defun nl_cons_macro_apply_eval (form_ptr func_ptr tail_ptr env out)
-     (let* ((macrofn_ptr (let* ((mw (nl_cons_cdr_word func_ptr))) (if (= (logand mw 1) 0) mw (nl_cons_cdr_ptr func_ptr))))
+     (let* ((macrofn_ptr (let* ((mw (nl_cons_cdr_word func_ptr))) (if (vw-is heap mw) mw (nl_cons_cdr_ptr func_ptr))))
             (exp_slot (alloc-bytes (vw-slot) 8)) (env_ptr env)
             (name_buf (alloc-bytes 16 8))
             (lexical_binding (alloc-bytes (vw-slot) 8))
@@ -74224,7 +74238,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
        (nl_abi_word_to_rc (nl_clx_build_symbol_filter_w lambda-args out) out)))
     (defun nl_env_capture_lexical_with_filter_w (env filter filtered _pad)
       (let* ((frames (+ env 32))
-             (depth (sar (nelisp_frame_slot_raw_word frames 1) 2)))
+             (depth (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1))))
         (nl_capture_walk_frames_rooted_w (nl_record_slot_word frames 0)
                                         (- depth 1) filtered filter env)))
     (defun nl_env_capture_lexical_with_filter (env filter filtered out)
@@ -74243,7 +74257,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
     (defun nl_env_capture_lexical_filtered_w (env lambda-args _pad _pad2)
       (let* ((frames (+ env 32))
              (backing (nl_record_slot_word frames 0))
-             (i (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1)))
+             (i (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)) 1)))
         (if (< i 0) (vw-nil)
           ;; A filter only selects binding pairs. With no pairs in scope,
           ;; keep the same declaration walk without reading the lambda body.
@@ -74420,7 +74434,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                                      0)))
                                (nelisp_frame_local_prepend_fresh
                                 (vector-ref-ptr (record-slot-ref-ptr frames_ptr 0)
-                                                (- (sar (nelisp_frame_slot_raw_word frames_ptr 1) 2) 1))
+                                                (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames_ptr 1)) 1))
                                 pair_ptr) 0))
                          (let* ((later (nl_push_captured_walk rest_ptr mirror_ptr frames_ptr unbound_ptr)))
                            (if (= skip 1) 1 later))))
@@ -74479,7 +74493,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                (if (or (= (sexp-tag pair) 4) (= (sexp-tag pair) 16))
                    (nelisp_frame_local_prepend_fresh
                     (vector-ref-ptr (nl_record_slot_word frames 0)
-                     (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1)) pair)
+                     (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)) 1)) pair)
                  0))))
         0))
     (defun nl_n3_eval_finish (rc env saved-mode root-mark)
@@ -74501,7 +74515,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
         (if (or (= tag 4) (= tag 16)) 2
           (if (= tag 7)
               (let* ((name (nl_cons_car_word form)))
-                (if (if (= (logand name 1) 1) 0
+                (if (if (vw-is immediate name) 0
                       (or (= (sexp-name-eq name "+") 1)
                         (= (sexp-name-eq name "-") 1)
                         (= (sexp-name-eq name "*") 1)
@@ -74512,7 +74526,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                             (let* ((rc
                                     (if (= (nelisp_env_lookup_function (+ env 0) (+ env 64) name fn) 0)
                                         (if (and (= (sexp-tag fn) 7)
-                                                 (= (let* ((fw (nl_cons_car_word fn))) (if (= (logand fw 1) 1) 0 (sexp-name-eq fw "builtin"))) 1)
+                                                 (= (let* ((fw (nl_cons_car_word fn))) (if (vw-is immediate fw) 0 (sexp-name-eq fw "builtin"))) 1)
                                                  (= (symbol-eq (nl_apply_list_nth fn 1) name) 1))
                                             (nl_apply_function fn args env out) 2)
                                       2)))
@@ -74835,7 +74849,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
           (nl_n4_pop_names_raw env names depth status)))))
     (defun nl_n3_pop (env)
       (let* ((frames (+ env 32))
-             (depth (sar (nelisp_frame_slot_raw_word frames 1) 2))
+             (depth (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)))
              (status 0))
         (seq
          (if (> depth 0)
@@ -75048,7 +75062,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                  '(seq (nelisp_frame_push_direct frames_ptr (nl_frame_push_sym0_ptr)
                                                  (nl_frame_push_sym1_ptr) push_scratch)
                        (let* ((frame (nl_vector_slot_word (nl_record_slot_word frames_ptr 0)
-                                                          (- (sar (nelisp_frame_slot_raw_word frames_ptr 1) 2) 1))))
+                                                          (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames_ptr 1)) 1))))
                          ;; The formal-binding marker lives in the header.
                          ;; The former view +24 registry cache has no reader.
                          (nl_frame_set_flags frame 13109)))
@@ -75153,7 +75167,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
           (push '(defun nl_let_bind_walk (pairs_ptr env)
                    (if (= (nl_val_tag pairs_ptr) 7)
                        (let* ((pair (nl_cons_car_word pairs_ptr))
-                              (name (sar (nl_cons_car_word pair) 2))
+                              (name (vw-fixnum-sar (nl_cons_car_word pair)))
                               (value (nl_cons_cdr_word pair)))
                          (if (= (nl_let_bind_one env name value) 0) 1
                            (nl_let_bind_walk (nl_cons_cdr_word pairs_ptr) env)))
@@ -75206,7 +75220,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                              (if (/= d2 (vw-nil)) (seq (nl_let_signal_one_value elt) (vw-exit))
                                (let* ((form (nl_let_fcar_w d1)))
                                  (if (= form (vw-exit)) (vw-exit)
-                                   (if (= (logand form 1) 1) form
+                                   (if (vw-is immediate form) form
                                      (nelisp_eval_call_w form env 0))))))))))) out)
           ;; GNU list_length (fns.c): the number of conses, (wrong-type-argument listp
           ;; TAIL) when the list ends in an atom other than nil; -1 for the signal.
@@ -76655,7 +76669,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
   (seq (nl_frame_stack_promote_env env 0)
        (let* ((state (nl_n4_state env)) (frame (nl_n4_record state index))
               (entry (heap-read-u64 frame 32))
-              (depth (sar (nelisp_frame_slot_raw_word (+ env 32) 1) 2))
+              (depth (vw-fixnum-sar (nelisp_frame_slot_raw_word (+ env 32) 1)))
               (end (if (< (+ index 1) (heap-read-u64 state 0))
                        (heap-read-u64 (nl_n4_record state (+ index 1)) 32) depth))
               (start (nl_frame_stack_locals_start frame end))
@@ -76982,7 +76996,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                   (if (or (= function (vw-exit)) (= function (vw-decline))) (vw-decline)
                     (if (and (= (sexp-tag function) 7)
                              (= (let* ((fw (nl_cons_car_word function)))
-                                  (if (= (logand fw 1) 1) 0
+                                  (if (vw-is immediate fw) 0
                                     (sexp-name-eq fw "builtin"))) 1)
                              (= (symbol-eq (wf_arg_word function 1) name) 1))
                         (nl_apply_function_w function (wf_word_view args) env 0) (vw-decline))))
@@ -77117,8 +77131,8 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                    (lookup (bf_dynamic_lookup env name out)))
               (if (/= lookup 0) lookup
                 (if (and (= (sexp-tag out) 2)
-                         (>= (heap-sexp-payload out) -2305843009213693952)
-                         (< (heap-sexp-payload out) 2305843009213693951))
+                         (>= (heap-sexp-payload out) (vw-fixnum-min))
+                         (< (heap-sexp-payload out) (vw-fixnum-max)))
                     (seq (wf_write_int out (+ (heap-sexp-payload out) 1))
                          (nl_n3_setq env name out))
                   ;; The retained Lisp expression is the reference for float,
@@ -77541,7 +77555,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
     ;; reads the cell from it and rewrites it with the new definition).
     (defun nl_lookup_fn_autoload_w (mirror unbound sym _pad)
   (let* ((word (nelisp_env_lookup_function_w mirror unbound sym 0)))
-    (if (= (logand word 1) 1) word
+    (if (vw-is immediate word) word
       (if (< word 4096) word
         (if (= (nl_autoload_cell_p word) 1)
             (nl_lookup_fn_autoload_load_cell_w mirror unbound sym word) word)))))
@@ -77759,11 +77773,11 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
     (defun nl_frame_stack_state (frames _pad)
       (let* ((cached (if (> (record-slot-count frames) 2)
                          (nl_record_slot_word frames 2) (vw-nil)))
-             (state (if (and (vw-is fixnum cached) (> (sar cached 2) 4096))
-                        (sar cached 2)
+             (state (if (and (vw-is fixnum cached) (> (vw-fixnum-sar cached) 4096))
+                        (vw-fixnum-sar cached)
                       (let* ((found (nl_frame_stack_find (nl_frame_stack_owner_word frames) 0)))
                         (if (/= found 0) found (nl_frame_stack_new frames 0)))))
-             (depth (sar (nl_record_slot_word frames 1) 2)))
+             (depth (vw-fixnum-sar (nl_record_slot_word frames 1))))
         (seq
          (if (= state 0) 0
            (seq
@@ -77786,7 +77800,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                 (setq old (heap-read-u64 control 64)))) 0))))
     (defun nl_frame_stack_push (frames lex-symbol scratch names)
       (let* ((state (nl_frame_stack_state frames 0))
-             (depth (sar (nl_record_slot_word frames 1) 2)))
+             (depth (vw-fixnum-sar (nl_record_slot_word frames 1))))
         (if (or (= state 0) (< depth 0) (>= depth 1048576))
             (seq (bf_signal_memory_full) 0)
           (let* ((base (+ state (+ 128 (* depth 64))))
@@ -77806,7 +77820,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
              (if (= slot 0)
                  (seq
                   (extern-call nelisp_frame_stack_ensure_capacity_unchecked
-                               frames (+ (sar (nl_record_slot_word frames 1) 2) 1)
+                               frames (+ (vw-fixnum-sar (nl_record_slot_word frames 1)) 1)
                                scratch)
                   (setq slot (+ (nl_word_payload (nl_record_slot_word frames 0))
                                 8 (* depth 8))))
@@ -77845,7 +77859,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
          (nelisp_frame_push_direct frames (nl_frame_push_sym0_ptr)
                                   (nl_frame_push_sym1_ptr) scratch)
          (let* ((state (nl_frame_stack_state frames 0))
-                (index (- (sar (nl_record_slot_word frames 1) 2) 1))
+                (index (- (vw-fixnum-sar (nl_record_slot_word frames 1)) 1))
                 (base (+ state (+ 128 (* index 64))))
                 (word (vw-ref vectorlike (nl_word_payload frame)))
                 (control (nl_frame_stack_control)))
@@ -77857,7 +77871,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
               (seq (atomic-fetch-add (+ control 40) 1)
                    (atomic-fetch-add (+ control 48) 1))) 0)))))
     (defun nl_frame_stack_containing (frame _pad)
-      (if (= (logand frame 1) 1) 0
+      (if (vw-is immediate frame) 0
         (let* ((base (nl_word_payload frame))
                (state (heap-read-u64 (nl_frame_stack_control) 0)) (found 0))
           (seq
@@ -77933,7 +77947,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
     (defun nl_frame_stack_promote_owner_checked (env frames roots)
       (if (/= (heap-read-u64 268435472 0) 0) 0
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
-          (let* ((depth (sar (nl_record_slot_word frames 1) 2)) (i 0) (ok 1))
+          (let* ((depth (vw-fixnum-sar (nl_record_slot_word frames 1))) (i 0) (ok 1))
             (seq
              (while (if (= ok 1) (if (= (heap-read-u64 268435472 0) 0) (< i depth) 0) 0)
                (let* ((frame (nl_vector_slot_word (nl_record_slot_word frames 0) i))
@@ -77976,7 +77990,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                   (setq i (+ i 1)))))
              (if (/= (heap-read-u64 268435472 0) 0) 0 ok))))))
     (defun nl_frame_stack_promote_owner (frames _pad)
-      (let* ((depth (sar (nl_record_slot_word frames 1) 2)) (i 0))
+      (let* ((depth (vw-fixnum-sar (nl_record_slot_word frames 1))) (i 0))
         (while (< i depth)
           (seq (nl_frame_stack_promote
                  (nl_vector_slot_word (nl_record_slot_word frames 0) i) 0)
@@ -78055,7 +78069,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
       ;; vector and record (nl_alloc_vector / nl_alloc_record) with nothing
       ;; that can collect between the allocations and the return.
       (let* ((frames (+ env 32))
-             (depth (sar (nl_record_slot_word frames 1) 2)) (i 0)
+             (depth (vw-fixnum-sar (nl_record_slot_word frames 1))) (i 0)
              (backing 0) (rec 0))
         (seq
          (nl_frame_stack_promote_owner frames 0)
@@ -78212,7 +78226,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                (setq events (nl_cons_cdr_word events)))
              (setq link (heap-read-u64 link 8)))))))
     (defun nl_thread_dynamic_frame_depth (frames sym)
-      (let* ((depth (sar (nl_record_slot_word frames 1) 2)) (found 0))
+      (let* ((depth (vw-fixnum-sar (nl_record_slot_word frames 1))) (found 0))
         (seq
          (while (and (> depth 0) (= found 0))
            (let* ((frame (nl_vector_slot_word (nl_record_slot_word frames 0) (- depth 1))))
@@ -78233,7 +78247,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                   (if (and (= (nl_n4_binding_visible env link events 0) 1)
                            (= (nl_val_tag cell) 11))
                       (let* ((meta (nl_cons_cdr_word event)))
-                        (if (and (>= (sar (nl_vector_slot_word meta 1) 2) depth)
+                        (if (and (>= (vw-fixnum-sar (nl_vector_slot_word meta 1)) depth)
                                  (= (nelisp_symbol_key_equal (nl_vector_slot_word meta 0) sym) 1))
                             (setq found cell) 0)) 0))
                 (setq events (nl_cons_cdr_word events)))
@@ -78247,7 +78261,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
              (setq rc (nl_thread_parent_unshallow_rooted penv roots)))
            (nl_root_release penv mark) rc))))
     (defun nl_thread_parent_unshallow_rooted (penv roots)
-        (let* ((depth (sar (nl_record_slot_word (+ penv 32) 1) 2)))
+        (let* ((depth (vw-fixnum-sar (nl_record_slot_word (+ penv 32) 1))))
           (seq
            (nl_frame_stack_promote_env penv 0)
            (while (>= depth 0)
@@ -78391,7 +78405,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                         (if (= cell 0) 0 (setq value (nl_cell_get_value_w cell 0))))
                     0)))
                (if (vw-is fixnum value)
-                   (if (> (sar value 2) 0) (sar value 2) (heap-read-u64 env 104))
+                   (if (> (vw-fixnum-sar value) 0) (vw-fixnum-sar value) (heap-read-u64 env 104))
                  ;; Physical scalar views are also valid retained WORDs.
                  ;; Miss/signal sentinels and compact objects are not Int views.
                  (if (and (/= value (vw-exit)) (vw-is view value)
@@ -78409,7 +78423,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
         (if (= link 0) (vw-nil) (nl_n4_cut_of_link link))))
     (defun nl_n4_cut_of_link (link)
       (let* ((aux (- (ptr-read-u64 link 16) 8))
-             (count (sar (ptr-read-u64 aux 96) 2))
+             (count (vw-fixnum-sar (ptr-read-u64 aux 96)))
              (tail (ptr-read-u64 aux 8)))
         (if (> count 0) (vw-fixnum-shl (+ aux (+ 104 (shl count 4))))
           (if (= tail (vw-nil)) (vw-fixnum-shl aux) tail))))
@@ -78455,11 +78469,11 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
         (seq
          (while (/= link 0)
            (let* ((aux (- (heap-read-u64 link 16) 8))
-                  (count-word (ptr-read-u64 aux 96)) (count (sar count-word 2))
+                  (count-word (ptr-read-u64 aux 96)) (count (vw-fixnum-sar count-word))
                   (cursor (ptr-read-u64 aux 8)) (hit 0))
              (seq
               (if (vw-is fixnum cut)
-                  (let* ((address (sar cut 2)) (offset (- address (+ aux 104))))
+                  (let* ((address (vw-fixnum-sar cut)) (offset (- address (+ aux 104))))
                     (if (or (= address aux)
                             (and (vw-is fixnum count-word) (>= count 0) (<= count 24)
                                  (>= offset 0) (<= offset (* count 16)) (= (logand offset 15) 0)))
@@ -78483,8 +78497,8 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                    (if (/= link owner) (setq answer older)
                      (let* ((aux (- (heap-read-u64 link 16) 8)))
                        (if (vw-is fixnum cut)
-                           (setq answer (if (= (sar cut 2) aux) 0
-                                          (if (= slot 0) 1 (if (< slot (sar cut 2)) 1 0))))
+                           (setq answer (if (= (vw-fixnum-sar cut) aux) 0
+                                          (if (= slot 0) 1 (if (< slot (vw-fixnum-sar cut)) 1 0))))
                          (let* ((cursor (ptr-read-u64 aux 8)) (seen 0))
                            (seq
                             (if (/= slot 0) (setq answer 0) 0)
@@ -78576,7 +78590,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
              (ptr-write-u64 frame 16 (logior (* evaluated 257)
                                              (shl (logand (heap-read-u64 env 112) 2097152) 3)))
              (ptr-write-u64 frame 24 0)
-             (ptr-write-u64 frame 32 (sar (heap-read-u64 frames-data 24) 2))
+             (ptr-write-u64 frame 32 (vw-fixnum-sar (heap-read-u64 frames-data 24)))
              (ptr-write-u64 frame 40 (vw-ref vectorlike frames-data))
              (ptr-write-u64 frame 56 (nl_n4_cut_capture env))
              (ptr-write-u64 state 0 (+ depth 1))
@@ -78611,7 +78625,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
              (ptr-write-u64 frame 8 (vw-nil))
              (ptr-write-u64 frame 16 (logior 257 (shl (logand (ptr-read-u64 env 112) 2097152) 3)))
              (ptr-write-u64 frame 24 (+ (* argp 65536) argc))
-             (ptr-write-u64 frame 32 (sar (ptr-read-u64 frames-data 24) 2))
+             (ptr-write-u64 frame 32 (vw-fixnum-sar (ptr-read-u64 frames-data 24)))
              (ptr-write-u64 frame 40 (vw-ref vectorlike frames-data))
              ;; Capture the same boundary as nl_n4_cut_of_link, without
              ;; another native call between publishing the frame words.
@@ -78619,7 +78633,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                             (let* ((link (ptr-read-u64 state 16)))
                               (if (= link 0) (vw-nil)
                                 (let* ((aux (- (ptr-read-u64 link 16) 8))
-                                       (count (sar (ptr-read-u64 aux 96) 2))
+                                       (count (vw-fixnum-sar (ptr-read-u64 aux 96)))
                                        (tail (ptr-read-u64 aux 8)))
                                   (if (> count 0) (vw-fixnum-shl (+ aux (+ 104 (shl count 4))))
                                     (if (= tail (vw-nil)) (vw-fixnum-shl aux) tail))))))
@@ -78637,7 +78651,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
              (ptr-write-u64 frame 8 (vw-nil))
              (ptr-write-u64 frame 16 (logior 257 (shl (logand (heap-read-u64 env 112) 2097152) 3)))
              (ptr-write-u64 frame 24 (+ (* argp 65536) argc))
-             (ptr-write-u64 frame 32 (sar (heap-read-u64 frames-data 24) 2))
+             (ptr-write-u64 frame 32 (vw-fixnum-sar (heap-read-u64 frames-data 24)))
              (ptr-write-u64 frame 40 (vw-ref vectorlike frames-data))
              (ptr-write-u64 frame 56 (nl_n4_cut_capture env))
              (ptr-write-u64 state 0 (+ depth 1))
@@ -78711,7 +78725,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
     ;; itself, an immediate through a view.
     (defun nl_n4_op_view (frame)
       (let* ((w (heap-read-u64 frame 0)))
-        (if (= (logand w 1) 1) (wf_word_view w) w)))
+        (if (vw-is immediate w) (wf_word_view w) w)))
     ;; The chunk's zero nil view (32 bytes after the records): the argument list of a call with
     ;; none, as the view the apply paths take.  The chunk is mapped zero-filled and nothing
     ;; writes those words.
@@ -78720,7 +78734,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
     ;; The argument list as a view: the WORD, or the zero nil view for nil.
     (defun nl_n4_args_view (frame env)
       (let* ((w (heap-read-u64 frame 8)))
-        (if (= (logand w 1) 1) (nl_n4_nil_view env) w)))
+        (if (vw-is immediate w) (nl_n4_nil_view env) w)))
     (defun nl_n4_exit_debug_w (w env)
       ;; Debug-on-exit: call (debugger 'exit VALUE); its answer is the value.
       ;; Doc 216 S6.2: the argument list (exit VALUE) is one precise WORD
@@ -78810,12 +78824,12 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
         (seq (ptr-write-u64 frame 8 (nl_n4_list_word listw))
              (ptr-write-u64 frame 24 0)
              (ptr-write-u8 frame 16 1)
-             (nl_n4_apply_raw_w (if (= (logand function 1) 1) (wf_word_view function) function)
+             (nl_n4_apply_raw_w (if (vw-is immediate function) (wf_word_view function) function)
                                 (nl_n4_args_view frame env) env (nl_n4_op_view frame)))))
     (defun nl_n4_apply_name (function)
-      (if (= (sexp-tag function) 18) (let* ((nw (nl_record_slot_word function 0))) (if (= (logand nw 1) 0) nw (record-slot-ref-ptr function 0)))
+      (if (= (sexp-tag function) 18) (let* ((nw (nl_record_slot_word function 0))) (if (vw-is heap nw) nw (record-slot-ref-ptr function 0)))
         (if (= (sexp-tag function) 7)
-            (if (= (let* ((fw (nl_cons_car_word function))) (if (= (logand fw 1) 1) 0 (sexp-name-eq fw "builtin"))) 1)
+            (if (= (let* ((fw (nl_cons_car_word function))) (if (vw-is immediate fw) 0 (sexp-name-eq fw "builtin"))) 1)
                 (nl_apply_list_nth function 1) function)
           function)))
     (defun nl_n4_named_apply_w (name function args env _pad)
@@ -78998,7 +79012,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
     (defun nl_n4_capture_filtered (env filter out)
   (nl_abi_word_to_rc (nl_n4_capture_filtered_w env filter 0) out))
     (defun nl_n4_captured_lexical_p (frames name)
-      (let* ((depth (sar (nelisp_frame_slot_raw_word frames 1) 2)))
+      (let* ((depth (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1))))
         (if (< depth 2) 0
           (let* ((captured (vector-ref-ptr (nl_record_slot_word frames 0) (- depth 2))))
             (if (= (nelisp_frame_scope_boundary_p captured) 1)
@@ -79088,7 +79102,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
            (let* ((cell (heap-read-u64 link 16)) (aux (- cell 8))
                   (events (heap-read-u64 cell 0))
                   (count-word (heap-read-u64 aux 96))
-                  (count (sar count-word 2)) (i 0))
+                  (count (vw-fixnum-sar count-word)) (i 0))
              ;; Validate the fixnum and bounds before computing any pair address.
              ;; A malformed count hides only the array, never the existing list.
              (if (and (vw-is fixnum count-word) (>= count 0) (<= count 24))
@@ -79109,7 +79123,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                           (= (nl_val_tag event) 7))
                      (let* ((kind (nl_cons_car_word event))
                             (tail (nl_cons_cdr_word event)))
-                       (if (and (= kind 13) (= (nl_val_tag tail) 7)
+                       (if (and (= kind (vw-fixnum-literal 3)) (= (nl_val_tag tail) 7)
                                 (= (nl_val_tag (nl_cons_cdr_word tail)) 0))
                            (setq found (nl_sb_saved_default_match
                                          (nl_cons_car_word tail) name buffer))
@@ -79124,7 +79138,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
       ;; Scan saved default bindings, retaining their bind-time buffer.
       ;; Local bindings use private cell names and cannot suppress creation
       ;; of a different buffer's automatic local.
-      (let* ((depth (sar (nelisp_frame_slot_raw_word frames 1) 2))
+      (let* ((depth (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)))
              (backing (nelisp_frame_slot_raw_word frames 0)) (found 0))
         (seq
          (while (and (> depth 0) (= found 0))
@@ -79199,7 +79213,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
          ;; materialising readers boxed both on every binding.  The cons
          ;; constructor stores an immediate cdr WORD as it is.
          (let* ((frame (vector-ref-ptr (nl_record_slot_word frames 0)
-                                       (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))))
+                                       (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)) 1))))
            (record-slot-set frame 1
                             (nelisp_cons_construct_w (vw-ref vectorlike box) (nelisp_frame_slot_raw_word frame 1) 0)))
          ;; ENTRY already denotes the selected live cell, even for a
@@ -79251,16 +79265,16 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
     ;; Every frame pop passes here, so the common no-binding case reads raw
     ;; words only: no box is materialised for the depth, frame or nil list.
     (defun nl_sb_restore_top (frames)
-      (let* ((depth (sar (nelisp_frame_pop_depth_word frames) 2)))
+      (let* ((depth (vw-fixnum-sar (nelisp_frame_pop_depth_word frames))))
         (if (< depth 1) 0
           (let* ((backing (nelisp_frame_slot_raw_word frames 0)))
-            (if (= (logand backing 1) 1) 0
+            (if (vw-is immediate backing) 0
               (let* ((fw (nl_vector_slot_word backing (- depth 1))))
-                (if (= (logand fw 1) 1) 0
+                (if (vw-is immediate fw) 0
                   (if (/= (heap-sexp-tag-word fw) 12) 0
                     (if (< (record-slot-count fw) 2) 0
                       (let* ((names (nelisp_frame_slot_raw_word fw 1)))
-                        (if (= (logand names 1) 1) 0
+                        (if (vw-is immediate names) 0
                           (nl_sb_restore_list (- frames 32) names))))))))))))
     ;; The saved binding vector roots SYM and VAL. Both the existing cell
     ;; and the lazy installer's vector setter can consume those WORDs.
@@ -79275,7 +79289,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
     (defun nl_sb_restore_one (env item)
       ;; Evaluator-internal saved-vector store, not frame watcher notification.
       ;; Return the existing setter status; list restore deliberately ignores it.
-      (if (= (logand item 1) 1) 0
+      (if (vw-is immediate item) 0
         (if (= (sexp-tag item) 8)
             (nl_sb_set env (nl_vector_slot_word item 0) (nl_vector_slot_word item 1))
           0)))
@@ -79283,10 +79297,10 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
       ;; UNWIRED restricted current-state path. 0 consumes one logical event
       ;; and zero frames; it does not assert that no pending exit exists.
       ;; 1 declines with the event unchanged and still owned by AUX.
-      (let* ((count-word (ptr-read-u64 aux 96)) (count (sar count-word 2)))
+      (let* ((count-word (ptr-read-u64 aux 96)) (count (vw-fixnum-sar count-word)))
         (if (and (vw-is fixnum count-word) (>= count 1) (<= count 24))
             (let* ((slot (+ aux (+ 104 (* (- count 1) 16)))))
-              (if (= (ptr-read-u64 slot 0) 13)
+              (if (= (ptr-read-u64 slot 0) (vw-fixnum-literal 3))
                   (let* ((item (ptr-read-u64 slot 8)))
                     (if (and (vw-is vectorlike item) (= (nl_val_tag item) 8) (= (vector-len item) 3))
                         (let* ((name (nl_vector_slot_word item 0))
@@ -79310,13 +79324,13 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                                            ;; once after return, preserving any stashed exit.
                                            (ptr-write-u64 slot 0 (vw-nil))
                                            (ptr-write-u64 slot 8 (vw-nil))
-                                           (ptr-write-u64 aux 96 (- count-word 4))
+                                           (ptr-write-u64 aux 96 (- count-word (vw-fixnum-delta 1)))
                                            0) 1)) 1)) 1)) 1)) 1)) 1)))
     ;; NAMES is the frame's name list as a WORD (pointer or immediate nil);
     ;; walking it by WORD keeps the nil terminator and a saved immediate
     ;; value from being boxed on every restore.
     (defun nl_sb_restore_list (env names)
-      (if (= (logand names 1) 1) 0
+      (if (vw-is immediate names) 0
         (if (/= (sexp-tag names) 7) 0
           (let* ((e (nl_cons_car_word names)))
             (seq
@@ -79359,7 +79373,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
         (nl_n4_bind_declared_deep env frames name value 0)))
     (defun nl_n4_bind_declared_deep (env frames name value dynamic)
       (let* ((frame (vector-ref-ptr (nl_record_slot_word frames 0)
-                                    (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1)))
+                                    (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)) 1)))
              (old (nelisp_frame_stack_find_in_frame frame name)))
         (if (and (/= old 0) (= (nelisp_frame_binding_dynamic_p frame name) 1))
             (let* ((history (alloc-bytes (vw-slot) 8)) (names (alloc-bytes (vw-slot) 8)))
@@ -79936,7 +79950,7 @@ tails run against a private box), and the (rc, OUT) adapter F."
     (defun nl_eic_apply_list_ok (w)
       (let* ((slow w) (fast w) (ok 1) (turn 0))
         (seq
-         (while (if (= ok 1) (if (= (logand fast 1) 0) (= (nl_val_tag fast) 7) 0) 0)
+         (while (if (= ok 1) (if (vw-is heap fast) (= (nl_val_tag fast) 7) 0) 0)
            (seq
             (setq fast (nl_cons_cdr_word fast))
             (setq turn (- 1 turn))
@@ -80016,7 +80030,7 @@ tails run against a private box), and the (rc, OUT) adapter F."
     (defun nl_eic_function_object_w (head)
       (if (= (nl_val_tag head) 7)
           (let* ((fw (nl_cons_car_word head)))
-            (if (= (logand fw 1) 1) 0
+            (if (vw-is immediate fw) 0
               (if (= (sexp-name-eq fw "builtin") 1) 1
                 (sexp-name-eq fw "closure"))))
         0))
@@ -80043,7 +80057,7 @@ tails run against a private box), and the (rc, OUT) adapter F."
       ;; A macro reached by eval is lazy: even the same cons can have a
       ;; different expansion or side effects on its next evaluation.
       (let* ((macrofn_ptr (let* ((mw (nl_cons_cdr_word func_ptr)))
-                            (if (= (logand mw 1) 0) mw (nl_cons_cdr_ptr func_ptr))))
+                            (if (vw-is heap mw) mw (nl_cons_cdr_ptr func_ptr))))
              (name_buf (alloc-bytes 16 8))
              (lexical_binding (alloc-bytes (vw-slot) 8))
              (binding_value (alloc-bytes (vw-slot) 8))
@@ -80695,7 +80709,7 @@ remains the reference. No production hit/fallback counters are emitted."
                     0))
                  ((vw-is cons key)
                   ;; Cons replacements already have a specialized probe.
-                  (let* ((mode (- -101 (sar (ptr-read-u64 h 48) 2)))
+                  (let* ((mode (- -101 (vw-fixnum-sar (ptr-read-u64 h 48))))
                          (i (nl_ht_fast_find h table key mode)))
                     (if (< i 0) (nl_ht_put_public_w key value table)
                       (seq (wf_dirty_escape)
@@ -80712,7 +80726,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; unusual table or a custom test returns zero before any callback.
         (let* ((h (nl_ht_fast_hdr table)))
           (if (= h 0) 0
-            (let* ((i (nl_ht_fast_find h table key (- 0 (+ (sar (ptr-read-u64 h 48) 2) 101)))))
+            (let* ((i (nl_ht_fast_find h table key (- 0 (+ (vw-fixnum-sar (ptr-read-u64 h 48)) 101)))))
               (if (>= i 0)
                   (ptr-read-u64 (+ (ptr-read-u64 h 96) (vw-off vectorlike 8)) (+ (* 16 i) 8))
                 (if (= i -1) default 0))))))
@@ -80758,15 +80772,15 @@ remains the reference. No production hit/fallback counters are emitted."
                       (if (if (= id 105) 1 (= id 106)) 1
                         (if (if (= id 107) 1 (= id 108)) (if (= argc 1) 1 (= argc 2)) 0))
                     0)
-                  (let* ((n (if (= id 105) (+ (sar a 2) 1)
-                              (if (= id 106) (- (sar a 2) 1)
-                                (if (= argc 1) (if (= id 108) (- 0 (sar a 2)) (sar a 2))
+                  (let* ((n (if (= id 105) (+ (vw-fixnum-sar a) 1)
+                              (if (= id 106) (- (vw-fixnum-sar a) 1)
+                                (if (= argc 1) (if (= id 108) (- 0 (vw-fixnum-sar a)) (vw-fixnum-sar a))
                                   (let* ((b (heap-read-u64 base 8)))
                                     (if (vw-is fixnum b)
-                                        (if (= id 107) (+ (sar a 2) (sar b 2))
-                                          (- (sar a 2) (sar b 2)))
-                                      2305843009213693952)))))))
-                    (if (if (< n -2305843009213693952) 1 (> n 2305843009213693951)) -4
+                                        (if (= id 107) (+ (vw-fixnum-sar a) (vw-fixnum-sar b))
+                                          (- (vw-fixnum-sar a) (vw-fixnum-sar b)))
+                                      (vw-fixnum-limit))))))))
+                    (if (if (< n (vw-fixnum-min)) 1 (> n (vw-fixnum-max))) -4
                       (seq (ptr-write-u64 result 0 (vw-fixnum-shl n)) 0)))
                 -4)))))
       (defun nl_directcall_callback_run (id base argc result)
@@ -80792,22 +80806,22 @@ remains the reference. No production hit/fallback counters are emitted."
                      (seq
                       (if (or (= id 105) (= id 106))
                           (if (vw-is fixnum a)
-                              (seq (setq acc (+ (sar a 2) (if (= id 105) 1 -1)))
+                              (seq (setq acc (+ (vw-fixnum-sar a) (if (= id 105) 1 -1)))
                                    (setq i argc))
                             (setq ok 0))
                         (if (if (= id 108) (> argc 0) 0)
                             (if (vw-is fixnum a)
-                                (seq (setq acc (if (= argc 1) (- 0 (sar a 2)) (sar a 2)))
+                                (seq (setq acc (if (= argc 1) (- 0 (vw-fixnum-sar a)) (vw-fixnum-sar a)))
                                      (setq i 1))
                               (setq ok 0)) 0))
-                      (if (or (< acc -2305843009213693952) (> acc 2305843009213693951))
+                      (if (or (< acc (vw-fixnum-min)) (> acc (vw-fixnum-max)))
                           (setq ok 0) 0)
                       (while (if (= ok 1) (< i argc) 0)
                         (let* ((v (heap-read-u64 base (* i 8))))
                           (if (vw-isnt fixnum v) (setq ok 0)
                             (seq
-                             (setq acc (if (= id 108) (- acc (sar v 2)) (+ acc (sar v 2))))
-                             (if (or (< acc -2305843009213693952) (> acc 2305843009213693951))
+                             (setq acc (if (= id 108) (- acc (vw-fixnum-sar v)) (+ acc (vw-fixnum-sar v))))
+                             (if (or (< acc (vw-fixnum-min)) (> acc (vw-fixnum-max)))
                                  (setq ok 0) 0)
                              (setq i (+ i 1))))))
                       (setq w (vw-fixnum-shl acc))))))))
@@ -81042,7 +81056,7 @@ remains the reference. No production hit/fallback counters are emitted."
              (while (if (= ok 1) (< i argc) 0)
                (let* ((w (heap-read-u64 base (* i 8))))
                  (if (vw-is fixnum w)
-                     (seq (setq acc (logand acc (sar w 2))) (setq i (+ i 1)))
+                     (seq (setq acc (logand acc (vw-fixnum-sar w))) (setq i (+ i 1)))
                    (setq ok 0))))
              (if (= ok 0) -3
                (seq (ptr-write-u64 result 0 (vw-fixnum-shl acc)) 0)))))
@@ -81171,11 +81185,11 @@ remains the reference. No production hit/fallback counters are emitted."
                   (if (if (= argc 2)
                           (if (vw-is fixnum n)
                               (if (>= n 1)
-                                  (if (< n 4194305)
+                                  (if (< n (vw-fixnum-literal 1048576))
                                       (if (vw-is fixnum c)
-                                          (if (>= c 1) (< c 16777217) 0) 0) 0) 0) 0) 0)
-                      (let* ((w (m5_make_repeated_string (sar n 2) (sar c 2)
-                                                         (if (< c 513) 1 0))))
+                                          (if (>= c 1) (< c (vw-fixnum-literal 4194304)) 0) 0) 0) 0) 0) 0)
+                      (let* ((w (m5_make_repeated_string (vw-fixnum-sar n) (vw-fixnum-sar c)
+                                                         (if (< c (vw-fixnum-literal 128)) 1 0))))
                         (if (= w 0) 1 (seq (ptr-write-u64 result 0 w) 0)))
                     -3))
               (if (= id 122) (bf_make_closure_argv base argc result)
@@ -81190,8 +81204,8 @@ remains the reference. No production hit/fallback counters are emitted."
                 (if (vw-isnt fixnum fw) -3
                   (let* ((tw (if (= argc 3) (heap-read-u64 base 16) (vw-nil)))
                          (h (vw-addr string w)) (nchars (ptr-read-u64 h 0)) (sb (ptr-read-u64 h 8))
-                         (from (sar fw 2))
-                         (to (if (vw-is nil tw) nchars (if (vw-is fixnum tw) (sar tw 2) -1))))
+                         (from (vw-fixnum-sar fw))
+                         (to (if (vw-is nil tw) nchars (if (vw-is fixnum tw) (vw-fixnum-sar tw) -1))))
                     (if (if (< from 0) 1 (< to from)) -3
                       (if (> to nchars) -3
                         (if (if (>= sb 0) (/= sb nchars) 0) -3
@@ -81422,7 +81436,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                              (seq
                                               (if (= id 10)
                                                   (if (vw-is fixnum a)
-                                                      (let* ((i (sar a 2)) (cur (ptr-read-u64 base 8)))
+                                                      (let* ((i (vw-fixnum-sar a)) (cur (ptr-read-u64 base 8)))
                                                         (if (if (< i 0) 1 (> i 4096)) 0
                                                           (seq
                                                            (while (if (> i 0) (vw-is cons cur) 0)
@@ -81447,7 +81461,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                                                     (let* ((n (vector-len a)) (b (ptr-read-u64 base 8)))
                                                                       (if (if (>= n 0) (/= n 7) 0)
                                                                           (if (vw-is fixnum b)
-                                                                              (let* ((index (sar b 2)))
+                                                                              (let* ((index (vw-fixnum-sar b)))
                                                                                 (if (if (>= index 0) (< index n) 0)
                                                                                     (let* ((value (ptr-read-u64 base 16)))
                                                                                       (seq (wf_dirty_fx_vector a)
@@ -81469,7 +81483,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                                                (while (if (= ok 1) (< i argc) 0)
                                                                  (let* ((w (ptr-read-u64 base (* i 8))))
                                                                    (if (vw-is fixnum w)
-                                                                       (seq (setq acc (logand acc (sar w 2)))
+                                                                       (seq (setq acc (logand acc (vw-fixnum-sar w)))
                                                                             (setq i (+ i 1)))
                                                                      (setq ok 0))))
                                                                (if (= ok 1)
@@ -81488,7 +81502,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                                      (let* ((k (logand (ptr-read-u64 (vw-addr vectorlike a) 0) 63))
                                                             (b (ptr-read-u64 base 8)))
                                                        (if (vw-is fixnum b)
-                                                           (let* ((index (sar b 2)))
+                                                           (let* ((index (vw-fixnum-sar b)))
                                                              (if (= k 8)
                                                                  (if (= (bf_nemacs_char_table_owned_vector_p a) 1)
                                                                      0
@@ -81693,7 +81707,7 @@ two flag bits 20 and 21."
       (defun nl_sp_tail_view (args)
         (let* ((cur args))
           (seq
-           (while (if (= (logand cur 1) 0) (= (sexp-tag cur) 7) 0)
+           (while (if (vw-is heap cur) (= (sexp-tag cur) 7) 0)
              (setq cur (nl_cons_cdr_word cur)))
            (wf_word_view cur))))
       ;; GNU error ("Too many arguments").
@@ -81768,7 +81782,7 @@ two flag bits 20 and 21."
           ;; view, a special-form subr), which the general test below decides.
           (let* ((r (if (vw-is cons fn)
                         (let* ((c (ptr-read-u64 (vw-addr cons fn) 0)))
-                          (if (= (logand c 1) 1) 0
+                          (if (vw-is immediate c) 0
                             (if (= (nl_sym_sid c) ,sid-builtin)
                                 (let* ((tl (ptr-read-u64 (vw-addr cons fn) 8)))
                                   (if (vw-is cons tl) (ptr-read-u64 (vw-addr cons tl) 0) -1))
@@ -81778,7 +81792,7 @@ two flag bits 20 and 21."
               (if (= (m5_fx_word_cons_p fn 0) 0) 0
                 (if (= (heap-sexp-data fn) 13108) 0
                   (let* ((head (nl_cons_car_word fn)))
-                    (if (= (logand head 1) 1) 0
+                    (if (vw-is immediate head) 0
                       (if (= (nl_sym_sid head) ,sid-builtin)
                           (let* ((tail (nl_cons_cdr_word fn)))
                             (if (= (m5_fx_word_cons_p tail 0) 0) 0 (nl_cons_car_word tail)))
@@ -82015,7 +82029,7 @@ two flag bits 20 and 21."
                (if (= capflag 1) (nelisp_frame_scope_mark frames) 0)
                (nelisp_frame_push_direct frames (nl_frame_push_sym0_ptr) (nl_frame_push_sym1_ptr) 0)
                (let* ((frame (nl_vector_slot_word (nl_record_slot_word frames 0)
-                                                  (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))))
+                                                  (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)) 1))))
                  (seq
                   (nl_frame_set_flags frame 13109)
                   (nl_fl_bind_params frames frame formals base nf)
@@ -82072,7 +82086,7 @@ two flag bits 20 and 21."
              (let* ((direct (vw-is cons cur))
                     (form (if direct (ptr-read-u64 (vw-addr cons cur) 0) (nl_cons_car_word cur))))
                (seq
-                (setq v (if (= (logand form 1) 1) form (nelisp_eval_call_w form env 0)))
+                (setq v (if (vw-is immediate form) form (nelisp_eval_call_w form env 0)))
                 (if (= v (vw-exit)) (setq go 0)
                   (setq cur (if direct (ptr-read-u64 (vw-addr cons cur) 8) (nl_cons_cdr_word cur)))))))
            v)))
@@ -82081,10 +82095,10 @@ two flag bits 20 and 21."
       ;; (its name list is still nil) when it is on top, so there is nothing to restore
       ;; and it goes without the restore walk of `nelisp_frame_pop'.
       (defun nl_fl_pop_param (env frame)
-        (let* ((frames (+ env 32)) (depth (sar (nelisp_frame_slot_raw_word frames 1) 2)))
+        (let* ((frames (+ env 32)) (depth (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1))))
           (if (if (> depth 0)
                   (if (= (nl_vector_slot_word (nl_record_slot_word frames 0) (- depth 1)) frame)
-                      (= (logand (nelisp_frame_slot_raw_word frame 1) 1) 1)
+                      (vw-is immediate (nelisp_frame_slot_raw_word frame 1))
                     0)
                 0)
               (nelisp_frame_pop_inner frames 0 (- depth 1) 0)
@@ -82129,7 +82143,7 @@ two flag bits 20 and 21."
                            (b (heap-read-u64 (+ base 8) 0))
                            (r (if (= argc 2)
                                   (if (if (vw-is fixnum a) (vw-is fixnum b) 0)
-                                      (if (= b 1) -1 (m5_fx_fix (/ (sar a 2) (sar b 2))))
+                                      (if (= b 1) -1 (m5_fx_fix (/ (vw-fixnum-sar a) (vw-fixnum-sar b))))
                                     (m5_fx_float_arith 103 a b))
                                 -1)))
                       (if (= r -1) -3 (seq (ptr-write-u64 resw 0 r) 0)))
@@ -82181,18 +82195,18 @@ two flag bits 20 and 21."
             -1)))
       ;; The fixnum WORD of S, or -1 when S does not fit.
       (defun nl_eic_fix_wrap (s)
-        (if (= (sar (shl s 2) 2) s) (vw-fixnum-shl s) -1))
+        (if (= (vw-fixnum-sar (vw-fixnum-scale-shl s)) s) (vw-fixnum-shl s) -1))
       (defun nl_eic_prim_arith (id a b argc)
         (if (= argc 0) (if (= id 15) 1 -1)
           (if (vw-is fixnum a)
-              (let* ((x (sar a 2)))
+              (let* ((x (vw-fixnum-sar a)))
                 (if (= argc 1)
                     (if (= id 15) a
                       (if (= id 16) (nl_eic_fix_wrap (- 0 x))
                         (if (= id 18) (nl_eic_fix_wrap (+ x 1))
                           (if (= id 19) (nl_eic_fix_wrap (- x 1)) -1))))
                   (if (vw-is fixnum b)
-                      (let* ((y (sar b 2)))
+                      (let* ((y (vw-fixnum-sar b)))
                         (if (= id 15) (nl_eic_fix_wrap (+ x y))
                           (if (= id 16) (nl_eic_fix_wrap (- x y))
                             (if (= id 17)
@@ -82223,7 +82237,7 @@ two flag bits 20 and 21."
            lst)))
       (defun nl_eic_prim_make_vector (a b)
         (if (vw-is fixnum a)
-            (let* ((n (sar a 2)))
+            (let* ((n (vw-fixnum-sar a)))
               (if (if (>= n 0) (< n 1048576) 0)
                   (if (= n 0) (vw-ref vectorlike (nl_alloc_vector 0))
                     (if (vw-isnt view b)
@@ -82433,14 +82447,14 @@ two flag bits 20 and 21."
                      (and (vw-is vectorlike sym)
                           (= (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 20224) 0)))
                  (let* ((rec (ptr-read-u64 env 40))
-                        (depth (sar (ptr-read-u64 rec 24) 2))
+                        (depth (vw-fixnum-sar (ptr-read-u64 rec 24)))
                         (backing (ptr-read-u64 rec 16)))
                    (if (if (> depth 0) (vw-is vectorlike backing) 0)
                        (let* ((frame (ptr-read-u64 (+ backing (vw-off vectorlike 8)) (* (- depth 1) 8))))
                          (if (vw-is vectorlike frame)
                              (let* ((hdr (ptr-read-u64 (vw-addr vectorlike frame) 0)))
                                (if (if (= (logand hdr 63) 12)
-                                       (if (>= hdr 512) (= (logand (ptr-read-u64 frame (vw-off vectorlike 24)) 1) 1) 1)
+                                       (if (>= hdr 512) (vw-is immediate (ptr-read-u64 frame (vw-off vectorlike 24))) 1)
                                      0)
                                    (let* ((cur (ptr-read-u64 frame (vw-off vectorlike 16))))
                                      (while (vw-is cons cur)
@@ -82510,7 +82524,7 @@ two flag bits 20 and 21."
       ;; in it already, a value that is a Cell or a legacy view), nothing done.
       (defun nl_eic_bind_pair_w (env var w)
         (let* ((rec (ptr-read-u64 env 40))
-               (depth (sar (ptr-read-u64 rec 24) 2))
+               (depth (vw-fixnum-sar (ptr-read-u64 rec 24)))
                (backing (ptr-read-u64 rec 16)))
           (if (if (> depth 0) (vw-is vectorlike backing) 0)
               (let* ((frame (ptr-read-u64 (+ backing (vw-off vectorlike 8)) (* (- depth 1) 8))))
@@ -82810,7 +82824,7 @@ two flag bits 20 and 21."
       (defun nl_eic_let_scope_clean (env opportunistic)
         (let* ((rec (ptr-read-u64 env 40))
                (backing (ptr-read-u64 rec 16))
-               (i (- (sar (ptr-read-u64 rec 24) 2) 1))
+               (i (- (vw-fixnum-sar (ptr-read-u64 rec 24)) 1))
                (budget (if (and (= opportunistic 1)
                                 (/= (logand (ptr-read-u64 (+ env 112) 0) 1048576) 0))
                            4
@@ -82945,7 +82959,7 @@ reached through its function cell would then skip its argument count silently."
                      (ptr-write-u64 fr 8 (if (vw-is cons cdr-ptr) cdr-ptr (nl_n4_list_word cdr-ptr)))
                      (ptr-write-u64 fr 16 fl)
                      (ptr-write-u64 fr 24 0)
-                     (ptr-write-u64 fr 32 (sar (ptr-read-u64 fd 24) 2))
+                     (ptr-write-u64 fr 32 (vw-fixnum-sar (ptr-read-u64 fd 24)))
                      (ptr-write-u64 fr 40 (vw-ref vectorlike fd))
                      (ptr-write-u64 fr 56 (nl_n4_cut_capture env))
                      (ptr-write-u64 state 0 (+ depth 1))
@@ -87789,7 +87803,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (state (ptr-read-u64 sm ,(* 8 (- nelisp-rx-context-syntax-state-slot nelisp-rx-context-map-slot))))
              ;; Syntax context extension: DEFAULT and immediate ASCII code cache.
              (syntax-default-slot 4) (syntax-codes-slot 5) (syntax-generation-slot 6))
-        (if (= state -3) base
+        (if (= state (vw-fixnum-literal -1)) base
           (let* ((character (if (= huni 1) (+ pos (ptr-read-u64 sc ,(+ nelisp-rx-scratch-interval-offset 32))) pos)))
             (seq
              (if (= huni 1) 0
@@ -87905,7 +87919,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; Syntax class of ASCII byte B from the map at SM (tagged ints in the
     ;; capture vector): 1 word constituent, 2 symbol constituent, 0 other.
     (defun m5_rx_sy (sm b)
-      (/ (- (ptr-read-u64 (+ sm (* b 8)) 0) 1) 4))
+      (vw-fixnum-div (ptr-read-u64 (+ sm (* b 8)) 0)))
     ;; Zero-width assertion OP (16 \\<, 17 \\>, 18 \\b, 19 \\B, 20 \\_<, 21 \\_>) at
     ;; byte POS of N, as GNU wordbeg/wordend/wordbound/notwordbound/symbeg/
     ;; symend (regex-emacs.c): 1 holds, 0 fails, -2 unsupported context.
@@ -88266,7 +88280,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
           (seq (ptr-write-u64 (data-addr nl_smd_cache) 576 0)
                (if (= kind 3)
                    (nl_rx_signal_invalid
-                    (sar (ptr-read-u64 (data-addr nl_smd_cache) 672) 2))
+                    (vw-fixnum-sar (ptr-read-u64 (data-addr nl_smd_cache) 672)))
                (if (= kind 1)
                    (let* ((buf (alloc-bytes 40 1)))
                      (seq (ptr-write-u64 buf 0 8534075464491299923)
@@ -88695,7 +88709,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
     (defun nl_rx_spilled (capw)
       (if (/= (nl_val_tag capw) 8) 0
         (if (< (nl_vector_length capw) ,nelisp-rx-capture-length) 0
-          (= (ptr-read-u64 (nl_word_payload capw) ,(* 8 nelisp-rx-capture-length)) 5))))
+          (= (ptr-read-u64 (nl_word_payload capw) ,(* 8 nelisp-rx-capture-length)) (vw-fixnum-literal 1)))))
     ;; Save the context of CAPW before registers overwrite it.  0 when the
     ;; vector is too short.
     (defun m5_rx_spill (capw)
@@ -88710,9 +88724,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                 (seq (ptr-write-u64 (+ to (* i 8)) 0 (ptr-read-u64 (+ base (* i 8)) 0))
                      (setq i (+ i 1))))
               ;; The state after a release: no buffer hint, no syntax context.
-              (ptr-write-u64 (+ to ,(* 8 460)) 0 -3)
-              (ptr-write-u64 (+ to ,(* 8 nelisp-rx-context-syntax-state-slot)) 0 -3)
-              (ptr-write-u64 base ,(* 8 (1- nelisp-rx-capture-length)) 5)))
+              (ptr-write-u64 (+ to ,(* 8 460)) 0 (vw-fixnum-literal -1))
+              (ptr-write-u64 (+ to ,(* 8 nelisp-rx-context-syntax-state-slot)) 0 (vw-fixnum-literal -1))
+              (ptr-write-u64 base ,(* 8 (1- nelisp-rx-capture-length)) (vw-fixnum-literal 1))))
            1))))
     (defun nl_rx_unspill (capw)
       (if (= (nl_rx_spilled capw) 0) 0
@@ -88723,7 +88737,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
            (while (< i ,nelisp-rx-context-length)
              (seq (ptr-write-u64 (+ base (* i 8)) 0 (ptr-read-u64 (+ from (* i 8)) 0))
                   (setq i (+ i 1))))
-           (ptr-write-u64 base ,(* 8 (1- nelisp-rx-capture-length)) -3)
+           (ptr-write-u64 base ,(* 8 (1- nelisp-rx-capture-length)) (vw-fixnum-literal -1))
            0))))
     ;; The category words of SC, from capture slots 461..464 when PFLAGS asks.
     ;; A nil canonical table (3) compares characters exactly.
@@ -88756,7 +88770,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; Slot 11 is the pending point, nil for the gap position.
     (defun m5_rx_point_byte (r data huni cb bb chars)
       (let* ((pend (ptr-read-u64 r 104))
-             (p (- (if (= pend (vw-nil)) (sar (ptr-read-u64 r 112) 2) (- (sar pend 2) 1)) cb)))
+             (p (- (if (= pend (vw-nil)) (vw-fixnum-sar (ptr-read-u64 r 112)) (- (vw-fixnum-sar pend) 1)) cb)))
         (if (if (< p 0) 1 (> p chars)) -1
           (if (= huni 1) p (- (nl_gb_c2b r data (+ cb p)) bb)))))
     ;; `m5_rx_buffer_search' anchored at START on the characters [CB, CE) of
@@ -88769,11 +88783,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                 (/= (m5_string_tag_p (sexp-tag scr)) 1)
                 (< (m5_strlen scr) ,nelisp-rx-scratch-minimum-bytes) (= capw (vw-nil))
                 (< cb 0) (< start 0) (< (- ce cb) start)
-                (> ce (sar (ptr-read-u64 r 120) 2))) -2
+                (> ce (vw-fixnum-sar (ptr-read-u64 r 120)))) -2
           (let* ((pp (nl_bi_strptr prog)) (sc (nl_bi_strptr scr))
-                 (bytes (sar (ptr-read-u64 r 152) 2))
+                 (bytes (vw-fixnum-sar (ptr-read-u64 r 152)))
                  (data (ptr-read-u64 store 24))
-                 (huni (if (= bytes (sar (ptr-read-u64 r 120) 2)) 1 0))
+                 (huni (if (= bytes (vw-fixnum-sar (ptr-read-u64 r 120))) 1 0))
                  (pflags (m5_rx_w pp 2))
                  (d (+ sc ,nelisp-rx-scratch-gap-offset)) (tp (- 0 d))
                  (bb (if (= huni 1) cb (nl_gb_c2b r data cb)))
@@ -88782,7 +88796,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (runi (if (= rb chars) 1 0))
                  (sb (if (= runi 1) start
                        (- (nl_gb_c2b r data (+ cb start)) bb)))
-                 (gap (sar (ptr-read-u64 r 144) 2))
+                 (gap (vw-fixnum-sar (ptr-read-u64 r 144)))
                  (size (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes))
                  (flags (+ (* 2 chars) 1)))
             ;; Category programs (16384) read capture slots 461..464.  Syntax
@@ -88829,12 +88843,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
                 (< start 0)
                 (if (< lower 0) (< lim start) (> lower start))) -2
           (let* ((ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
-                 (cb (if (= ns (vw-nil)) 0 (- (sar ns 2) 1)))
-                 (ce (if (= ne (vw-nil)) (sar (ptr-read-u64 r 120) 2) (- (sar ne 2) 1)))
+                 (cb (if (= ns (vw-nil)) 0 (- (vw-fixnum-sar ns) 1)))
+                 (ce (if (= ne (vw-nil)) (vw-fixnum-sar (ptr-read-u64 r 120)) (- (vw-fixnum-sar ne) 1)))
                  (pp (nl_bi_strptr prog)) (sc (nl_bi_strptr scr))
-                 (bytes (sar (ptr-read-u64 r 152) 2))
+                 (bytes (vw-fixnum-sar (ptr-read-u64 r 152)))
                  (data (ptr-read-u64 store 24))
-                 (huni (if (= bytes (sar (ptr-read-u64 r 120) 2)) 1 0))
+                 (huni (if (= bytes (vw-fixnum-sar (ptr-read-u64 r 120))) 1 0))
                  (pflags (m5_rx_w pp 2))
                  (d (+ sc ,nelisp-rx-scratch-gap-offset)) (tp (- 0 d))
                  (bb (if (= huni 1) cb (nl_gb_c2b r data cb)))
@@ -88843,7 +88857,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (runi (if (= rb chars) 1 0))
                  (sb (if (= runi 1) start (- (nl_gb_c2b r data (+ cb start)) bb)))
                  (lb (if (= runi 1) lim (- (nl_gb_c2b r data (+ cb lim)) bb)))
-                 (gap (sar (ptr-read-u64 r 144) 2))
+                 (gap (vw-fixnum-sar (ptr-read-u64 r 144)))
                  (size (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes))
                  (flags (* 2 chars)))
             (if (or (< bb 0) (< eb bb) (< sb 0) (< lb 0) (> start chars) (> lim chars)
@@ -88911,7 +88925,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; eligible start, so its repeat takes the minimum before the suffix.
     (defun m5_rx_buffer_ascii_class (pp buffer start bound backward caps)
       (let* ((r (vw-addr vectorlike buffer)) (store (nl_gb_ok r))
-             (bytes (sar (ptr-read-u64 r 152) 2)) (chars (sar (ptr-read-u64 r 120) 2))
+             (bytes (vw-fixnum-sar (ptr-read-u64 r 152))) (chars (vw-fixnum-sar (ptr-read-u64 r 120)))
              (entry (m5_rx_w pp 3)))
         (if (and (/= store 0) (= bytes chars) (= (m5_rx_w pp 1) 1)
                  (= (logand (m5_rx_w pp 2) 540793) 0) (>= (nl_vector_length caps) 2)
@@ -88919,7 +88933,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (= (m5_rx_w pp (+ entry 4)) 0))
             (let* ((min (m5_rx_w pp (+ entry 1))) (max (m5_rx_w pp (+ entry 2)))
                    (tail (+ entry 37)) (map (+ pp (* (+ entry 5) 4)))
-                   (data (ptr-read-u64 store 24)) (gap (sar (ptr-read-u64 r 144) 2))
+                   (data (ptr-read-u64 store 24)) (gap (vw-fixnum-sar (ptr-read-u64 r 144)))
                    (skipped (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes)))
               (if (or (= min 0) (< max min)) -2
                 (if (= backward 1)
@@ -88943,8 +88957,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                 (< start 0)
                 (if (< lower 0) (< lim start) (> lower start))) -2
           (let* ((pp (nl_bi_strptr prog)) (sc (nl_bi_strptr scr))
-                 (bytes (sar (ptr-read-u64 r 152) 2))
-                 (chars (sar (ptr-read-u64 r 120) 2))
+                 (bytes (vw-fixnum-sar (ptr-read-u64 r 152)))
+                 (chars (vw-fixnum-sar (ptr-read-u64 r 120)))
                  (data (ptr-read-u64 store 24))
                  (huni (if (= bytes chars) 1 0))
                  (pflags (m5_rx_w pp 2))
@@ -88961,7 +88975,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                   -1
                 (seq
                  (ptr-write-u64 d ,nelisp-nk-text-base-offset data)
-                 (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (sar (ptr-read-u64 r 144) 2))
+                 (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (vw-fixnum-sar (ptr-read-u64 r 144)))
                  (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes))
                  ;; Both words are written on every entry: the readers do not
                  ;; test the header bits, and the scratch keeps stale words.
@@ -89023,7 +89037,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
               (m5_rx_search prog hay start n (* 2 n) capw scr env)))
         (m5_rx_search prog hay start n (* 2 n) capw scr env)))
     (defun m5_rx_search (prog hay start lim flags0 capw scr env)
-      (let* ((rx_syntax_context -3)
+      (let* ((rx_syntax_context (vw-fixnum-literal -1))
              (rx_syntax_result
               (let* ((lower (if (< lim 0) (- -1 lim) -1))
                      (lim (if (< lim 0) start lim))
@@ -89035,7 +89049,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                      (r (if (= hint 0) 0 (vw-addr vectorlike hint)))
                      (flags (if (< flags0 0) (- -1 flags0) flags0))
                      (store (if (= r 0) 0
-                              (if (= (sar (ptr-read-u64 r 120) 2) (/ flags 2))
+                              (if (= (vw-fixnum-sar (ptr-read-u64 r 120)) (/ flags 2))
                                   (if (<= lim (/ flags 2)) (nl_gb_ok r) 0) 0))))
                 (if (= (m5_unibyte_tag_p pt) 0) -2
                   (if (= (m5_string_tag_p ht) 0) -2
@@ -89063,7 +89077,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                             (if (= capw (vw-nil)) 1 (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
                                         (if (if (= huni 1) (> lim hnb) 0) -2
                                           (let* ((data (if (= store 0) 0
-                                                         (if (= (sar (ptr-read-u64 r 152) 2) hnb)
+                                                         (if (= (vw-fixnum-sar (ptr-read-u64 r 152)) hnb)
                                                              (ptr-read-u64 store 24) 0)))
                                                  ;; Resolve the limit first so the buffer cursor stays
                                                  ;; at START, usually nearest to the next search.
@@ -89135,14 +89149,14 @@ retains the checkout default. Application outputs still go to OUTPUT."
         ;; The sentinel keeps ordinary searches free of tagged-context checks.
         ;; Plain helpers preserve a context prepared by their caller.
         (seq
-         (if (= rx_syntax_context -3) 0
+         (if (= rx_syntax_context (vw-fixnum-literal -1)) 0
            (if (= (nl_val_tag rx_syntax_context) 8)
                (if (>= (nl_vector_length rx_syntax_context) 4)
                    (let* ((rx_syntax_slots (+ (nl_word_payload rx_syntax_context) 8))
                           (syntax-default-slot 4) (syntax-context-slot ,nelisp-rx-context-syntax-state-slot))
                      (seq (if (= (nl_rx_spilled capw) 1) 0
                             (ptr-write-u64 (+ (nl_word_payload capw) 8)
-                                           (* syntax-context-slot 8) -3))
+                                           (* syntax-context-slot 8) (vw-fixnum-literal -1)))
                           (ptr-write-u64 rx_syntax_slots 0 (vw-nil))
                           (ptr-write-u64 rx_syntax_slots (* 3 8) (vw-nil))
                           (ptr-write-u64 rx_syntax_slots (* syntax-default-slot 8) (vw-nil)))) 0) 0))
@@ -89157,14 +89171,14 @@ retains the checkout default. Application outputs still go to OUTPUT."
                 (< (m5_strlen scr) 24) (< start 0) (< lim start)
                 (= capw (vw-nil)) (< (nl_vector_length capw) 4)) -2
           (let* ((plen (m5_strlen prog)) (pp (nl_bi_strptr prog))
-                 (bytes (sar (ptr-read-u64 r 152) 2))
-                 (chars (sar (ptr-read-u64 r 120) 2))
+                 (bytes (vw-fixnum-sar (ptr-read-u64 r 152)))
+                 (chars (vw-fixnum-sar (ptr-read-u64 r 120)))
                  (data (ptr-read-u64 store 24)) (uni (= bytes chars)))
             (if (or (< plen 20) (/= (m5_rx_w pp 2) 2048) (> lim chars)) -2
               (let* ((lb (if (= uni 1) lim
                            (if (= lim chars) bytes (nl_gb_c2b r data lim))))
                      (sb (if (= uni 1) start (nl_gb_c2b r data start)))
-                     (gap (sar (ptr-read-u64 r 144) 2))
+                     (gap (vw-fixnum-sar (ptr-read-u64 r 144)))
                      (size (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes)))
                 (if (or (< sb 0) (< lb sb) (> lb bytes)) -2
                   (seq
@@ -89185,8 +89199,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (hint (nl_gb_record (nl_vector_slot_word capw 460))))
             (if (or (< plen 20) (/= (m5_rx_w pp 2) 2048) (= hint 0)) -2
               (let* ((r (vw-addr vectorlike hint)) (store (nl_gb_ok r)) (bytes (m5_strlen hay)))
-                (if (or (= store 0) (/= bytes (sar (ptr-read-u64 r 152) 2))) -2
-                  (let* ((chars (sar (ptr-read-u64 r 120) 2))
+                (if (or (= store 0) (/= bytes (vw-fixnum-sar (ptr-read-u64 r 152)))) -2
+                  (let* ((chars (vw-fixnum-sar (ptr-read-u64 r 120)))
                          (data (ptr-read-u64 store 24))
                          (uni (= bytes chars)))
                     (if (> lim chars) -2
@@ -90197,7 +90211,7 @@ for the wide repeat body, shared here and by the gap executor."
                        ((eq (car form) 'quote) form)
                        (t (mapcar #'walk form)))))
                  `(defun ,(cadr definition) ,(nth 2 definition)
-                    (let* ((rx_syntax_context -3)
+                    (let* ((rx_syntax_context (vw-fixnum-literal -1))
                            (rx_syntax_result ,(walk (nth 3 definition))))
                       ,@(copy-tree release)))))))
          nelisp-standalone--applyfn-m5-helpers)))
@@ -90310,7 +90324,7 @@ Byte access, folding, opcodes and other low-level helpers remain shared."
                   (cdr form)))
            (plain (cons (cdr (assq (car form) mapping)) args)))
       (if dispatch
-          (list 'if '(= rx_syntax_context -3) plain form)
+          (list 'if '(= rx_syntax_context (vw-fixnum-literal -1)) plain form)
         plain)))
    (t (let ((rewritten
              (mapcar (lambda (part)
@@ -90482,19 +90496,19 @@ The native dialect takes one ELSE expression; use seq for several effects."
         (append nelisp-standalone--applyfn-bf-helpers
                 '((defun wf_vmproto_mode_w (args _pad)
                     (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 0
-                                        (sar (wf_arg_word args 0) 2))
+                                        (vw-fixnum-sar (wf_arg_word args 0)))
                          (if (>= (wf_arg_word args 0) 400000)
                              (vw-fixnum-shl (ptr-read-u64 (data-addr nl_vmproto_mode)
-                                                   (+ 16384 (* 8 (- (sar (wf_arg_word args 0) 2) 100000)))))
+                                                   (+ 16384 (* 8 (- (vw-fixnum-sar (wf_arg_word args 0)) 100000)))))
                          (if (>= (wf_arg_word args 0) 4000)
                              (vw-fixnum-shl (ptr-read-u64 (data-addr nl_vmproto_mode)
-                                                   (+ 4096 (* 8 (- (sar (wf_arg_word args 0) 2) 1000)))))
+                                                   (+ 4096 (* 8 (- (vw-fixnum-sar (wf_arg_word args 0)) 1000)))))
                          (if (>= (wf_arg_word args 0) 401)
                              (vw-fixnum-shl (ptr-read-u64 (data-addr nl_vmproto_mode)
-                                                   (+ 2176 (* 8 (- (sar (wf_arg_word args 0) 2) 100)))))
-                         (if (= (wf_arg_word args 0) 25)
+                                                   (+ 2176 (* 8 (- (vw-fixnum-sar (wf_arg_word args 0)) 100)))))
+                         (if (= (wf_arg_word args 0) (vw-fixnum-literal 6))
                              (vw-fixnum-shl (ptr-read-u64 (data-addr nl_vmproto_mode) 2144))
-                         (if (= (wf_arg_word args 0) 21)
+                         (if (= (wf_arg_word args 0) (vw-fixnum-literal 5))
                              (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 2112 0)
                                   (ptr-write-u64 (data-addr nl_vmproto_mode) 2120 0)
                                   21)

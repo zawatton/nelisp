@@ -108,7 +108,7 @@
             frames-ptr 0
             (nelisp_frame_stack_ensure_capacity_copy_w
              (nl_record_slot_word frames-ptr 0) scratch-slot 0
-             (sar (nelisp_frame_slot_raw_word frames-ptr 1) 2)))
+             (vw-fixnum-sar (nelisp_frame_slot_raw_word frames-ptr 1))))
            new-cap))
     (defun nelisp_frame_stack_ensure_capacity_initial (cap)
       ;; Initial c for compute_cap: max(cap, 1).  cap may be 0 on

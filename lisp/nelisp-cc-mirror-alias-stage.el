@@ -50,9 +50,9 @@
                   (/= (sexp-tag (nl_record_slot_word table-ptr 0)) 2)
                   (/= (sexp-tag (nl_record_slot_word table-ptr 1)) 8)
                   (/= (sexp-tag (nl_record_slot_word table-ptr 2)) 2)
-                  (< (sar (nelisp_mirror_slot_raw_word table-ptr 2) 2) 0)
+                  (< (vw-fixnum-sar (nelisp_mirror_slot_raw_word table-ptr 2)) 0)
                   (let ((bucket-count
-                         (sar (nelisp_mirror_slot_raw_word table-ptr 0) 2)))
+                         (vw-fixnum-sar (nelisp_mirror_slot_raw_word table-ptr 0))))
                     (or (<= bucket-count 0)
                         (/= (logand bucket-count (- bucket-count 1)) 0)
                         (/= bucket-count
@@ -84,7 +84,7 @@
           (wf_copy32 dst w)
         (seq
          (ptr-write-u64 dst 0 (if (vw-is fixnum w) 2 (if (vw-is nil w) 0 1)))
-         (ptr-write-u64 dst 8 (if (vw-is fixnum w) (sar w 2) 0))
+         (ptr-write-u64 dst 8 (if (vw-is fixnum w) (vw-fixnum-sar w) 0))
          (ptr-write-u64 dst 16 0)
          (ptr-write-u64 dst 24 0)
          dst)))
@@ -140,7 +140,7 @@
            (nl_mas_root_store_word buckets-root (nl_record_slot_word table-root 1))
            (setq idx
                  (logand (extern-call nelisp_fnv1a key-root)
-                         (- (sar (nelisp_mirror_slot_raw_word table-root 0) 2) 1)))
+                         (- (vw-fixnum-sar (nelisp_mirror_slot_raw_word table-root 0)) 1)))
            (nl_mas_root_store_word old-head-root (nl_vector_slot_word buckets-root idx))
            ;; Mirror keys for uninterned symbols retain the actual identity;
            ;; the established prepend path clones tag16 symbols instead of
@@ -159,7 +159,7 @@
              (cons-set-car head-root pair-root)
              (cons-set-cdr head-root old-head-root)
              (sexp-int-make count-root
-                            (+ (sar (nelisp_mirror_slot_raw_word table-root 2) 2) 1)))
+                            (+ (vw-fixnum-sar (nelisp_mirror_slot_raw_word table-root 2)) 1)))
            ;; The checked root stack is scanned by this recorded-root
            ;; collector. No source argument is used after this safepoint.
            (extern-call nl_gc_collect_from_recorded_roots 0)
@@ -196,7 +196,7 @@
              (head-root (+ base 256))
              (count-root (+ base 288))
              (idx (logand (extern-call nelisp_fnv1a key-root)
-                          (- (sar (nelisp_mirror_slot_raw_word table-root 0) 2) 1))))
+                          (- (vw-fixnum-sar (nelisp_mirror_slot_raw_word table-root 0)) 1))))
           (if (/= (nl_thread_mirror_mutation_guard mirror-ptr key-root) 0)
               5
             (seq
@@ -320,12 +320,12 @@
                    (setq i (+ i 1)))
                  (let ((idx-a
                         (logand (extern-call nelisp_fnv1a (+ base-a 32))
-                                (- (sar (nelisp_mirror_slot_raw_word
-                                         (+ base-a 96) 0) 2) 1)))
+                                (- (vw-fixnum-sar (nelisp_mirror_slot_raw_word
+                                         (+ base-a 96) 0)) 1)))
                        (idx-b
                         (logand (extern-call nelisp_fnv1a (+ base-b 32))
-                                (- (sar (nelisp_mirror_slot_raw_word
-                                         (+ base-b 96) 0) 2) 1))))
+                                (- (vw-fixnum-sar (nelisp_mirror_slot_raw_word
+                                         (+ base-b 96) 0)) 1))))
                  (if (= idx-a idx-b)
                      (seq
                       (cons-set-cdr (+ base-b 256) (+ base-a 256))
@@ -390,12 +390,12 @@
            ;; and table payload has passed its tag checks.
            (setq idx-a
                  (logand (extern-call nelisp_fnv1a (+ base-a 32))
-                         (- (sar (nelisp_mirror_slot_raw_word
-                                  (+ base-a 96) 0) 2) 1)))
+                         (- (vw-fixnum-sar (nelisp_mirror_slot_raw_word
+                                  (+ base-a 96) 0)) 1)))
            (setq idx-b
                  (logand (extern-call nelisp_fnv1a (+ base-b 32))
-                         (- (sar (nelisp_mirror_slot_raw_word
-                                  (+ base-b 96) 0) 2) 1)))
+                         (- (vw-fixnum-sar (nelisp_mirror_slot_raw_word
+                                  (+ base-b 96) 0)) 1)))
            (setq expected-epoch (sexp-int-unwrap entry-tag-root))
            (if (or (/= expected-epoch (atomic-fetch-add 268435544 0))
                    (/= (wf_raw_eq (record-slot-ref-ptr mirror-root 0)

@@ -104,11 +104,11 @@ written wrong, so the check must fire.  Anything else: no check."
               (if (= (nl_val_tag pair) 7)
                   (let* ((pair-box (nl_word_payload pair))
                          (key (heap-read-u64 pair-box 0)))
-                    (if (if (= (logand key 1) 0)
+                    (if (if (vw-is heap key)
                             (= (extern-call nelisp_symbol_key_equal key sym-ptr) 1)
                           0)
                         (let ((entry (heap-read-u64 pair-box 8)))
-                          (if (= (logand entry 1) 0) entry 0))
+                          (if (vw-is heap entry) entry 0))
                       (nelisp_mirror_walk_bucket
                        (heap-read-u64 cell-box 8) sym-ptr)))
                 (nelisp_mirror_walk_bucket
@@ -236,8 +236,8 @@ written wrong, so the check must fire.  Anything else: no check."
              (head (heap-read-u64
                     (+ (+ (nl_word_payload (nl_record_slot_word ht 1)) 8)
                        (* (logand (extern-call nelisp_fnv1a key)
-                                  (- (sar (nelisp_mirror_slot_raw_word ht 0) 2) 1)) 8)) 0)))
-        (if (= (logand head 1) 1) 0
+                                  (- (vw-fixnum-sar (nelisp_mirror_slot_raw_word ht 0)) 1)) 8)) 0)))
+        (if (vw-is immediate head) 0
           (nelisp_mirror_walk_bucket head key))))
 
     ;; Cell maintenance.  Every writer that prepends a mirror entry calls
@@ -271,7 +271,7 @@ written wrong, so the check must fire.  Anything else: no check."
                               3 (vw-ref vectorlike fresh))
                  1)))))))
     (defun nl_symcell_refresh (mirror-ptr key)
-      (if (if (= key 0) 1 (= (logand key 1) 1)) 0
+      (if (if (= key 0) 1 (vw-is immediate key)) 0
         (if (or (= (sexp-tag key) 4) (= (sexp-tag key) 5))
             (let* ((idx (extern-call nl_symcell_assign
                                      (str-bytes-ptr key) (str-len key))))
@@ -288,7 +288,7 @@ written wrong, so the check must fire.  Anything else: no check."
                                           (nl_record_slot_word mirror-ptr 0) 3))
                                   (old (if (< idx (nl_vector_length cells))
                                            (nl_vector_slot_word cells idx) 3)))
-                             (if (or (= (logand old 1) 1) (= entry 0)
+                             (if (or (vw-is immediate old) (= entry 0)
                                      (= (nl_word_payload old) (nl_word_payload entry)))
                                  0
                                (syscall-direct 231 97 0 0 0 0 0)))))
@@ -390,7 +390,7 @@ written wrong, so the check must fire.  Anything else: no check."
                             (nl_record_slot_word
                              (nl_record_slot_word mirror-ptr 0) 3)
                             (- idx 1))))
-                (if (= (logand prev 1) 1) entry prev)))))))
+                (if (vw-is immediate prev) entry prev)))))))
   "AOT source for Doc 111 §111.E #1 `mirror_lookup_entry'.
 
 Composes record-slot-ref-ptr (§111.B) + vector-ref-ptr (§111.C) +

@@ -114,7 +114,7 @@
     ;; Cons box itself; an immediate WORD (nil) is 0, the walk's miss.
     (defun nelisp_frame_bind_bucket_view (vec-ptr idx)
       (let ((w (nelisp_frame_bind_bucket_word vec-ptr idx)))
-        (if (= (logand w 1) 1) 0 w)))
+        (if (vw-is immediate w) 0 w)))
     (defun nelisp_frame_bind_walk_update (bucket-view name-ptr cell-ptr _pad)
       ;; Tail-recursive walk over a bucket's cons chain looking for an
       ;; existing (KEY . CELL) pair whose KEY matches NAME-PTR.
@@ -252,12 +252,12 @@
             (record-slot-ref-ptr ht-ptr 1)
             (logand
              (extern-call nelisp_fnv1a name-ptr)
-             (- (sar (nelisp_frame_bind_slot_raw_word ht-ptr 0) 2) 1))
+             (- (vw-fixnum-sar (nelisp_frame_bind_slot_raw_word ht-ptr 0)) 1))
             scratch-pair-slot scratch-outer-slot)
            ;; The table's size is typed integer metadata, produced as a
            ;; fixnum WORD without a physical scratch/decoder round trip.
            (record-slot-set ht-ptr 2
-                            (vw-fixnum (+ (sar (nelisp_frame_bind_slot_raw_word ht-ptr 2) 2) 1)))))
+                            (vw-fixnum (+ (vw-fixnum-sar (nelisp_frame_bind_slot_raw_word ht-ptr 2)) 1)))))
     (defun nelisp_frame_bind_in_ht
         (ht-ptr name-ptr cell-ptr
                 scratch-pair-slot scratch-outer-slot scratch-count-slot)
@@ -280,7 +280,7 @@
                (record-slot-ref-ptr ht-ptr 1)
                (logand
                 (extern-call nelisp_fnv1a name-ptr)
-                (- (sar (nelisp_frame_bind_slot_raw_word ht-ptr 0) 2)
+                (- (vw-fixnum-sar (nelisp_frame_bind_slot_raw_word ht-ptr 0))
                    1)))
               name-ptr cell-ptr 0) ; _pad — Doc 124.F-blocker even-arity fix
              1)
@@ -312,7 +312,7 @@
       ;; (rdi/rsi/rdx/rcx/r8/r9), so the helper avoids any stack-arg
       ;; complexity.  The safe Rust wrapper allocates the 3 scratch
       ;; Sexp::Nil slots on the call stack and passes their pointers.
-      (let* ((depth (sar (nelisp_frame_bind_slot_raw_word frames-ptr 1) 2)))
+      (let* ((depth (vw-fixnum-sar (nelisp_frame_bind_slot_raw_word frames-ptr 1))))
         (if (= depth 0)
             0
           (nelisp_frame_bind_in_frame
@@ -357,7 +357,7 @@
          scratch-pair-slot scratch-outer-slot scratch-count-slot)))
     (defun nelisp_frame_bind_word_tag_p (word tag)
       (if (= word 0) 0
-        (if (= (logand word 1) 1) 0
+        (if (vw-is immediate word) 0
           (if (= (sexp-tag word) tag) 1 0))))
     ;; Rebind in place when NAME is in the chain VIEW (answer -1), else
     ;; answer N plus the chain length.

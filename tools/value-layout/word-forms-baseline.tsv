@@ -43,3 +43,5 @@ scripts/nelisp-standalone-build.el	ref24	133
 scripts/nelisp-standalone-build.el	test	4
 scripts/nelisp-vmproto.el	lisp	1
 lisp/nelisp-wasm-unit.el	lisp	14
+
+# Trial audit: existing hard-coded fixnum decoding and physical view strides.

@@ -500,7 +500,7 @@
     ;; word is live (same reading as `nl_sf_progn_next').  Arity 2 (even).
     (defun nl_ali_body_tail_nil (state-slot _pad)
       (let ((tail (heap-read-u64 (nl_word_payload (heap-read-u64 state-slot 0)) 8)))
-        (if (= (logand tail 1) 1)
+        (if (vw-is immediate tail)
             (if (= tail (vw-nil)) 1 0)
           (if (= (sexp-tag tail) 0) 1 0))))
 
