@@ -67453,7 +67453,9 @@ boundary (Doc 151 Phase B):
                  (if (= e 3) (- 0 2)
                    (if (= e 17) (- 0 18)
                      (if (= e 145) (- 0 39)
-                       (- 0 13)))))))))
+                       ;; ERROR_DIRECTORY: RemoveDirectoryW of a file.
+                       (if (= e 267) (- 0 20)
+                         (- 0 13))))))))))
        (defun nl_os_win_mkdir (cpath)
          (let* ((wpath (nl_win_utf8_wcs_dup cpath))
                 (ok (extern-call CreateDirectoryW wpath 0)))
