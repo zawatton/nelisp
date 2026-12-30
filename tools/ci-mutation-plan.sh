@@ -4,12 +4,12 @@
 #   ci-mutation-plan.sh EVENT [BEFORE]   prints "count=N" and "shards=[0,...]"
 #
 # A push or pull request runs only the related rows, usually none to a few:
-# twelve jobs for them only take runner slots from the long ERT jobs.  The
+# sixteen jobs for them only take runner slots from the long ERT jobs.  The
 # count is the smallest one that keeps every shard within SHARD_SECONDS by the
-# committed row weights.  Every other event, and any failure here, gives 12.
+# committed row weights.  Every other event, and any failure here, gives 16.
 set -u
 event=${1:?usage: $0 EVENT [BEFORE]} before=${2:-}
-SHARD_SECONDS=900 count=12
+SHARD_SECONDS=900 count=16
 case "$event" in
   push|pull_request)
     git fetch --quiet origin main 2>/dev/null || git fetch --quiet origin master 2>/dev/null || true

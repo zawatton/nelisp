@@ -407,7 +407,15 @@ WHOLE is as for `emacs-cc-coding-4--decode-text'."
              (setq text (replace-regexp-in-string "\r\n" "\n" text t t)))
             ((eq eol 'mac)
              (setq text (replace-regexp-in-string "\r" "\n" text t t))))
-      (setq last-coding-system-used (emacs-cc-coding-4--eol-name coding eol))
+      ;; `utf-8-auto' reports which of the two UTF-8 forms it read.
+      (setq last-coding-system-used
+            (emacs-cc-coding-4--eol-name
+             (cond ((not (eq base 'utf-8-auto)) coding)
+                   ((not (eq bytes string)) 'utf-8-with-signature)
+                   ;; Bytes that are not UTF-8 are not detected as it.
+                   ((string-match-p "[\x3fff80-\x3fffff]" text) coding)
+                   (t 'utf-8))
+             eol))
       text))
   (defun emacs-cc-coding-4--decode-detected (string coding whole)
     "Decode STRING as CODING, such as `undecided', detects it.

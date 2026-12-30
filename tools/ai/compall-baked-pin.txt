@@ -1071,3 +1071,15 @@ get-file-buffer
 insert-buffer-substring-no-properties
 emacs-cc-macros-1--run-safe-hooks
 emacs-cc-macros-1--safe-remove-hook-function
+emacs-cc-process-1--ipv4
+emacs-keymap-builtins--lookup-menu-key
+files--modified-kind
+emacs-fileio--kill-modified-p
+emacs-keymap-builtins--lookup-key-1
+emacs-keymap-builtins--lookup-key
+emacs-keymap-builtins--lookup-menu-key
+emacs-keymap--plist-map-p
+emacs-keymap--overlay-map-p
+emacs-keymap--property-maps-p
+emacs-keymap-builtins--plain-menu-key-p
+emacs-keymap-builtins--plain-menu-item-p

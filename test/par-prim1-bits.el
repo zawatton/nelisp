@@ -109,10 +109,7 @@
                               (list 0 large 0)
                               (list -1 (- -1 large) -1)))
             (let* ((args (list (nth 0 case) (nth 1 case)))
-                   ;; The r178 reference rejects bignum counts of either sign.
-                   (expected (if (fboundp 'nelisp--vmproto-mode)
-                                 (list 'wrong-type-argument 'integerp (cadr args))
-                               (nth 2 case))))
+                   (expected (nth 2 case)))
               (par-prim1-report
                (list op 'bignum-count-decline
                      (equal (par-prim1-result bc args) expected)

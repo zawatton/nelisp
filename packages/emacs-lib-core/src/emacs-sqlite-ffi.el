@@ -356,17 +356,20 @@ When ALLOW-EMPTY is non-nil, return zero for a query with no statement."
       (unwind-protect
           (progn
             (emacs-sqlite-ffi--bind-values handle statement values)
-            (let ((code (emacs-sqlite-ffi--call
-                         "sqlite3_step" statement)))
-              ;; Pragmas such as journal_mode return rows even through
-              ;; Emacs's execute API.  Consume them before checking DONE.
+            (let ((code (emacs-sqlite-ffi--call "sqlite3_step" statement))
+                  (count (emacs-sqlite-ffi--call "sqlite3_column_count" statement))
+                  (rows nil))
+              ;; sqlite.c: a statement that yields rows (RETURNING, some
+              ;; pragmas) answers them; any other answers the change count.
               (while (= code emacs-sqlite-ffi--row-code)
-                (setq code
-                      (emacs-sqlite-ffi--call "sqlite3_step" statement)))
+                (setq rows (cons (emacs-sqlite-ffi--row statement count) rows)
+                      code (emacs-sqlite-ffi--call "sqlite3_step" statement)))
               (unless (= code emacs-sqlite-ffi--done)
                 (signal 'sqlite-error
                         (list (emacs-sqlite-ffi--errmsg handle))))
-              (emacs-sqlite-ffi--call "sqlite3_changes" handle)))
+              (if rows
+                  (nreverse rows)
+                (emacs-sqlite-ffi--call "sqlite3_changes" handle))))
         (emacs-sqlite-ffi--call "sqlite3_finalize" statement)))))
 
 (unless (fboundp 'sqlite-select)

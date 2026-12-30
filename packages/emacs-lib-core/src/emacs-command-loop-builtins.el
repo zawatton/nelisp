@@ -134,6 +134,9 @@ There GNU only sleeps for SECONDS and returns t; NODISP is ignored."
 
 (defun emacs-command-loop-builtins--read-input (reader prompt inherit seconds)
   "Call READER, returning nil on timeout while preserving its no-input signal."
+  ;; keyboard.c read_filtered_event: barf before reading.
+  (when (bound-and-true-p inhibit-interaction)
+    (signal 'inhibited-interaction nil))
   (condition-case err
       (funcall reader prompt inherit seconds)
     (emacs-command-loop-no-input
@@ -355,26 +358,38 @@ KEYS, when non-nil, must be a vector of invoking events."
       (signal 'wrong-type-argument (list 'vectorp keys)))
     (unless (commandp function t)
       (signal 'wrong-type-argument (list 'commandp function)))
-    (let* ((form (save-match-data (interactive-form function)))
-           (emacs-command-loop--current-prefix-arg current-prefix-arg)
-           ;; GNU keeps the match data the interactive spec leaves.
-           (args (emacs-command-loop--build-args (cadr form))))
+    (let* ((command this-command) (original this-original-command)
+           (real real-this-command) (last last-command)
+           (current-minibuffer-command this-command)
+           (keys (or keys (this-command-keys-vector)))
+           (prefix current-prefix-arg)
+           (spec (cadr (save-match-data (interactive-form function))))
+           (emacs-command-loop--current-prefix-arg prefix)
+           (read-only nil) args)
+      (if (stringp spec)
+          (let* ((enable-recursive-minibuffers
+                  (or enable-recursive-minibuffers
+                      (and (symbolp function)
+                           (get function 'enable-recursive-minibuffers))))
+                 (read (emacs-command-loop--interactive-arguments
+                        function spec prefix keys record-flag)))
+            (setq args (aref read 0) read-only (aref read 3))
+            (when (or record-flag (aref read 2))
+              (emacs-command-loop--record-command function (aref read 1))))
+        (let ((definition (indirect-function function))
+              (event last-input-event))
+          (setq args (eval spec (if (interpreted-function-p definition)
+                                    (aref definition 2)
+                                  t)))
+          (when (or record-flag (not (eq event last-input-event)))
+            (let ((forms (mapcar #'emacs-command-loop--quotify-arg args)))
+              (emacs-command-loop--fix-command function forms)
+              (emacs-command-loop--record-command function forms)))))
       (unless (listp args)
-        (signal 'wrong-type-argument (list 'listp args)))
-      (when record-flag
-        (let ((entry (list function))
-              (rest args))
-          (while rest
-            (let ((arg (car rest)))
-              (setq entry
-                    (append entry
-                            (list (if (or (consp arg)
-                                          (and (symbolp arg) arg
-                                               (not (eq arg t))))
-                                      (list 'quote arg)
-                                    arg)))))
-            (setq rest (cdr rest)))
-          (setq command-history (cons entry command-history))))
+        (signal (quote wrong-type-argument) (list (quote listp) args)))
+      (when read-only (barf-if-buffer-read-only))
+      (setq this-command command this-original-command original
+            real-this-command real last-command last)
       (apply #'funcall-interactively function args))))
 
 (when (emacs-command-loop-builtins--install-function-p 'funcall-interactively)

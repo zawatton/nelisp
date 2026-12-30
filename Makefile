@@ -439,17 +439,22 @@ test-nojit:
 # files of its targets before and after the run (also when the run fails,
 # keeping its exit status), so a later `make test-one' or host ERT run never
 # loads them (they made nelisp-cl-defstruct-docstring-test fail).
+# The names go through a file: Emacs on the Windows runner starts through
+# cmd.exe, which cuts a command line at 8,191 characters.
 # `compile-keep' leaves them for the targets that run compiled code (bench).
 COMPILE_ELCS = $(addsuffix c,$(SRCS) $(PACKAGE_SRCS))
 
 compile: nl-check-gate typecheck-gate
 	@rm -f $(COMPILE_ELCS)
 	@status=0; \
+	mkdir -p target; \
+	printf '%s\n' $(SRCS) $(PACKAGE_SRCS) > target/compile-files.txt; \
 	$(EMACS) --batch -Q -L src -L lisp \
 	  $(PACKAGE_SRC_LOADS) \
 	  -l tools/compile-as-terminal-build.el \
 	  --eval '(setq byte-compile-error-on-warn t)' \
-	  -f batch-byte-compile $(SRCS) $(PACKAGE_SRCS) || status=$$?; \
+	  --eval '(progn (setq command-line-args-left (with-temp-buffer (insert-file-contents "target/compile-files.txt") (split-string (buffer-string)))) (batch-byte-compile))' \
+	  || status=$$?; \
 	rm -f $(COMPILE_ELCS); \
 	exit $$status
 

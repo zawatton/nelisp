@@ -1092,21 +1092,43 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
       coding-system)))
 
 (unless (fboundp 'nelisp--coding-region-emit)
+  (defvar nelisp--current-buffer)
   (defun nelisp--coding-region-emit (converted start end destination)
-    "Same as the prelude's copy."
-    (cond
-     ((eq destination t) converted)
-     ((bufferp destination)
-      (with-current-buffer destination
-        (let ((pos (point)))
-          (insert converted)
-          (goto-char pos)))
-      (length converted))
-     (t
-      (delete-region start end)
-      (goto-char start)
-      (insert converted)
-      (length converted)))))
+  "Common DESTINATION handling for `decode-coding-region'/`encode-
+coding-region', once CONVERTED (the decoded or encoded text) is known.
+See the block comment above `nelisp--coding-region-systems' for the
+exact, Emacs-31.1-verified DESTINATION contract."
+  (cond
+   ((eq destination t) converted)
+   ((bufferp destination)
+    (with-current-buffer destination
+      (let ((pos (point)))
+        (insert converted)
+        (goto-char pos)))
+    (length converted))
+   (t
+    ;; A unibyte buffer gets the bytes of the internal representation.
+    ;; Point and mark outside the region stay at their text (coding.c).
+    (let* ((text (if (nelisp--buffer-multibyte-p nelisp--current-buffer)
+                     converted
+                   (string-as-unibyte converted)))
+           (from (min start end))
+           (to (max start end))
+           (saved-point (copy-marker (point) (>= (point) to)))
+           (saved-mark (and (mark t)
+                            (copy-marker (mark t) (>= (mark t) to))))
+           (saved-mark-active mark-active))
+      (unwind-protect
+          (progn
+            (delete-region from to)
+            (goto-char from)
+            (insert text)
+            (goto-char saved-point)
+            (when saved-mark (set-mark saved-mark))
+            (setq mark-active saved-mark-active)
+            (length converted))
+        (set-marker saved-point nil)
+        (when saved-mark (set-marker saved-mark nil))))))))
 
 (defconst nelisp--coding-region-systems
   '(utf-8 utf-8-unix latin-1 binary no-conversion us-ascii undecided
@@ -1124,10 +1146,13 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
 (defvar nelisp--current-buffer)
 (unless (fboundp 'decode-coding-region)
   (defun decode-coding-region (start end coding-system &optional destination)
-    "Same as the prelude's copy: when DESTINATION is nil and the current
-buffer is declared unibyte, this is a no-op on the buffer's bytes
-(matching Emacs 31.1) and only the return value reports the would-be
-decoded length.
+    "Decode START..END, a byte run, as CODING-SYSTEM into characters.
+
+A unibyte buffer receives the bytes of the internal representation of
+the decoded text; the value is the number of decoded characters.
+See the block comment above `nelisp--coding-region-systems' for the
+full, measured account of what this substrate does and does not
+reproduce of Emacs's coding-region/buffer-multibyte interaction.
 
 (fn START END CODING-SYSTEM &optional DESTINATION)"
     (nelisp--check-symbol coding-system)
@@ -1136,13 +1161,13 @@ decoded length.
       (signal 'coding-system-error (list coding-system)))
     (let* ((raw (buffer-substring start end))
            (bytes (cond
-                              ;; coding.c reads the other characters of a
-                              ;; multibyte source as they are.
-                              ((and (fboundp 'coding-system-type) (multibyte-string-p raw)
-                                    (eq (coding-system-type coding-system) 'iso-2022))
-                               raw)
-                              ((fboundp 'string-as-unibyte) (string-as-unibyte raw))
-                              (t raw)))
+                   ;; coding.c reads the other characters of a
+                   ;; multibyte source as they are.
+                   ((and (fboundp 'coding-system-type) (multibyte-string-p raw)
+                         (eq (coding-system-type coding-system) 'iso-2022))
+                    raw)
+                   ((fboundp 'string-as-unibyte) (string-as-unibyte raw))
+                   (t raw)))
            (decoded (decode-coding-string
                      bytes (nelisp--coding-region-alias coding-system))))
       ;; A region is always decoded, so ASCII line ends are reported too,

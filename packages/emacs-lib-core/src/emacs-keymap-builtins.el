@@ -620,7 +620,99 @@ EVENT is already decoded.  ACCEPT-DEFAULT enables the t binding."
       result)))
 
 (defun emacs-keymap-builtins--lookup-key (keymap key &optional accept-default)
-  "Look up KEY in KEYMAP, returning the consumed length for non-prefixes."
+  "Look up KEY in KEYMAP, returning the consumed length for non-prefixes.
+A menu-bar vector that has no binding is tried again with its symbols in
+lower case, then with their spaces as dashes (Bug#50752)."
+  (let ((found (emacs-keymap-builtins--lookup-key-1 keymap key accept-default)))
+    (if (and (or (null found) (numberp found))
+             (vectorp key) (> (length key) 0) (eq (aref key 0) 'menu-bar))
+        (emacs-keymap-builtins--lookup-menu-key keymap key accept-default found)
+      found)))
+
+(defun emacs-keymap-builtins--plain-menu-item-p (item)
+  "Non-nil if ITEM of a menu key has no other spelling.
+That is, it is no symbol, or an interned one whose name is ASCII without
+capital letters and spaces.  The caller binds `case-fold-search' to nil."
+  (or (not (symbolp item))
+      (and (not (string-match-p "[^!-@[-~]" (symbol-name item)))
+           (eq (intern-soft (symbol-name item)) item))))
+
+(defun emacs-keymap-builtins--menu-key-symbols (key function)
+  "Return KEY with FUNCTION applied to the name of each symbol in it.
+FUNCTION changes only capital letters, spaces and non-ASCII characters."
+  (let ((case-fold-search nil) (new (copy-sequence key)) (i (length key)))
+    (while (> i 0)
+      (setq i (1- i))
+      (let ((item (aref key i)))
+        (unless (emacs-keymap-builtins--plain-menu-item-p item)
+          (aset new i (intern (funcall function (symbol-name item)))))))
+    new))
+
+(defun emacs-keymap-builtins--lower-menu-name (name)
+  "NAME in lower case by the Unicode property `lowercase'."
+  (if (not (multibyte-string-p name))
+      (downcase name)
+    (concat (mapcar (lambda (char)
+                      (or (get-char-code-property char 'lowercase) char))
+                    name))))
+
+(defun emacs-keymap-builtins--undash-menu-name (name)
+  "NAME with dashes for its spaces."
+  (string-replace " " "-" name))
+
+(defun emacs-keymap-builtins--plain-menu-key-p (key count)
+  "Non-nil if none of the first COUNT items of KEY has another spelling."
+  (let ((case-fold-search nil) (i (min count (length key))) (plain t))
+    (while (and plain (> i 0))
+      (setq i (1- i)
+            plain (emacs-keymap-builtins--plain-menu-item-p (aref key i))))
+    plain))
+
+(defun emacs-keymap-builtins--lookup-menu-key (keymap key accept-default found)
+  "Look up the menu KEY in KEYMAP by its older spellings, else return FOUND.
+keymap.c Flookup_key: first by the Unicode lower case, then by that of the
+current case table; Turkish downcases `I' differently."
+  (if (and (eq (downcase ?I) ?i)
+           ;; A number is where the lookup stopped: every spelling stops
+           ;; there when the items up to it have one spelling.
+           ;; `substitute-key-definition' asks this for every menu item of
+           ;; the global map.
+           (emacs-keymap-builtins--plain-menu-key-p
+            key (or found (length key))))
+      found
+    (let (;; (SPELLING . RESULT), so that no spelling is looked up twice.
+          (tried (list (cons key found)))
+          (folds nil) (spaced nil) (ascii t) (i (length key)) done)
+      (while (> i 0)
+        (setq i (1- i))
+        (let ((item (aref key i)))
+          (when (symbolp item)
+            (let ((name (symbol-name item)))
+              (when (string-search " " name) (setq spaced t))
+              (unless (= (string-bytes name) (length name)) (setq ascii nil))))))
+      ;; For ASCII names both foldings are `downcase' under the usual table.
+      (setq folds (if (and ascii (eq (downcase ?I) ?i)) '(downcase)
+                    '(emacs-keymap-builtins--lower-menu-name downcase)))
+      (while (and folds (not done))
+        (let* ((candidate (emacs-keymap-builtins--menu-key-symbols
+                           key (pop folds)))
+               (dash spaced))
+          (while (and candidate (not done))
+            (let ((hit (assoc candidate tried)))
+              (unless hit
+                (setq hit (cons candidate (emacs-keymap-builtins--lookup-key-1
+                                           keymap candidate accept-default))
+                      tried (cons hit tried)))
+              (setq found (cdr hit)
+                    done (and found (not (numberp found)))))
+            (setq candidate (and dash (emacs-keymap-builtins--menu-key-symbols
+                                       candidate
+                                       'emacs-keymap-builtins--undash-menu-name))
+                  dash nil))))
+      found)))
+
+(defun emacs-keymap-builtins--lookup-key-1 (keymap key accept-default)
+  "Look up KEY in KEYMAP as spelled; see `emacs-keymap-builtins--lookup-key'."
   (let ((event (emacs-keymap-builtins--single-event key)))
     (if (and event (consp keymap) (eq (car keymap) 'keymap))
         (let ((binding (emacs-keymap-builtins--access-keymap
@@ -713,6 +805,8 @@ Menu filters can edit the remaining vector while a prefix is resolved."
   "Validate KEYS and return its events, decoding unibyte meta characters."
   (unless (or (listp keys) (vectorp keys) (stringp keys))
     (signal 'wrong-type-argument (list 'sequencep keys)))
+  ;; keymap.c measures a list first, which names GNU's cell of a cycle.
+  (when (consp keys) (length keys))
   (let ((events (append keys nil)))
     (when (and (stringp keys) (not (multibyte-string-p keys)))
       (setq events (mapcar (lambda (event)

@@ -91,10 +91,6 @@ The native `insert` accepts an integer past the last character: `(insert 4194304
 
 `(insert (propertize "ab" 'read-only t) "cd")` returns normally. GNU Emacs checks before each argument and signals `text-read-only` for `"cd"`; NeLisp checks once before the first.
 
-### current-column-invisible-text
-
-`(progn (insert "abcdef") (put-text-property 2 4 'invisible t) (goto-char 6) (current-column))` answers 5. GNU Emacs does not count invisible characters and answers 3.
-
 ### labeled-restriction-widen
 
 In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, NeLisp's `widen` removes the labeled restriction and answers `(1 7)` for a buffer of six characters; GNU Emacs answers `(2 4)`.
@@ -150,10 +146,6 @@ environment, and GNU (through `cconv-make-interpreted-closure`) puts the slot
 variables named by the body's leading `(if t nil SLOT...)` first; the native
 capture does not order them. Seen in oclosure-tests.el (3 tests). The fix
 belongs in the native closure capture (lisp/nelisp-cc-sf-lambda.el).
-### load-no-eager-macroexpansion
-
-`load` of a source file expands macros only when a function is called, except in files with `loop` forms. A macro that reads the loading context therefore sees the caller's. After loading `a.el` that holds `(defmacro my-m () (list 'quote load-file-name))` and `(defun my-f () (my-m))`, `(my-f)` called from `b.el` answers `b.el`; GNU Emacs answers `a.el`. `ert-resource-directory` is such a macro, so ten tests of `calendar/icalendar-tests.el` look for their resources in the wrong directory.
-
 ### char-table-is-a-vector
 
 `(vectorp (make-char-table 'x))` is t; GNU Emacs answers nil. A char-table needs an object type of its own.
@@ -286,3 +278,75 @@ The font-lock region shortcut (`emacs-font-lock-builtins.el`) makes `font-lock-f
 ### r193-recorded-rows
 
 Rows that came with r193 and still differ from GNU Emacs 31.1. They compare whole help buffers, keymaps and mode set-ups: `par-cxhelp1-apropos`, `par-cxhelp1-back`, `par-cxhelp1-bindings`, `par-cxhelp1-key`, `par-cxhelp1-menu` (107 menu items, GNU 108), `par-cxhelp1-mode`, `par-cxhelp1-source`, `par-cxhelp1-source-map`, `par-cxhelp1-symbol`, `par-cxkeys1-maps`, `par-cxkeys1-modes`, `par-cxkeys1-textedit`. Known causes: the help text names GNU's natively compiled functions as such, `text-change-deactivate-mark` and `mode-buffer-local-fontifier-variables` above, and properties of single menu entries. The remaining lines are not analysed.
+
+### no-threads
+
+`(featurep 'threads)` is nil, although `make-thread` and `thread-join` run. GNU's `thread-tests.el` skips 36 tests that GNU runs.
+
+
+
+### process-pty
+
+A subprocess is always connected by pipes. `(process-tty-name (make-process :name "p" :command '("sleep" "1") :connection-type 'pty))` is a terminal name in GNU Emacs and nil in NeLisp (`make-process/connection-type/*` and `make-process/noquery-stderr` in `process-tests.el`). A pty needs the spawn code to open `/dev/ptmx`, make the child a session leader and give it the slave as its controlling terminal.
+
+### libxml-parse
+
+`(with-temp-buffer (insert "<a>x</a>") (libxml-parse-xml-region (point-min) (point-max)))` is `(a nil "x")` in GNU Emacs and nil in NeLisp: there is no XML or HTML parser.
+
+### sqlite-object-type
+
+`(type-of (sqlite-open))` is `sqlite` in GNU Emacs and `vector` in NeLisp. The database and statement objects need their own object types.
+
+### default-value-under-dynamic-binding
+
+With `(defvar v 1)`, `(let ((v 2)) (setq-default v 3) (default-toplevel-value 'v))` is 1 in GNU Emacs and 3 in NeLisp after `setq-default` inside nested bindings (`binding-test-toplevel-values`).
+
+### defvar-bool
+
+GNU converts a value stored in a boolean C variable to t or nil: `(let ((display-hourglass 5)) display-hourglass)` is t there and 5 in NeLisp. The variables have no forwarding.
+
+### error-object-identity
+
+An error caught and signaled again with `(signal (car err) (cdr err))`, or passed through `condition-case` in two places, is the same object in GNU Emacs; NeLisp builds a new list, so `eq` answers nil (`eval-tests--error-id`).
+
+### uncaught-error-backtrace
+
+In batch mode GNU Emacs prints `Error: error ("Boo")` and one ` foo()` line per frame for an uncaught error. NeLisp prints `nelisp: uncaught error: ...` with its own frame format (`eval-tests/backtrace-in-batch-mode`).
+
+
+
+### length-of-char-table-in-compiled-code
+
+A table made by `make-char-table` can be an eight-slot vector inside. `(funcall (byte-compile (lambda () (length (make-char-table nil)))))` is 4194304 in GNU Emacs and 8 in NeLisp (`fns-tests-length`). Declining that case in the VM's `length` leaf breaks the runtime bake: internal code reads the eight slots through `length`. It needs a char-table object type of its own, or those readers changed first.
+
+
+## r193-2-left-out
+
+### tty-face-colors
+
+On a terminal with more than 8 colors, GNU loads `term/xterm`, registers its
+colors and recalculates the faces for a color display. NeLisp keeps the faces
+of the image. Doing it at each start cost 0.40 s (load 0.04 s, face passes the
+rest). The `test/disp1-screen/faces-*.el` comparisons that need these colors
+are expected to differ. A repair has to do this at the bake, or make the face
+passes much cheaper.
+
+### ascii-symbol-name-multibyteness
+
+A symbol with an ASCII name read from a source file that also holds non-ASCII
+text answers t to `multibyte-string-p` of its name; GNU answers nil.
+
+## r193-2-recorded-rows
+
+### par-circular-walks
+
+The error for a circular list carries a cons of the cycle. GNU Emacs and NeLisp
+name another cons of the same cycle in three lines of `test/par-circular-walks`;
+nothing else differs.
+
+## menu-key-uninterned-symbols
+
+A key vector with an uninterned symbol: GNU Emacs replaces it by the interned
+symbol of the same name in `define-key` and `lookup-key` (`reorder_modifiers`
+interns the name). NeLisp keeps the uninterned symbol, so a binding made with
+one is not found under the interned name. Older than r193.

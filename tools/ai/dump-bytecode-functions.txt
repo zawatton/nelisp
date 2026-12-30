@@ -197,7 +197,6 @@ emacs-command-loop--scan-translations
 emacs-command-loop--sequence-position
 emacs-command-loop--undefined-binding-p
 emacs-command-loop--unshifted-key
-emacs-keymap-builtins--lookup-key-1
 emacs-keymap-builtins--menu-key-symbols
 emacs-line-builtins--checked-line-motion
 emacs-minibuffer--read-stdin
@@ -283,3 +282,13 @@ nelisp-nadvice-substrate--stage-cl-macs
 nelisp-nadvice-substrate--stage-classes
 nelisp-nadvice-substrate--stage-forms
 nemacs-main--handle-hangup
+emacs-cc-buffer-1--adopt-text
+emacs-cc-indent-1--compute-motion
+emacs-command-loop--interactive-arguments
+emacs-keymap--property-map
+nelisp-buffer--char-boundary
+nemacs-main--setup-tty-colors
+nelisp--load-eval-source-hybrid
+recent-auto-save-p
+emacs-keymap-builtins--lower-menu-name
+emacs-keymap-builtins--undash-menu-name

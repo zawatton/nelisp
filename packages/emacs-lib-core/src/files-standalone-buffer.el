@@ -938,7 +938,9 @@ every plain insertion sets up."
 (defun files--lock-for-modified (flag)
   "Lock or unlock the visited file when the modified flag becomes FLAG.
 This is GNU buffer.c's `restore_buffer_modified_p'."
-  (when (and (bound-and-true-p buffer-file-truename)
+  (when (and (not inhibit-modification-hooks)
+             (bound-and-true-p buffer-file-truename)
+             buffer-file-name
              (not (eq (and flag t) (and (buffer-modified-p) t))))
     (if flag
         (lock-file buffer-file-truename)
@@ -1544,6 +1546,24 @@ the whole accessible buffer is decoded.  Return the new count."
         (goto-char opoint))
       length)))
 
+(defun files--read-non-regular (filename visit beg end replace)
+  "The bytes of FILENAME, a device or pipe, up to END (fileio.c).
+Such a file has no size, so reading it whole would not end."
+  (when (or visit (and replace (not (eq replace 'if-regular))))
+    (signal 'file-error (list "not a regular file" filename)))
+  (when beg
+    (signal 'file-error
+            (list "can use a start position only in a regular file" filename)))
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (let ((coding-system-for-read 'no-conversion)
+          (default-directory "/"))
+      (if end
+          (call-process "head" nil t nil "-c"
+                        (number-to-string (truncate end)) filename)
+        (call-process "cat" nil t nil filename)))
+    (buffer-string)))
+
 (defun files--insert-file-contents-1 (filename visit beg end replace)
   "Insert FILENAME for `insert-file-contents' when no handler applies."
   ;; insert-fileio.c: readability, the offsets, and a start position in
@@ -1563,7 +1583,9 @@ the whole accessible buffer is decoded.  Return the new count."
   (setq filename (files--expand-file-name filename))
   (when (file-directory-p filename)
     (signal 'file-error (list "Read error" "Is a directory" filename)))
-  (let* ((coding (and (boundp 'coding-system-for-read) coding-system-for-read))
+  (let* ((irregular (and (file-exists-p filename)
+                         (not (file-regular-p filename))))
+         (coding (and (boundp 'coding-system-for-read) coding-system-for-read))
          ;; fileio.c: `auto-save-coding' is not a coding system; it asks
          ;; for the format auto-save files are written in.
          (coding (if (eq coding 'auto-save-coding) 'utf-8-emacs-unix coding))
@@ -1577,10 +1599,12 @@ the whole accessible buffer is decoded.  Return the new count."
                           (null (and (boundp 'buffer-undo-list) buffer-undo-list))
                           (= (point-min) (point-max))
                           (= (buffer-size) 0)))
-         (text (if (or beg end)
-                   (files--read-file-range filename (truncate (or beg 0))
-                                           (and end (truncate end)))
-                 (files--read-file-text filename t)))
+         (text (cond
+                (irregular (files--read-non-regular filename visit beg end replace))
+                ((or beg end)
+                 (files--read-file-range filename (truncate (or beg 0))
+                                         (and end (truncate end))))
+                (t (files--read-file-text filename t))))
          (pos (point))
          (eol nil)
          (used nil))
@@ -1648,14 +1672,14 @@ the whole accessible buffer is decoded.  Return the new count."
                 text (files--eol-decode text eol)
                 used (files--coding-with-eol
                       (cond ;; There is no signature.
-                            ((and asked
-                                  (eq (coding-system-base asked) 'utf-8-auto)
-                                  (not (equal text "")))
-                             (files--coding-with-eol
-                              'utf-8 (files--coding-eol asked)))
-                            ((or (eq type 'utf-8) (null odd))
-                             (or asked 'undecided))
-                            (t 'utf-8))
+                       ((and asked
+                             (eq (coding-system-base asked) 'utf-8-auto)
+                             (not (equal text "")))
+                        (files--coding-with-eol
+                         'utf-8 (files--coding-eol asked)))
+                       ((or (eq type 'utf-8) (null odd))
+                        (or asked 'undecided))
+                       (t 'utf-8))
                       eol)))
          ;; Everything else goes through the detectors and decoders.
          (t
@@ -1694,11 +1718,15 @@ the whole accessible buffer is decoded.  Return the new count."
                               ((>= pos hi) (+ lo newlen (- pos hi)))
                               (t (+ lo (/ (* (- pos lo) newlen)
                                           (- hi lo))))))
-          (delete-region lo hi)
+          ;; fileio.c: re-reading the visited file neither locks it nor asks
+          ;; whether it changed on disk.
+          (let ((buffer-file-truename (and (not visit) buffer-file-truename)))
+            (delete-region lo hi))
           (goto-char lo)
           (setq text (if (= newlen 0) "" (substring text p (- (length text) s))))))
       (setq start (point))
-      (insert text)
+      (let ((buffer-file-truename (and (not visit) buffer-file-truename)))
+        (insert text))
       (let ((length (- (point) start)))
         (goto-char (min new-pos (point-max)))
         (when visit
@@ -3119,7 +3147,7 @@ which broke `fill-region-as-paragraph' under narrowing."
            (nelisp-buffer-text-properties nelisp--current-buffer)
            default-text-properties)
        (let ((found nil))
-         (dolist (prop '(invisible display) found)
+         (dolist (prop '(invisible display composition) found)
            (let ((pos from))
              (while (and (not found) (< pos to))
                (if (get-char-property pos prop) (setq found t)
@@ -3151,12 +3179,20 @@ This is indent.c check_display_width."
                (eq (car-safe (car-safe val)) 'slice))
            (not (and (fboundp 'display-graphic-p) (display-graphic-p))))
       (setq width (files--column-char-width (char-after pos)))))
-    (when width
-      (when (and relative enable-multibyte-characters)
-        (setq width (* width (files--column-char-width (char-after pos)))))
-      (cons width
-            (if (overlayp (cdr entry)) (overlay-end (cdr entry))
-              (or (next-single-property-change pos 'display) (point-max)))))))
+    (if width
+        (progn
+          (when (and relative enable-multibyte-characters)
+            (setq width (* width (files--column-char-width (char-after pos)))))
+          (cons width
+                (if (overlayp (cdr entry)) (overlay-end (cdr entry))
+                  (or (next-single-property-change pos 'display) (point-max)))))
+      ;; A whole static composition is as wide as `string-width' says; one
+      ;; whose length no longer matches counts as its characters.
+      (let ((header (car-safe (get-char-property pos 'composition))))
+        (when (consp header)
+          (let ((end (next-single-property-change pos 'composition nil (point-max))))
+            (when (eql (car header) (- end pos))
+              (cons (string-width (buffer-substring pos end)) end))))))))
 
 (defun files--column-char-width (char)
   "Return the columns of CHAR, neither a tab nor a newline."
@@ -3171,7 +3207,7 @@ This is indent.c check_display_width."
   "Scan the line of point to column GOAL or position END, whichever is first.
 Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
   (let* ((width (files--tab-width)) (pos (pos-bol)) (next pos)
-         (col 0) (previous 0) (table (nelisp--active-display-table))
+         (col 0) (previous 0) (last nil) (table (nelisp--active-display-table))
          (stop nil) shown)
     (while (and (not stop) (< pos end))
       (while (and (not stop) (= pos next))
@@ -3184,6 +3220,7 @@ Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
        ((>= col goal) (setq stop t))
        (t
         (setq previous col
+              last pos
               shown (files--column-display-width pos col))
         (when shown (setq col (+ col (car shown))))
         (if (and shown (> (cdr shown) pos))
@@ -3210,7 +3247,7 @@ Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
              ((= char ?\t) (setq col (* (1+ (/ col width)) width)))
              (t (setq col (+ col (files--column-char-width char)))))
             (unless stop (setq pos (1+ pos))))))))
-    (list col pos previous)))
+    (list col pos previous last)))
 
 (defun files--current-column ()
   "Return point's column as GNU's `current-column' computes it."
@@ -3286,44 +3323,44 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
       (signal 'wrong-type-argument (list 'wholenump column)))
     (if (files--native-buffer-p)
         (let* ((tw (files--tab-width)) (p (pos-bol)) (col 0) (prev nil) ch
-              ;; Properties can hide text or show something else.
-              (scanned
-               (and (files--column-scan-needed-p p (pos-eol))
-                    (files--column-scan column (point-max))))
-              ;; The native scan moves point itself, or answers nil when a
-              ;; character or setting is one only the loop below handles.
-              (native
-               (and (not scanned) (fboundp 'nelisp--gb-move-column)
-                    (not (and (boundp 'selective-display) selective-display))
-                    (nelisp--gb-move-column
-                     nelisp--current-buffer column
-                     (if (and (boundp 'ctl-arrow) (not ctl-arrow)) (- tw) tw)
-                     (or (and (boundp 'buffer-display-table) buffer-display-table)
-                         (and (boundp 'standard-display-table)
-                              standard-display-table))
-                     (and (boundp 'cjk-char-width-table-list)
-                          char-width-table))))
-              ;; Without display-table glyphs for ASCII, every printable character
-              ;; is one column wide, so runs of them can be skipped with
-              ;; the native `skip-chars-forward' instead of per-character
-              ;; `char-width' calls.
-              (ascii-runs
-               (and (not native) (not scanned) (> column 0)
-                    (if (fboundp 'nelisp--display-table-ascii-plain-p)
-                        (let ((table (nelisp--active-display-table)))
-                          (or (null table)
-                              (nelisp--display-table-ascii-plain-p table)))
-                      (not (or (and (boundp 'buffer-display-table)
-                                    buffer-display-table)
-                               (and (boundp 'standard-display-table)
-                                    standard-display-table)))))))
+               ;; Properties can hide text or show something else.
+               (scanned
+                (and (files--column-scan-needed-p p (pos-eol))
+                     (files--column-scan column (point-max))))
+               ;; The native scan moves point itself, or answers nil when a
+               ;; character or setting is one only the loop below handles.
+               (native
+                (and (not scanned) (fboundp 'nelisp--gb-move-column)
+                     (not (and (boundp 'selective-display) selective-display))
+                     (nelisp--gb-move-column
+                      nelisp--current-buffer column
+                      (if (and (boundp 'ctl-arrow) (not ctl-arrow)) (- tw) tw)
+                      (or (and (boundp 'buffer-display-table) buffer-display-table)
+                          (and (boundp 'standard-display-table)
+                               standard-display-table))
+                      (and (boundp 'cjk-char-width-table-list)
+                           char-width-table))))
+               ;; Without display-table glyphs for ASCII, every printable character
+               ;; is one column wide, so runs of them can be skipped with
+               ;; the native `skip-chars-forward' instead of per-character
+               ;; `char-width' calls.
+               (ascii-runs
+                (and (not native) (not scanned) (> column 0)
+                     (if (fboundp 'nelisp--display-table-ascii-plain-p)
+                         (let ((table (nelisp--active-display-table)))
+                           (or (null table)
+                               (nelisp--display-table-ascii-plain-p table)))
+                       (not (or (and (boundp 'buffer-display-table)
+                                     buffer-display-table)
+                                (and (boundp 'standard-display-table)
+                                     standard-display-table)))))))
           (cond
            (scanned
             (setq col (car scanned) p (nth 1 scanned) prev (nth 2 scanned))
             (goto-char p))
            (native
-              (setq col native
-                    p (point)))
+            (setq col native
+                  p (point)))
            (t
             (setq prev 0)
             (while (and (< col column)
@@ -3348,14 +3385,16 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
                           p (+ p run)))
                 (setq prev col
                       col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (+ col (if (and (>= ch 128) (not enable-multibyte-characters))
-                                            4 (char-width ch))))
+                                                                            4 (char-width ch))))
                       p (1+ p))))
             (files--native-goto-char-fn p)))
           ;; indent.c Fmove_to_column: with FORCE, a tab that overshoots
           ;; COLUMN becomes spaces up to COLUMN followed by indentation to
           ;; the tab's old end, and point stays at COLUMN.
-          (when (and force (> col column) (eq (char-before p) ?\t))
-            (goto-char (1- p))
+          ;; The last character scanned: invisible text may follow it.
+          (when (and force (> col column)
+                     (eq (char-after (if scanned (nth 3 scanned) (1- p))) ?\t))
+            (goto-char (if scanned (nth 3 scanned) (1- p)))
             ;; The column before the tab, below COLUMN since the scan went on.
             (unless prev (setq prev (current-column)))
             (insert-char ?\s (- column prev) t)
@@ -3370,25 +3409,25 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
             (indent-to column)
             (setq col column))
           col)
-    (let* ((content (files--buffer-string-value))
-           (len (files--string-length content))
-           (tw (files--tab-width))
-           (pos (1- (files--bol-position)))      ; 0-indexed scan cursor
-           (col 0))
-      (while (and (< pos len)
-                  (< col column)
-                  (not (eq (aref content pos) ?\n)))
-        (setq col (if (eq (aref content pos) ?\t)
-                      (* (1+ (/ col tw)) tw)
-                    (1+ col)))
-        (setq pos (1+ pos)))
-      (files--set-buffer-point-value (1+ pos))
-      (when (and (eq force t) (< col column))
-        (let ((n (- column col)))
-          (when (> n 0)
-            (insert-char ?\s n t)
-            (setq col column))))
-      col))))
+      (let* ((content (files--buffer-string-value))
+             (len (files--string-length content))
+             (tw (files--tab-width))
+             (pos (1- (files--bol-position)))      ; 0-indexed scan cursor
+             (col 0))
+        (while (and (< pos len)
+                    (< col column)
+                    (not (eq (aref content pos) ?\n)))
+          (setq col (if (eq (aref content pos) ?\t)
+                        (* (1+ (/ col tw)) tw)
+                      (1+ col)))
+          (setq pos (1+ pos)))
+        (files--set-buffer-point-value (1+ pos))
+        (when (and (eq force t) (< col column))
+          (let ((n (- column col)))
+            (when (> n 0)
+              (insert-char ?\s n t)
+              (setq col column))))
+        col))))
 
 (when (files--install-fallback-function-p 'indent-to)
   (defun indent-to (column &optional minimum)

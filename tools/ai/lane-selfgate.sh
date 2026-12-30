@@ -183,7 +183,10 @@ retired=$(sed -n '/^#/!p' tools/ai/compall-retired-rows.txt 2>/dev/null | awk 'N
 [ -z "$pinrm" ] || pinrm=$(printf '%s\n' "$pinrm" | grep -vxF -f <(printf '%s\n' "$retired" | sed '/^$/d') || true)
 stdrm=$(git diff "$base"...HEAD -- lisp/nelisp-stdlib-list.el | grep -E '^-[^-]' | sed 's/^-//' | tr -s ' ()' '\n' | sed '/^[[:space:]]*$/d' | sort -u)
 stdadd=$(git diff "$base"...HEAD -- lisp/nelisp-stdlib-list.el | grep -E '^\+[^+]' | sed 's/^+//' | tr -s ' ()' '\n' | sed '/^[[:space:]]*$/d' | sort -u)
-stdgone=$(comm -23 <(echo "$stdrm") <(echo "$stdadd") | grep -v -E '^;|^"' | head -20)
+# Only a name which the base file defines counts, not every word of a removed
+# line: r193-2 removed a diagnostic, and the words of its comment stopped it.
+stddef=$(git show "$base:lisp/nelisp-stdlib-list.el" | grep -oE "^[[:space:]]*\((cl-)?(def[a-z*-]+|fset)[[:space:]]+'?[^][:space:]()]+" | sed -E "s/.*[[:space:]]'?//" | sort -u)
+stdgone=$(comm -23 <(echo "$stdrm") <(echo "$stdadd") | sed "s/^'//" | sort -u | comm -12 - <(echo "$stddef") | head -20)
 if [ -n "$pinrm" ] || [ -n "$stdgone" ]; then
   fail "pins: removed pinned or vendor-owned names: $(echo $pinrm $stdgone)"
 else note "ok pins"; fi

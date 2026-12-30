@@ -181,6 +181,14 @@
     ;; stands.
     ;; ===========================================================
 
+    ;; lread.c ends a token at NO-BREAK SPACE as at a space (bytes C2 A0).
+    (defun nelisp_reader_nbsp_p (dp cursor n)
+      (if (= (ptr-byte-at dp cursor) 194)
+          (if (< (+ cursor 1) n)
+              (if (= (ptr-byte-at dp (+ cursor 1)) 160) 1 0)
+            0)
+        0))
+
     (defun nelisp_reader_skip_comment (str-ptr cursor n)
       (nelisp_reader_skip_comment_p (str-data-ptr str-ptr) cursor n))
 
@@ -200,6 +208,9 @@
           cursor
         (if (= (nelisp_reader_is_ws (ptr-byte-at dp cursor)) 1)
             (nelisp_reader_skip_ws_p dp (+ cursor 1) n)
+          (if (= (if (>= (ptr-byte-at dp cursor) 128)
+                     (nelisp_reader_nbsp_p dp cursor n) 0) 1)
+              (nelisp_reader_skip_ws_p dp (+ cursor 2) n)
           (if (= (ptr-byte-at dp cursor) 59)
               (nelisp_reader_skip_ws_p
                dp
@@ -212,7 +223,7 @@
                   0)
                 (nelisp_reader_skip_ws_p
                  dp (nelisp_reader_skip_lazy_p dp (+ cursor 2) n) n)
-              cursor)))))
+              cursor))))))
 
     ;; CURSOR is just after `#@'.  GNU reads the decimal count, consumes the
     ;; first non-digit as part of a positive count and skips the rest of the
@@ -255,7 +266,9 @@
         (if (= (ptr-byte-at dp cursor) 92)
             (nelisp_reader_scan_atom_escape_p
              dp cursor n scratch)
-          (if (= (nelisp_reader_is_atom_term (ptr-byte-at dp cursor)) 1)
+          (if (or (= (nelisp_reader_is_atom_term (ptr-byte-at dp cursor)) 1)
+                  (if (>= (ptr-byte-at dp cursor) 128)
+                      (= (nelisp_reader_nbsp_p dp cursor n) 1) 0))
               cursor
             (nelisp_reader_prog2
              (mut-str-push-byte scratch (ptr-byte-at dp cursor))
@@ -1203,7 +1216,9 @@
            (if (>= i n) (setq r i)
              (let* ((b (ptr-byte-at dp i)))
                (if (= b 92) (setq r -1)
-                 (if (= (nelisp_reader_is_atom_term b) 1) (setq r i)
+                 (if (or (= (nelisp_reader_is_atom_term b) 1)
+                         (if (>= b 128) (= (nelisp_reader_nbsp_p dp i n) 1) 0))
+                     (setq r i)
                    (setq i (+ i 1)))))))
          r)))
 

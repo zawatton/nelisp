@@ -1267,11 +1267,71 @@ the current buffer; it is only consulted when the 9 段 flag is on."
          (< (cdr object) (length (car object)))
          object)))
 
+(defvar nelisp--current-buffer)
+(defvar char-property-alias-alist)
+(declare-function nelisp-buffer-overlays "ext:nelisp-stdlib-prelude" (buffer))
+(declare-function nelisp-ov--native-properties-empty-p
+                  "ext:nelisp-stdlib-prelude" (buffer))
+
+(defun emacs-keymap--plist-map-p (plist)
+  "Non-nil if PLIST may give a key map, by itself or by a category."
+  (and plist
+       (or (plist-member plist 'keymap)
+           (plist-member plist 'local-map)
+           (plist-member plist 'category))))
+
+(defun emacs-keymap--overlay-map-p (overlays)
+  "Non-nil if one of OVERLAYS has a key map."
+  (let ((found nil))
+    (while (and overlays (not found))
+      (setq found (or (overlay-get (car overlays) 'keymap)
+                      (overlay-get (car overlays) 'local-map))
+            overlays (cdr overlays)))
+    found))
+
+(defun emacs-keymap--property-maps-p (point)
+  "Nil if neither the text nor an overlay at POINT can hold a key map.
+Each key asks this several times; the two lookups by name cost much more
+than one look at the plists on both sides of POINT."
+  (let ((buffer (and (fboundp 'nelisp-ov--native-properties-empty-p)
+                     nelisp--current-buffer)))
+    (or (null buffer)
+        default-text-properties
+        (assq 'keymap char-property-alias-alist)
+        (assq 'local-map char-property-alias-alist)
+        ;; A narrowed buffer is looked at in full by the lookup itself.
+        (> (point-min) 1)
+        (<= (point-max) (buffer-size))
+        (and (nelisp-buffer-overlays buffer)
+             (emacs-keymap--overlay-map-p
+              (overlays-in (max 1 (1- point)) (min (point-max) (1+ point)))))
+        ;; Not `text-properties-at': a plist handed out turns off the
+        ;; quick answers about fields and syntax for the buffer.
+        (let ((root (nelisp-buffer-text-properties buffer)))
+          (and root
+               (or (emacs-keymap--plist-map-p
+                    (nelisp--tp-plist-at (1- point) root))
+                   (emacs-keymap--plist-map-p
+                    (nelisp--tp-plist-at (- point 2) root))))))))
+
+(defun emacs-keymap--property-map (point property)
+  "Return the keymap in PROPERTY of the buffer text or overlays at POINT.
+GNU get_local_map: the character after POINT comes first, then the
+stickiness at POINT; narrowing is ignored."
+  (when (and point (fboundp 'get-char-property))
+    (save-restriction
+      (widen)
+      (when (<= (point-min) point (point-max))
+        (emacs-keymap--get-keymap
+         (or (get-char-property point property)
+             (and (fboundp 'get-pos-property)
+                  (get-pos-property point property))))))))
+
 (defun emacs-keymap-active-maps-at (&optional position)
-  "Return active maps for POSITION, including its string keymap properties.
-For a mouse position, `keymap' on the clicked string takes precedence;
-`local-map' on that string replaces the buffer's local map.  The window's
-buffer supplies the remaining maps."
+  "Return active maps for POSITION, including its keymap properties.
+The `keymap' property of the clicked string, else of the buffer text,
+takes precedence; `local-map' there replaces the buffer's local map.
+The window's buffer supplies the remaining maps."
   (emacs-keymap--with-position-buffer
    position
    (lambda ()
@@ -1287,6 +1347,23 @@ buffer supplies the remaining maps."
                   (emacs-keymap--get-keymap
                    (get-text-property charpos 'keymap string))))
             (point (emacs-keymap--position-buffer-point position))
+            ;; A position that is not a mouse click means point (keymap.c
+            ;; click_position); a click outside the buffer has no text.
+            (text-point (if (consp position)
+                            point
+                          (when (and point (not (<= (point-min) point (point-max))))
+                            (signal 'args-out-of-range
+                                    (list (current-buffer) position)))
+                          (or point (point))))
+            (text-point (and text-point
+                             (emacs-keymap--property-maps-p text-point)
+                             text-point))
+            (string-local
+             (or string-local
+                 (emacs-keymap--property-map text-point 'local-map)))
+            (string-keymap
+             (or string-keymap
+                 (emacs-keymap--property-map text-point 'keymap)))
             (emacs-keymap-local-map (or string-local emacs-keymap-local-map))
             (maps (emacs-keymap-chain-at point))
             (terminal (emacs-keymap--var-value

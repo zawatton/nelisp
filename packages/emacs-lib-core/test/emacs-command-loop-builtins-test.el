@@ -99,7 +99,9 @@
     (emacs-command-loop-feed-events ?x ?y)
     (emacs-command-loop-read-event)
     (should (= ?x emacs-command-loop--last-input-event))
-    (should (= ?x emacs-command-loop--last-nonmenu-event))
+    ;; As in GNU, `read-event' leaves `last-nonmenu-event' alone; only a
+    ;; command's key sequence sets it.
+    (should-not emacs-command-loop--last-nonmenu-event)
     (emacs-command-loop-read-event)
     (should (= ?y emacs-command-loop--last-input-event))))
 
@@ -117,9 +119,13 @@
 
 (ert-deftest emacs-command-loop-builtins-test/read-char-rejects-non-integer ()
   (emacs-command-loop-builtins-test--with-fresh-state
+    (emacs-command-loop-feed-events 'f5)
+    (let ((unread-command-events nil))
+      (should (equal (should-error (emacs-command-loop-read-char))
+                     '(error "Non-character input-event")))
+      (should (equal unread-command-events '(f5))))
     (emacs-command-loop-feed-events 'return)
-    (should-error (emacs-command-loop-read-char)
-                  :type 'wrong-type-argument)))
+    (should (= (emacs-command-loop-read-char) 13))))
 
 (ert-deftest emacs-command-loop-builtins-test/read-char-accepts-integer ()
   (emacs-command-loop-builtins-test--with-fresh-state
@@ -385,7 +391,7 @@
   ;; Its last output must still be dispatched before the wait returns.
   (let ((exited nil) output)
     (cl-letf (((symbol-function 'emacs-process-dispatch-pending)
-               (lambda (process just-this-one)
+               (lambda (process just-this-one &optional _adaptive)
                  (should (eq process 'child))
                  (should just-this-one)
                  (when exited (setq output "last output\n") t)))

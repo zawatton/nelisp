@@ -403,6 +403,11 @@ two entries cover the alternation of `with-syntax-table'.")
 Like GNU `char-syntax' this ignores `syntax-table' text properties."
   (unless (and (integerp char) (<= 0 char) (<= char #x3fffff))
     (emacs-syntax-table--check-character char))
+  ;; syntax.c Fchar_syntax: in a unibyte buffer 128..255 is a raw byte.
+  (when (and (null table) (< 127 char) (< char 256)
+             (fboundp 'nelisp--buffer-multibyte-p)
+             (not (nelisp--buffer-multibyte-p nelisp--current-buffer)))
+    (setq char (+ char #x3fff00)))
   (let* ((tbl (or table
                   ;; Same result as `emacs-syntax-table-current' with the
                   ;; standalone no-buffer-local-table shortcut inlined.
@@ -1419,6 +1424,13 @@ BODY, keep their own table (a new buffer starts with the standard table)."
                    (set-buffer ,old-buffer)
                    ,restore))))))))
 
+(defun emacs-syntax-table--position (value)
+  "The buffer position VALUE stands for, as GNU's `fix_position'."
+  (cond ((integerp value) value)
+        ((markerp value)
+         (or (marker-position value) (error "Marker does not point anywhere")))
+        (t (signal 'wrong-type-argument (list 'integer-or-marker-p value)))))
+
 (when (emacs-syntax-table--install-function-p 'parse-partial-sexp)
   (defun parse-partial-sexp (from to &optional targetdepth stopbefore
                                   state commentstop)
@@ -1426,6 +1438,9 @@ BODY, keep their own table (a new buffer starts with the standard table)."
 STATE resumes from a previous call; TARGETDEPTH and STOPBEFORE bound the scan
 and move point to the stop position.  COMMENTSTOP is accepted for call
 compatibility and stops at comment boundaries."
+    (when (< (emacs-syntax-table--position to)
+             (emacs-syntax-table--position from))
+      (error "End position is smaller than start position"))
     (emacs-syntax-table-parse-partial-sexp
      from to nil nil state targetdepth stopbefore commentstop)))
 

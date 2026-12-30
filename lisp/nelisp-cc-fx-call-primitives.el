@@ -3805,7 +3805,13 @@
                (let* ((start (if (= nested 1) (nl_sc_nest_start p q style) 0)))
                  (if (> start 0)
                      (seq (setq depth (+ depth 1)) (setq q (+ q start)))
-                   (setq q (+ q 1)))))))
+                   ;; syntax.c forw_comment: with `comment-end-can-be-escaped'
+                   ;; (flag 16) an escape also takes the next character.
+                   (setq q (+ q (if (if (/= (logand (ptr-read-u64 p 40) 16) 0)
+                                        (= (nl_sc_quote_p p q) 1)
+                                      0)
+                                    2
+                                  1))))))))
          end)))
 ;; GNU back_comment for a one-character, non-nested end of STYLE at FROM:
     ;; the comment's start, 0 when nothing there starts one, or -1 when only a
@@ -11171,93 +11177,94 @@
                          (t -3)))
                     -3)))
             -3)
-      (let* ((a (if (> argc 0) (heap-read-u64 (+ stk (* (- sp argc) 8)) 0) 3))
-             (b (if (> argc 1) (heap-read-u64 (+ stk (* (+ (- sp argc) 1) 8)) 0) 3))
-             (tag (nl_word_tag64 a)) (r -1))
-        (if (= id 13)
-            (m5_fx_primitive_funcall a stk sp (- argc 1) resw env scratch)
-          (if (if (>= id 40) (if (<= id 66) 1 (if (>= id 69) (<= id 72) 0)) 0)
-              ;; bufnative: the buffer read path (GNU buffer.h / editfns.c), below.
-              (nl_buf_leaf_run id stk sp argc resw env)
-          (seq
-           (setq r
-            (cond
-             ((= id 1) (if (= tag 7) (nl_cons_car_word a) (if (= tag 0) 3 -1)))
-             ((= id 2) (if (= tag 7) (nl_cons_cdr_word a) (if (= tag 0) 3 -1)))
-             ((= id 3) (if (= (wf_bytecode_w_nilp a) 1) 7 3))
-             ((= id 4) (if (= tag 7) 7 3))
-             ((= id 5) (if (= tag 7) (seq (wf_dirty_fx_cdr a) (ptr-write-u64 (nl_word_payload a) 8 (nl_word_canon b)) b) -1))
-             ((= id 6) (if (= tag 7) (seq (wf_dirty_fx_object a) (ptr-write-u64 (nl_word_payload a) 0 (nl_word_canon b)) b) -1))
-             ((= id 7) (if (= (wf_bytecode_w_eqw a b) 1) 7 3))
-             ((= id 8) (if (and (= (m5_fx_int_p a) 1) (= (m5_fx_int_p b) 1))
-                           (if (< (wf_bytecode_w_int a) (wf_bytecode_w_int b)) 7 3) -1))
-             ((= id 9) (if (and (= (m5_fx_string_argument_p tag) 1)
-                                (= (m5_fx_string_argument_p (nl_word_tag64 b)) 1))
-                           (if (= (m5_fx_sort_string_lessp a b) 1) 7 3) -1))
-             ((or (= id 10) (= id 11))
-              (if (= (logand a 3) 1)
-                  (if (< a 0) -1
-                    (m5_fx_primitive_nth b (sar a 2) (if (= id 11) 1 0)))
-                (if (and (= (m5_fx_int_p a) 1) (>= (wf_bytecode_w_int a) 0))
-                    (m5_fx_primitive_nth b (wf_bytecode_w_int a) (if (= id 11) 1 0)) -1)))
-             ;; Tagged arithmetic (native-surface clause 5), not new Lisp
-             ;; builtins. Nonfixnums and nonbinary calls keep ordinary APPLY.
-             ((= id -17)
-              (if (and (= argc 2) (= (logand a 3) 1) (= (logand b 3) 1) (/= b 1))
-                  (let* ((x (sar a 2)) (y (sar b 2)))
-                    ;; Truncating quotient matches GNU Frem, including
-                    ;; negative dividends. Fixnums cannot overflow raw /.
-                    (+ (shl (- x (* (/ x y) y)) 2) 1))
-                -1))
-             ((= id -18)
-              (if (and (= argc 2) (= (logand a 3) 1) (= (logand b 3) 1))
-                  (logand a b) -1))
-             ;; nc3: the builtin arms of `fboundp' (`bf_fboundp_w') and
-             ;; `nelisp--string-search-chars' on the operand words, with the
-             ;; argument pointers `wf_arg_ptr' would read from a list
-             ;; (`m5_fx_word_ptr'); no Lisp runs and nothing collects.  A
-             ;; non-symbol `fboundp' operand (the error) declines to APPLY.
-             ((= id -19)
-              (if (or (= a 3) (= a 7)) 3
-                (if (if (= (logand a 7) 6)
-                        (if (> a 4096)
-                            (or (= (logand (ptr-read-u64 (- a 6) 0) 63) 4)
-                                (= (logand (ptr-read-u64 (- a 6) 0) 63) 16))
-                          0)
-                      0)
-                    (let* ((tmp (alloc-bytes 32 8)))
-                      (if (= (nelisp_env_lookup_function (+ env 0) (+ env 64) a tmp) 0)
-                          (if (= (bf_fboundp_cell_p tmp) 0) 3 7)
-                        3))
-                  -1)))
-             ((= id -20)
-              (if (= argc 3)
-                  (let* ((r (m5_string_search_chars
-                             (m5_fx_word_ptr a) (m5_fx_word_ptr b)
-                             (m5_fx_word_ptr (heap-read-u64 (+ stk (* (+ (- sp argc) 2) 8)) 0)))))
-                    (if (= r -2) 7 (if (= r -1) 3 (wf_write_int_w 0 r))))
-                -1))
-             ;; callpath2: GNU data.c Fsymbol_function, XSYMBOL (sym)->u.s.function
-             ;; (Bsymbol_function in byte code): an interned or uninterned symbol
-             ;; object's cell as `bf_symbol_function_w' answers it (nil when unset,
-             ;; a Subr object's legacy list), with no argument list and no name
-             ;; dispatch.  nil and t have no function.  Any other operand (the
-             ;; error, a symbol view) declines to APPLY.
-             ((= id -21)
-              (if (or (= a 3) (= a 7)) 3
-                (if (if (= (logand a 7) 6)
-                        (if (> a 4096)
-                            (or (= (logand (ptr-read-u64 (- a 6) 0) 63) 4)
-                                (= (logand (ptr-read-u64 (- a 6) 0) 63) 16))
-                          0)
-                      0)
-                    (let* ((v (nelisp_env_lookup_function_w (+ env 0) (+ env 64) a 0)))
-                      (if (= v 2) 3
-                        (if (= v 0) -1
-                          (if (= (bf_fboundp_cell_p v) 0) 3 v))))
-                  -1)))
-             (t -1)))
-           (if (= r -1) -3 (seq (ptr-write-u64 resw 0 r) 0))))))))
+        (let* ((a (if (> argc 0) (heap-read-u64 (+ stk (* (- sp argc) 8)) 0) 3))
+               (b (if (> argc 1) (heap-read-u64 (+ stk (* (+ (- sp argc) 1) 8)) 0) 3))
+               (tag (nl_word_tag64 a)) (r -1))
+          (if (= id 13)
+              (m5_fx_primitive_funcall a stk sp (- argc 1) resw env scratch)
+            (if (if (>= id 40) (if (<= id 66) 1 (if (>= id 69) (<= id 72) 0)) 0)
+                ;; bufnative: the buffer read path (GNU buffer.h / editfns.c), below.
+                (nl_buf_leaf_run id stk sp argc resw env)
+              (seq
+               (setq r
+                     (cond
+                      ((= id 1) (if (= tag 7) (nl_cons_car_word a) (if (= tag 0) 3 -1)))
+                      ((= id 2) (if (= tag 7) (nl_cons_cdr_word a) (if (= tag 0) 3 -1)))
+                      ((= id 3) (if (= (wf_bytecode_w_nilp a) 1) 7 3))
+                      ((= id 4) (if (= tag 7) 7 3))
+                      ((= id 5) (if (= tag 7) (seq (wf_dirty_fx_cdr a) (ptr-write-u64 (nl_word_payload a) 8 (nl_word_canon b)) b) -1))
+                      ((= id 6) (if (= tag 7) (seq (wf_dirty_fx_object a) (ptr-write-u64 (nl_word_payload a) 0 (nl_word_canon b)) b) -1))
+                      ((= id 7) (if (= (wf_bytecode_w_eqw a b) 1) 7 3))
+                      ((= id 8) (if (and (= (m5_fx_int_p a) 1) (= (m5_fx_int_p b) 1))
+                                    (if (< (wf_bytecode_w_int a) (wf_bytecode_w_int b)) 7 3) -1))
+                      ((= id 9) (if (and (= (m5_fx_string_argument_p tag) 1)
+                                         (= (m5_fx_string_argument_p (nl_word_tag64 b)) 1))
+                                    (if (= (m5_fx_sort_string_lessp a b) 1) 7 3) -1))
+                      ((or (= id 10) (= id 11))
+                       ;; A long walk may go round a cycle: APPLY's `nthcdr' detects
+                       ;; that and reduces the count, so only short walks run here.
+                       (if (= (logand a 3) 1)
+                           (if (if (< a 0) 1 (> (sar a 2) 65536)) -1
+                             (m5_fx_primitive_nth b (sar a 2) (if (= id 11) 1 0)))
+                         -1))
+                      ;; Tagged arithmetic (native-surface clause 5), not new Lisp
+                      ;; builtins. Nonfixnums and nonbinary calls keep ordinary APPLY.
+                      ((= id -17)
+                       (if (and (= argc 2) (= (logand a 3) 1) (= (logand b 3) 1) (/= b 1))
+                           (let* ((x (sar a 2)) (y (sar b 2)))
+                             ;; Truncating quotient matches GNU Frem, including
+                             ;; negative dividends. Fixnums cannot overflow raw /.
+                             (+ (shl (- x (* (/ x y) y)) 2) 1))
+                         -1))
+                      ((= id -18)
+                       (if (and (= argc 2) (= (logand a 3) 1) (= (logand b 3) 1))
+                           (logand a b) -1))
+                      ;; nc3: the builtin arms of `fboundp' (`bf_fboundp_w') and
+                      ;; `nelisp--string-search-chars' on the operand words, with the
+                      ;; argument pointers `wf_arg_ptr' would read from a list
+                      ;; (`m5_fx_word_ptr'); no Lisp runs and nothing collects.  A
+                      ;; non-symbol `fboundp' operand (the error) declines to APPLY.
+                      ((= id -19)
+                       (if (or (= a 3) (= a 7)) 3
+                         (if (if (= (logand a 7) 6)
+                                 (if (> a 4096)
+                                     (or (= (logand (ptr-read-u64 (- a 6) 0) 63) 4)
+                                         (= (logand (ptr-read-u64 (- a 6) 0) 63) 16))
+                                   0)
+                               0)
+                             (let* ((tmp (alloc-bytes 32 8)))
+                               (if (= (nelisp_env_lookup_function (+ env 0) (+ env 64) a tmp) 0)
+                                   (if (= (bf_fboundp_cell_p tmp) 0) 3 7)
+                                 3))
+                           -1)))
+                      ((= id -20)
+                       (if (= argc 3)
+                           (let* ((r (m5_string_search_chars
+                                      (m5_fx_word_ptr a) (m5_fx_word_ptr b)
+                                      (m5_fx_word_ptr (heap-read-u64 (+ stk (* (+ (- sp argc) 2) 8)) 0)))))
+                             (if (= r -2) 7 (if (= r -1) 3 (wf_write_int_w 0 r))))
+                         -1))
+                      ;; callpath2: GNU data.c Fsymbol_function, XSYMBOL (sym)->u.s.function
+                      ;; (Bsymbol_function in byte code): an interned or uninterned symbol
+                      ;; object's cell as `bf_symbol_function_w' answers it (nil when unset,
+                      ;; a Subr object's legacy list), with no argument list and no name
+                      ;; dispatch.  nil and t have no function.  Any other operand (the
+                      ;; error, a symbol view) declines to APPLY.
+                      ((= id -21)
+                       (if (or (= a 3) (= a 7)) 3
+                         (if (if (= (logand a 7) 6)
+                                 (if (> a 4096)
+                                     (or (= (logand (ptr-read-u64 (- a 6) 0) 63) 4)
+                                         (= (logand (ptr-read-u64 (- a 6) 0) 63) 16))
+                                   0)
+                               0)
+                             (let* ((v (nelisp_env_lookup_function_w (+ env 0) (+ env 64) a 0)))
+                               (if (= v 2) 3
+                                 (if (= v 0) -1
+                                   (if (= (bf_fboundp_cell_p v) 0) 3 v))))
+                           -1)))
+                      (t -1)))
+               (if (= r -1) -3 (seq (ptr-write-u64 resw 0 r) 0))))))))
     ;; corecall (W2c): the VM's call of a primitive held by the call site's symbol, with the
     ;; SUBR struct in hand (GNU bytecode.c Bcall -> funcall_subr, eval.c:3254).  CACHE is the
     ;; site operand (the compiler's [SYMBOL nil nil nil nil] vector, or the symbol).  The

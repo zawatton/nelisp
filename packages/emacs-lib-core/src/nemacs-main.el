@@ -2777,6 +2777,19 @@ FACES limits the pass when the first visible viewport is being prepared."
   (require 'emacs-tui-event)
   (emacs-tui-event-publish-nelisp-terminal-bridges))
 
+(defun nemacs-main--setup-tty-colors ()
+  "Give the terminal the environment's TERM and its color output form."
+  ;; The image holds the bake's TERM; GNU reads the terminal's own.
+  (let ((term (and (fboundp 'emacs-callproc--lookup-core-environment)
+                   (emacs-callproc--lookup-core-environment "TERM"))))
+    (when term (setenv "TERM" term)))
+  ;; The face recalculation for a color terminal is left out: it cost
+  ;; 0.4 s at each start (docs/divergences/known-defects.md).
+  (when (fboundp 'tty-display-color-cells)
+    (let ((cells (tty-display-color-cells)))
+      (when (> cells 0)
+        (setq emacs-tui-backend-palette-colors (<= cells 256))))))
+
 (defun nemacs-main--startup (&optional batch-p)
   "Prepare the runtime and enter GNU startup once."
   (unless nemacs-initialized
@@ -2812,6 +2825,9 @@ FACES limits the pass when the first visible viewport is being prepared."
     (nemacs-init batch-p (nemacs-main--startup-arguments)
                  (nemacs-main-option :frontend))
     (nemacs-main--startup-trace 'I)
+    ;; After GNU startup, which sets the environment up afresh.
+    (when (and (not batch-p) (eq (nemacs-main-option :frontend) 'tty))
+      (nemacs-main--setup-tty-colors))
     ;; Face specs loaded by init or command-line loads were not present during
     ;; the preflight. Re-select only faces visible in the first viewport before
     ;; its paint; the full display-conditioned face pass can follow that paint.

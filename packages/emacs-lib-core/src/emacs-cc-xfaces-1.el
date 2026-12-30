@@ -97,7 +97,7 @@
 			 (1- (expt 16 (length s)))))
                     parts))))
        ((string-match
-	 "\\`rgbi:\\([-+0-9.eE]+\\)/\\([-+0-9.eE]+\\)/\\([-+0-9.eE]+\\)\\'"
+	 "\\`rgbi:\\([-+0-9.eE]*\\)/\\([-+0-9.eE]*\\)/\\([-+0-9.eE]*\\)\\'"
 	 spec)
 	(let* ((parts (list (match-string 1 spec)
                             (match-string 2 spec)
@@ -118,7 +118,8 @@
                       (while (and (< index length)
                                   (<= ?0 (aref string index) ?9))
 			(setq after (1+ after) index (1+ index))))
-                    (when (= (+ before after) 0) (setq valid nil))
+                    ;; strtod reads an empty component as 0.
+                    (when (and (> length 0) (= (+ before after) 0)) (setq valid nil))
                     (when (and valid (< index length)
                                (memq (aref string index) '(?e ?E)))
                       (setq index (1+ index))
