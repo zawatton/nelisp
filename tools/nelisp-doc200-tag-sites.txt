@@ -8,6 +8,7 @@
 # 2026-12-27, r190: 6 stale dropped, 134 added as pending.
 # r192-2: merge of r192 and main: 0 stale dropped, 4 added as pending.
 # r195: runtime library, value-word forms: 427 stale dropped, 4 added as pending.
+# r195: WebAssembly lane: 1 stale dropped, 9 added as pending.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--aot-direct-tag-predicate-form	tag-const-ref	0	walked	Read this ABI constant consumer and added tag-14/tag-15 constants to its exported or emitted string-tag set.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--aot-direct-tag-predicate-form	tag-const-ref	1	walked	Read this ABI constant consumer and added tag-14/tag-15 constants to its exported or emitted string-tag set.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--collect-strings	unresolved-numeric	0	n-a	This compares AOT compiler IR/grammar-op tag 5/6 (call/cell-make), not a Sexp tag.
@@ -25,7 +26,6 @@ lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--parse-value	unresolved-numeric	
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--parse-value	unresolved-numeric	1	n-a	This compares a source form or parameter-list arity of 5/6, not any tag namespace.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--parse-value	unresolved-numeric	2	n-a	This compares a source form or parameter-list arity of 5/6, not any tag namespace.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--preprocess-defun-sexp-builtin1-symbol	unresolved-numeric	0	n-a	This compares a source form or parameter-list arity of 5/6, not any tag namespace.
-lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--wasm-collect-handler-local-ids	unresolved-numeric	0	n-a	This compares AOT compiler IR/grammar-op tag 5/6 (call/cell-make), not a Sexp tag.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--wasm-emit-value	unresolved-numeric	0	n-a	This compares AOT compiler IR/grammar-op tag 5/6 (call/cell-make), not a Sexp tag.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--wasm-register-ir-imports	unresolved-numeric	0	n-a	This compares AOT compiler IR/grammar-op tag 5/6 (call/cell-make), not a Sexp tag.
 lisp/nelisp-artifact.el	nelisp-artifact--native-driver-c	unparsed-region	0	walked	Hand-inspected the generated native C driver and added tag-14/tag-15 layout-aware value output.
@@ -632,3 +632,12 @@ lisp/nelisp-runtime-library.el	nl_library_backing_matches	unresolved-numeric	0	p
 lisp/nelisp-runtime-library.el	nl_library_call_inner	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 lisp/nelisp-runtime-library.el	nl_library_replace_nl_fa_field_kind	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 lisp/nelisp-runtime-library.el	nl_library_save_signal	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-wasm-lisp-gc.el	nlw-gc-trace	tag-test-bound-sym	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-wasm-unit.el	nlw_op_record_payload_or_0	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-wasm-unit.el	nlw_op_sexp_name_eq	tag-test-bound-sym	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-wasm-unit.el	nlw_op_sexp_tag	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-wasm-unit.el	nlw_op_str_len	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-wasm-unit.el	nlw_op_symbol_eq	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-wasm-unit.el	nlw_op_symbol_eq	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-wasm-unit.el	nlw_op_symbol_object_p	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-wasm-unit.el	nlw_op_vectorlike_payload	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
