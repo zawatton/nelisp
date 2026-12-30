@@ -394,7 +394,7 @@
                           ;; The list accessor answers a view, so K is read as an Int.
                           (let* ((canonical (nl_pa_canonical env name))
                                  (kv (nl_apply_list_nth args 2))
-                                 (k (if (vw-is fixnum kv) (sar kv 2) (heap-read-u64 kv 8))))
+                                 (k (if (vw-is fixnum kv) (vw-fixnum-sar kv) (heap-read-u64 kv 8))))
                             (if (= canonical 0) 0
                               (let ((entry (if (= (sexp-name-eq op "variable-entry-slot") 1)
                                                (nelisp_mirror_lookup_entry env canonical)
@@ -405,7 +405,7 @@
                                   (cell (nl_apply_list_nth args 2)))
                               (if (= canonical 0) 0
                                 (let ((entry (nl_pa_local_entry env canonical))
-                                      (k (sar (nl_cons_car_word cell) 2)))
+                                      (k (vw-fixnum-sar (nl_cons_car_word cell))))
                                   (if (= entry 0) 0
                                     (seq (wf_dirty)
                                          (nl_ent_set entry k (nl_cons_cdr_word cell))

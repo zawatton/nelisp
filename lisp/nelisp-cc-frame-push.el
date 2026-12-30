@@ -119,7 +119,7 @@
       ;; required depth is re-read immediately before the capacity call.
       (extern-call nelisp_frame_stack_ensure_capacity
                    frames-ptr
-                   (+ (sar (nelisp_frame_push_depth_word frames-ptr) 2)
+                   (+ (vw-fixnum-sar (nelisp_frame_push_depth_word frames-ptr))
                       1)
                    scratch-slot))
     (defun nelisp_frame_push_install_now (frames-ptr frame-slot)
@@ -128,7 +128,7 @@
       ;; crossed allocator / record calls.
       (vector-slot-set
        (record-slot-ref-ptr frames-ptr 0)
-       (sar (nelisp_frame_push_depth_word frames-ptr) 2)
+       (vw-fixnum-sar (nelisp_frame_push_depth_word frames-ptr))
        frame-slot))
     (defun nelisp_frame_push_bump_now (frames-ptr int-slot)
       ;; Recompute depth+1 again after install; the depth bump must match the
@@ -136,7 +136,7 @@
       ;; Publish the known integer directly; INT-SLOT remains a compatible
       ;; unused argument for the legacy frame-push caller.
       (record-slot-set frames-ptr 1
-                       (vw-fixnum (+ (sar (nelisp_frame_push_depth_word frames-ptr) 2) 1))))
+                       (vw-fixnum (+ (vw-fixnum-sar (nelisp_frame_push_depth_word frames-ptr)) 1))))
     (defun nelisp_frame_push (frames-ptr scratch-vec-ptr)
      ;; frames-ptr:      *const Sexp pointing at Env::frames_record (=
      ;;                  Sexp::Record(`nelisp-lexframe-stack')).

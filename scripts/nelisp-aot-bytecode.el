@@ -525,7 +525,7 @@ autoload-do-load in the second.  Set once by `nelisp-aot-bytecode--objects'
              ((memq op '(83 84))
               (add `(let* ((a ,(x top))
                            (r (if (vw-is fixnum a)
-                                  (wf_bytecode_w_fix (,(if (= op 83) '- '+) (sar a 2) 1)) -1)))
+                                  (wf_bytecode_w_fix (,(if (= op 83) '- '+) (vw-fixnum-sar a) 1)) -1)))
                       (if (/= r -1) (setq ,(x top) r)
                         ,(nelisp-aot--slow sp 1 `(wf_bytecode_call_primitive env xb 1 ,op) failf)))
                    t))
@@ -550,7 +550,7 @@ autoload-do-load in the second.  Set once by `nelisp-aot-bytecode--objects'
              ((= op 71) (add (nelisp-aot--named sp 1 "length" failf) t))
              ((= op 56)
               ;; (nth N LIST): walk a proper prefix inline; anything else takes the named call.
-              (add `(let* ((n ,(x (- sp 2))) (r ,(x top)) (nn (sar n 2)) (ok (if (vw-is fixnum n) (if (>= nn 0) 1 0) 0)))
+              (add `(let* ((n ,(x (- sp 2))) (r ,(x top)) (nn (vw-fixnum-sar n)) (ok (if (vw-is fixnum n) (if (>= nn 0) 1 0) 0)))
                       (seq (while (if (= ok 1) (> nn 0) 0)
                              (if (= (wf_bytecode_w_consp r) 1)
                                  (seq (setq r (nl_cons_cdr_word r)) (setq nn (- nn 1)))
@@ -835,7 +835,7 @@ renumbered densely.  Block 0 and condition-case handler blocks are kept."
                       (let* ((tb (ptr-read-u64 (data-addr nl_aot_state) 96)))
                         (if (/= tb 0)
                             (let* ((ca (+ tb ,(* (+ nelisp-aot--k id) 8))))
-                              (ptr-write-u64 ca 0 (+ (ptr-read-u64 ca 0) 4)))
+                              (ptr-write-u64 ca 0 (+ (ptr-read-u64 ca 0) (vw-fixnum-delta 1))))
                           0))
                       ,nelisp-aot--gc-poll
                       (while (>= blk 0)
@@ -1487,11 +1487,11 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                                          0))))))
                                          (target (if (= skip 1) 0 (wf_cb_target env fw))))
                                     (if (if (= target 0) 1 (< (record-slot-count target) 4))
-                                        (seq (ptr-write-u64 lc 8 (+ (ptr-read-u64 lc 8) 4)) 2)
+                                        (seq (ptr-write-u64 lc 8 (+ (ptr-read-u64 lc 8) (vw-fixnum-delta 1))) 2)
                                       (let* ((rp (+ (nl_word_payload target) 16))
                                              (dw (ptr-read-u64 rp 0))
                                              (sw (ptr-read-u64 rp 24))
-                                             (depth (sar sw 2))
+                                             (depth (vw-fixnum-sar sw))
                                              (bad (if (vw-isnt fixnum dw) 1
                                                     (if (vw-isnt fixnum sw) 1
                                                       (if (< depth 0) 1
@@ -1500,15 +1500,15 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                                      (if (= (wf_aot_tagged (nl_word_payload target)) 0) 0
                                                        (if (/= (wf_aot_find target env) 0) 1 0)))))
                                         (if (= inst 1)
-                                            (seq (ptr-write-u64 lc 16 (+ (ptr-read-u64 lc 16) 4)) 2)
+                                            (seq (ptr-write-u64 lc 16 (+ (ptr-read-u64 lc 16) (vw-fixnum-delta 1))) 2)
                                           (if (= bad 1)
-                                              (seq (ptr-write-u64 lc 24 (+ (ptr-read-u64 lc 24) 4)) 2)
+                                              (seq (ptr-write-u64 lc 24 (+ (ptr-read-u64 lc 24) (vw-fixnum-delta 1))) 2)
                                             (let* ((mark (nl_root_mark env))
                                                    (cell (nl_root_frame env 4))
                                                    (fp (if (= cell 0) 0 (nl_root_frame env (+ depth 7)))))
                                               (if (if (= fp 0) 1 (/= fp (+ cell 64)))
                                                   (seq (nl_root_release env mark)
-                                                       (ptr-write-u64 lc 24 (+ (ptr-read-u64 lc 24) 4))
+                                                       (ptr-write-u64 lc 24 (+ (ptr-read-u64 lc 24) (vw-fixnum-delta 1)))
                                                        2)
                                                 (let* ((frame (nl_n4_push_words env fw (+ xb 8) argc))
                                                        (lean (wf_cb_lean_call target (- xb 24) argc env cell)))
@@ -1517,13 +1517,13 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                                              (ptr-write-u64 (ptr-read-u64 env 176) 0
                                                                             (- (ptr-read-u64 (ptr-read-u64 env 176) 0) 1)))
                                                            (nl_root_release env mark)
-                                                           (ptr-write-u64 lc 32 (+ (ptr-read-u64 lc 32) 4))
+                                                           (ptr-write-u64 lc 32 (+ (ptr-read-u64 lc 32) (vw-fixnum-delta 1)))
                                                            2)
                                                     (let* ((r (if (= (nl_n4_finish_w (if (= lean 0) (ptr-read-u64 xb 0) 0)
                                                                                      env 0 frame) 0)
                                                                   1 0)))
                                                       (seq (nl_root_release env mark)
-                                                           (ptr-write-u64 lc 0 (+ (ptr-read-u64 lc 0) 4))
+                                                           (ptr-write-u64 lc 0 (+ (ptr-read-u64 lc 0) (vw-fixnum-delta 1)))
                                                            r))))))))))))))
                             (defun wf_aot_nreverse (head)
                               ;; The VM fast loop's nreverse arm (stage 2a, raw 159) on a word: the
@@ -1603,11 +1603,11 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                   (if (if (vw-is vectorlike b) (= (logand (ptr-read-u64 (vw-addr vectorlike b) 0) 63) 22) 0)
                                       (let* ((fm (ptr-read-u64 (vw-addr vectorlike b) 8)))
                                         (if (vw-is vectorlike fm)
-                                            (let* ((fh (vw-addr vectorlike fm)) (fc (sar (ptr-read-u64 fh 48) 2)))
+                                            (let* ((fh (vw-addr vectorlike fm)) (fc (vw-fixnum-sar (ptr-read-u64 fh 48))))
                                               (if (if (>= (sar (ptr-read-u64 fh 0) 8) 15)
                                                       (if (if (= fc -102) 1 (= fc -103))
-                                                          (if (= (sar (ptr-read-u64 fh 56) 2) (ptr-read-u64 268436376 0))
-                                                              (= (sar (ptr-read-u64 fh 64) 2) fh)
+                                                          (if (= (vw-fixnum-sar (ptr-read-u64 fh 56)) (ptr-read-u64 268436376 0))
+                                                              (= (vw-fixnum-sar (ptr-read-u64 fh 64)) fh)
                                                             0)
                                                         0)
                                                     0)
@@ -1617,7 +1617,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                                     (if (if (vw-is vectorlike pairs) (vw-is vectorlike index) 0)
                                                         (let* ((pb (+ pairs (vw-off vectorlike 8))) (ib (+ index (vw-off vectorlike 8)))
                                                                (hash (logand (nl_ht_symbol_hash a) 1073741823))
-                                                               (i (sar (ptr-read-u64 ib (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- ib 8) 0) 8)))) 2))
+                                                               (i (vw-fixnum-sar (ptr-read-u64 ib (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- ib 8) 0) 8))))))
                                                                (nb 0) (entry 0) (bad 0))
                                                           (seq
                                                            (while (if (>= i 0) (if (= entry 0) (= bad 0) 0) 0)
@@ -1629,13 +1629,13 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                                                           (let* ((nw (ptr-read-u64 mb 112)))
                                                                             (if (vw-is vectorlike nw) (setq nb (+ nw (vw-off vectorlike 8))) (setq bad 1)))
                                                                         0)
-                                                                      (if (= bad 0) (setq i (sar (ptr-read-u64 nb (* 8 i)) 2)) 0))
+                                                                      (if (= bad 0) (setq i (vw-fixnum-sar (ptr-read-u64 nb (* 8 i)))) 0))
                                                                    (setq bad 1)))))
                                                            (if (= bad 1) -4
                                                              (if (= entry 0) -1
                                                                (let* ((word (ptr-read-u64 pb (+ (* 16 (- entry 1)) 8))))
                                                                  (if (vw-is fixnum word)
-                                                                     (let* ((off (sar word 2)))
+                                                                     (let* ((off (vw-fixnum-sar word)))
                                                                        (if (if (< off 0) 1 (>= off codelen)) -3 off))
                                                                    -3))))))
                                                       -4))
@@ -1675,7 +1675,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
            ;; Count one execution of profiled site I (words from lean region +64).
            (let* ((lc (ptr-read-u64 (data-addr nl_aot_state) 176)))
              (if (= lc 0) 0
-               (ptr-write-u64 lc (+ 64 (* i 8)) (+ (ptr-read-u64 lc (+ 64 (* i 8))) 4)))))))
+               (ptr-write-u64 lc (+ 64 (* i 8)) (+ (ptr-read-u64 lc (+ 64 (* i 8))) (vw-fixnum-delta 1))))))))
      ;; The generated call chain: `wf_aot_call' dispatches on the install id to the
      ;; per-id entry wrapper `wf_aot_ent_ID', which loads the (at most 5) argument
      ;; words from the VM argument memory (missing optionals are nil, word 3) and

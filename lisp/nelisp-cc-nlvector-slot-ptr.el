@@ -75,7 +75,7 @@
                     ((= class 0)
                      (heap-read-u64 (+ (heap-read-u64 sexp-ptr 8) (* idx 8)) 8))
                     (t (nl_vector_slot_word sexp-ptr idx)))))
-        (if (= (logand word 1) 0)
+        (if (vw-is heap word)
             ;; Semantic accessors accept the canonical vectorlike WORD.
             ;; Keep it intact instead of allocating a compatibility view.
             word

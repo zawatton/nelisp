@@ -125,7 +125,7 @@
     ;; write-through composes identically.
     ;; ===========================================================
 
-    (defun nelisp_reader_p_slot (base n) (+ base (* n 32)))
+    (defun nelisp_reader_p_slot (base n) (+ base (* n (vw-slot))))
 
     ;; The token and hash scratch slots remain physical Sexp views. Value
     ;; slots carry WORDs, identified explicitly for the mixed-pool GC walker.
@@ -1401,7 +1401,7 @@
           (let* ((key (nl_cons_car_word plist))
                  (rest (nl_cons_cdr_word plist)))
             (if (= (nl_val_tag rest) 7)
-                (if (if (= (logand key 1) 0)
+                (if (if (vw-is heap key)
                         (= (nelisp_reader_p_symbol_data_p key) 1) 0)
                     (nl_cons_car_word rest)
                   (nelisp_reader_p_hash_plist_find_data
@@ -1419,7 +1419,7 @@
           (let* ((key (nl_cons_car_word plist))
                  (rest (nl_cons_cdr_word plist)))
             (if (= (nl_val_tag rest) 7)
-                (if (if (= (logand key 1) 0)
+                (if (if (vw-is heap key)
                         (= (nelisp_reader_p_symbol_test_p key) 1) 0)
                     (nl_cons_car_word rest)
                   (nelisp_reader_p_hash_plist_find_test

@@ -22,7 +22,7 @@
       ;; A record whose type is the symbol `module-function' and whose
       ;; first slot is the module mark (`nelisp-module--mark'), so that
       ;; `record' with that type name alone makes no function, as in GNU.
-      (if (if (= (logand value 1) 1) 1 (< value 4096)) 0
+      (if (if (vw-is immediate value) 1 (< value 4096)) 0
         (if (/= (nl_val_tag value) 12) 0
           (let* ((type (nl_record_type_word value)))
             (if (/= (nl_val_tag type) 4) 0

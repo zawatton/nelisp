@@ -65,7 +65,7 @@
     ;; materialised view.
     (defun nl_sf_progn_next (cur _pad)
       (let ((tail (heap-read-u64 (nl_word_payload cur) 8)))
-        (if (= (logand tail 1) 1)
+        (if (vw-is immediate tail)
             (if (= tail (vw-nil)) 0 (extern-call nl_cons_cdr_ptr cur))
           (if (= (sexp-tag tail) 0) 0 tail))))
 
