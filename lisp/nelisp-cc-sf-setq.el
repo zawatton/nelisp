@@ -96,10 +96,10 @@
     ;; made before the evaluation would be held across a collection by
     ;; nothing but the native stack.
     (defun nl_sf_setq_evaled_w (w pair val-cdr env _pad _pad6)
-      (if (= w 0)
-          0
+      (if (= w (vw-exit))
+          (vw-exit)
         (if (if (vw-is cons pair)
-                (if (vw-is cons val-cdr) (= (ptr-read-u64 val-cdr (vw-off cons 8)) 3) 0)
+                (if (vw-is cons val-cdr) (= (ptr-read-u64 val-cdr (vw-off cons 8)) (vw-nil)) 0)
               0)
             ;; Read NAME after evaluation, as on the general path. No
             ;; transient symbol view or binding pointer crosses that call.
@@ -124,13 +124,13 @@
     (defun nl_sf_setq_w (args env _pad _pad1)
       (if (vw-is cons args)
           (let* ((tail (ptr-read-u64 args (vw-off cons 8))))
-            (if (if (vw-is cons tail) (= (ptr-read-u64 tail (vw-off cons 8)) 3) 0)
+            (if (if (vw-is cons tail) (= (ptr-read-u64 tail (vw-off cons 8)) (vw-nil)) 0)
                 (nl_sf_setq_evaled_w
                  (extern-call nelisp_eval_call_w (ptr-read-u64 (vw-addr cons tail) 0) env 0)
                  args tail env 0 0)
               (nl_sf_setq_pair_w (extern-call nl_cons_cdr_ptr args) args env 0)))
         (if (= (sexp-tag args) 0)
-          3
+          (vw-nil)
         (nl_sf_setq_pair_w (extern-call nl_cons_cdr_ptr args) args env 0))))
 
     ;; (rc, OUT) adapter.

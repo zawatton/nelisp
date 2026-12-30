@@ -466,33 +466,33 @@ autoload-do-load in the second.  Set once by `nelisp-aot-bytecode--objects'
                                 ,(nelisp-value-layout-constant :nil)))))))
              ((= op 58)
               (add `(let* ((w ,(x top)))
-                      (setq ,(x top) (if (vw-is cons w) 7
+                      (setq ,(x top) (if (vw-is cons w) (vw-t)
                                        (if (= (wf_bytecode_w_consp w) 1) (vw-t) (vw-nil)))))))
              ((= op 59)
               ;; stringp: the VM's own predicate on a view of the word.
               (add `(let* ((w ,(x top)))
                       (setq ,(x top)
-                            (if (if (vw-is fixnum w) 1 (if (vw-is cons w) 1 (vw-is nil w))) 3
-                              (if (vw-is t w) 3
+                            (if (if (vw-is fixnum w) 1 (if (vw-is cons w) 1 (vw-is nil w))) (vw-nil)
+                              (if (vw-is t w) (vw-nil)
                                 (if (= (wf_bytecode_predicate 59 (wf_bytecode_w_view w ,scr)) 1) (vw-t) (vw-nil))))))))
              ((= op 60)
               (add `(let* ((w ,(x top)))
-                      (setq ,(x top) (if (vw-is nil w) 7
-                                       (if (vw-is cons w) 7
-                                         (if (= (wf_bytecode_w_nilp w) 1) 7
+                      (setq ,(x top) (if (vw-is nil w) (vw-t)
+                                       (if (vw-is cons w) (vw-t)
+                                         (if (= (wf_bytecode_w_nilp w) 1) (vw-t)
                                            (if (= (wf_bytecode_w_consp w) 1) (vw-t) (vw-nil)))))))))
              ((= op 57)
               (add `(let* ((w ,(x top)))
                       (setq ,(x top)
-                            (if (if (vw-is nil w) 1 (vw-is t w)) 7
-                              (if (vw-is fixnum w) 3
+                            (if (if (vw-is nil w) 1 (vw-is t w)) (vw-t)
+                              (if (vw-is fixnum w) (vw-nil)
                                 (if (vw-is vectorlike w)
                                     ;; vectorlike word: kind 4/16 symbol, kind 19 positioned
                                     ;; symbol (as `wf_bytecode_predicate' answers), else not.
                                     (let* ((k (logand (ptr-read-u8 w (vw-off vectorlike 0)) 63)))
-                                      (if (if (= k 4) 1 (= k 16)) 7
-                                        (if (= k 19) (if (= (nl_positioned_flag 0) 1) (vw-t) (vw-nil)) 3)))
-                                  (if (vw-is cons w) 3
+                                      (if (if (= k 4) 1 (= k 16)) (vw-t)
+                                        (if (= k 19) (if (= (nl_positioned_flag 0) 1) (vw-t) (vw-nil)) (vw-nil))))
+                                  (if (vw-is cons w) (vw-nil)
                                     (if (vw-is view w)
                                         ;; a legacy box is its own view: no copy
                                         (if (= (wf_bytecode_predicate 57 w) 1) (vw-t) (vw-nil))
@@ -503,7 +503,7 @@ autoload-do-load in the second.  Set once by `nelisp-aot-bytecode--objects'
               (add `(setq ,(x (- sp 2)) (wf_bytecode_w_cons2 ,(x (- sp 2)) ,(x top)))))
              ((= op 61)
               (add `(let* ((a ,(x (- sp 2))) (b ,(x top)))
-                      (setq ,(x (- sp 2)) (if (= a b) 7 (if (= (wf_aot_eq a b) 1) (vw-t) (vw-nil)))))))
+                      (setq ,(x (- sp 2)) (if (= a b) (vw-t) (if (= (wf_aot_eq a b) 1) (vw-t) (vw-nil)))))))
              ((memq op '(75 158))
               (let ((k (if (= op 75) 1 2)))
                 (add `(let* ((r ,(if (= op 75)
@@ -571,7 +571,7 @@ autoload-do-load in the second.  Set once by `nelisp-aot-bytecode--objects'
                         ,(nelisp-aot--named sp 2 "memq" failf)))
                    t))
              ((or (<= 67 op 70) (= op 175))
-              (let* ((k (if (= op 175) arg (- op 66))) (form 3))
+              (let* ((k (if (= op 175) arg (- op 66))) (form (nelisp-value-layout-constant :nil)))
                 (dotimes (j k)
                   (setq form `(wf_bytecode_w_cons2 ,(x (- sp 1 j)) ,form)))
                 (add `(setq ,(x (- sp k)) ,form))))
@@ -625,7 +625,7 @@ autoload-do-load in the second.  Set once by `nelisp-aot-bytecode--objects'
                                 ,(let ((direct
                                         `(let* ((r (,(intern (format "wf_aot_%d" did)) env
                                                     ,@(append (mapcar (lambda (j) (x (+ fi 1 j))) (number-sequence 0 (1- n)))
-                                                              (make-list (- maxargs n) 3)))))
+                                                              (make-list (- maxargs n) '(vw-nil))))))
                                            (if (= r 0) ,failf (setq ,(x fi) r)))))
                                    ;; (macroexp--expand-all ATOM) is ATOM while the chain is the
                                    ;; original one (`wf_aot_leaf', target/ai/s11-design.md).
@@ -1064,7 +1064,7 @@ and macroexpand-all-environment is nil.  Anything else answers 0."
                       (let* ((cdm ,(funcall cd :mm)))
                         (if (= cdm 0) 0
                           (if (= (wf_aot_gd (ptr-read-u64 cdm ,(* 8 (plist-get l :mm-m1))) ,(funcall off :m1)) 1)
-                              (if (= (extern-call nl_gv_fast env (ptr-read-u64 cdm ,(* 8 (plist-get l :mm-env)))) 3)
+                              (if (= (extern-call nl_gv_fast env (ptr-read-u64 cdm ,(* 8 (plist-get l :mm-env)))) (vw-nil))
                                   1 0)
                             0)))
                     0))))))))))
@@ -1170,7 +1170,7 @@ live function cell of the head and the epoch-validated guards of
        `(defun wf_aot_mm (env form envarg)
           ;; 1 when (macroexp-macroexpand FORM ENVARG) may answer FORM: ENVARG is nil,
           ;; FORM is a cons whose head has a plain function cell and the guards hold.
-          (if (/= envarg 3) 0
+          (if (/= envarg (vw-nil)) 0
             (if (vw-isnt cons form) 0
               (if (= (wf_aot_plain_cell (ptr-read-u64 (vw-addr cons form) 0)) 0) 0
                 (wf_aot_plain_ok env)))))
@@ -1182,9 +1182,9 @@ live function cell of the head and the epoch-validated guards of
               (if (= (logand (ptr-read-u8 f (vw-off vectorlike 0)) 63) 4)
                   (let* ((r (wf_bytecode_w_get_fast f prop)))
                     (if (= r 0) 0
-                      (if (/= r 3) r
+                      (if (/= r (vw-nil)) r
                         (if (= (wf_aot_plain_cell f) 1)
-                            (if (= (wf_aot_plain_ok env) 1) 3 0)
+                            (if (= (wf_aot_plain_ok env) 1) (vw-nil) 0)
                           0))))
                 0)
             0))))))
@@ -1206,8 +1206,8 @@ See `wf_aot_swp' and `wf_aot_fb'."
    `(defun wf_aot_swp (env fw a)
       ,(nelisp-aot--leaf-guarded
         107
-        '(if (vw-is immediate a) 3
-           (if (vw-is cons a) 3
+        '(if (vw-is immediate a) (vw-nil)
+           (if (vw-is cons a) (vw-nil)
              (if (vw-is vectorlike a)
                  (if (= (logand (ptr-read-u8 a (vw-off vectorlike 0)) 63) 19) (vw-t) (vw-nil))
                0)))))
@@ -1217,7 +1217,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
       ,(nelisp-aot--leaf-guarded
         111
         '(if (vw-is immediate a)
-             (if (vw-is fixnum a) 0 3)
+             (if (vw-is fixnum a) 0 (vw-nil))
            (if (vw-is vectorlike a)
                (if (if (= (logand (ptr-read-u8 a (vw-off vectorlike 0)) 63) 4) 1 (= (logand (ptr-read-u8 a (vw-off vectorlike 0)) 63) 16))
                    (let* ((v (nelisp_env_lookup_function_w (+ env 0) (+ env 64) a 0)))
@@ -1237,7 +1237,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                    (ptr-write-u64 (data-addr nl_aot_state) 176 0)
                                    (let* ((table (wf_aot_vec env)))
                                      (if (= table 0) 0 (wf_aot_sync table 1)))
-                                   7))
+                                   (vw-t)))
                             (defun wf_aot_eq (a b)
                               ;; Mirrors the VM fast loop's `eq' arm (raw 61): `eq' on two words through
                               ;; the allocation-free word compare (no 32-byte view is allocated for a
@@ -1339,7 +1339,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                      (+ (ptr-read-u64 (data-addr nl_mxcache_epoch) 0) 1))
                                   0
                                 (let* ((n (- (/ (vector-len v) 2) %HL2%)) (i 0))
-                                  (if (if (/= (nl_vector_slot_word v (+ %L% (* 2 n))) 7) 1 (> n 16)) 0
+                                  (if (if (/= (nl_vector_slot_word v (+ %L% (* 2 n))) (vw-t)) 1 (> n 16)) 0
                                     (seq
                                      (ptr-write-u64 (data-addr nl_aot_state) 96 (+ (nl_word_payload v) 8))
                                      (ptr-write-u64 (data-addr nl_aot_state) 176 (+ (nl_word_payload v) (+ 8 (* 16 n))))
@@ -1519,8 +1519,8 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                                            (nl_root_release env mark)
                                                            (ptr-write-u64 lc 32 (+ (ptr-read-u64 lc 32) 4))
                                                            2)
-                                                    (let* ((r (if (= (nl_n4_finish_w (if (= lean 0) (ptr-read-u64 xb 0) 0)
-                                                                                     env 0 frame) 0)
+                                                    (let* ((r (if (= (nl_n4_finish_w (if (= lean 0) (ptr-read-u64 xb 0) (vw-exit))
+                                                                                     env 0 frame) (vw-exit))
                                                                   1 0)))
                                                       (seq (nl_root_release env mark)
                                                            (ptr-write-u64 lc 0 (+ (ptr-read-u64 lc 0) 4))
@@ -1529,9 +1529,9 @@ See `wf_aot_swp' and `wf_aot_fb'."
                               ;; The VM fast loop's nreverse arm (stage 2a, raw 159) on a word: the
                               ;; reversed head, or 0 (nothing written) for a dotted, circular, long or
                               ;; non-list operand.  No allocation, no scratch.
-                              (if (vw-is nil head) 3
+                              (if (vw-is nil head) (vw-nil)
                                 (if (vw-isnt cons head) 0
-                                  (let* ((p head) (prev 3) (nx 0) (n 0) (st 0))
+                                  (let* ((p head) (prev (vw-nil)) (nx 0) (n 0) (st 0))
                                     (seq
                                      (while (= st 0)
                                        (seq (setq nx (ptr-read-u64 (vw-addr cons p) 8))
@@ -1592,7 +1592,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                         (if (= word 0) (seq (setq cur (nl_cons_cdr_word cur)) (setq ref (- ref 1))) 0))))
                                    (if (= word -1) 0
                                      (if (/= word 0) word
-                                       (if (= (wf_bytecode_w_nilp cur) 1) 3 0)))))))
+                                       (if (= (wf_bytecode_w_nilp cur) 1) (vw-nil) 0)))))))
                             (defun wf_aot_switch_sym (a b codelen)
                               ;; Fast path of `wf_aot_switch' for the common shape: a symbol-object key
                               ;; and a direct eq/eql hash table whose identity index is current.  Same
@@ -1691,14 +1691,14 @@ See `wf_aot_swp' and `wf_aot_fb'."
                (let* ((id (nth 0 row)) (tm (aref (nth 3 row) 0)) (nargs (ash tm -8))
                       (rest-p (/= (logand tm 128) 0))
                       (call `(,(intern (format "wf_aot_%d" id)) env
-                              ,@(mapcar (lambda (j) `(if (< ,j argc) (ptr-read-u64 mem (* (+ first ,j) 8)) 3))
+                              ,@(mapcar (lambda (j) `(if (< ,j argc) (ptr-read-u64 mem (* (+ first ,j) 8)) (vw-nil)))
                                         (number-sequence 0 (1- nargs)))
                               ,@(and rest-p '(rl)))))
                  `(defun ,(intern (format "wf_aot_ent_%d" id)) (mem first argc env)
                     ,(if rest-p
                          ;; The rest list is consed from the last argument down; RL and I are native
                          ;; locals, which the collector scans conservatively on the main thread.
-                         `(let* ((rl 3) (i (- argc 1)))
+                         `(let* ((rl (vw-nil)) (i (- argc 1)))
                             (seq (while (>= i ,nargs)
                                    (seq (setq rl (wf_bytecode_w_cons2 (ptr-read-u64 mem (* (+ first i) 8)) rl))
                                         (setq i (- i 1))))

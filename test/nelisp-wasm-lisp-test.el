@@ -15,6 +15,14 @@
    (directory-file-name
     (file-name-directory (or load-file-name buffer-file-name)))))
 
+(defun nelisp-wasm-lisp-test--nan (text)
+  "Return TEXT without the sign of its NaNs where the CPU is not x86.
+The sign of a NaN made by an operation is the CPU's choice, in GNU Emacs
+and in WebAssembly: x86 sets it, ARM does not.  The goldens are from x86."
+  (if (string-match-p "\\`\\(?:x86_64\\|i[3-6]86\\)" system-configuration)
+      text
+    (replace-regexp-in-string "-\\(0\\.0e\\+NaN\\|nan\\)" "\\1" text)))
+
 (defun nelisp-wasm-lisp-test--check (name)
   (let* ((default-directory nelisp-wasm-lisp-test--root)
          (module (make-temp-file "nlw" nil ".wasm"))
@@ -24,7 +32,7 @@
         (should (equal (with-temp-buffer
                          (insert-file-contents
                           (format "test/wasm-lisp-%s.gnu" name))
-                         (buffer-string))
+                         (nelisp-wasm-lisp-test--nan (buffer-string)))
                        (with-temp-buffer
                          (let ((coding-system-for-read 'utf-8))
                            ;; The flag lets node run under `ulimit -v'.
@@ -34,7 +42,7 @@
                                   module (number-to-string count)
                                   (let ((host (format "test/wasm-lisp-%s.mjs" name)))
                                     (and (file-exists-p host) (list host)))))
-                         (buffer-string))))
+                         (nelisp-wasm-lisp-test--nan (buffer-string)))))
       (delete-file module))))
 
 (defmacro nelisp-wasm-lisp-test--deftest (name)

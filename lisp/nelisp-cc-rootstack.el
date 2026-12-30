@@ -143,7 +143,7 @@
             (if (or (/= (heap-read-u64 entry 0) env) (/= slots (+ env 4128))) 1
               (seq
                (ptr-write-u64 (data-addr nl_thread_registry) 0 (- count 1))
-               (ptr-write-u64 slots 0 3) (ptr-write-u64 slots 8 3) (ptr-write-u64 slots 16 3)
+               (ptr-write-u64 slots 0 (vw-nil)) (ptr-write-u64 slots 8 (vw-nil)) (ptr-write-u64 slots 16 (vw-nil))
                (ptr-write-u64 env 120 (+ env 4096)) (ptr-write-u64 env 168 0)
                (ptr-write-u64 entry 0 0) (ptr-write-u64 entry 8 0) 0))))))
     (defun nl_thread_registry_clear ()
@@ -189,7 +189,7 @@
            (ptr-write-u64 (data-addr nl_bt_snapshot) 0 0)
            (ptr-write-u64 268435472 0 1)
            (atomic-fetch-add 268435544 1)
-           0))
+           (vw-exit)))
     ;; The same with an explicit kind (1 signal, 2 throw): a throw, or a
     ;; frame that caught an exit and passes it on.
     (defun nl_exit_raise_w (kind tag val)
@@ -207,9 +207,9 @@
            0))
     ;; The exit's two values for its handler (handlerlist->val).
     (defun nl_exit_tag_w ()
-      (let ((w (heap-read-u64 (data-addr nl_exit_values) 0))) (if (= w 0) 3 w)))
+      (let ((w (heap-read-u64 (data-addr nl_exit_values) 0))) (if (= w 0) (vw-nil) w)))
     (defun nl_exit_val_w ()
-      (let ((w (heap-read-u64 (data-addr nl_exit_values) 8))) (if (= w 0) 3 w)))
+      (let ((w (heap-read-u64 (data-addr nl_exit_values) 8))) (if (= w 0) (vw-nil) w)))
     ;; GNU signal_or_quit's Fcons (error_symbol, data) (eval.c:1952): the
     ;; value a condition-case variable receives, built into OUT.
     (defun nl_exit_condition_into (out)
@@ -507,7 +507,7 @@
            (ptr-write-u64 top 16 0)
            (ptr-write-u64 top 24 0)
            (while (< i n)
-             (seq (ptr-write-u64 (+ top (+ 32 (* i 8))) 0 3)
+             (seq (ptr-write-u64 (+ top (+ 32 (* i 8))) 0 (vw-nil))
                   (setq i (+ i 1))))
            (if (= entry 0)
                (ptr-write-u64 (data-addr nl_rootstack_top) 0 next)
@@ -533,13 +533,13 @@
                ;; A nonempty frame already has one padded 32-byte block.
                ;; Initialize it at fixed offsets and loop only for the tail.
                (if (> n 0)
-                   (seq (ptr-write-u64 slot 0 3)
-                        (ptr-write-u64 slot 8 3)
-                        (ptr-write-u64 slot 16 3)
-                        (ptr-write-u64 slot 24 3)
+                   (seq (ptr-write-u64 slot 0 (vw-nil))
+                        (ptr-write-u64 slot 8 (vw-nil))
+                        (ptr-write-u64 slot 16 (vw-nil))
+                        (ptr-write-u64 slot 24 (vw-nil))
                         (setq slot (+ slot 32))
                         (while (< slot end)
-                          (seq (ptr-write-u64 slot 0 3)
+                          (seq (ptr-write-u64 slot 0 (vw-nil))
                                (setq slot (+ slot 8)))))
                  0)
                (ptr-write-u64 (data-addr nl_rootstack_top) 0 next)

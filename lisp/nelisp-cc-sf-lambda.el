@@ -27,9 +27,9 @@
         (seq (ptr-write-u64 obj 0 (+ 1024 23))
              (ptr-write-u64 obj 8 c)
              ;; The prepared FX record, its entry kind, and its epoch.
-             (ptr-write-u64 obj 16 3)
-             (ptr-write-u64 obj 24 3)
-             (ptr-write-u64 obj 32 3)
+             (ptr-write-u64 obj 16 (vw-nil))
+             (ptr-write-u64 obj 24 (vw-nil))
+             (ptr-write-u64 obj 32 (vw-nil))
              (vw-ref vectorlike obj))))
     ;; A Lisp primitive reports as a subr. It has the ordinary closure's
     ;; prepared-entry slots followed by its name.
@@ -37,9 +37,9 @@
       (let* ((obj (nl_alloc_vector 5)))
         (seq (ptr-write-u64 obj 0 (+ 1280 23))
              (ptr-write-u64 obj 8 c)
-             (ptr-write-u64 obj 16 3)
-             (ptr-write-u64 obj 24 3)
-             (ptr-write-u64 obj 32 3)
+             (ptr-write-u64 obj 16 (vw-nil))
+             (ptr-write-u64 obj 24 (vw-nil))
+             (ptr-write-u64 obj 32 (vw-nil))
              (ptr-write-u64 obj 40 name)
              (vw-ref vectorlike obj))))
     ;; The name WORD of a Lisp primitive (a WORD or a view), else 0.
@@ -80,11 +80,11 @@
         (nl_sf_lambda_with_sym_w (nl_sf_lambda_alloc_sym sym 0) tail sym roots)))
 
     (defun nl_sf_lambda_captured_w (captured args roots)
-      (if (= captured 0) 0
+      (if (= captured 0) (vw-exit)
         (seq
          (ptr-write-u64 roots 8 captured)
          ;; A nonempty lexical marker distinguishes (closure (t) ...).
-         (let* ((capture (if (= captured 3) (nelisp_cons_construct_w (vw-t) (vw-nil) 0) captured)))
+         (let* ((capture (if (= captured (vw-nil)) (nelisp_cons_construct_w (vw-t) (vw-nil) 0) captured)))
            (ptr-write-u64 roots 8 capture)
            (nl_sf_lambda_with_tail_w (nelisp_cons_construct_w capture args 0) roots)))))
 
@@ -95,7 +95,7 @@
             (let* ((head (nl_cons_car_word expr))
                    (tail (nl_cons_cdr_word expr)))
               (and (= (nl_val_tag head) 4) (= (sexp-name-eq head "quote") 1)
-                   (= (nl_val_tag tail) 7) (= (nl_cons_cdr_word tail) 3)))
+                   (= (nl_val_tag tail) 7) (= (nl_cons_cdr_word tail) (vw-nil))))
           (and (/= tag 4) (/= tag 16)))))
 
     (defun nl_sf_lambda_doc_slot_w (marker value)
@@ -120,23 +120,23 @@
                  (let* ((name (nl_cons_car_word form)))
                    (and (= (nl_val_tag name) 4) (= (sexp-name-eq name ":documentation") 1))))
             (let* ((operands (nl_cons_cdr_word form))
-                   (expr (if (= operands 3) 3 (nl_cons_car_word operands))))
+                   (expr (if (= operands (vw-nil)) (vw-nil) (nl_cons_car_word operands))))
               (cond
                ((= expr 0) (nl_abi_fail (bf_wrong_type_listp operands) 0))
-               ((and (= (nl_val_tag operands) 7) (= (nl_cons_cdr_word operands) 3)
+               ((and (= (nl_val_tag operands) 7) (= (nl_cons_cdr_word operands) (vw-nil))
                      (= (nl_sf_lambda_literal_doc_p expr) 1)) args)
                (t
                 (let* ((marker (nl_cons_car_word form))
                        (value (extern-call nelisp_eval_call_w expr env 0)))
-                  (if (= value 0) 0
+                  (if (= value (vw-exit)) (vw-exit)
                     (let* ((args (ptr-read-u64 roots 0))
                            (rest (nl_cons_cdr_word (nl_cons_cdr_word args)))
                            (doc (nl_sf_lambda_doc_slot_w marker value))
-                           (tail (if (= rest 3) (nelisp_cons_construct_w (vw-nil) (vw-nil) 0) rest))
+                           (tail (if (= rest (vw-nil)) (nelisp_cons_construct_w (vw-nil) (vw-nil) 0) rest))
                            ;; A nil value with no interactive form leaves no
                            ;; docstring slot, as `make-interpreted-closure' does.
                            (normalized (nelisp_cons_construct_w (nl_cons_car_word args)
-                                                                (if (and (= value 3) (= (nl_closure_iform_p rest) 0))
+                                                                (if (and (= value (vw-nil)) (= (nl_closure_iform_p rest) 0))
                                                                     tail
                                                                   (nelisp_cons_construct_w doc tail 0))
                                                                 0)))
@@ -152,12 +152,12 @@
               (seq
                (ptr-write-u64 roots 0 args)
                (let* ((args (nl_sf_lambda_documented_args_w args env roots))
-                      (word (if (= args 0) 0
+                      (word (if (= args (vw-exit)) (vw-exit)
                               (nl_sf_lambda_captured_w
                                (nl_env_capture_lexical_filtered_w env args 0 0) args roots))))
                  (nl_root_release env mark)
                  ;; The closure is a heap-kind-23 object around the cons.
-                 (if (= word 0) 0 (nl_cl_wrap word))))))
+                 (if (= word (vw-exit)) (vw-exit) (nl_cl_wrap word))))))
         (nl_abi_fail 1 0)))
 
     (defun nl_sf_lambda (args env out s1)

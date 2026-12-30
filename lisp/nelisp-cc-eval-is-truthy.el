@@ -25,7 +25,7 @@
     ;; input can also produce an owned Nil box, so inspect the WORD's tag.
     (defun nl_eval_is_truthy (form env)
       (let* ((word (extern-call nelisp_eval_call_w form env 0)))
-        (if (= word 0) -1 (if (= (nl_val_tag word) 0) 0 1)))))
+        (if (= word (vw-exit)) -1 (if (= (nl_val_tag word) 0) 0 1)))))
   "AOT truth predicate over the evaluator's WORD result.")
 
 (provide 'nelisp-cc-eval-is-truthy)

@@ -21,8 +21,9 @@ int main(void){const uint64_t words[]={0,2,3,1,7,8198};
                    (string-match-p "x86_64" system-configuration)
                    (executable-find "gcc")))
  (let* ((root (expand-file-name ".." (file-name-directory (locate-library "nelisp-lookup-status-test"))))
-        (form (nelisp-lookup-status-test--definition
-               (expand-file-name "scripts/nelisp-standalone-build.el" root) 'wf_cmpl_var_w))
+        (form (nelisp-value-layout-lower
+               (nelisp-lookup-status-test--definition
+                (expand-file-name "scripts/nelisp-standalone-build.el" root) 'wf_cmpl_var_w)))
         (dir (make-temp-file "lookup-consumer-" t)))
   (unwind-protect
    (dolist (broken '(nil t))

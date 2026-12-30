@@ -152,10 +152,10 @@
            ;; Doc 215: nil is the WORD 3; the cons constructor stores an
            ;; immediate WORD as it is, so no nil scratch box is needed.
            (seq
-             (extern-call nelisp_cons_construct 3 3 pair-root)
+             (extern-call nelisp_cons_construct (vw-nil) (vw-nil) pair-root)
              (cons-set-car pair-root key-string-root)
              (cons-set-cdr pair-root entry-root)
-             (extern-call nelisp_cons_construct 3 3 head-root)
+             (extern-call nelisp_cons_construct (vw-nil) (vw-nil) head-root)
              (cons-set-car head-root pair-root)
              (cons-set-cdr head-root old-head-root)
              (sexp-int-make count-root

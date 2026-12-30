@@ -48,7 +48,7 @@
     (defun nl_env_lookup_val_w (name_ptr env _pad)
       (let* ((outw (frame-alloc-or-heap 8 :word))
              (rc (nl_env_lookup_val_s name_ptr env outw)))
-        (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
+        (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) (vw-exit) (vw-decline)))))
     ;; 0 publishes a WORD, 1 is an exit, 2 is an unbound lookup.
     (defun nl_env_lookup_val_s (name_ptr env outw)
       ;; GNU eval_sub of a symbol: Fassq over the lexical environment, then the
@@ -80,7 +80,7 @@
                                                 (let* ((v (ptr-read-u64 pair (vw-off cons 8))))
                                                   (seq
                                                    (setq st 2)
-                                                   (setq cur 3)
+                                                   (setq cur (vw-nil))
                                                    (setq first
                                                          (if (vw-is immediate v) v
                                                            (if (vw-is cons v) v
@@ -91,7 +91,7 @@
                                                                            (ptr-read-u64 v (vw-off vectorlike 8)) -1)
                                                                      v))
                                                                -1))))))
-                                              (if (vw-is vectorlike key) 0 (seq (setq st 2) (setq cur 3)))))
+                                              (if (vw-is vectorlike key) 0 (seq (setq st 2) (setq cur (vw-nil))))))
                                         0))))
                                  ;; interp2: the newest frame ended properly with no
                                  ;; binding of NAME and is no scope boundary (slot 2 of a
@@ -99,7 +99,7 @@
                                  ;; general walk starts below it.
                                  (if (if (= st 1)
                                          (if (vw-is nil cur)
-                                             (if (>= hdr 768) (= (ptr-read-u64 frame (vw-off vectorlike 32)) 3) 1)
+                                             (if (>= hdr 768) (= (ptr-read-u64 frame (vw-off vectorlike 32)) (vw-nil)) 1)
                                            0)
                                        0)
                                      (setq skip 1)
@@ -170,7 +170,7 @@
         (setcar (nthcdr 3 result)
                 `(let* ((outw (frame-alloc-or-heap 8 :word))
                         (rc ,fallback))
-                   (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
+                   (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) (vw-exit) (vw-decline)))))
         (setcar (nthcdr 3 word) body)))
     source)
   "Doc 135 Stage 135.C AOT source for simple env-leaf ctx-accessors.

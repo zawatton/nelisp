@@ -394,7 +394,7 @@
       ;; `(sexp-tag ...) == 0' test exactly, for every value this slot
       ;; can actually hold.
       (if (> (record-slot-count frame-ptr) 2)
-          (if (= (nelisp_frame_slot_raw_word frame-ptr 2) 3) 0 1)
+          (if (= (nelisp_frame_slot_raw_word frame-ptr 2) (vw-nil)) 0 1)
         0))
 
     (defun nelisp_frame_local_names (frame)
@@ -735,7 +735,7 @@
       (let* ((names (nelisp_frame_local_names frame)))
         (if (= names 0) acc
           (nl_capture_local_names_w names acc roots
-            (if (= (nl_capture_local_names_w names acc roots 2) 1) 3 0)))))
+            (if (= (nl_capture_local_names_w names acc roots 2) 1) (vw-nil) 0)))))
 
     (defun nelisp_frame_scope_mark (frames-ptr)
       (let* ((depth (sar (nelisp_frame_slot_raw_word frames-ptr 1) 2)))
@@ -811,10 +811,10 @@
                                    (if (vw-is cons pair)
                                        (let* ((key (ptr-read-u64 (+ pair (vw-off cons 0)) 0)))
                                          (if (= key name)
-                                             (seq (setq hit pair) (setq cur 3))
+                                             (seq (setq hit pair) (setq cur (vw-nil)))
                                            (if (vw-is vectorlike key)
                                                0
-                                             (seq (setq hit -1) (setq cur 3)))))
+                                             (seq (setq hit -1) (setq cur (vw-nil))))))
                                      0))))
                             0)
                           (if (/= hit 0)
@@ -825,7 +825,7 @@
                                (setq i (- i 1))
                                ;; Slot 2 of a frame with one marks a scope boundary.
                                (if (>= hdr 768)
-                                   (if (/= (ptr-read-u64 (+ f (vw-off vectorlike 32)) 0) 3) (setq i -1) 0)
+                                   (if (/= (ptr-read-u64 (+ f (vw-off vectorlike 32)) 0) (vw-nil)) (setq i -1) 0)
                                  0))))))))))
                (if (> hit 0)
                    (let* ((v (ptr-read-u64 (vw-addr cons hit) 8)))
@@ -891,10 +891,10 @@
                                    (if (vw-is cons pair)
                                        (let* ((key (ptr-read-u64 (+ pair (vw-off cons 0)) 0)))
                                          (if (= key name)
-                                             (seq (setq hit pair) (setq cur 3))
+                                             (seq (setq hit pair) (setq cur (vw-nil)))
                                            (if (vw-is vectorlike key)
                                                0
-                                             (seq (setq hit -1) (setq cur 3)))))
+                                             (seq (setq hit -1) (setq cur (vw-nil))))))
                                      0))))
                             0)
                           (if (/= hit 0)
@@ -905,7 +905,7 @@
                                (setq i (- i 1))
                                ;; Slot 2 of a frame with one marks a scope boundary.
                                (if (>= hdr 768)
-                                   (if (/= (ptr-read-u64 (+ f (vw-off vectorlike 32)) 0) 3) (setq i -1) 0)
+                                   (if (/= (ptr-read-u64 (+ f (vw-off vectorlike 32)) 0) (vw-nil)) (setq i -1) 0)
                                  0))))))))))
                (if (> hit 0)
                    (let* ((v (ptr-read-u64 (vw-addr cons hit) 8)))
@@ -1138,19 +1138,19 @@
          (ptr-write-u64 root 0 roots)
          (nl_capture_root_set_word roots 2 filter)
          (nl_capture_root_set_word roots 3 backing)
-         (let* ((word (nl_capture_walk_frames_w backing i 3 filtered filter roots)))
+         (let* ((word (nl_capture_walk_frames_w backing i (vw-nil) filtered filter roots)))
            (nl_root_release env mark)
            word))))
     (defun nl_capture_descend_native_w (in-vec)
       (let* ((depth (nl_word_payload (nl_vector_slot_word in-vec 1))))
-        (if (= depth 0) 3
+        (if (= depth 0) (vw-nil)
           (let* ((stack (nl_vector_slot_word in-vec 0))
                  (roots (alloc-bytes (vw-slot) 8)))
             ;; The host bridge owns and roots IN-VEC for the whole native call.
             (nl_capture_root_set_word in-vec 2 roots)
             (vector-make 4 roots)
             (nl_capture_root_set_word roots 2 (nl_vector_slot_word in-vec 3))
-            (nl_capture_walk_frames_w (nl_record_slot_word stack 0) (- depth 1) 3
+            (nl_capture_walk_frames_w (nl_record_slot_word stack 0) (- depth 1) (vw-nil)
                                       (nl_word_payload (nl_vector_slot_word in-vec 4))
                                       (nl_vector_slot_word in-vec 3) roots)))))
     (defun nl_capture_descend_native (in-vec out)

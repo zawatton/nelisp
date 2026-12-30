@@ -181,7 +181,7 @@
                                            mirror-ptr frames-ptr
                                            (nl_vector_slot_word redirect 0) 0))))
                               (locals (nl_vector_slot_word redirect 1)) (found 0))
-                          (if (and (/= buffer 0) (/= buffer 2))
+                          (if (and (/= buffer (vw-exit)) (/= buffer (vw-decline)))
                               (while (and (= (sexp-tag locals) 7) (= found 0))
                                 (let* ((pair (nl_cons_car_word locals))
                                        (key (nl_cons_car_word pair)))
@@ -204,7 +204,7 @@
       (let ((entry (if (= known-entry 0)
                        (extern-call nelisp_mirror_lookup_entry mirror-ptr name-ptr)
                      known-entry)))
-        (if (= entry 0) 2
+        (if (= entry 0) (vw-decline)
           (let ((candidate (nelisp_env_alias_slot_candidate entry 0)))
           (if (and (= candidate 3)
                    (if (> (nl_ent_n entry) 5)
@@ -224,7 +224,7 @@
                     (if (= cell 0)
                         (let ((terminal (extern-call nelisp_mirror_lookup_entry
                                                      mirror-ptr canonical)))
-                          (if (= terminal 0) 2 (nl_ent_w terminal 0)))
+                          (if (= terminal 0) (vw-decline) (nl_ent_w terminal 0)))
                       (extern-call nl_cell_get_value_w cell 0)))
                 (nl_abi_miss status 0))))))))))
 

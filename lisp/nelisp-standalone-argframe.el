@@ -157,14 +157,15 @@ Reject every other occurrence of `args', including bindings and escapes.
 A call handing `args' whole to a helper of `nelisp-argframe-inline-helpers'
 is opened in place (with MODE, only the argv side; the list side keeps the
 call).  `(nl_argframe_list_only X)' keeps X on the list route: the argv side
-declines with 2 there, which its callers answer by running the list route on
+declines with the WORD decline there, which its callers answer by running
+the list route on
 the same evaluated words; it may only wrap work that no effect precedes."
   (cond
    ((or (eq form 'args) (and mode (eq form mode)))
     (signal 'nelisp-argframe-ineligible (list form)))
    ((atom form) form)
    ((and (eq (car form) 'nl_argframe_list_only) (consp (cdr form)) (null (cddr form)))
-    (if mode `(if (= ,mode 0) ,form 2) 2))
+    (if mode `(if (= ,mode 0) ,form (vw-decline)) '(vw-decline)))
    ((and (memq (car form) '(wf_arg_word wf_argval wf_arg_ptr))
          (eq (cadr form) 'args) (integerp (caddr form))
          (>= (caddr form) 0) (null (cdddr form)))
@@ -548,7 +549,7 @@ handler's.  Returns (TYPE . EXPR), TYPE `cur' (EXPR an index) or `val'."
     (when (nelisp-argframe--calls-p 'args (list (cdr form))) (nelisp-argframe--lw-ineligible form))
     (cons 'val form))
    ((and (eq (car form) 'nl_argframe_list_only) (consp (cdr form)) (null (cddr form)))
-    (cons 'val 2))
+    (cons 'val '(vw-decline)))
    ((memq (car form) '(seq progn))
     (let ((r (nelisp-argframe--lw-seq (cdr form) cenv tail)))
       (cons (car r) (cons (car form) (cdr r)))))

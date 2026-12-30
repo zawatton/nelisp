@@ -54,7 +54,7 @@
              (na (- ea sa)) (nb (- eb sb)) (i 0) (r 0) (ca 0) (cb 0)
              (upcase-table (if (> context 1) (nl_cons_car_word context) 0))
              (unibyte-buffer (if (> context 1)
-                                 (if (= (nl_cons_cdr_word context) 3) 1 0) 0)))
+                                 (if (= (nl_cons_cdr_word context) (vw-nil)) 1 0) 0)))
         (seq
          (while (and (= r 0) (and (< i na) (< i nb)))
            (seq
@@ -78,7 +78,7 @@
          (if (/= r 0) r
            (if (< na nb) (- 0 (+ i 1)) (if (> na nb) (+ i 1) 0))))))
     (defun m5_fx_string_arg (args argw argc i)
-      (if (>= i argc) 3
+      (if (>= i argc) (vw-nil)
         (if (/= argw 0) (heap-read-u64 argw (* i 8))
           (let* ((p args) (k 0))
             (seq (while (< k i) (setq p (nl_cons_cdr_word p)) (setq k (+ k 1)))
@@ -112,7 +112,7 @@
             (let* ((la (m5_length a)) (lb (m5_length b))
                    (sa 0) (ea la) (sb 0) (eb lb)
                    (fold (if (or (= mode 3) (= mode 4))
-                             (m5_fx_string_arg args argw argc (if (= mode 3) 6 2)) 3)))
+                             (m5_fx_string_arg args argw argc (if (= mode 3) 6 2)) (vw-nil))))
               (seq
                (if (= mode 3)
                    (seq
@@ -120,20 +120,20 @@
                     (setq ea (m5_fx_string_bound (m5_fx_string_arg args argw argc 2) la 1))
                     (setq sb (m5_fx_string_bound (m5_fx_string_arg args argw argc 4) lb 0))
                     (setq eb (m5_fx_string_bound (m5_fx_string_arg args argw argc 5) lb 1))) 0)
-               (if (or (< sa 0) (or (< sb 0) (or (< ea sa) (or (< eb sb) (or (> ea la) (> eb lb)))))) 2
+               (if (or (< sa 0) (or (< sb 0) (or (< ea sa) (or (< eb sb) (or (> ea la) (> eb lb)))))) (vw-decline)
                  ;; Case folding belongs to the current Lisp case table,
                  ;; including user changes to ASCII mappings.
-                 (if (/= (nl_val_tag fold) 0) 2
+                 (if (/= (nl_val_tag fold) 0) (vw-decline)
                    (if (= mode 2) (if (= (m5_streq a b) 1) (vw-t) (vw-nil))
-                     (if (and (= mode 4) (> la lb)) 3
+                     (if (and (= mode 4) (> la lb)) (vw-nil)
                        (let* ((r (if (= mode 0) (m5_string_order_words a b)
                                    (if (= mode 1) (m5_string_order_words b a)
                                      (m5_string_compare_range a sa ea b sb
                                                               (if (= mode 4) la eb) 1)))))
-                         (if (= mode 3) (if (= r 0) 7 (vw-fixnum-shl r))
+                         (if (= mode 3) (if (= r 0) (vw-t) (vw-fixnum-shl r))
                            (if (= mode 4) (if (= r 0) (vw-t) (vw-nil))
                              (if (< r 0) (vw-t) (vw-nil)))))))))))
-          2))))
+          (vw-decline)))))
   "WORD-only compiler lowering for canonical string comparison definitions.")
 
 (provide 'nelisp-cc-string-compare)

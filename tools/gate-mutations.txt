@@ -1302,8 +1302,8 @@ emacs-compat|lisp/nelisp-cc-alloc-dealloc.el|/^(provide 'nelisp-cc-alloc-dealloc
 # `code_ceiling' and a second row targets `payload_ceiling'.  Each is lethal
 # whenever its budget sits within 2% below its pinned baseline (the normal
 # case: the baseline is the last measurement).
-binary-size-ratchet|Makefile|s#code_ceiling=\$\$(( code_base + code_base \* slack / 100 ))#code_ceiling=\$\$(( code_base - code_base \* slack / 100 ))#|the code (.text) ceiling arithmetic subtracts the slack instead of adding it, deflating the code ceiling below the pinned baseline
-binary-size-ratchet|Makefile|s#payload_ceiling=\$\$(( payload_base + payload_base \* slack / 100 ))#payload_ceiling=\$\$(( payload_base - payload_base \* slack / 100 ))#|the payload ceiling arithmetic subtracts the slack instead of adding it, deflating the payload ceiling below the pinned baseline
+binary-size-ratchet|Makefile|s#code_ceiling=\$\$(( code_base + code_base \* slack / 100 ))#code_ceiling=\$\$(( code_base \* slack / 100 ))#|the code (.text) ceiling arithmetic drops the baseline and keeps only the slack, deflating the code ceiling below the pinned baseline
+binary-size-ratchet|Makefile|s#payload_ceiling=\$\$(( payload_base + payload_base \* slack / 100 ))#payload_ceiling=\$\$(( payload_base \* slack / 100 ))#|the payload ceiling arithmetic drops the baseline and keeps only the slack, deflating the payload ceiling below the pinned baseline
 
 # standalone-reader-bignum-smoke: added this session (Doc 190 Phase C,
 # feat/bignum-bitwise): `ash`/`logand`/`logior`/`logxor`/`lognot` accept a

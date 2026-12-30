@@ -217,7 +217,7 @@
     (defun nl_json_write_symbol_name (j key)
       (let* ((name (nl_symbol_name_fast key)))
         (if (/= name 0) name
-          (if (or (= key 3) (= key 7)) (bf_str_or_name_w (wf_word_view key) 0)
+          (if (or (= key (vw-nil)) (= key (vw-t))) (bf_str_or_name_w (wf_word_view key) 0)
             (let* ((out (alloc-bytes (vw-slot) 8)))
               (if (= (nl_symbol_name_value (ptr-read-u64 j 40) (wf_word_view key) out) 1)
                   (nl_symbol_name_result out)
@@ -279,7 +279,7 @@
     (defun nl_json_write_seen (table key)
       (let* ((hash (nl_ht_hash key 2)))
         (if (< (nl_ht_find_index table key hash 2) 0)
-            (seq (nl_ht_hash_put table key 7 hash) 0)
+            (seq (nl_ht_hash_put table key (vw-t) hash) 0)
           1)))
     (defun nl_json_write_object_list (j object)
       (if (= (nl_json_write_enter j) 0) 0
@@ -310,7 +310,7 @@
                           (setq key (nl_word_payload key)) 0)
                     0)
                   (if (= (ptr-read-u64 j 16) 0)
-                      (if (or (= key 3) (= key 7) (= (nl_val_tag key) 4) (= (nl_val_tag key) 16))
+                      (if (or (= key (vw-nil)) (= key (vw-t)) (= (nl_val_tag key) 4) (= (nl_val_tag key) 16))
                           (seq
                            (if (< count 16)
                                (seq
@@ -322,7 +322,7 @@
                                          (setq count (+ count 1))) 0))
                              (let* ((table (ptr-read-u64 root 0)))
                                (seq
-                                (if (= table 3)
+                                (if (= table (vw-nil))
                                     (seq
                                      (setq table (nl_ht_make_w 0))
                                      (ptr-write-u64 root 0 table)
@@ -351,7 +351,7 @@
                          (if (= (nl_json_write_eq tail slow) 1)
                              (nl_json_write_error j 7 tail) 0)))
                     0))))
-             (if (and (= (ptr-read-u64 j 16) 0) (/= tail 3))
+             (if (and (= (ptr-read-u64 j 16) 0) (/= tail (vw-nil)))
                  (nl_json_write_error j 6 object) 0)
              (nl_root_release env mark)
              (nl_json_write_end j 125))))))
@@ -793,23 +793,23 @@
     (defun nl_json_insert_bytes_w (args _env)
       (let* ((buffer (nl_gb_record (wf_arg_word args 0)))
              (packet (wf_arg_word args 1)))
-        (if (or (= buffer 0) (/= (nl_val_tag packet) 7)) 3
+        (if (or (= buffer 0) (/= (nl_val_tag packet) 7)) (vw-nil)
           (let* ((r (vw-addr vectorlike buffer)) (body (nl_cons_car_word packet))
                  (chars (nl_cons_cdr_word packet)))
             (if (or (/= (nl_val_tag body) 10) (vw-isnt fixnum chars)
-                    (= (nl_gb_ok r) 0) (/= (ptr-read-u64 r 104) 3)) 3
+                    (= (nl_gb_ok r) 0) (/= (ptr-read-u64 r 104) (vw-nil))) (vw-nil)
               (let* ((bytes (nl_word_payload body)) (size (ptr-read-u64 bytes 16))
                      (unicode (sar chars 2))
-                     (uni (if (= (ptr-read-u64 r 32) 3) 0 1))
+                     (uni (if (= (ptr-read-u64 r 32) (vw-nil)) 0 1))
                      (n (if (= uni 1) size unicode)))
-                (if (or (<= unicode 0) (> unicode size) (= (nl_gb_grow r size) 0)) 3
+                (if (or (<= unicode 0) (> unicode size) (= (nl_gb_grow r size) 0)) (vw-nil)
                   (let* ((h (nl_gb_ok r)) (d (ptr-read-u64 h 24))
                          (at (sar (ptr-read-u64 r 112) 2))
                          (gb (sar (ptr-read-u64 r 144) 2)))
                     (seq
                      (nl_gb_mcopy (ptr-read-u64 bytes 8) (+ d gb) size)
                      (wf_dirty_escape)
-                     (if (and (= uni 0) (< n size)) (ptr-write-u64 r 136 7) 0)
+                     (if (and (= uni 0) (< n size)) (ptr-write-u64 r 136 (vw-t)) 0)
                      (nl_gb_cache_ins r at n size)
                      (ptr-write-u64 r 112 (+ (ptr-read-u64 r 112) (shl n 2)))
                      (ptr-write-u64 r 120 (+ (ptr-read-u64 r 120) (shl n 2)))
@@ -825,7 +825,7 @@
              (mark (nl_root_mark env))
              (roots (nl_root_frame env 4))
              (slot (if (= roots 0) 0 (nl_root_reserve_checked env))))
-        (if (= slot 0) (seq (nl_root_release env mark) 3)
+        (if (= slot 0) (seq (nl_root_release env mark) (vw-nil))
           (let* ((j (frame-alloc-or-heap 88)))
             (seq
              (ptr-write-u64 roots 0 object)

@@ -76,7 +76,7 @@
     ;; (THEN ELSE...) cons, so no materialised view lives across eval.
     (defun nl_sf_if_branch_w (truthy cdr env _pad)
       (if (= truthy -1)
-          0
+          (vw-exit)
         (if (= truthy 0)
             (nl_sf_progn_w (extern-call nl_cons_cdr_word cdr) env 0 0)
           (nl_sf_if_then_w (extern-call nl_cons_car_word cdr) env 0 0))))

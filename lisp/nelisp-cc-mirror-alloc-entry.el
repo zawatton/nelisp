@@ -81,8 +81,8 @@
        (if (= b 0) 0
          (seq
           (ptr-write-u64 b 0 8196)
-          (ptr-write-u64 b 8 3) (ptr-write-u64 b 16 3)
-          (ptr-write-u64 b 24 3) (ptr-write-u64 b 32 3)
+          (ptr-write-u64 b 8 (vw-nil)) (ptr-write-u64 b 16 (vw-nil))
+          (ptr-write-u64 b 24 (vw-nil)) (ptr-write-u64 b 32 (vw-nil))
           (extern-call nl_val_clone_into value-ptr (+ b 16))
           (extern-call nl_val_clone_into function-ptr (+ b 24))
           (extern-call nl_val_clone_into plist-ptr (+ b 32))

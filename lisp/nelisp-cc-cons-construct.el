@@ -56,7 +56,7 @@
                ;; A legacy view is cloned into a fresh box, an allocation: seed the cell
                ;; with Nil first, as nl_alloc_consbox did, so it is a live-looking cons
                ;; whatever happens before both words are stored.
-               (seq (ptr-write-u64 box 0 3) (ptr-write-u64 box 8 3)
+               (seq (ptr-write-u64 box 0 (vw-nil)) (ptr-write-u64 box 8 (vw-nil))
                     (extern-call nl_consbox_set_car box arg0)
                     (extern-call nl_consbox_set_cdr box arg1)))
              (vw-ref cons box)))))

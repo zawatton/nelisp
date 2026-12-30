@@ -271,7 +271,6 @@ fuzz-disagreement/dir-locals-set-class-variables	known-defect	bench/census/diver
 fuzz-disagreement/dir-locals-set-directory-class	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/directory-empty-p	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/directory-files-recursively	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/directory-name-p	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/disable-theme	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/discard-input	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/display--line-is-continued-p	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline

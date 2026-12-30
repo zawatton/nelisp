@@ -61,7 +61,7 @@ These numbers do not change when a WORD class changes.")
 (defvar nelisp-value-layout-profile
   (let ((switch (getenv "NELISP_VALUE_LAYOUT_SCRATCH")))
     (cond ((or (null switch) (equal switch "")) 'v1)
-          ((member switch '("swap" "swap-sv" "swap-wide" "doc252")) (intern switch))
+          ((member switch '("swap" "swap-sv" "swap-nt" "status" "swap-wide" "doc252")) (intern switch))
           (t (error "Unknown NELISP_VALUE_LAYOUT_SCRATCH: %s" switch))))
   "Build-time selection, default v1.  doc252 is for isolated generators only;
 swap and swap-wide build a complete runtime for measurements.

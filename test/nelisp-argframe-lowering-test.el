@@ -84,9 +84,10 @@ table, no fresh lists), whatever a loaded build script set."
     (should-error (nelisp-argframe-lower '(h2 args) 'argv 'argc)
                   :type 'nelisp-argframe-ineligible)
     ;; The list-only marker: the argv side declines with 2.
-    (should (equal (nelisp-argframe-lower '(nl_argframe_list_only (h2 args)) 'argv 'argc) 2))
+    (should (equal (nelisp-argframe-lower '(nl_argframe_list_only (h2 args)) 'argv 'argc)
+                   '(vw-decline)))
     (should (equal (nelisp-argframe-lower '(nl_argframe_list_only (h2 args)) 'argv 'argc 'mode)
-                   '(if (= mode 0) (nl_argframe_list_only (h2 args)) 2))))))
+                   '(if (= mode 0) (nl_argframe_list_only (h2 args)) (vw-decline)))))))
 
 (ert-deftest nelisp-argframe-walks-argument-list-cursors ()
   ;; wordroute: a walk over the argument list (GNU's loop over args[]) runs on

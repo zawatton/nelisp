@@ -137,7 +137,7 @@
           (seq (ptr-write-u64 268435472 0 0)
                (ptr-write-u64 (data-addr nl_bt_snapshot) 0 0)
                (nl_sf_cc_body_w s1 env 0 0))
-        0))
+        (vw-exit)))
 
     ;; No :success clause: read the protected value's WORD from its rooted
     ;; holder. Matching may allocate views; the original header stays traced.
@@ -154,13 +154,13 @@
     (defun nl_sf_cc_after_eval_w (w clauses-ptr var-ptr env)
       ;; The success test does not run Lisp or collect. Ordinary returns
       ;; need no scratch slot or extra root.
-      (if (/= w 0)
+      (if (/= w (vw-exit))
           (if (= (extern-call nl_cc_has_success_p clauses-ptr 0) 1)
               (nl_sf_cc_keep_success_w w clauses-ptr var-ptr env)
             w)
         (if (= (heap-read-u64 268435472 0) 1)
             (nl_sf_cc_error_w (nl_sf_cc_box 0 0) clauses-ptr var-ptr env)
-          0)))
+          (vw-exit))))
 
     (defun nl_sf_cc_keep_success_w (w clauses-ptr var-ptr env)
       (let* ((mark (nl_root_mark env)) (pv (nl_root_word env)))

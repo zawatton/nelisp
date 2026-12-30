@@ -792,7 +792,8 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
   (cl-loop for i from 0 below width sum (ash (aref bytes (+ offset i)) (* 8 i))))
 (defun nelisp-library-runtime--image-trailer-offset (image digest &optional version)
   "Find the verified digest trailer of IMAGE.
-VERSION is the trailer version, 6 for the Linux mapped image (default) and 4 else."
+VERSION is the trailer version: 6 for the Linux mapped image, the default,
+and 4 for the others."
   (let ((start 0) match trailers)
     (while (setq match (string-search digest image start))
       (when (and (>= match 16)

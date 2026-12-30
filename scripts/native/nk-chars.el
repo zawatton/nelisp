@@ -9,7 +9,7 @@
   `(let* ((tables (nl_vector_slot_word context ,nelisp-nk-table-owner-buffers-slot))
                  (buffer (nk_chars_context_value
                           (nl_vector_slot_word context ,nelisp-nk-table-owner-current-slot) env))
-                 (entry (if (= tables 3) 0 (nl_ht_find_in tables buffer))))
+                 (entry (if (= tables (vw-nil)) 0 (nl_ht_find_in tables buffer))))
             (if (> entry 0) (nl_ht_entry_value tables entry)
               (nl_vector_slot_word context ,nelisp-nk-table-owner-default-slot))))
 
@@ -161,10 +161,10 @@ The source is the generated GNU table, never a second Unicode database."
          (while (and (= hit 0) (= (nl_val_tag rest) 7))
            (let* ((pair (nl_cons_car_word rest))
                   (a (nl_cons_car_word pair)) (b (nl_cons_cdr_word pair))
-                  (al (if (= a 3) 1 (nk_chars_category_member left (nl_word_payload a))))
-                  (br (if (= b 3) 1 (nk_chars_category_member right (nl_word_payload b))))
-                  (bl (if (= b 3) 0 (nk_chars_category_member left (nl_word_payload b))))
-                  (ar (if (= a 3) 0 (nk_chars_category_member right (nl_word_payload a)))))
+                  (al (if (= a (vw-nil)) 1 (nk_chars_category_member left (nl_word_payload a))))
+                  (br (if (= b (vw-nil)) 1 (nk_chars_category_member right (nl_word_payload b))))
+                  (bl (if (= b (vw-nil)) 0 (nk_chars_category_member left (nl_word_payload b))))
+                  (ar (if (= a (vw-nil)) 0 (nk_chars_category_member right (nl_word_payload a)))))
              (seq
               (if (or (< al 0) (< br 0) (< bl 0) (< ar 0)) (setq hit -2)
                 (if (and (= al 1) (= br 1) (= bl 0) (= ar 0)) (setq hit 1) 0))
@@ -191,7 +191,7 @@ The source is the generated GNU table, never a second Unicode database."
     (defun nk_chars_context_value (value env)
       (if (or (= (nl_val_tag value) 4) (= (nl_val_tag value) 16))
           (let* ((result (nl_sym_find_value_w env value 0)))
-            (if (= result 2) 0 result)) value))
+            (if (= result (vw-decline)) 0 result)) value))
     ;; NK: nk_chars_buffer_table -- Resolve a buffer's live table owner.
     ;; ARGS: context=table or [default table-map current-buffer-symbol]; env.
     ;; RETURNS: table WORD, 0 unsupported. EFFECTS: no GC; shared
@@ -217,8 +217,8 @@ The source is the generated GNU table, never a second Unicode database."
              (combining (nk_chars_context_value combining env))
              (separating (nk_chars_context_value separating env))
              (runs (if (= (nl_val_tag scripts) 8) (= (nl_vector_length scripts) 2) 0))
-             (starts (if (= runs 1) (nl_vector_slot_word scripts 0) 3))
-             (values (if (= runs 1) (nl_vector_slot_word scripts 1) 3))
+             (starts (if (= runs 1) (nl_vector_slot_word scripts 0) (vw-nil)))
+             (values (if (= runs 1) (nl_vector_slot_word scripts 1) (vw-nil)))
              (ls (if (= runs 1) (if (> left 1114111) 1
                                      (nl_imm_int (shr (nk_chars_interval_value starts values left) 4)))
                    (nk_chars_table_ref scripts left env)))
@@ -240,7 +240,7 @@ The source is the generated GNU table, never a second Unicode database."
     ;; EFFECTS: reads only; no allocation/GC. COST: bounded table depth.
     ;; GNU: regex-emacs.c TRANSLATE. REF: rxn-fold. ABI: nk-v1.
     (defun nk_chars_fold (table c env)
-      (if (= table 3) c
+      (if (= table (vw-nil)) c
         (let* ((value (nk_chars_table_ref table c env)))
           (if (= value 0) -2
             (if (= (nl_val_tag value) 2) (nl_word_payload value) c)))))
@@ -251,7 +251,7 @@ The source is the generated GNU table, never a second Unicode database."
     ;; ABI: nk-v1; exact extraction of the string casing accessor.
     (defun nk_chars_extra_slot_native (tb n)
       (let* ((box (nl_word_payload tb)))
-        (if (>= (+ n 1) (heap-read-u64 box 72)) 3
+        (if (>= (+ n 1) (heap-read-u64 box 72)) (vw-nil)
           (ptr-read-u64 (+ (heap-read-u64 box 56) (* (+ n 1) 32)) 0))))
     ;; NK: nk_chars_range_index -- Find an inclusive raw interval.
     ;; ARGS: data=raw address; count=rows; stride=bytes per row; c=raw char.
@@ -286,14 +286,14 @@ The source is the generated GNU table, never a second Unicode database."
     ;; ABI: nk-v1; shared by string casing and character classification.
     (defun nk_chars_case_table (table mode)
       (if (= (nl_val_tag table) 9)
-          (if (= (nl_val_tag (nk_chars_extra_slot_native table 1)) 0) 3
+          (if (= (nl_val_tag (nk_chars_extra_slot_native table 1)) 0) (vw-nil)
             (if (= mode 0) table (nk_chars_extra_slot_native table (- mode 1))))
         (if (= (bf_nemacs_char_table_owned_vector_p table) 1)
             (let* ((extra (nl_vector_slot_word table 6)))
               (if (and (= (nl_val_tag extra) 8) (> (vector-len extra) 1)
                        (/= (nl_val_tag (nl_vector_slot_word extra 1)) 0))
                   (if (= mode 0) table (nl_vector_slot_word extra (- mode 1)))
-                3)) 3)))
+                (vw-nil))) 3)))
     ;; NK: nk_chars_posix -- GNU wide character classes with explicit owners.
     ;; ARGS: raw c/mask/fold; syntax/canonical/case-owner WORDs; env.
     ;; RETURNS: 0/1, -2 unsupported. PRE: c>=128. No allocation/GC.
@@ -304,7 +304,7 @@ The source is the generated GNU table, never a second Unicode database."
                         (nk_chars_case_table (nk_chars_buffer_table case-owner env) 2)
                       canon)))
       (if (>= c 4194176) 0
-        (let* ((ch (if (or (= fold 0) (= canon 3)) c (nk_chars_fold canon c env)))
+        (let* ((ch (if (or (= fold 0) (= canon (vw-nil))) c (nk_chars_fold canon c env)))
                (hit (if (and (/= (logand mask 128) 0) (>= ch 128) (< ch 4194176)) 1 0))
                (status (if (< ch 0) -2 0)))
           (seq
@@ -321,7 +321,7 @@ The source is the generated GNU table, never a second Unicode database."
                (let* ((owner (nk_chars_buffer_table case-owner env))
                       (down (nk_chars_case_table owner 0))
                       (up (nk_chars_case_table owner 1)))
-                 (if (or (= down 3) (= up 3)) (setq status -2)
+                 (if (or (= down (vw-nil)) (= up (vw-nil))) (setq status -2)
                    (let* ((lower (nk_chars_fold down c env)) (upper (nk_chars_fold up c env)))
                      (if (or (< lower 0) (< upper 0)) (setq status -2)
                        (if (if (= fold 1) (or (/= c lower) (/= c upper))

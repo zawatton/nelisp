@@ -45,8 +45,8 @@
     (defun nl_pa_canonical (env name)
       (nl_pa_terminal env (nelisp_mirror_lookup_entry env name) name 0))
     (defun nl_pa_public_name (name _pad)
-      (if (and (= (nl_val_tag name) 4) (= (sexp-name-eq name "nil") 1)) 3
-        (if (and (= (nl_val_tag name) 4) (= (sexp-name-eq name "t") 1)) 7 name)))
+      (if (and (= (nl_val_tag name) 4) (= (sexp-name-eq name "nil") 1)) (vw-nil)
+        (if (and (= (nl_val_tag name) 4) (= (sexp-name-eq name "t") 1)) (vw-t) name)))
     (defun nl_pa_alias_read_w (mirror frames entry validated)
       ;; The usual single redirect needs one additional hash, not a full
       ;; canonicalization followed by two more terminal lookups. 6 requests
@@ -77,7 +77,7 @@
                                     (if (= frames 0) 0
                                       (nelisp_frame_stack_find_kind frames target 1 0)))))
                         (if (= cell 0)
-                            (if (= terminal 0) 2 (nl_ent_w terminal 0))
+                            (if (= terminal 0) (vw-decline) (nl_ent_w terminal 0))
                           (nl_cell_get_value_w cell 0)))
                     6))
               6))
@@ -175,7 +175,7 @@
       ;; Callbacks can replace either cell and collect. Root all borrowed
       ;; operands, including private nil/t keys and the migrating old value.
       (let* ((mark (nl_root_mark env))
-             (roots (nl_anchor_views env 5)) (result 0))
+             (roots (nl_anchor_views env 5)) (result (vw-exit)))
         (seq
          (if (= roots 0) (wf_bytecode_root_exhausted)
            (seq (wf_word_store_out (heap-read-u64 roots 0) alias)
@@ -185,8 +185,8 @@
          result)))
     (defun nl_pa_install_w (alias base env roots)
       (if (and (/= (nl_val_tag alias) 4) (/= (nl_val_tag alias) 16))
-          (seq (bf_wrong_type_symbolp alias) 0)
-        (if (= (nl_thread_mirror_mutation_guard env alias) 1) 0
+          (seq (bf_wrong_type_symbolp alias) (vw-exit))
+        (if (= (nl_thread_mirror_mutation_guard env alias) 1) (vw-exit)
           (let* ((base-name
                   (seq (wf_word_store_out (heap-read-u64 roots 16)
                                           (if (or (= (nl_val_tag base) 0) (= (nl_val_tag base) 1))
@@ -194,7 +194,7 @@
                        (heap-read-u64 roots 16)))
                  (terminal (nl_pa_terminal env (nelisp_mirror_lookup_entry env base-name)
                                            base-name alias)))
-            (if (= terminal 0) 0
+            (if (= terminal 0) (vw-exit)
               (let* ((alias-entry (nl_pa_entry env alias))
                      (base-entry (nl_pa_entry env terminal))
                      (saved (bf_dynamic_lookup_w env alias 0))
@@ -208,7 +208,7 @@
                  (if (or (= (nl_val_tag base) 0) (= (nl_val_tag base) 1)
                          (= (bf_keyword_raw base-name) 1))
                      (seq (nl_ent_set base-entry 0 base)
-                          (nl_ent_set base-entry 3 7)) 0)
+                          (nl_ent_set base-entry 3 (vw-t))) 0)
                  (if (and (/= saved (vw-exit)) (/= saved (vw-decline))
                           (= (bf_dynamic_lookup_w env terminal 0) (vw-decline)))
                      (seq
@@ -222,27 +222,27 @@
                  (if (and (= migration 0)
                           (/= (logand (heap-read-u64 env 112) 1048576) 0))
                      (setq migration (nl_n3_notify env alias base 5)) 0)
-                 (if (/= migration 0) 0
+                 (if (/= migration 0) (vw-exit)
                    ;; A watcher can reenter, resize the source entry or alter
                    ;; the proposed chain. Never publish through a cached record.
                    (if (= (nl_pa_terminal env (nelisp_mirror_lookup_entry env base-name)
-                                          base-name alias) 0) 0
+                                          base-name alias) 0) (vw-exit)
                      (seq (setq alias-entry (nl_pa_entry env alias))
                           (wf_dirty)
                           (nl_ent_set alias-entry 4 base-name)
                           (if (> (nl_ent_n alias-entry) 5)
-                              (nl_ent_set alias-entry 5 3) 0)
+                              (nl_ent_set alias-entry 5 (vw-nil)) 0)
                           (bf_declare_special env alias)
                           (bf_declare_special env base-name)
                           ;; The result outlives the wrapper's temporary roots.
-                          (if (= (nl_val_tag base) 0) 3
-                            (if (= (nl_val_tag base) 1) 7
+                          (if (= (nl_val_tag base) 0) (vw-nil)
+                            (if (= (nl_val_tag base) 1) (vw-t)
                               (nl_word_clone base)))))))))))))
     (defun nl_pa_alias_pairs_w (env _pad)
       ;; Read native routing, including uninterned names. Shadowed entries
       ;; from a five-to-six-slot upgrade must not appear twice.
       (let* ((buckets (nl_record_slot_word (nl_record_slot_word env 0) 1))
-             (i 0) (result 3))
+             (i 0) (result (vw-nil)))
         (while (< i (vector-len buckets))
           (let ((chain (nl_vector_slot_word buckets i)))
             (while (= (nl_val_tag chain) 7)
@@ -306,7 +306,7 @@
             (if (and (= (nl_val_tag name) 19)
                      (= (nl_positioned_flag 0) 1))
                 (nl_pa_default_w op (heap-read-u64 (wf_word_view name) 8) value env)
-              0)
+              (vw-exit))
           (let* ((entry (nelisp_mirror_lookup_entry env canonical))
                  (cell (nelisp_frame_stack_find_kind (+ env 32) canonical 1 0))
                  (old (if (/= cell 0) (nl_cell_get_value_w cell 0)
@@ -316,8 +316,8 @@
                 (if (= void 1) (vw-nil) (vw-t))
               (if (= (sexp-name-eq op "variable-set-default") 1)
                   (if (= (nelisp_mirror_is_constant env canonical) 1)
-                      (seq (bf_setting_constant name) 0)
-                    (if (= (nl_thread_mirror_mutation_guard env canonical) 1) 0
+                      (seq (bf_setting_constant name) (vw-exit))
+                    (if (= (nl_thread_mirror_mutation_guard env canonical) 1) (vw-exit)
                       (if (/= (logand (heap-read-u64 env 112) 1048576) 0)
                           ;; Preserve the source across callbacks: GNU set
                           ;; follows a watcher-retargeted alias afterwards.
@@ -333,7 +333,7 @@
                              (= (nl_positioned_flag 0) 1))
                         (nl_pa_default_w op
                                          (heap-read-u64 (wf_word_view name) 8) value env)
-                      (seq (nl_stash_void_variable env name) 0))
+                      (seq (nl_stash_void_variable env name) (vw-exit)))
                   old)))))))
     (defun nl_pa_watched_default_w (env name value _pad)
       (let* ((mark (nl_root_mark env)) (roots (nl_anchor_views env 2))
@@ -371,16 +371,16 @@
               ;; GNU eval.c:889 internal--define-uninitialized-variable sets the
               ;; declared_special bit; internal-make-var-non-special clears it.
               (if (= (sexp-name-eq op "variable-declare-special") 1)
-                  (seq (extern-call bf_declare_special env name) 3)
+                  (seq (extern-call bf_declare_special env name) (vw-nil))
                 (if (= (sexp-name-eq op "variable-make-non-special") 1)
-                    (seq (extern-call nl_sym_set_special env name 0) 3)
+                    (seq (extern-call nl_sym_set_special env name 0) (vw-nil))
                   ;; GNU add-variable-watcher / remove: trapped_write of NAME's own cell.
                   (if (= (sexp-name-eq op "variable-set-trapped") 1)
                       (seq (extern-call nl_sym_set_trapped env name
                                         ;; 0 off, 1 on, 2 (the fixnum) on with nil writes unnotified.
                                         (let* ((on (nl_apply_list_nth args 2)))
                                           (if (= (nl_val_tag on) 0) 0
-                                            (if (= (nl_val_tag on) 2) 2 1)))) 3)
+                                            (if (= (nl_val_tag on) 2) 2 1)))) (vw-nil))
                     (if (or (= (sexp-name-eq op "variable-default-value") 1)
                             (= (sexp-name-eq op "variable-default-boundp") 1)
                             (= (sexp-name-eq op "variable-set-default") 1))
@@ -395,18 +395,18 @@
                           (let* ((canonical (nl_pa_canonical env name))
                                  (kv (nl_apply_list_nth args 2))
                                  (k (if (vw-is fixnum kv) (sar kv 2) (heap-read-u64 kv 8))))
-                            (if (= canonical 0) 0
+                            (if (= canonical 0) (vw-exit)
                               (let ((entry (if (= (sexp-name-eq op "variable-entry-slot") 1)
                                                (nelisp_mirror_lookup_entry env canonical)
                                              (nl_pa_local_entry env canonical))))
-                                (if (= entry 0) 3 (nl_ent_w entry k)))))
+                                (if (= entry 0) (vw-nil) (nl_ent_w entry k)))))
                         (if (= (sexp-name-eq op "variable-entry-slot-set") 1)
                             (let ((canonical (nl_pa_canonical env name))
                                   (cell (nl_apply_list_nth args 2)))
-                              (if (= canonical 0) 0
+                              (if (= canonical 0) (vw-exit)
                                 (let ((entry (nl_pa_local_entry env canonical))
                                       (k (sar (nl_cons_car_word cell) 2)))
-                                  (if (= entry 0) 0
+                                  (if (= entry 0) (vw-exit)
                                     (seq (wf_dirty)
                                          (nl_ent_set entry k (nl_cons_cdr_word cell))
                                          (nl_ent_w entry k))))))
@@ -418,15 +418,15 @@
                                   (let* ((entry (nelisp_mirror_lookup_entry env name))
                                          (was-alias (if (= entry 0) 0
                                                       (= (nelisp_env_alias_slot_candidate entry 0) 0))))
-                                    (if (= (nl_thread_mirror_mutation_guard env name) 1) 0
+                                    (if (= (nl_thread_mirror_mutation_guard env name) 1) (vw-exit)
                                       (seq (if (/= entry 0)
-                                               (seq (wf_dirty) (nl_ent_set entry 4 3)
+                                               (seq (wf_dirty) (nl_ent_set entry 4 (vw-nil))
                                                     (nl_ent_set entry 0 (+ env 64))
                                                     (if (= was-alias 1) (bf_fx_special_bump env) 0)) 0)
                                            name)))
                                 (let ((canonical (if (or (= (nl_val_tag name) 4) (= (nl_val_tag name) 16))
                                                      (nl_pa_canonical env name) name)))
-                                  (if (= canonical 0) 0
+                                  (if (= canonical 0) (vw-exit)
                                     (if (= (sexp-name-eq op "constant-variable-p") 1)
                                         (if (= (nelisp_mirror_is_constant env canonical) 1) (vw-t) (vw-nil))
                                       (nl_pa_public_name canonical 0)))))))))))))))))))

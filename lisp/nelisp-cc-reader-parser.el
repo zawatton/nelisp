@@ -756,8 +756,8 @@
 
     (defun nelisp_reader_p_leaf (kind result-slot payload-slot)
       (let* ((w (nelisp_reader_p_leaf_w kind 0 payload-slot)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: produce the WORD directly; legacy callers retain their slot ABI.
     (defun nelisp_reader_p_leaf_w (kind _pad payload-slot)
       (cond
@@ -766,14 +766,14 @@
         (let ((object (alloc-bytes (vw-slot) 8)))
           (seq (nelisp_reader_p_copy_str object payload-slot) object)))
        ((= kind 23)
-        (cond ((= (nelisp_reader_p_is_nil_name payload-slot) 1) 3)
-              ((= (nelisp_reader_p_is_t_name payload-slot) 1) 7)
+        (cond ((= (nelisp_reader_p_is_nil_name payload-slot) 1) (vw-nil))
+              ((= (nelisp_reader_p_is_t_name payload-slot) 1) (vw-t))
               (t (let* ((w (nl_alloc_symbol_named_w
                             (heap-read-u64 payload-slot 16)
                             (heap-read-u64 payload-slot 24) payload-slot 0)))
                    ;; Doc 226 D9 stage 3.1/3.4: the symbol gets its object when it is
                    ;; read, and the reader answers that object's WORD.
-                   (if (= w 0) 0 (extern-call nl_symobj_of w))))))
+                   (if (= w (vw-exit)) (vw-exit) (extern-call nl_symobj_of w))))))
        ((= kind 24) (nl_imm_int (nelisp_reader_p_decode_char payload-slot)))
        ((= kind 25)
         (let* ((sig (nelisp_reader_p_radix_sig payload-slot)))
@@ -928,8 +928,8 @@
 
     (defun nelisp_reader_p_parse_label_def (str-ptr cursor-slot result-slot pool depth)
       (let* ((w (nelisp_reader_p_parse_label_def_w str-ptr cursor-slot 0 pool depth)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     (defun nelisp_reader_p_parse_label_def_w (str-ptr cursor-slot _pad pool depth)
       (let* ((label (nl_imm_int (heap-read-u64 (nelisp_reader_p_slot pool 1) 8)))
              (header (nelisp_reader_p_slot pool 3))
@@ -945,7 +945,7 @@
                 (table (heap-read-u64 header 8)))
            (seq
             (ptr-write-u64 table 24 (- (heap-read-u64 table 24) 4294967296))
-            (if (or (= w 0) (= w 2) (= w placeholder))
+            (if (or (= w (vw-exit)) (= w (vw-decline)) (= w placeholder))
                 (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
               (let* ((entry (nelisp_reader_p_label_bucket table placeholder)))
                 (if (= (nl_val_tag w) 7)
@@ -968,8 +968,8 @@
 
     (defun nelisp_reader_p_parse_label_ref (result-slot pool depth)
       (let* ((w (nelisp_reader_p_parse_label_ref_w 0 pool depth)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     (defun nelisp_reader_p_parse_label_ref_w (_pad pool _depth)
       (let* ((table (heap-read-u64 (nelisp_reader_p_slot pool 3) 8))
              (label (nl_imm_int (heap-read-u64 (nelisp_reader_p_slot pool 1) 8)))
@@ -1068,8 +1068,8 @@
 
     (defun nelisp_reader_p_parse_at (str-ptr cursor-slot result-slot slot-pool depth)
       (let* ((w (nelisp_reader_p_parse_at_w str-ptr cursor-slot 0 slot-pool depth)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: produce the WORD directly; legacy callers retain their slot ABI.
     (defun nelisp_reader_p_parse_at_w (str-ptr cursor-slot _pad slot-pool depth)
       (nelisp_reader_p_dispatch_w
@@ -1080,8 +1080,8 @@
 
     (defun nelisp_reader_p_dispatch (str-ptr cursor-slot result-slot slot-pool depth kind)
       (let* ((w (nelisp_reader_p_dispatch_w str-ptr cursor-slot 0 slot-pool depth kind)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: parsed values are WORDs throughout the recursive reader.
     (defun nelisp_reader_p_dispatch_w (str-ptr cursor-slot _pad slot-pool depth kind)
   (cond
@@ -1117,17 +1117,17 @@
              (nelisp_reader_p_symbol_name_kind str-ptr (nelisp_reader_p_slot slot-pool 1))
            0)
          (nelisp_reader_p_leaf_w kind 0 (nelisp_reader_p_slot slot-pool 1))))
-   ((= kind 0) 2)
+   ((= kind 0) (vw-decline))
    (t (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0))))
 
     (defun nelisp_reader_p_parse_propertized_string (str-ptr cursor-slot result-slot slot-pool depth)
       (let* ((w (nelisp_reader_p_parse_propertized_string_w str-ptr cursor-slot 0 slot-pool depth)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: parsed values are WORDs throughout the recursive reader.
     (defun nelisp_reader_p_parse_propertized_string_w (str-ptr cursor-slot _pad slot-pool depth)
   (let* ((body (nelisp_reader_p_parse_list_step_w str-ptr cursor-slot 0 slot-pool (+ depth 1))))
-    (if (and (and (/= body 0) (/= body 2)) (= (nl_val_tag body) 7))
+    (if (and (and (/= body (vw-exit)) (/= body (vw-decline))) (= (nl_val_tag body) 7))
         (let* ((first (nl_cons_car_word body)))
           (if (or (= (nl_val_tag first) 5) (= (nl_val_tag first) 14))
               first (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)))
@@ -1151,8 +1151,8 @@
 
     (defun nelisp_reader_p_build_bool_vector (n-slot str-slot result-slot)
       (let* ((w (nelisp_reader_p_build_bool_vector_w n-slot str-slot 0)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: produce the WORD directly; legacy callers retain their slot ABI.
     (defun nelisp_reader_p_build_bool_vector_w (n-slot str-slot _pad)
       (if (= (nl_val_tag n-slot) 2)
@@ -1167,8 +1167,8 @@
               ;; GNU accepts only the exact packed byte count, plus the
               ;; historical extra byte when the length is a multiple of 8.
               ;; Fail without stashing so the caller can report #&... syntax.
-              0))
-	0))
+              (vw-exit)))
+	(vw-exit)))
 
     (defun nelisp_reader_p_bool_vector_prefix_p (str-ptr cursor-slot)
       (let* ((cursor (nl_word_payload cursor-slot)))
@@ -1184,8 +1184,8 @@
 
     (defun nelisp_reader_p_parse_bool_vector (str-ptr cursor-slot result-slot slot-pool depth)
       (let* ((w (nelisp_reader_p_parse_bool_vector_w str-ptr cursor-slot 0 slot-pool depth)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: parsed values are WORDs throughout the recursive reader.
     (defun nelisp_reader_p_parse_bool_vector_w (str-ptr cursor-slot _pad slot-pool depth)
   (if (= (nelisp_reader_p_bool_vector_prefix_p str-ptr cursor-slot) 0)
@@ -1193,11 +1193,11 @@
     (let* ((digits-end (nelisp_reader_p_bool_vector_digits_end str-ptr (nl_word_payload cursor-slot))))
       (if (and (< digits-end (str-len str-ptr)) (= (str-byte-at str-ptr digits-end) 34))
           (let* ((n (nelisp_reader_p_parse_at_w str-ptr cursor-slot 0 slot-pool (+ depth 1))))
-            (if (or (= n 0) (= n 2)) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
+            (if (or (= n (vw-exit)) (= n (vw-decline))) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
               (let* ((s (nelisp_reader_p_parse_at_w str-ptr cursor-slot 0 slot-pool (+ depth 1))))
-                (if (or (= s 0) (= s 2)) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
+                (if (or (= s (vw-exit)) (= s (vw-decline))) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
                   (let* ((bv (nelisp_reader_p_build_bool_vector_w n s 0)))
-                    (if (= bv 0)
+                    (if (= bv (vw-exit))
                         (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
                       bv))))))
         (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)))))
@@ -1211,12 +1211,12 @@
 
     (defun nelisp_reader_p_wrap (str-ptr cursor-slot result-slot slot-pool depth tag-byte)
       (let* ((w (nelisp_reader_p_wrap_w str-ptr cursor-slot 0 slot-pool depth tag-byte)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: produce the WORD directly; legacy callers retain their slot ABI.
     (defun nelisp_reader_p_wrap_w (str-ptr cursor-slot _pad slot-pool depth tag-byte)
   (let* ((inner (nelisp_reader_p_parse_at_w str-ptr cursor-slot 0 slot-pool (+ depth 1))))
-    (if (or (= inner 0) (= inner 2)) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
+    (if (or (= inner (vw-exit)) (= inner (vw-decline))) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
       (let* ((head (alloc-bytes (vw-slot) 8)))
         (if (= (nelisp_reader_p_build_head_symbol head (nelisp_reader_p_slot slot-pool 0) tag-byte) 1)
             (nelisp_cons_construct_w head (nelisp_cons_construct_w inner (vw-nil) 0) 0)
@@ -1260,19 +1260,19 @@
 
     (defun nelisp_reader_p_parse_seq (str-ptr cursor-slot result-slot slot-pool depth mode)
       (let* ((w (nelisp_reader_p_parse_seq_w str-ptr cursor-slot 0 slot-pool depth mode)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: produce the WORD directly; legacy callers retain their slot ABI.
     (defun nelisp_reader_p_parse_seq_w (str-ptr cursor-slot _pad slot-pool depth mode)
   (if (= (nelisp_reader_p_depth_ok_p slot-pool depth) 0)
       (nl_abi_fail (nelisp_reader_p_stash_excessive_nesting (nelisp_reader_p_max_depth) 0) 0)
-    (seq (nelisp_reader_p_word_slot_set (nelisp_reader_p_slot slot-pool (nelisp_reader_p_head_idx depth)) 3)
+    (seq (nelisp_reader_p_word_slot_set (nelisp_reader_p_slot slot-pool (nelisp_reader_p_head_idx depth)) (vw-nil))
          (nelisp_reader_p_seq_loop_w str-ptr cursor-slot 0 slot-pool depth mode))))
 
     (defun nelisp_reader_p_seq_loop (str-ptr cursor-slot result-slot slot-pool depth mode)
       (let* ((w (nelisp_reader_p_seq_loop_w str-ptr cursor-slot 0 slot-pool depth mode)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: produce the WORD directly; legacy callers retain their slot ABI.
     (defun nelisp_reader_p_seq_loop_w (str-ptr cursor-slot _pad slot-pool depth mode)
       (nelisp_reader_p_seq_dispatch_w
@@ -1284,12 +1284,12 @@
 
     (defun nelisp_reader_p_seq_dot (str-ptr cursor-slot result-slot slot-pool depth _pad)
       (let* ((w (nelisp_reader_p_seq_dot_w str-ptr cursor-slot 0 slot-pool depth _pad)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: parsed values are WORDs throughout the recursive reader.
     (defun nelisp_reader_p_seq_dot_w (str-ptr cursor-slot _pad slot-pool depth _pad2)
   (let* ((tail (nelisp_reader_p_parse_at_w str-ptr cursor-slot 0 slot-pool (+ depth 1))))
-    (if (and (and (/= tail 0) (/= tail 2))
+    (if (and (and (/= tail (vw-exit)) (/= tail (vw-decline)))
              (= (nelisp_reader_p_lex_one str-ptr cursor-slot (nelisp_reader_p_slot slot-pool 1)
                                          (nelisp_reader_p_slot slot-pool 0)) 2))
         (seq (cons-set-cdr (heap-read-u64 (nelisp_reader_p_slot slot-pool (nelisp_reader_p_spare_idx depth)) 0) tail)
@@ -1298,8 +1298,8 @@
 
     (defun nelisp_reader_p_seq_dispatch (str-ptr cursor-slot result-slot slot-pool depth km)
       (let* ((w (nelisp_reader_p_seq_dispatch_w str-ptr cursor-slot 0 slot-pool depth km)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: parsed values are WORDs throughout the recursive reader.
     (defun nelisp_reader_p_seq_dispatch_w (str-ptr cursor-slot _pad slot-pool depth km)
   (let* ((head-slot (nelisp_reader_p_slot slot-pool (nelisp_reader_p_head_idx depth)))
@@ -1307,7 +1307,7 @@
     (cond
      ((= km (if (>= km 200) 304 102)) (heap-read-u64 head-slot 0))
      ((= km 110)
-      (if (= (sexp-tag head-slot) 3)
+      (if (= (sexp-tag head-slot) (vw-nil))
           (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
         (nelisp_reader_p_seq_dot_w str-ptr cursor-slot 0 slot-pool depth 0)))
      ((= (- km (if (>= km 200) 300 100)) -2)
@@ -1320,9 +1320,9 @@
      (t
       (let* ((item (nelisp_reader_p_dispatch_w str-ptr cursor-slot 0 slot-pool (+ depth 1)
                                                (- km (if (>= km 200) 300 100)))))
-        (if (or (= item 0) (= item 2)) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
+        (if (or (= item (vw-exit)) (= item (vw-decline))) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
           (let* ((node (nelisp_cons_construct_w item (vw-nil) 0)))
-            (if (= (sexp-tag head-slot) 3)
+            (if (= (sexp-tag head-slot) (vw-nil))
                 (nelisp_reader_p_word_slot_set head-slot node)
               (cons-set-cdr (heap-read-u64 tail-slot 0) node))
             (nelisp_reader_p_word_slot_set tail-slot node)
@@ -1331,8 +1331,8 @@
     ;; Parse a list body (the open paren is already consumed).
     (defun nelisp_reader_p_parse_list_step (str-ptr cursor-slot result-slot slot-pool depth)
       (let* ((w (nelisp_reader_p_parse_list_step_w str-ptr cursor-slot 0 slot-pool depth)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: produce the WORD directly; legacy callers retain their slot ABI.
     (defun nelisp_reader_p_parse_list_step_w (str-ptr cursor-slot _pad slot-pool depth)
       (nelisp_reader_p_parse_seq_w str-ptr cursor-slot 0 slot-pool depth 0))
@@ -1432,7 +1432,7 @@
     (defun nelisp_reader_p_hash_pair_count (data n)
       (let* ((slow data) (fast data))
         (seq
-         (while (and (/= fast 0) (/= fast 3) (>= n 0))
+         (while (and (/= fast 0) (/= fast (vw-nil)) (>= n 0))
            (if (= (nl_val_tag fast) 7)
                (let* ((rest (nl_cons_cdr_word fast)))
                  (if (= (nl_val_tag rest) 7)
@@ -1460,12 +1460,12 @@
               (seq (extern-call nl_ht_put_values_w (nl_cons_car_word data)
                                  (nl_cons_car_word rest) table 0)
                    (setq data (nl_cons_cdr_word rest)))
-            (setq data 3)))) 1)
+            (setq data (vw-nil))))) 1)
 
     (defun nelisp_reader_p_build_hash_table (body result-slot slot-pool depth)
       (let* ((w (nelisp_reader_p_build_hash_table_w body 0 slot-pool depth)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: parsed values are WORDs throughout the recursive reader.
     (defun nelisp_reader_p_build_hash_table_w (body _pad slot-pool _depth)
       (let* ((data (nelisp_reader_p_hash_plist_find_data (nl_cons_cdr_word body)))
@@ -1475,7 +1475,7 @@
         (seq
          (if (= data 0) (setq data (nelisp_reader_p_list_nth_ptr body 4)) 0)
          (if (and (/= labels 0) (< (nelisp_reader_p_hash_pair_count data 0) 0))
-             0
+             (vw-exit)
            (let* ((object (extern-call nl_ht_make_w 0)))
              (seq
               (if (= test 0) 0 (vector-slot-set (ptr-read-u64 (vw-addr vectorlike object) 8) 2 test))
@@ -1488,7 +1488,7 @@
                     (let* ((jobs (heap-read-u64 header 24))
                            (job (nelisp_cons_construct_w object data 0)))
                       (ptr-write-u64 header 24
-                                     (nelisp_cons_construct_w job (if (= jobs 0) 3 jobs) 0)))
+                                     (nelisp_cons_construct_w job (if (= jobs 0) (vw-nil) jobs) 0)))
                   (nelisp_reader_p_hash_fill_table data object 0 0)))
               object))))))
 
@@ -1520,8 +1520,8 @@
 
     (defun nelisp_reader_p_build_record (body result-slot)
       (let* ((w (nelisp_reader_p_build_record_w body 0)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: parsed values are WORDs throughout the recursive reader.
     (defun nelisp_reader_p_build_record_w (body _pad)
   (if (= (nl_val_tag body) 7)
@@ -1536,12 +1536,12 @@
 
     (defun nelisp_reader_p_parse_sharps_paren (str-ptr cursor-slot result-slot slot-pool depth _pad)
       (let* ((w (nelisp_reader_p_parse_sharps_paren_w str-ptr cursor-slot 0 slot-pool depth _pad)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: parsed values are WORDs throughout the recursive reader.
     (defun nelisp_reader_p_parse_sharps_paren_w (str-ptr cursor-slot _pad slot-pool depth _pad2)
   (let* ((body (nelisp_reader_p_parse_list_step_w str-ptr cursor-slot 0 slot-pool (+ depth 1))))
-    (if (or (= body 0) (= body 2)) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
+    (if (or (= body (vw-exit)) (= body (vw-decline))) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
       (if (= (nelisp_reader_p_hash_table_body_p body) 1)
           (nelisp_reader_p_build_hash_table_w body 0 slot-pool depth)
         (nelisp_reader_p_build_record_w body 0)))))
@@ -1623,12 +1623,12 @@
 
     (defun nelisp_reader_p_parse_vector (str-ptr cursor-slot result-slot slot-pool depth _pad)
       (let* ((w (nelisp_reader_p_parse_vector_w str-ptr cursor-slot 0 slot-pool depth _pad)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: parsed values are WORDs throughout the recursive reader.
     (defun nelisp_reader_p_parse_vector_w (str-ptr cursor-slot _pad slot-pool depth _pad2)
   (let* ((body (nelisp_reader_p_parse_seq_w str-ptr cursor-slot 0 slot-pool (+ depth 1) 1)))
-    (if (or (= body 0) (= body 2)) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
+    (if (or (= body (vw-exit)) (= body (vw-decline))) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
       (let* ((n (nelisp_reader_p_record_count body 0)))
         (if (< n 0) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
           (let* ((object (nl_w_vector_make n 0)) (cur body) (i 0))
@@ -1655,17 +1655,17 @@
         (if (and (<= level 3) (= (vector-len raw) (+ size 2))
                  (= depth (nl_imm_int level)) (= minimum (nl_imm_int base)))
             (let* ((cached (nl_record_slot_word raw-node 1)))
-              (if (/= cached 3) cached
+              (if (/= cached (vw-nil)) cached
                 (let* ((slots (nelisp_reader_p_chartab_slots_w
                                raw 2 size level base span brand)))
-                  (if (= slots 0) 0
+                  (if (= slots (vw-exit)) (vw-exit)
                     (let* ((node (alloc-bytes (vw-slot) 8)))
                       (seq
                        (record-make brand 1 node)
                        (record-slot-set node 0 slots)
                        (record-slot-set raw-node 1 node)
                        (nl_word_canon node)))))))
-          0)))
+          (vw-exit))))
 
     (defun nelisp_reader_p_chartab_slots_w (raw start size level base span brand)
       (let* ((result (nl_w_vector_make size 0)) (index 0) (ok 1))
@@ -1676,10 +1676,10 @@
                              (nelisp_reader_p_chartab_node_w
                               entry (+ level 1) (+ base (* index span)) brand)
                            entry)))
-             (if (= value 0) (setq ok 0)
+             (if (= value (vw-exit)) (setq ok 0)
                (seq (vector-slot-set result index value)
                     (setq index (+ index 1))))))
-         (if (= ok 1) result 0))))
+         (if (= ok 1) result (vw-exit)))))
 
     (defun nelisp_reader_p_chartab_node_child (node index brand)
       (if (= (nl_val_tag node) 12)
@@ -1715,12 +1715,12 @@
          (nl_alloc_symbol_w buf 30 0))))
 
     (defun nelisp_reader_p_chartab_finish_w (raw brand)
-      (if (< (vector-len raw) 68) 0
+      (if (< (vector-len raw) 68) (vw-exit)
         (let* ((root (nelisp_reader_p_chartab_slots_w raw 4 64 0 0 65536 brand))
                (ascii (nl_vector_slot_word raw 3))
                (cache (if (= (nelisp_reader_p_chartab_raw_p ascii brand) 1)
                           (nelisp_reader_p_chartab_node_w ascii 3 0 brand) ascii)))
-          (if (or (= root 0) (= cache 0)) 0
+          (if (or (= root (vw-exit)) (= cache (vw-exit))) (vw-exit)
             (let* ((mirror (nl_w_vector_make 256 0))
                    (second (nelisp_reader_p_chartab_node_child
                             (nelisp_reader_p_chartab_node_child
@@ -1762,13 +1762,13 @@
     (defun nelisp_reader_p_chartab_subvector_w (src cursor pool depth)
       (let* ((level (+ depth 1))
              (item-depth (+ level 1)))
-        (if (= (nelisp_reader_p_depth_ok_p pool level) 0) 0
+        (if (= (nelisp_reader_p_depth_ok_p pool level) 0) (vw-exit)
           (let* ((first (nelisp_reader_p_parse_at_w src cursor 0 pool item-depth))
                  (size (cond ((= first (nl_imm_int 1)) 18)
                              ((= first (nl_imm_int 2)) 34)
                              ((= first (nl_imm_int 3)) 130)
                              (t 0))))
-            (if (= size 0) 0
+            (if (= size 0) (vw-exit)
               (let* ((values (nl_w_vector_make size 0))
                      (data (str-data-ptr src))
                      (limit (str-len src))
@@ -1792,7 +1792,7 @@
                        (sexp-int-make cursor at)
                        (let* ((item (nelisp_reader_p_parse_at_w
                                      src cursor 0 pool item-depth)))
-                         (if (or (= item 0) (= item 2))
+                         (if (or (= item (vw-exit)) (= item (vw-decline)))
                              (setq ok 0)
                            (vector-slot-set values index item)))
                        (setq at (sexp-int-unwrap cursor))))
@@ -1800,7 +1800,7 @@
                  (setq at (nelisp_reader_skip_ws_p data at limit))
                  (if (and (= ok 1) (< at limit) (= (ptr-byte-at data at) 93))
                      (seq (sexp-int-make cursor (+ at 1)) values)
-                   0))))))))
+                   (vw-exit)))))))))
 
     (defun nelisp_reader_p_parse_chartab_w (src cursor pool depth context)
       (let* ((end (heap-sexp-payload cursor))
@@ -1810,7 +1810,7 @@
                         (nl_lct_brand_lookup (heap-read-u64 context 16))
                       (nl_lct_brand_word (heap-read-u64 context 16)))))
         (if (or (and (= sub 1) (= nested 0))
-                (= brand 0) (= brand 2)
+                (= brand (vw-exit)) (= brand (vw-decline))
                 (/= (nl_val_tag brand) 16))
             (nl_abi_fail (nelisp_reader_p_fail_syntax src) 0)
           (seq
@@ -1820,17 +1820,17 @@
                          (nelisp_reader_p_parse_vector_w src cursor 0 pool depth 0))))
              (seq
               (ptr-write-u64 context 8 nested)
-              (if (or (= raw 0) (= raw 2)) 0
+              (if (or (= raw (vw-exit)) (= raw (vw-decline))) (vw-exit)
                 (let* ((value
                         (if (= sub 1)
-                            (if (< (vector-len raw) 2) 0
+                            (if (< (vector-len raw) 2) (vw-exit)
                               (let* ((node (alloc-bytes (vw-slot) 8)))
                                 (seq (record-make brand 2 node)
                                      (record-slot-set node 0 raw)
                                      (record-slot-set node 1 3)
                                      (nl_word_canon node))))
                           (nelisp_reader_p_chartab_finish_w raw brand))))
-                  (if (= value 0)
+                  (if (= value (vw-exit))
                       (nl_abi_fail (nelisp_reader_p_fail_syntax src) 0)
                     value)))))))))
 
@@ -1881,12 +1881,12 @@
 
     (defun nelisp_reader_p_parse_byte_code (str-ptr cursor-slot result-slot slot-pool depth)
       (let* ((w (nelisp_reader_p_parse_byte_code_w str-ptr cursor-slot 0 slot-pool depth)))
-        (if (= w 0) -1
-          (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
+        (if (= w (vw-exit)) -1
+          (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: parsed values are WORDs throughout the recursive reader.
     (defun nelisp_reader_p_parse_byte_code_w (str-ptr cursor-slot _pad slot-pool depth)
   (let* ((vec (nelisp_reader_p_parse_vector_w str-ptr cursor-slot 0 slot-pool depth 0)))
-    (if (and (and (/= vec 0) (/= vec 2)) (= (nelisp_reader_p_byte_code_valid_p vec slot-pool) 1))
+    (if (and (and (/= vec (vw-exit)) (/= vec (vw-decline))) (= (nelisp_reader_p_byte_code_valid_p vec slot-pool) 1))
         (let* ((body (nl_alloc_record_uninit (nl_vector_slot_word vec 0) (vector-len vec)))
                (object (vw-ref vectorlike body)))
           (seq (nelisp_reader_p_fill_byte_code vec object 0 (vector-len vec))
@@ -1923,15 +1923,15 @@
          (if (/= context-slot 0) (nl_sexp_clone_into context-slot context-word) 0)
          (let* ((w (nelisp_reader_parse_one_with_context_w
                     str-ptr cursor-slot 0 slot-pool depth context-word)))
-           (if (= w 0) -1
-             (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))))
+           (if (= w (vw-exit)) -1
+             (if (= w (vw-decline)) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))))
     ;; Doc 215: parsed values are WORDs throughout the recursive reader.
     (defun nelisp_reader_parse_one_with_context_w (str-ptr cursor-slot load-env slot-pool depth context-word)
-  (let* ((pool-cap (nelisp_reader_p_pool_cap)) (parse-cap (- pool-cap 1)) (w 0)
+  (let* ((pool-cap (nelisp_reader_p_pool_cap)) (parse-cap (- pool-cap 1)) (w (vw-exit))
          (context-pool-slot (nelisp_reader_p_slot slot-pool parse-cap)))
     (if (< pool-cap 16) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
       (seq
-       (nelisp_reader_p_word_slot_set context-pool-slot (if (= context-word 0) 3 context-word))
+       (nelisp_reader_p_word_slot_set context-pool-slot (if (= context-word 0) (vw-nil) context-word))
        ;; Keep the optional loader environment and literal nesting counter
        ;; beside the filename word. Neither survives this parse.
        (ptr-write-u64 context-pool-slot 8 0)
@@ -1947,7 +1947,7 @@
               (table (heap-read-u64 header 8)))
          (if (= table 0) 0
            (seq
-            (if (and (/= w 0) (/= w 2))
+            (if (and (/= w (vw-exit)) (/= w (vw-decline)))
                 (let* ((order 1)
                        (limit (logand (heap-read-u64 table 24) 4294967295))
                        (jobs (heap-read-u64 header 24)))
@@ -1962,12 +1962,12 @@
                            (seq
                             (if (= root 0) 0 (nelisp_reader_p_label_resolve root slot-pool))
                             (setq order (+ order 1))))) 0)
-                   (while (and (/= jobs 0) (/= jobs 3))
+                   (while (and (/= jobs 0) (/= jobs (vw-nil)))
                      (let* ((job (nl_cons_car_word jobs))
                             (data (nl_cons_cdr_word job)))
                        (if (< (nelisp_reader_p_hash_pair_count data 0) 0)
                            (seq (setq w (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0))
-                                (setq jobs 3))
+                                (setq jobs (vw-nil)))
                          (seq (nelisp_reader_p_hash_fill_table data (nl_cons_car_word job) 0 0)
                               (setq jobs (nl_cons_cdr_word jobs)))))))) 0)
             (setq table (heap-read-u64 header 8))

@@ -73,7 +73,7 @@
         (ptr-write-u64 name-bytes 16 8386658473162862185)
         (ptr-write-u64 name-bytes 24 7237481)
         (nl_alloc_symbol name-bytes 27 sig-tag)
-        (nelisp_cons_construct offender 3 sig-val)
+        (nelisp_cons_construct offender (vw-nil) sig-val)
         (nl_exit_signal_w sig-tag sig-val)
         (dealloc-bytes name-bytes 32 1)
         1))

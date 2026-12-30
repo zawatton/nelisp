@@ -66,20 +66,20 @@
     (defun nl_sf_progn_next (cur _pad)
       (let ((tail (heap-read-u64 (nl_word_payload cur) 8)))
         (if (= (logand tail 1) 1)
-            (if (= tail 3) 0 (extern-call nl_cons_cdr_ptr cur))
+            (if (= tail (vw-nil)) 0 (extern-call nl_cons_cdr_ptr cur))
           (if (= (sexp-tag tail) 0) 0 tail))))
 
     ;; The returned WORD is produced by the last eval with no safepoint
     ;; after it, so it needs no root (Doc 215 R1/R2).
     (defun nl_sf_progn_w (args env _pad _pad1)
-      (let ((state (if (= (sexp-tag args) 0) 0 args)) (w 3))
+      (let ((state (if (= (sexp-tag args) 0) 0 args)) (w (vw-nil)))
         (seq
          (while (> state 0)
            (seq
             (setq w (nl_sf_progn_eval_w
                      (extern-call nl_cons_car_word state) state env 0))
-            (setq state (if (= w 0) -1 (nl_sf_progn_next state 0)))))
-         (if (= state -1) 0 w))))
+            (setq state (if (= w (vw-exit)) -1 (nl_sf_progn_next state 0)))))
+         (if (= state -1) (vw-exit) w))))
 
     ;; (rc, OUT) adapter.
     (defun nl_sf_progn (args env out _pad)
