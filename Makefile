@@ -237,7 +237,8 @@ wasm-runtime-dump:
 	rm -rf build/wasm/dump-cache build/nemacs-bootstrap.el.providers-*
 	NELISP_WASM_SAVE_UNDER=$(CURDIR)/build $(MAKE) -f mk/emacs-lib.mk build-nelisp-bootstrap bake-runtime-dump \
 		"EMACS=emacs --batch" NELISP_ROOT=. NELISP_BIN=tools/wasm/nelisp-wasm \
-		NEMACS_RUNTIME_DUMP=build/wasm/nemacs-runtime.dump NEMACS_RUNTIME_DUMP_CACHE=build/wasm/dump-cache
+		NEMACS_RUNTIME_DUMP=build/wasm/nemacs-runtime.dump NEMACS_RUNTIME_DUMP_CACHE=build/wasm/dump-cache \
+		NEMACS_RUNTIME_EXTRA_PRELOAD=scripts/nemacs-runtime-wasm-preload.el
 
 # Doc 192 §8: programs in the wasm Lisp subset print what GNU prints.
 wasm-lisp-smoke:

@@ -67,6 +67,8 @@ NEMACS_MAGIT_BUNDLE_TRACE_FORMS ?=
 NEMACS_RUNTIME_PRELOAD ?= scripts/nemacs-runtime-image-preload.el
 NEMACS_RUNTIME_PROCESS_PRELOAD ?= scripts/nemacs-runtime-process-preload.el
 NEMACS_RUNTIME_FRAME_TAB_PRELOAD ?= scripts/nemacs-runtime-frame-tab-preload.el
+# One more file for the runtime dump, loaded last (the WebAssembly image).
+NEMACS_RUNTIME_EXTRA_PRELOAD ?=
 NEMACS_RUNTIME_IMAGE_INPUT_INVENTORY ?= $(BUILD_DIR)/nemacs-runtime-image-input-inventory.tsv
 NEMACS_RUNTIME_IMAGE_INPUT_SUMMARY ?= $(BUILD_DIR)/nemacs-runtime-image-input-inventory.org
 NEMACS_STUB_FALLBACK_SKIP_INVENTORY ?= $(BUILD_DIR)/nemacs-stub-fallback-skip-inventory.tsv
@@ -2152,11 +2154,12 @@ $(NEMACS_TERMINAL_RUNTIME_DUMP): nemacs-bake-key-force | $(NEMACS_BOOTSTRAP_BUND
 		--cache-bytes "$(NEMACS_RUNTIME_DUMP_CACHE_BYTES)" --timeout "$(NEMACS_RUNTIME_BAKE_TIMEOUT)" \
 		--terminal
 
-$(NEMACS_RUNTIME_DUMP): nemacs-bake-key-force | $(NEMACS_BOOTSTRAP_BUNDLE) $(NEMACS_RUNTIME_PRELOAD) $(NEMACS_RUNTIME_PROCESS_PRELOAD) $(NEMACS_RUNTIME_FRAME_TAB_PRELOAD) $(NEMACS_RUNTIME_DUMP_REINIT)
+$(NEMACS_RUNTIME_DUMP): nemacs-bake-key-force | $(NEMACS_BOOTSTRAP_BUNDLE) $(NEMACS_RUNTIME_EXTRA_PRELOAD) $(NEMACS_RUNTIME_PRELOAD) $(NEMACS_RUNTIME_PROCESS_PRELOAD) $(NEMACS_RUNTIME_FRAME_TAB_PRELOAD) $(NEMACS_RUNTIME_DUMP_REINIT)
 	ulimit -s "$(NELISP_STACK_LIMIT)" 2>/dev/null || true; \
 	python3 tools/dev/nemacs-runtime-dump.py --home "$(abspath $(NELISP_ROOT))" \
 		--binary "$(NELISP_BIN)" --bundle "$(NEMACS_BOOTSTRAP_BUNDLE)" --output "$@" \
 		--preload "$(NEMACS_RUNTIME_PROCESS_PRELOAD)" "$(NEMACS_RUNTIME_FRAME_TAB_PRELOAD)" "$(NEMACS_RUNTIME_PRELOAD)" \
+		$(if $(NEMACS_RUNTIME_EXTRA_PRELOAD),--final-preload $(NEMACS_RUNTIME_EXTRA_PRELOAD)) \
 		--reinit "$(NEMACS_RUNTIME_DUMP_REINIT)" --cache "$(NEMACS_RUNTIME_DUMP_CACHE)" \
 		--cache-bytes "$(NEMACS_RUNTIME_DUMP_CACHE_BYTES)" --timeout "$(NEMACS_RUNTIME_BAKE_TIMEOUT)" \
 		$(if $(NELISP_BOOTSTRAP_VENDOR_DIR),--input "$(abspath $(NELISP_BOOTSTRAP_VENDOR_DIR))") \

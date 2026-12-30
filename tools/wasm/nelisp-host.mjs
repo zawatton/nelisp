@@ -100,7 +100,11 @@ export function createHost(options = {}) {
       const trailing = path.endsWith('/');
       if (next && next.target !== undefined && (!last || follow || trailing)) {
         const w = walk(next.target, true, dir, depth + 1);
-        if (last) return w;
+        if (last) {
+          // "link-to-file/" names a directory, which the target is not.
+          if (trailing && w.node && !w.node.names) fail(E.NOTDIR);
+          return w;
+        }
         next = w.node;
       }
       if (last) {
