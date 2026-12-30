@@ -285,7 +285,6 @@ dir-locals-set-class-variables
 dir-locals-set-directory-class
 directory-empty-p
 directory-files-recursively
-directory-name-p
 disable-theme
 discard-input
 display--line-is-continued-p

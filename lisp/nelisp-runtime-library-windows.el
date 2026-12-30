@@ -23,6 +23,8 @@
 (declare-function nelisp-link-units-pe32 "nelisp-static-linker")
 (declare-function nelisp-link-units-pe32-dll "nelisp-static-linker")
 (declare-function nelisp-native-pe-symbols-append "nelisp-native-pe-symbols")
+(declare-function nelisp-standalone--stamp-build-digest "nelisp-standalone-build")
+(defvar nelisp-standalone--build-digest-marker)
 
 (defconst nelisp-library-runtime-windows--stack-size #x4000000
   "Bytes of the private stack of one runtime.")
