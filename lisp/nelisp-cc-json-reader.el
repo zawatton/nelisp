@@ -268,8 +268,7 @@
               (if (= (nl_name_is_t data n) 1) (vw-t)
                 (let* ((old (bf_intern_find_w data n)))
                   (if (/= old (vw-nil)) old
-                    (let* ((word (nl_alloc_symbol_named_w data n (wf_word_view text) 0)))
-                      (if (= word 0) 0 (nl_symobj_of word)))))))
+                    (nl_alloc_symbol_named_w data n (wf_word_view text) 0)))))
           ;; GNU intern_c_multibyte respects the current obarray but does
           ;; not perform the reader's symbol-shorthand translation.
           (let* ((ob (wf_intern_default_obarray env)))
