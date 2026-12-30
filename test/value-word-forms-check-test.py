@@ -35,6 +35,85 @@ class WordForms(unittest.TestCase):
         self.assertEqual(families("(if (vw-is cons w) (ptr-read-u64 w (vw-off cons 8)) "
                                   "(vw-ref vectorlike (alloc-bytes (vw-slot) 8)))"), [])
 
+    def test_word_flow_controls(self):
+        for form, family in (
+            ("(let ((x 3)) (seq (setq x (nl_cons_cdr_word w)) x))", "word-local"),
+            ("(= (nl_cons_cdr_word w) 3)", "word-test"),
+            ("(if (= p 0) 7 (nl_cons_car_word w))", "word-result"),
+            ("(ptr-write-u64 (vw-addr cons w) 8 3)", "word-store"),
+            ("(let ((roots (nl_root_frame p 4))) (ptr-write-u64 roots 8 3))", "word-store"),
+            ("(let ((roots (nl_root_frame p 4))) (= (ptr-read-u64 roots 8) 3))", "word-test"),
+            ("(seq (nelisp_reader_p_word_slot_set p w) (= (sexp-tag p) 3))", "word-test"),
+            ("(wf_word_store_out p 7)", "word-argument"),
+            ("(nl_directcall_hash_get_leaf_w w p 3)", "word-argument"),
+            ("(nl_vci_float 3 p)", "word-argument"),
+            ("(= (sar (nl_ent_w w 7) 2) 1)", "word-fixnum-decode"),
+        ):
+            with self.subTest(form=form):
+                self.assertIn(family, families(form))
+        for form in ("(if (= p 0) 3 (nl_val_tag w))", "(ptr-write-u64 p 0 3)",
+                     "(let ((x 3)) (seq (setq x (nl_val_tag w)) x))",
+                     "(= (nl_val_tag w) 7)", "(= (sexp-tag p) 3)", "(wf_word_store_out p (vw-t))"):
+            with self.subTest(form=form):
+                self.assertEqual(families(form), [])
+
+    def test_word_dispatch_control(self):
+        source = "'(((:lit \"f\") :word . (let ((state 3)) (if (= state 3) 7 (vw-nil)))))"
+        rows = [row for row in TOOL["scan"](source) if row[2] == "word-dispatch"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][3], "(vw-t)")
+        flat = "(cons '(:lit \"f\") '(:word if (= w 0) 7 3))"
+        rows = [row for row in TOOL["scan"](flat) if row[2] == "word-dispatch"]
+        self.assertEqual([row[3] for row in rows], ["(vw-t)", "(vw-nil)"])
+
+    def test_host_word_generator_control(self):
+        source = "(defun nelisp-cc-fxir-native--lower (n) (pcase n (:nil (cons nil 3))))"
+        rows = list(TOOL["scan"](source))
+        self.assertEqual([row[2] for row in rows], ["word-generator"])
+        self.assertEqual(rows[0][3], "(nelisp-value-layout-constant :nil)")
+        self.assertEqual(list(TOOL["scan"](source.replace("--lower", "--other"))), [])
+
+    def test_aot_word_generator_controls(self):
+        controls = (
+            ("(nelisp-aot--leaf-guarded 107 '(if (vw-is cons a) 3 0))", "word-generator"),
+            ("(defun nelisp-aot--emit-block () (make-list (- maxargs n) 3))", "word-generator"),
+            ("(defun nelisp-aot-bytecode-dsl-defuns () `(if (< ,j argc) (ptr-read-u64 mem 8) 3))", "word-generator"),
+            ("(defun nelisp-aot-bytecode-dsl-defuns () `(let* ((rl 3)) rl))", "word-generator"),
+            ("'(defun wf_aot_cache_invalidate (env) 7)", "word-result"),
+            ("'(defun f (env w) (= (extern-call nl_gv_fast env w) 3))", "word-test"),
+        )
+        for source, family in controls:
+            with self.subTest(source=source):
+                self.assertIn(family, [row[2] for row in TOOL["scan"](source)])
+        self.assertEqual(list(TOOL["scan"]("(make-list (- maxargs n) 3)")), [])
+
+    def test_word_result_and_fxir_guard_controls(self):
+        for name in ("bf_char_table_parent_w", "nl_alloc_symbol_named_w", "nl_intern_lookup_pos_w",
+                     "nl_let_collect_nil_slot", "nl_s1_case_string", "nl_s1_b64_encode", "nl_s1_b64_decode"):
+            source = f"'(defun {name} (p) (if (= p 0) 3 p))"
+            self.assertIn("word-result", [row[2] for row in TOOL["scan"](source)])
+        source = "'(defun nl_eic_resolve_alias_w (p) (if (= p 0) 3 4))"
+        self.assertEqual(list(TOOL["scan"](source)), [])
+        source = "(defun nelisp-cc-fxir-native--direct-stmts () '(if (= cell 3) 0 (= (ptr-read-u64 (+ grec (vw-off vectorlike 64)) 0) 3)))"
+        self.assertEqual([row[2] for row in TOOL["scan"](source)], ["word-generator", "word-generator"])
+        for source in (
+            "(defun nelisp-standalone--vmproto-fast-run-form () '(= (ptr-read-u64 foot 0) 3))",
+            "(defun nelisp-standalone--rx-gap-form () `(= (ptr-read-u64 r 32) 7))",
+        ):
+            self.assertEqual([row[2] for row in TOOL["scan"](source)], ["word-generator"])
+
+    def test_raw_kind_and_status_controls(self):
+        sources = (
+            ("'(defun m5_fx_first_call_apply_3 (args) (ptr-write-u64 args 0 (vw-t)))", "7"),
+            ("'(defun m5_sort_value_error () (seq (bf_signal_w x 0) (vw-nil)))", "3"),
+        )
+        for source, raw in sources:
+            with self.subTest(source=source):
+                rows = list(TOOL["scan"](source))
+                self.assertEqual([row[2] for row in rows], ["word-kind"])
+                self.assertEqual(rows[0][3], raw)
+                self.assertEqual(list(TOOL["scan"](TOOL["rewrite"](source)[0])), [])
+
     def test_file_byte_scan_position_is_not_a_reference(self):
         source = "(defconst unit '(seq (defun bf_scan_file_bytes_w (pos) (+ pos 6))))"
         self.assertEqual(TOOL["rewrite"](source)[0], source)

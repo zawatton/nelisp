@@ -41,7 +41,7 @@
       (let ((entry (extern-call nelisp_mirror_lookup_entry mirror-ptr sym-ptr)))
         (if (= entry 0) 2 (nl_ent_w entry 0))))
     (defun nelisp_mirror_lookup_value_done (w result-slot)
-      (nl_abi_word_to_rc (if (= w 2) 3 w) result-slot))
+      (nl_abi_word_to_rc (if (= w 2) (vw-nil) w) result-slot))
     (defun nelisp_mirror_lookup_value (mirror-ptr sym-ptr result-slot)
       (nelisp_mirror_lookup_value_done
        (nelisp_mirror_lookup_value_w mirror-ptr sym-ptr 0) result-slot)))

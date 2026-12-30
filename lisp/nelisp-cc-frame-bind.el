@@ -407,7 +407,7 @@
            (record-slot-set frame-ptr 0 scratch-outer-slot)))
     (defun nelisp_frame_list_head_word (frame-ptr)
       (let ((w (nelisp_frame_bind_slot_raw_word frame-ptr 0)))
-        (if (= w 0) 3 w)))
+        (if (= w 0) (vw-nil) w)))
     ;; Even arity: `record-make' / `vector-make' assume an aligned rsp.
     (defun nelisp_frame_bind_new_ht (ht-slot buckets-slot)
       (and (record-make (nl_frame_push_sym1_ptr) 3 ht-slot)

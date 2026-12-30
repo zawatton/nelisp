@@ -24,7 +24,7 @@
       ;; GNU sort.c's resolve_fun freezes a resolved definition before invoking
       ;; KEY. An autoload still needs its symbol at the first actual call.
       (let* ((def (wf_callback_definition env function)))
-        (if (if (>= def 4096) (= (nl_autoload_cell_p def) 1) (or (= def 2) (= def 3)))
+        (if (if (>= def 4096) (= (nl_autoload_cell_p def) 1) (or (= def 2) (= def (vw-nil))))
             function def)))
     (defun m5_sort_mode (fn env)
       (let* ((builtin (if (if (vw-is vectorlike fn)
@@ -176,7 +176,7 @@
                (setq n (+ n 1)) (setq options (nl_cons_cdr_word options))) n)))
     (defun m5_sort_dispatch (args env)
       (let* ((sequence (nl_cons_car_word args)) (options (nl_cons_cdr_word args))
-             (count (m5_sort_option_count options)) (key 3) (pred 3) (reverse 0) (inplace 0) (valid 1))
+             (count (m5_sort_option_count options)) (key (vw-nil)) (pred (vw-nil)) (reverse 0) (inplace 0) (valid 1))
         (seq
          (if (= count 1) (seq (setq pred (nl_cons_car_word options)) (setq inplace 1))
            (if (/= (mod count 2) 0) (setq valid 0)
@@ -198,7 +198,7 @@
                   (when (and (or (= (nl_val_tag key) 4) (= (nl_val_tag key) 16))
                              (= (sexp-name-eq key "identity") 1)
                              (= (wf_bytecode_w_eqw key (m5_sort_symbol env 6)) 1))
-                    (setq key 3))
+                    (setq key (vw-nil)))
                   (nl_sort_execute sequence n key pred reverse inplace env)))))))
     (defun m5_sort_w (args env)
       (let* ((mark (nl_root_mark env))

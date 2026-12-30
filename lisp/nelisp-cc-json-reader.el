@@ -92,7 +92,7 @@
            (ptr-write-u64 p 24 0)
            (ptr-write-u64 p 64 (+ (ptr-read-u64 p 64) skip))
            (ptr-write-u64 p 88 (+ (ptr-read-u64 p 88) skip))
-           (ptr-write-u64 (ptr-read-u64 p 0) 48 3)))))
+           (ptr-write-u64 (ptr-read-u64 p 0) 48 (vw-nil))))))
     (defun nl_json_read_slots (p)
       (+ (ptr-read-u64 (ptr-read-u64 p 0) 8) (vw-off vectorlike 8)))
     ;; Every word in the workspace is canonical, so the constructors below
@@ -264,10 +264,10 @@
              (n (nl_bi_strlen text))
              (env (ptr-read-u64 p 80)))
         (if (= (nl_json_read_boot_obarray p) 1)
-            (if (= (nl_name_is_nil data n) 1) 3
-              (if (= (nl_name_is_t data n) 1) 7
+            (if (= (nl_name_is_nil data n) 1) (vw-nil)
+              (if (= (nl_name_is_t data n) 1) (vw-t)
                 (let* ((old (bf_intern_find_w data n)))
-                  (if (/= old 3) old
+                  (if (/= old (vw-nil)) old
                     (let* ((word (nl_alloc_symbol_named_w data n (wf_word_view text) 0)))
                       (if (= word 0) 0 (nl_symobj_of word)))))))
           ;; GNU intern_c_multibyte respects the current obarray but does
@@ -288,10 +288,10 @@
                       (+ out colon) used))))
     (defun nl_json_read_find_name (data size)
       (cond
-       ((= (nl_name_is_nil data size) 1) 3)
-       ((= (nl_name_is_t data size) 1) 7)
+       ((= (nl_name_is_nil data size) 1) (vw-nil))
+       ((= (nl_name_is_t data size) 1) (vw-t))
        (t (let* ((symbol (bf_intern_find_w data size)))
-            (if (= symbol 3) 0 symbol)))))
+            (if (= symbol (vw-nil)) 0 symbol)))))
     (defun nl_json_read_find_key (p start end used colon bytes n)
       (if (/= bytes 0) (nl_json_read_find_name bytes n)
         ;; A split key or a plist prefix needs bytes contiguous for intern.
@@ -350,7 +350,7 @@
                (mask (if (< n 8) (- (shl 1 (* n 8)) 1) -1))
                (word (logand (ptr-read-u64 data start) mask))
                (held (ptr-read-u64 (ptr-read-u64 p 0) 48))
-               (cache (if (= held 3) (nl_json_read_cache_make p) held))
+               (cache (if (= held (vw-nil)) (nl_json_read_cache_make p) held))
                (entry (+ (+ cache (vw-off vectorlike 8))
                          (* (logand (+ (shr (* word 2654435761) 24) n) 63) 40))))
           (if (if (= (ptr-read-u64 entry 8) (vw-fixnum-shl n))
@@ -1080,7 +1080,7 @@
         (let* ((value (nl_json_read_number_quick p c)))
           (if (= value 0) (nl_json_read_number p c) value)))
        ((= c 116)
-        (if (= (nl_json_read_word p 6649202 3) 1) 7
+        (if (= (nl_json_read_word p 6649202 3) 1) (vw-t)
           (nl_json_read_literal p 6649202 3 7)))
        ((= c 102)
         (let* ((value (nl_vector_slot_word (ptr-read-u64 (ptr-read-u64 p 0) 16) 3)))
@@ -1096,7 +1096,7 @@
     (defun nl_json_read_table_marker (p)
       (let* ((roots (ptr-read-u64 p 0))
              (marker (ptr-read-u64 roots 40)))
-        (if (/= marker 3) marker
+        (if (/= marker (vw-nil)) marker
           (let* ((fresh (nl_ht_marker_sym_w 0)))
             (seq (ptr-write-u64 roots 40 fresh) fresh)))))
     ;; Write the block header of a vector carved from a larger reservation
@@ -1166,12 +1166,12 @@
          (ptr-write-u64 meta 16 1)
          (ptr-write-u64 meta 24 equal)
          (ptr-write-u64 meta 32 (vw-fixnum-shl capacity))
-         (ptr-write-u64 meta 40 3)
+         (ptr-write-u64 meta 40 (vw-nil))
          (ptr-write-u64 meta 48 -403)
          (ptr-write-u64 meta 56 (vw-fixnum-shl (heap-read-u64 268436376 0)))
          (ptr-write-u64 meta 64 (vw-fixnum-shl meta))
-         (ptr-write-u64 meta 72 3)
-         (ptr-write-u64 meta 80 3)
+         (ptr-write-u64 meta 72 (vw-nil))
+         (ptr-write-u64 meta 80 (vw-nil))
          (ptr-write-u64 meta 88 1)
          (ptr-write-u64 meta 96 (vw-ref vectorlike pairs))
          (ptr-write-u64 meta 104 (vw-ref vectorlike hashes))
@@ -1303,12 +1303,12 @@
          (ptr-write-u64 meta 16 (vw-fixnum-shl capacity))
          (ptr-write-u64 meta 24 equal)
          (ptr-write-u64 meta 32 (vw-fixnum-shl capacity))
-         (ptr-write-u64 meta 40 3)
+         (ptr-write-u64 meta 40 (vw-nil))
          (ptr-write-u64 meta 48 -403)
          (ptr-write-u64 meta 56 (vw-fixnum-shl (heap-read-u64 268436376 0)))
          (ptr-write-u64 meta 64 (vw-fixnum-shl meta))
-         (ptr-write-u64 meta 72 3)
-         (ptr-write-u64 meta 80 3)
+         (ptr-write-u64 meta 72 (vw-nil))
+         (ptr-write-u64 meta 80 (vw-nil))
          (ptr-write-u64 meta 88 1)
          (ptr-write-u64 meta 96 (vw-ref vectorlike pairs))
          (ptr-write-u64 meta 104 (vw-ref vectorlike hashes))
@@ -1365,7 +1365,7 @@
                       (setq value (ptr-read-u64 cell 8))
                       (ptr-write-u64 cell 0 (vw-ref cons value))
                       (setq i (+ i 2))
-                      (ptr-write-u64 cell 8 (if (< i n) (vw-ref cons (ptr-read-u64 value 8)) 3))
+                      (ptr-write-u64 cell 8 (if (< i n) (vw-ref cons (ptr-read-u64 value 8)) (vw-nil)))
                       (setq cell value)
                       (setq value (ptr-read-u64 cell 8))
                       (ptr-write-u64 cell 0 (ptr-read-u64 slots (- (* i 8) 16)))
@@ -1374,7 +1374,7 @@
                     (setq value (ptr-read-u64 cell 8))
                     (ptr-write-u64 cell 0 (ptr-read-u64 slots (* i 8)))
                     (setq i (+ i 1))
-                    (ptr-write-u64 cell 8 (if (< i n) (vw-ref cons value) 3))))
+                    (ptr-write-u64 cell 8 (if (< i n) (vw-ref cons value) (vw-nil)))))
                  (setq cell value)))
               (vw-ref cons first)))))))
     (defun nl_json_read_link_run (slots n kind)
@@ -1388,7 +1388,7 @@
                   (let* ((cell (+ run (* i 16))))
                     (seq
                      (ptr-write-u64 cell 0 (vw-ref cons cell 16))
-                     (ptr-write-u64 cell 8 (if (< (+ i 2) n) (vw-ref cons cell 32) 3))
+                     (ptr-write-u64 cell 8 (if (< (+ i 2) n) (vw-ref cons cell 32) (vw-nil)))
                      (ptr-write-u64 cell 16 (ptr-read-u64 slots (* i 8)))
                      (ptr-write-u64 cell 24 (ptr-read-u64 slots (* (+ i 1) 8)))
                      (setq i (+ i 2)))))
@@ -1396,11 +1396,11 @@
                 (let* ((cell (+ run (* i 16))))
                   (seq
                    (ptr-write-u64 cell 0 (ptr-read-u64 slots (* i 8)))
-                   (ptr-write-u64 cell 8 (if (< (+ i 1) n) (vw-ref cons cell 16) 3))
+                   (ptr-write-u64 cell 8 (if (< (+ i 1) n) (vw-ref cons cell 16) (vw-nil)))
                    (setq i (+ i 1))))))
             (vw-ref cons run))))))
     (defun nl_json_read_close (p slots off n kind equal)
-      (let* ((i (+ off n)) (value 3))
+      (let* ((i (+ off n)) (value (vw-nil)))
         (cond
          ((= kind 0)
           (let* ((vec (if (= n 0) (nl_alloc_vector 0) (nl_alloc_vector_uninit n))))
@@ -1479,7 +1479,7 @@
                         (setq count (ptr-read-u64 p 48))
                         (setq cap (ptr-read-u64 p 56))
                         (setq cache (ptr-read-u64 roots 48))
-                        (setq cache (if (= cache 3) 0 (+ cache (vw-off vectorlike 8))))
+                        (setq cache (if (= cache (vw-nil)) 0 (+ cache (vw-off vectorlike 8))))
                         ;; The blocks have a single writer only while no other
                         ;; thread runs and typed cells are enabled.
                         (setq fast
@@ -1513,10 +1513,10 @@
                         (seq
                          (setq start (+ pos 1)) (setq q 0) (setq old 0) (setq hash 0)
                          (setq entry (if (if (= phase 1) (/= cache 0) 0)
-                                         (ptr-read-u64 cache hint) 3))
+                                         (ptr-read-u64 cache hint) (vw-nil)))
                          ;; The predicted key: N bytes and the closing quote
                          ;; are equal to those of its row, and a colon follows.
-                         (if (= entry 3) 0
+                         (if (= entry (vw-nil)) 0
                            (seq
                             (setq entry (+ cache (sar entry 2)))
                             (setq n (sar (ptr-read-u64 entry 8) 2))
@@ -1609,8 +1609,8 @@
                                              (seq (ptr-write-u64 entry 0 (vw-fixnum-shl start))
                                                   (ptr-write-u64 entry 8 (vw-fixnum-shl n))
                                                   (ptr-write-u64 entry 16 3)
-                                                  (ptr-write-u64 entry 24 3)
-                                                  (ptr-write-u64 entry 32 3))))
+                                                  (ptr-write-u64 entry 24 (vw-nil))
+                                                  (ptr-write-u64 entry 32 (vw-nil)))))
                                          (if (= entry 0) 0
                                            (ptr-write-u64 cache hint (vw-fixnum-shl (- entry cache)))))))
                                    0))
@@ -1637,7 +1637,7 @@
                                   ;; `nl_ht_hash_words'.
                                   (if (= phase 1)
                                       (seq
-                                       (setq hash (if (= entry 0) 3 (ptr-read-u64 entry 16)))
+                                       (setq hash (if (= entry 0) (vw-nil) (ptr-read-u64 entry 16)))
                                        (if (/= hash 3) 0
                                          (seq
                                           (setq hash 2166136261)
@@ -1834,7 +1834,7 @@
                                          (= (logand tail 16777215) (if (= c 116) 6649202 7105653))))
                                   (seq
                                    (ptr-write-u64 slots (* count 8)
-                                                  (if (= c 116) 7 (if (= c 102) vfalse vnull)))
+                                                  (if (= c 116) (vw-t) (if (= c 102) vfalse vnull)))
                                    (setq count (+ count 1))
                                    (setq pos q)
                                    (setq phase 2))
@@ -2046,18 +2046,18 @@
                  (ptr-write-u64 p 88 (if (= after 1) (+ beg skip) beg))
                  (ptr-write-u64 p 96 beg)
                  (ptr-write-u64 p 104 from)
-                 (if (= (ptr-read-u64 record 32) 3) 1 0))))))))
+                 (if (= (ptr-read-u64 record 32) (vw-nil)) 1 0))))))))
     (defun nl_json_reader_w (args env)
       (let* ((source (nl_word_canon (wf_arg_word args 0)))
              (opts (nl_word_canon (wf_arg_word args 1))) (equal (wf_arg_word args 2))
              (whole (m5_string_tag_p (nl_val_tag source)))
              (mark (nl_root_mark env)) (roots (nl_root_frame env 9)))
-        (if (= roots 0) 3
+        (if (= roots 0) (vw-nil)
           (let* ((p (frame-alloc-or-heap 152))
                  (multibyte (if (= whole 1) (nl_json_read_string_source p source)
                               (nl_json_read_buffer_source p source))))
             (if (< multibyte 0)
-                (seq (nl_root_release env mark) 3)
+                (seq (nl_root_release env mark) (vw-nil))
               (seq
                (ptr-write-u64 roots 0 source)
                (ptr-write-u64 roots 16 opts)

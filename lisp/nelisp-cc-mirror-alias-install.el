@@ -127,7 +127,7 @@
                  ;; Doc 215: the slot's own WORD; nil is 3, any other
                  ;; immediate is not a symbol.
                  (setq next (nl_record_slot_word entry 4))
-                 (if (if (= next 3) 1
+                 (if (if (= next (vw-nil)) 1
                        (if (= (logand next 1) 1) 0 (= (sexp-tag next) 0)))
                      (setq done 1)
                    (if (if (= (logand next 1) 1) 1 (/= (sexp-tag next) 4))

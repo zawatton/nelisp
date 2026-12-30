@@ -501,7 +501,7 @@
     (defun nl_ali_body_tail_nil (state-slot _pad)
       (let ((tail (heap-read-u64 (nl_word_payload (heap-read-u64 state-slot 0)) 8)))
         (if (= (logand tail 1) 1)
-            (if (= tail 3) 1 0)
+            (if (= tail (vw-nil)) 1 0)
           (if (= (sexp-tag tail) 0) 1 0))))
 
     ;; Continue after the cdr WORD was stored in the root slot.
@@ -556,7 +556,7 @@
       (if (= (sexp-tag (heap-read-u64 state-slot 0)) 0)
           (seq
            (nl_root_release env root-mark)
-           (nl_ali_finish 0 env 3 cap-flag 0 0))
+           (nl_ali_finish 0 env (vw-nil) cap-flag 0 0))
         (nl_ali_body_eval
          (extern-call nl_cons_car_word (heap-read-u64 state-slot 0))
          state-slot env 0 cap-flag root-mark)))
@@ -637,7 +637,7 @@
     ;; are therefore unobservable. WORD 2 means an executable form or an
     ;; improper body: retain the ordinary evaluator/binder in those cases.
     (defun nl_ali_literal_body_w (body _pad)
-      (let* ((cursor body) (value 3) (eligible 1))
+      (let* ((cursor body) (value (vw-nil)) (eligible 1))
         (seq
          (while (and (= eligible 1) (= (sexp-tag cursor) 7))
            (let* ((word (nl_cons_car_word cursor)) (tag (nl_val_tag word)))

@@ -151,8 +151,8 @@
     ;; an Int outside the fixnum range keeps an owned box.
     (defun nl_vci_scalar (src dst_word_ptr)
       (let ((tag (heap-read-u8 src 0)) (v (heap-read-u64 src 8)))
-        (if (= tag 0) (nl_vci_float 3 dst_word_ptr)
-          (if (= tag 1) (nl_vci_float 7 dst_word_ptr)
+        (if (= tag 0) (nl_vci_float (vw-nil) dst_word_ptr)
+          (if (= tag 1) (nl_vci_float (vw-t) dst_word_ptr)
             (if (if (< v -2305843009213693952) 0 (if (> v 2305843009213693951) 0 1))
                 (nl_vci_float (vw-fixnum v) dst_word_ptr)
               (nl_vci_rebox (alloc-bytes (vw-slot) 8) src dst_word_ptr))))))

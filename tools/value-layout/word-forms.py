@@ -223,6 +223,320 @@ def scan(text):
         if operand and operand[1] in POSITIONS.get(row[5], ()):
             continue
         yield row
+    yield from word_literals(text)
+
+
+# These functions' arguments/results are WORDs by their native ABI.  An
+# integer returned by nl_val_tag or sexp-tag is an object kind instead.
+WORD_RESULTS = set("nl_cons_car_word nl_cons_cdr_word nl_vector_slot_word "
+                   "nl_record_slot_word wf_arg_word nl_let_fcdr_w nl_let_fcar_w "
+                   "nelisp_eval_call_w nl_word_canon nl_word_clone "
+                   "nl_ent_w nl_vci_float nl_directcall_hash_get_leaf_w "
+                   "nl_gv_fast wf_bytecode_w_cons2 wf_aot_cache_invalidate "
+                   "bf_char_table_parent_w bf_expand_words_list_w bf_clear_string_bytes_w "
+                   "m5_float_fast_w nl_alloc_symbol_named_w nl_intern_lookup_finish_w "
+                   "nl_intern_lookup_pos_w nl_let_collect_nil_slot nl_s1_case_string "
+                   "nl_s1_b64_encode nl_s1_b64_decode "
+                   "vw-nil vw-t vw-fixnum vw-fixnum-shl vw-ref".split())
+WORD_ARGUMENTS = {"nl_cons_car_word": (1,), "nl_cons_cdr_word": (1,),
+                  "nl_val_tag": (1,), "nl_word_canon": (1,),
+                  "nelisp_cons_construct_w": (1, 2),
+                  "wf_bytecode_w_cons2": (1, 2),
+                  "wf_word_store_out": (2,), "nl_vector_set_slot": (3,),
+                  "nl_ht_marker_word_set": (3,), "nl_ct_extra_fill_value": (4,),
+                  "nl_directcall_hash_get_leaf_w": (3,),
+                  "nl_vci_float": (1,),
+                  "nelisp_reader_parse_one_with_context_w": (6,)}
+
+
+def word_literals(text):
+    """Find literal nil/t in a provable local WORD flow, including stores."""
+    forms = parse(text)
+    # The dispatch table explicitly declares its result ABI.  Follow only
+    # return positions; an argument or condition can still be a raw integer.
+    def result_words(node):
+        if isinstance(node, tuple):
+            if num(node) in (3, 7):
+                yield node
+        elif node:
+            head = atom(node[0])
+            if head == "if" and len(node) == 4:
+                for branch in node[2:]:
+                    yield from result_words(branch)
+            elif head == "cond":
+                for clause in node[1:]:
+                    if isinstance(clause, Form) and len(clause) > 1:
+                        yield from result_words(clause[-1])
+            elif head in ("let", "let*", "seq", "progn") and len(node) > 1:
+                yield from result_words(node[-1])
+
+    for form in forms:
+        body = None
+        if (len(form) == 4 and isinstance(form[0], Form) and form[0]
+                and atom(form[0][0]) in (":lit", ":u8")
+                and atom(form[1]) == ":word" and atom(form[2]) == "."):
+            body = form[3]
+        elif form.quoted and len(form) > 1 and atom(form[0]) == ":word":
+            # A generator may construct the arm with (cons '(:lit NAME)
+            # '(:word if ...)), so the body is the tail of the quoted list.
+            body = form[1:]
+        if body is not None:
+            for node in result_words(body):
+                yield (node[1], node[2], "word-dispatch",
+                       "(vw-nil)" if num(node) == 3 else "(vw-t)",
+                       text[form.start:form.end], "-")
+        # The AOT leaf generator documents BODY as a nonzero result WORD.
+        # It is quoted inside an unquoted helper call, outside the usual
+        # quoted-defun body traversal.
+        if len(form) == 3 and atom(form[0]) == "nelisp-aot--leaf-guarded":
+            for node in result_words(form[2]):
+                yield (node[1], node[2], "word-generator",
+                       "(vw-nil)" if num(node) == 3 else "(vw-t)",
+                       text[form.start:form.end], "nelisp-aot--leaf-guarded")
+    # Host generators return a syntax tree containing a WORD.  Their literal
+    # result is an integer for the host's constant/purity tests, so the
+    # appropriate replacement here is the layout constant, not a runtime form.
+    host_generators = {"nelisp-cc-fxir-native--lower", "nelisp-cc-fxir-native--defun",
+                       "nelisp-standalone--abi-definer-word", "nelisp-standalone--abi-fset-word",
+                       "nelisp-aot-bytecode-dsl-defuns", "nelisp-aot--emit-block",
+                       "nelisp-cc-fxir-native--direct-stmts",
+                       "nelisp-standalone--vmproto-fast-run-form", "nelisp-standalone--rx-gap-form"}
+    for definition in forms:
+        if not (len(definition) > 3 and not definition.quoted and atom(definition[0]) == "defun"
+                and atom(definition[1]) in host_generators):
+            continue
+        name = atom(definition[1])
+        for form in forms:
+            if not (definition.start < form.start < definition.end and form):
+                continue
+            head = atom(form[0])
+            node = None
+            if name in ("nelisp-standalone--vmproto-fast-run-form", "nelisp-standalone--rx-gap-form"):
+                # The activation footer's function and the buffer's multibyte
+                # flag are WORD fields, including in the generated fast runs.
+                base, offset, value = ("foot", 0, 3) if name.endswith("fast-run-form") else ("r", 32, 7)
+                if (form.quoted and head == "=" and len(form) == 3 and num(form[2]) == value
+                        and isinstance(form[1], Form) and len(form[1]) == 3
+                        and atom(form[1][0]) == "ptr-read-u64" and atom(form[1][1]) == base
+                        and num(form[1][2]) == offset):
+                    node = form[2]
+                    yield (node[1], node[2], "word-generator", "(vw-nil)" if value == 3 else "(vw-t)",
+                           text[form.start:form.end], name)
+                continue
+            if name == "nelisp-cc-fxir-native--direct-stmts":
+                # The generated guard reads the live symbol function cell
+                # and the cached closure's Lisp record slot 7.
+                if form.quoted and head == "=" and len(form) == 3 and num(form[2]) == 3:
+                    operand = form[1]
+                    if atom(operand) == "cell" or (isinstance(operand, Form)
+                            and len(operand) == 3 and atom(operand[0]) == "ptr-read-u64"
+                            and isinstance(operand[1], Form) and len(operand[1]) == 3
+                            and atom(operand[1][0]) == "+" and atom(operand[1][1]) == "grec"):
+                        node = form[2]
+                        yield (node[1], node[2], "word-generator", "(vw-nil)",
+                               text[form.start:form.end], name)
+                continue
+            if name == "nelisp-aot--emit-block":
+                # AOT direct calls pad missing optional Lisp arguments with nil.
+                if (not form.quoted and head == "make-list" and len(form) == 3
+                        and isinstance(form[1], Form) and len(form[1]) == 3
+                        and atom(form[1][0]) == "-" and atom(form[1][1]) == "maxargs"
+                        and atom(form[1][2]) == "n" and num(form[2]) == 3):
+                    node = form[2]
+                    yield (node[1], node[2], "word-generator", "'(vw-nil)",
+                           text[form.start:form.end], name)
+                continue
+            if name == "nelisp-aot-bytecode-dsl-defuns":
+                # Entry adapters read WORD arguments from MEM and build the
+                # rest list by consing those same argument words onto RL.
+                if (form.quoted and head == "if" and len(form) == 4
+                        and isinstance(form[2], Form) and len(form[2]) == 3
+                        and atom(form[2][0]) == "ptr-read-u64" and atom(form[2][1]) == "mem"
+                        and num(form[3]) == 3):
+                    node = form[3]
+                elif (form.quoted and head == "rl" and len(form) == 2 and num(form[1]) == 3):
+                    node = form[1]
+                if node is not None:
+                    yield (node[1], node[2], "word-generator", "(vw-nil)",
+                           text[form.start:form.end], name)
+                continue
+            if form.quoted:
+                continue
+            if name == "nelisp-cc-fxir-native--lower":
+                if head == "cons" and len(form) == 3 and atom(form[1]) == "nil":
+                    node = form[2]
+                elif head == "val" and len(form) == 2:
+                    node = form[1]
+            elif name == "nelisp-cc-fxir-native--defun" and head == "list" and len(form) == 3:
+                if (atom(form[1]) == "v" or isinstance(form[1], Form) and form[1]
+                        and atom(form[1][0]) == "nelisp-cc-fxir-native--local"):
+                    node = form[2]
+            elif head == "if" and len(form) == 4 and isinstance(form[1], Form):
+                test = form[1]
+                if len(test) == 3 and atom(test[0]) == "=" and atom(test[1]) == "x" and num(test[2]) == 0:
+                    node = form[2]
+            if node is not None and num(node) in (3, 7):
+                kind = "nil" if num(node) == 3 else "t"
+                yield (node[1], node[2], "word-generator", f"(nelisp-value-layout-constant :{kind})",
+                       text[form.start:form.end], name)
+    for definition in forms:
+        if not (definition.quoted and len(definition) > 3
+                and atom(definition[0]) == "defun" and atom(definition[1])):
+            continue
+        name = atom(definition[1])
+        if name in MARKS:
+            continue
+        known = set()
+        if name == "wf_bytecode_scratch":
+            # A bytecode activation's +24 slot owns either nil or its
+            # legacy scratch address. The address is itself a WORD.
+            known.add("b")
+        rooted_words = set()
+        reader_word_slots = set()
+        bindings = []
+        expressions = []
+
+        def visit(form):
+            if not isinstance(form, Form) or not form.quoted or not form:
+                return
+            head = atom(form[0])
+            if head in ("let", "let*") and len(form) > 2 and isinstance(form[1], Form):
+                for binding in form[1]:
+                    if isinstance(binding, Form) and len(binding) == 2 and atom(binding[0]):
+                        bindings.append((binding[0], binding[1], binding))
+                        visit(binding[1])
+                for body in form[2:]:
+                    visit(body)
+                return
+            if head == "setq":
+                for i in range(1, len(form) - 1, 2):
+                    if atom(form[i]):
+                        bindings.append((form[i], form[i + 1], form))
+            if head in ("vw-is", "vw-isnt", "vw-addr") and len(form) == 3 and atom(form[2]):
+                known.add(atom(form[2]))
+            if head == "nelisp_reader_p_word_slot_set" and len(form) == 3 and atom(form[1]):
+                reader_word_slots.add(atom(form[1]))
+            expressions.append(form)
+            for child in form[1:]:
+                visit(child)
+
+        def is_word(node):
+            if isinstance(node, tuple):
+                return atom(node) in known
+            if not node:
+                return False
+            head = atom(node[0])
+            if head in WORD_RESULTS:
+                return True
+            if head == "extern-call" and len(node) > 1 and atom(node[1]) in WORD_RESULTS:
+                return True
+            # The reader's marker-215 transport slot starts with a WORD;
+            # sexp-tag on that slot is a raw load, not the semantic kind.
+            if head == "sexp-tag" and len(node) == 2 and atom(node[1]) in reader_word_slots:
+                return True
+            if head in ("ptr-read-u64", "heap-read-u64") and len(node) == 3:
+                return is_word_slot(node[1], node[2])
+            if head == "if" and len(node) == 4:
+                return is_word(node[2]) or is_word(node[3])
+            if head in ("seq", "progn") and len(node) > 1:
+                return is_word(node[-1])
+            return False
+
+        def is_word_slots(node):
+            if isinstance(node, tuple):
+                return atom(node) in rooted_words
+            if not node:
+                return False
+            head = atom(node[0])
+            if head in ("nl_root_frame", "nl_root_words", "nl_root_words_scratch"):
+                return True
+            if head == "+" and len(node) == 3:
+                return is_word_slots(node[1])
+            if head == "if" and len(node) == 4:
+                return is_word_slots(node[2]) or is_word_slots(node[3])
+            return False
+
+        def is_word_slot(base, offset):
+            return (is_word_slots(base) or
+                    (isinstance(base, Form) and len(base) == 3 and atom(base[0]) == "vw-addr"
+                     and atom(base[1]) == "cons" and num(offset) in (0, 8)) or
+                    (isinstance(offset, Form) and len(offset) == 3 and atom(offset[0]) == "vw-off"
+                     and atom(offset[1]) == "cons" and num(offset[2]) in (0, 8)))
+
+        for form in definition[3:]:
+            visit(form)
+        # Assignments and initializers share a local's WORD representation.
+        # Do not infer types from the number or the spelling of a variable.
+        while True:
+            before = (len(known), len(rooted_words))
+            for var, value, _ in bindings:
+                if is_word(value):
+                    known.add(atom(var))
+                if is_word_slots(value):
+                    rooted_words.add(atom(var))
+            if (len(known), len(rooted_words)) == before:
+                break
+        found = set()
+
+        def literal(node, family, form):
+            if num(node) not in (3, 7) or node[1] in found:
+                return
+            found.add(node[1])
+            return (node[1], node[2], family, "(vw-nil)" if num(node) == 3 else "(vw-t)",
+                    text[form.start:form.end], name)
+
+        for var, value, form in bindings:
+            if atom(var) in known:
+                row = literal(value, "word-local", form)
+                if row:
+                    yield row
+        if name in WORD_RESULTS:
+            for node in result_words(definition[-1]):
+                row = literal(node, "word-result", definition)
+                if row:
+                    yield row
+        for form in expressions:
+            head = atom(form[0])
+            # Legacy view headers and raw status codes are distinct from
+            # immediate values even when v1 gives them equal integers.
+            if (name == "m5_fx_first_call_apply_3" and head == "ptr-write-u64" and len(form) == 4
+                    and atom(form[1]) == "args" and num(form[2]) == 0
+                    and isinstance(form[3], Form) and atom(form[3][0]) == "vw-t"):
+                node = form[3]
+                yield (node.start, node.end, "word-kind", "7", text[form.start:form.end], name)
+            if (name == "m5_sort_value_error" and head == "seq" and form[-1] is definition[-1][-1]
+                    and isinstance(form[-1], Form) and atom(form[-1][0]) == "vw-nil"):
+                node = form[-1]
+                yield (node.start, node.end, "word-kind", "3", text[form.start:form.end], name)
+            if (head == "sar" and len(form) == 3 and num(form[2]) == 2
+                    and isinstance(form[1], Form) and len(form[1]) == 3
+                    and atom(form[1][0]) == "nl_ent_w" and num(form[1][2]) == 7):
+                # The optional forwarding descriptor is nil or a fixnum;
+                # decoding nil by shifting accidentally gives 1 in swap-nt.
+                yield (form.start, form.end, "word-fixnum-decode", None,
+                       text[form.start:form.end], name)
+            indices = WORD_ARGUMENTS.get(head, ())
+            family = "word-argument"
+            if head in ("=", "/=") and len(form) == 3:
+                indices = tuple(i for i in (1, 2) if is_word(form[3 - i]))
+                family = "word-test"
+                # The JSON key cache stores a raw hash code or the raw
+                # sentinel 3, independent of the value layout.
+                if name == "nl_json_read_value" and atom(form[1]) == "hash":
+                    indices = ()
+            elif head == "if" and len(form) == 4 and is_word(form):
+                indices = (2, 3)
+                family = "word-result"
+            elif head == "ptr-write-u64" and len(form) == 4:
+                base, offset = form[1:3]
+                if is_word_slot(base, offset):
+                    indices = (3,)
+                    family = "word-store"
+            for i in indices:
+                if i < len(form):
+                    row = literal(form[i], family, form)
+                    if row:
+                        yield row
 
 
 def candidates(text):

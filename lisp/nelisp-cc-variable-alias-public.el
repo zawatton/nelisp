@@ -45,8 +45,8 @@
     (defun nl_pa_canonical (env name)
       (nl_pa_terminal env (nelisp_mirror_lookup_entry env name) name 0))
     (defun nl_pa_public_name (name _pad)
-      (if (and (= (nl_val_tag name) 4) (= (sexp-name-eq name "nil") 1)) 3
-        (if (and (= (nl_val_tag name) 4) (= (sexp-name-eq name "t") 1)) 7 name)))
+      (if (and (= (nl_val_tag name) 4) (= (sexp-name-eq name "nil") 1)) (vw-nil)
+        (if (and (= (nl_val_tag name) 4) (= (sexp-name-eq name "t") 1)) (vw-t) name)))
     (defun nl_pa_alias_read_w (mirror frames entry validated)
       ;; The usual single redirect needs one additional hash, not a full
       ;; canonicalization followed by two more terminal lookups. 6 requests
@@ -208,7 +208,7 @@
                  (if (or (= (nl_val_tag base) 0) (= (nl_val_tag base) 1)
                          (= (bf_keyword_raw base-name) 1))
                      (seq (nl_ent_set base-entry 0 base)
-                          (nl_ent_set base-entry 3 7)) 0)
+                          (nl_ent_set base-entry 3 (vw-t))) 0)
                  (if (and (/= saved (vw-exit)) (/= saved (vw-decline))
                           (= (bf_dynamic_lookup_w env terminal 0) (vw-decline)))
                      (seq
@@ -231,18 +231,18 @@
                           (wf_dirty)
                           (nl_ent_set alias-entry 4 base-name)
                           (if (> (nl_ent_n alias-entry) 5)
-                              (nl_ent_set alias-entry 5 3) 0)
+                              (nl_ent_set alias-entry 5 (vw-nil)) 0)
                           (bf_declare_special env alias)
                           (bf_declare_special env base-name)
                           ;; The result outlives the wrapper's temporary roots.
-                          (if (= (nl_val_tag base) 0) 3
-                            (if (= (nl_val_tag base) 1) 7
+                          (if (= (nl_val_tag base) 0) (vw-nil)
+                            (if (= (nl_val_tag base) 1) (vw-t)
                               (nl_word_clone base)))))))))))))
     (defun nl_pa_alias_pairs_w (env _pad)
       ;; Read native routing, including uninterned names. Shadowed entries
       ;; from a five-to-six-slot upgrade must not appear twice.
       (let* ((buckets (nl_record_slot_word (nl_record_slot_word env 0) 1))
-             (i 0) (result 3))
+             (i 0) (result (vw-nil)))
         (while (< i (vector-len buckets))
           (let ((chain (nl_vector_slot_word buckets i)))
             (while (= (nl_val_tag chain) 7)
@@ -371,16 +371,16 @@
               ;; GNU eval.c:889 internal--define-uninitialized-variable sets the
               ;; declared_special bit; internal-make-var-non-special clears it.
               (if (= (sexp-name-eq op "variable-declare-special") 1)
-                  (seq (extern-call bf_declare_special env name) 3)
+                  (seq (extern-call bf_declare_special env name) (vw-nil))
                 (if (= (sexp-name-eq op "variable-make-non-special") 1)
-                    (seq (extern-call nl_sym_set_special env name 0) 3)
+                    (seq (extern-call nl_sym_set_special env name 0) (vw-nil))
                   ;; GNU add-variable-watcher / remove: trapped_write of NAME's own cell.
                   (if (= (sexp-name-eq op "variable-set-trapped") 1)
                       (seq (extern-call nl_sym_set_trapped env name
                                         ;; 0 off, 1 on, 2 (the fixnum) on with nil writes unnotified.
                                         (let* ((on (nl_apply_list_nth args 2)))
                                           (if (= (nl_val_tag on) 0) 0
-                                            (if (= (nl_val_tag on) 2) 2 1)))) 3)
+                                            (if (= (nl_val_tag on) 2) 2 1)))) (vw-nil))
                     (if (or (= (sexp-name-eq op "variable-default-value") 1)
                             (= (sexp-name-eq op "variable-default-boundp") 1)
                             (= (sexp-name-eq op "variable-set-default") 1))
@@ -399,7 +399,7 @@
                               (let ((entry (if (= (sexp-name-eq op "variable-entry-slot") 1)
                                                (nelisp_mirror_lookup_entry env canonical)
                                              (nl_pa_local_entry env canonical))))
-                                (if (= entry 0) 3 (nl_ent_w entry k)))))
+                                (if (= entry 0) (vw-nil) (nl_ent_w entry k)))))
                         (if (= (sexp-name-eq op "variable-entry-slot-set") 1)
                             (let ((canonical (nl_pa_canonical env name))
                                   (cell (nl_apply_list_nth args 2)))
@@ -420,7 +420,7 @@
                                                       (= (nelisp_env_alias_slot_candidate entry 0) 0))))
                                     (if (= (nl_thread_mirror_mutation_guard env name) 1) 0
                                       (seq (if (/= entry 0)
-                                               (seq (wf_dirty) (nl_ent_set entry 4 3)
+                                               (seq (wf_dirty) (nl_ent_set entry 4 (vw-nil))
                                                     (nl_ent_set entry 0 (+ env 64))
                                                     (if (= was-alias 1) (bf_fx_special_bump env) 0)) 0)
                                            name)))

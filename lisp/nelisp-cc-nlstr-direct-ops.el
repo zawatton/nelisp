@@ -653,8 +653,8 @@ lifetime of a Sexp value.  No `let' binding needed.")
       (nl_alloc_symbol_pos bytes-ptr (if (< len 0) 0 len) result-slot))
     ;; Doc 215 builtin word ABI: nl_alloc_symbol_w returns the result WORD; nl_alloc_symbol keeps the direct slot-writing form (hot leaf).
     (defun nl_alloc_symbol_w (bytes-ptr len _pad)
-      (if (= (nl_name_is_nil bytes-ptr len) 1) 3
-        (if (= (nl_name_is_t bytes-ptr len) 1) 7
+      (if (= (nl_name_is_nil bytes-ptr len) 1) (vw-nil)
+        (if (= (nl_name_is_t bytes-ptr len) 1) (vw-t)
           (let ((object (alloc-bytes (vw-slot) 8)))
             (seq (nl_alloc_symbol bytes-ptr len object) object)))))
 
@@ -780,8 +780,8 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; Doc 215 word ABI: the result WORD, or 0 after a stashed generic error when the legacy form answered 0.
     ;; `nl_alloc_symbol_named' keeps its C-ABI (nonzero/0) and is unchanged.
     (defun nl_alloc_symbol_named_w (bytes-ptr len name-slot _pad)
-      (if (= (nl_name_is_nil bytes-ptr len) 1) 3
-        (if (= (nl_name_is_t bytes-ptr len) 1) 7
+      (if (= (nl_name_is_nil bytes-ptr len) 1) (vw-nil)
+        (if (= (nl_name_is_t bytes-ptr len) 1) (vw-t)
           (let ((object (alloc-bytes (vw-slot) 8)))
             (if (/= (nl_alloc_symbol_named bytes-ptr len name-slot object) 0)
                 object (nl_abi_fail 1 0))))))
@@ -963,7 +963,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
       (let* ((result-slot (alloc-bytes (vw-slot) 8)))
         (if (/= (nl_intern_lookup_finish slot n result-slot) 0)
             result-slot
-          3)))
+          (vw-nil))))
 
     ;; Probe-only counterpart of `nl_alloc_symbol_pos'.  "nil"/"t" short-
     ;; circuit to a HIT on the canonical immediate value first: they are
@@ -992,19 +992,19 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; Doc 215 word ABI: the result WORD, or 3 (nil) when the legacy form answered 0 (a miss, no signal).
     ;; `nl_intern_lookup_pos' keeps its C-ABI (nonzero/0) and is unchanged.
     (defun nl_intern_lookup_pos_w (bytes-ptr n _pad)
-      (if (= (nl_name_is_nil bytes-ptr n) 1) 3
-        (if (= (nl_name_is_t bytes-ptr n) 1) 7
+      (if (= (nl_name_is_nil bytes-ptr n) 1) (vw-nil)
+        (if (= (nl_name_is_t bytes-ptr n) 1) (vw-t)
           (let* ((table (heap-read-u64 ,(nelisp-intern-layout :base-address) 0))
                  (slot (if (= table 0) 0
                          (nl_intern_probe table
                                           (logand (nl_intern_hash bytes-ptr 0 n 2166136261) ,(nelisp-intern-layout :mask))
                                           bytes-ptr n 0))))
-            (if (= slot 0) 3
-              (if (= (heap-read-u64 slot 0) 0) 3
+            (if (= slot 0) (vw-nil)
+              (if (= (heap-read-u64 slot 0) 0) (vw-nil)
                 ;; A miss creates no view. On a hit, allocation may run callbacks that
                 ;; unintern or replace the probed name, so repeat the original lookup.
                 (let ((object (alloc-bytes (vw-slot) 8)))
-                  (if (/= (nl_intern_lookup_pos bytes-ptr n object) 0) object 3))))))))
+                  (if (/= (nl_intern_lookup_pos bytes-ptr n object) 0) object (vw-nil)))))))))
 
     ;; Public entry: nl_intern_lookup(bytes_ptr, len, result_slot).
     ;; Returns 0 (RESULT-SLOT left untouched) when NAME has never been

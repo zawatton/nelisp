@@ -26,7 +26,7 @@
     ;; Identical shape to `nl_alloc_vector_fill'; modulo variable names.
     (defun nl_alloc_record_fill (data-ptr i n)
       (if (< i n)
-          (and (ptr-write-u64 (+ data-ptr (* i 8)) 0 3)
+          (and (ptr-write-u64 (+ data-ptr (* i 8)) 0 (vw-nil))
                (nl_alloc_record_fill data-ptr (+ i 1) n))
         data-ptr))
 

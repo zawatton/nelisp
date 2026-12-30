@@ -66,10 +66,10 @@
                                        (and (>= id 94) (<= id 100))) 0))
                              (if (= (m5_fx_leaf_allowed env) 1)
                                  (let* ((a (nl_aot_leaf_arg a0))
-                                        (b (if (>= argc 2) (nl_aot_leaf_arg a1) 3)))
+                                        (b (if (>= argc 2) (nl_aot_leaf_arg a1) (vw-nil))))
                                    (if (= id 101)
                                        (nl_directcall_hash_get_leaf_w a b
-                                                                      (if (= argc 3) (nl_aot_leaf_arg a2) 3))
+                                                                      (if (= argc 3) (nl_aot_leaf_arg a2) (vw-nil)))
                                      (nl_directcall_leaf_value id a b env))) 0) 0)))
               ;; The artifact frame owns the arguments through the leaf call.
               (if (/= leaf 0) leaf

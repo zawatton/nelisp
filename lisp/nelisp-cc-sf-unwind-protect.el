@@ -20,7 +20,7 @@
     (defun nl_sf_uw_cleanup_w (cleanup env cursor pending)
       ;; Root the remaining list: a cleanup may mutate the source form and
       ;; collect. Discard its result on the word ABI without a scratch view.
-      (let* ((w 3))
+      (let* ((w (vw-nil)))
         (seq
          (while (if (= w 0) 0 (= (sexp-tag cleanup) 7))
            (let* ((form (nl_cons_car_word cleanup)))

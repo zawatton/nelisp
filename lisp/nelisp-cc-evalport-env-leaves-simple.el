@@ -80,7 +80,7 @@
                                                 (let* ((v (ptr-read-u64 pair (vw-off cons 8))))
                                                   (seq
                                                    (setq st 2)
-                                                   (setq cur 3)
+                                                   (setq cur (vw-nil))
                                                    (setq first
                                                          (if (vw-is immediate v) v
                                                            (if (vw-is cons v) v
@@ -91,7 +91,7 @@
                                                                            (ptr-read-u64 v (vw-off vectorlike 8)) -1)
                                                                      v))
                                                                -1))))))
-                                              (if (vw-is vectorlike key) 0 (seq (setq st 2) (setq cur 3)))))
+                                              (if (vw-is vectorlike key) 0 (seq (setq st 2) (setq cur (vw-nil))))))
                                         0))))
                                  ;; interp2: the newest frame ended properly with no
                                  ;; binding of NAME and is no scope boundary (slot 2 of a
@@ -99,7 +99,7 @@
                                  ;; general walk starts below it.
                                  (if (if (= st 1)
                                          (if (vw-is nil cur)
-                                             (if (>= hdr 768) (= (ptr-read-u64 frame (vw-off vectorlike 32)) 3) 1)
+                                             (if (>= hdr 768) (= (ptr-read-u64 frame (vw-off vectorlike 32)) (vw-nil)) 1)
                                            0)
                                        0)
                                      (setq skip 1)

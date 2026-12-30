@@ -11,7 +11,7 @@
     (defun nl_alloc_vector_fill (data-ptr i cap)
       (let ((k i))
         (while (< k cap)
-          (seq (ptr-write-u64 (+ data-ptr (* k 8)) 0 3)
+          (seq (ptr-write-u64 (+ data-ptr (* k 8)) 0 (vw-nil))
                (setq k (+ k 1)))) data-ptr))
     ;; Callers that overwrite every slot can skip the initial nil fill.
     (defun nl_alloc_vector_uninit (n)

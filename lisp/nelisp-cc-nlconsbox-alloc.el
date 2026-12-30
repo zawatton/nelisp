@@ -94,8 +94,8 @@
     (defun nl_alloc_consbox_init (box-ptr)
       ;; Doc 216 S2.2: GNU's 16-byte struct Lisp_Cons (car, cdr).  The
       ;; tracing collector frees cells, so there is no refcount word.
-      (and (ptr-write-u64 box-ptr 0 3)        ; car WORD = Nil immediate
-           (ptr-write-u64 box-ptr 8 3)        ; cdr WORD = Nil immediate
+      (and (ptr-write-u64 box-ptr 0 (vw-nil))        ; car WORD = Nil immediate
+           (ptr-write-u64 box-ptr 8 (vw-nil))        ; cdr WORD = Nil immediate
            box-ptr))
 
     ;; Public entry — allocate 24-byte NlConsBox with alignment 8,

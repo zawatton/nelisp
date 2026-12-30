@@ -14,7 +14,7 @@
     ;; safepoint intervenes between the release and the caller rooting W.
     (defun nl_eval_arg_list_w (args env _pad)
       (let* ((n (m5_fx_arg_count args 0)))
-        (if (= n 0) 3
+        (if (= n 0) (vw-nil)
           (let* ((mark (nl_root_mark env)) (base (nl_root_frame env (+ n 1))))
             (if (= base 0)
                 (seq (nl_root_release env mark) (wf_bytecode_root_exhausted) 0)

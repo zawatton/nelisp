@@ -766,8 +766,8 @@
         (let ((object (alloc-bytes (vw-slot) 8)))
           (seq (nelisp_reader_p_copy_str object payload-slot) object)))
        ((= kind 23)
-        (cond ((= (nelisp_reader_p_is_nil_name payload-slot) 1) 3)
-              ((= (nelisp_reader_p_is_t_name payload-slot) 1) 7)
+        (cond ((= (nelisp_reader_p_is_nil_name payload-slot) 1) (vw-nil))
+              ((= (nelisp_reader_p_is_t_name payload-slot) 1) (vw-t))
               (t (let* ((w (nl_alloc_symbol_named_w
                             (heap-read-u64 payload-slot 16)
                             (heap-read-u64 payload-slot 24) payload-slot 0)))
@@ -1266,7 +1266,7 @@
     (defun nelisp_reader_p_parse_seq_w (str-ptr cursor-slot _pad slot-pool depth mode)
   (if (= (nelisp_reader_p_depth_ok_p slot-pool depth) 0)
       (nl_abi_fail (nelisp_reader_p_stash_excessive_nesting (nelisp_reader_p_max_depth) 0) 0)
-    (seq (nelisp_reader_p_word_slot_set (nelisp_reader_p_slot slot-pool (nelisp_reader_p_head_idx depth)) 3)
+    (seq (nelisp_reader_p_word_slot_set (nelisp_reader_p_slot slot-pool (nelisp_reader_p_head_idx depth)) (vw-nil))
          (nelisp_reader_p_seq_loop_w str-ptr cursor-slot 0 slot-pool depth mode))))
 
     (defun nelisp_reader_p_seq_loop (str-ptr cursor-slot result-slot slot-pool depth mode)
@@ -1307,7 +1307,7 @@
     (cond
      ((= km (if (>= km 200) 304 102)) (heap-read-u64 head-slot 0))
      ((= km 110)
-      (if (= (sexp-tag head-slot) 3)
+      (if (= (sexp-tag head-slot) (vw-nil))
           (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
         (nelisp_reader_p_seq_dot_w str-ptr cursor-slot 0 slot-pool depth 0)))
      ((= (- km (if (>= km 200) 300 100)) -2)
@@ -1322,7 +1322,7 @@
                                                (- km (if (>= km 200) 300 100)))))
         (if (or (= item 0) (= item 2)) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
           (let* ((node (nelisp_cons_construct_w item (vw-nil) 0)))
-            (if (= (sexp-tag head-slot) 3)
+            (if (= (sexp-tag head-slot) (vw-nil))
                 (nelisp_reader_p_word_slot_set head-slot node)
               (cons-set-cdr (heap-read-u64 tail-slot 0) node))
             (nelisp_reader_p_word_slot_set tail-slot node)
@@ -1432,7 +1432,7 @@
     (defun nelisp_reader_p_hash_pair_count (data n)
       (let* ((slow data) (fast data))
         (seq
-         (while (and (/= fast 0) (/= fast 3) (>= n 0))
+         (while (and (/= fast 0) (/= fast (vw-nil)) (>= n 0))
            (if (= (nl_val_tag fast) 7)
                (let* ((rest (nl_cons_cdr_word fast)))
                  (if (= (nl_val_tag rest) 7)
@@ -1460,7 +1460,7 @@
               (seq (extern-call nl_ht_put_values_w (nl_cons_car_word data)
                                  (nl_cons_car_word rest) table 0)
                    (setq data (nl_cons_cdr_word rest)))
-            (setq data 3)))) 1)
+            (setq data (vw-nil))))) 1)
 
     (defun nelisp_reader_p_build_hash_table (body result-slot slot-pool depth)
       (let* ((w (nelisp_reader_p_build_hash_table_w body 0 slot-pool depth)))
@@ -1488,7 +1488,7 @@
                     (let* ((jobs (heap-read-u64 header 24))
                            (job (nelisp_cons_construct_w object data 0)))
                       (ptr-write-u64 header 24
-                                     (nelisp_cons_construct_w job (if (= jobs 0) 3 jobs) 0)))
+                                     (nelisp_cons_construct_w job (if (= jobs 0) (vw-nil) jobs) 0)))
                   (nelisp_reader_p_hash_fill_table data object 0 0)))
               object))))))
 
@@ -1655,7 +1655,7 @@
         (if (and (<= level 3) (= (vector-len raw) (+ size 2))
                  (= depth (nl_imm_int level)) (= minimum (nl_imm_int base)))
             (let* ((cached (nl_record_slot_word raw-node 1)))
-              (if (/= cached 3) cached
+              (if (/= cached (vw-nil)) cached
                 (let* ((slots (nelisp_reader_p_chartab_slots_w
                                raw 2 size level base span brand)))
                   (if (= slots 0) 0
@@ -1931,7 +1931,7 @@
          (context-pool-slot (nelisp_reader_p_slot slot-pool parse-cap)))
     (if (< pool-cap 16) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
       (seq
-       (nelisp_reader_p_word_slot_set context-pool-slot (if (= context-word 0) 3 context-word))
+       (nelisp_reader_p_word_slot_set context-pool-slot (if (= context-word 0) (vw-nil) context-word))
        ;; Keep the optional loader environment and literal nesting counter
        ;; beside the filename word. Neither survives this parse.
        (ptr-write-u64 context-pool-slot 8 0)
@@ -1962,12 +1962,12 @@
                            (seq
                             (if (= root 0) 0 (nelisp_reader_p_label_resolve root slot-pool))
                             (setq order (+ order 1))))) 0)
-                   (while (and (/= jobs 0) (/= jobs 3))
+                   (while (and (/= jobs 0) (/= jobs (vw-nil)))
                      (let* ((job (nl_cons_car_word jobs))
                             (data (nl_cons_cdr_word job)))
                        (if (< (nelisp_reader_p_hash_pair_count data 0) 0)
                            (seq (setq w (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0))
-                                (setq jobs 3))
+                                (setq jobs (vw-nil)))
                          (seq (nelisp_reader_p_hash_fill_table data (nl_cons_car_word job) 0 0)
                               (setq jobs (nl_cons_cdr_word jobs)))))))) 0)
             (setq table (heap-read-u64 header 8))
