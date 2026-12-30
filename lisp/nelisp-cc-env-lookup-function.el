@@ -49,7 +49,8 @@
 
 (defun nelisp-cc-env-lookup-function--cell-form ()
   "Emit the live function-cell read shared by both lookup ABIs.
-The result is the raw function WORD, or the decline status for the internal void marker."
+The result is the raw function WORD, or the decline status for the
+internal void marker."
   (let ((general
          '(let* ((entry (nelisp_mirror_lookup_entry_owned mirror-ptr name-ptr)))
             (if (= entry 0) (vw-decline)
