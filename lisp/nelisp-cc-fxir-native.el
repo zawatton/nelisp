@@ -1551,7 +1551,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; the VM's signal and debug-on-exit handling.
     (defun nc_direct_exit (st env site stk argc resw oslot frame)
       (if (= st -3)
-          (seq (nl_n4_finish_w 0 env 0 frame)
+          (seq (nl_n4_finish_w (vw-exit) env 0 frame)
                (nc_call env site stk argc resw oslot))
         (m5_fx_call_words_done st env oslot resw frame 0)))
     ;; Resolve the caller's live function cell once. The immutable Subr

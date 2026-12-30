@@ -48,7 +48,7 @@
     (defun nl_env_lookup_val_w (name_ptr env _pad)
       (let* ((outw (frame-alloc-or-heap 8 :word))
              (rc (nl_env_lookup_val_s name_ptr env outw)))
-        (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
+        (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) (vw-exit) (vw-decline)))))
     ;; 0 publishes a WORD, 1 is an exit, 2 is an unbound lookup.
     (defun nl_env_lookup_val_s (name_ptr env outw)
       ;; GNU eval_sub of a symbol: Fassq over the lexical environment, then the
@@ -170,7 +170,7 @@
         (setcar (nthcdr 3 result)
                 `(let* ((outw (frame-alloc-or-heap 8 :word))
                         (rc ,fallback))
-                   (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
+                   (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) (vw-exit) (vw-decline)))))
         (setcar (nthcdr 3 word) body)))
     source)
   "Doc 135 Stage 135.C AOT source for simple env-leaf ctx-accessors.

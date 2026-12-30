@@ -44,7 +44,7 @@
     (defun nl_aot_funcall_subr_w (env fn argc a0 a1 a2)
       ;; The generic provider still owns all closures, autoloads and spread
       ;; arguments. Read the live Subr cell before copying any operands.
-      (if (if (< argc 0) 1 (> argc 3)) 2
+      (if (if (< argc 0) 1 (> argc 3)) (vw-decline)
         (let* ((name (nl_word_canon fn)) (cls (logand name 7))
                (subr (if (= cls (vw-tag vectorlike))
                          (if (< name 4096) name
@@ -59,7 +59,7 @@
                                name))
                          name)))
                (id (nl_directcall_id subr name argc)))
-          (if (= id 0) 2
+          (if (= id 0) (vw-decline)
             (let* ((leaf (if (if (= id 101) 1
                                (if (<= argc 2)
                                    (or (= id 1) (= id 10) (= id 88) (= id 109)
@@ -75,7 +75,7 @@
               (if (/= leaf 0) leaf
                 (let* ((mark (nl_root_mark env))
                        (argv (nl_root_frame env (+ argc 3))))
-                  (if (= argv 0) 2
+                  (if (= argv 0) (vw-decline)
                     (let* ((out (+ argv (* argc 8))))
                       (seq
                        (ptr-write-u64 out 16 subr)
@@ -86,7 +86,7 @@
                               (status (nl_directcall_invoke subr operator argv argc env out)))
                          (nl_cons_root_finish env mark
                                               (if (= status 0) (ptr-read-u64 out 0)
-                                                (if (= status 2) 2 0)))))))))))))))
+                                                (if (= status 2) (vw-decline) (vw-exit))))))))))))))))
   "Try a native Subr with up to three arguments. Result 2 means decline.")
 
 (defun nelisp-cc-evalport-aot-apply--provider (name evaluator)
@@ -126,7 +126,7 @@
         'nelisp_aot_applyn_w 'nl_apply_do_apply_w)
       (defun nelisp_aot_funcalln_w (mirror frames fn argc _pad scratch ,@args)
         (let* ((word (nl_aot_funcall_subr_w mirror fn argc a0 a1 a2)))
-          (if (= word 2)
+          (if (= word (vw-decline))
               (nl_aot_funcall_list_w mirror frames fn argc 0 scratch ,@args)
             word)))
       ;; The AOT-emitted callers' ABIs: fill OUT and return OUT.

@@ -80,7 +80,7 @@
         (nl_sf_lambda_with_sym_w (nl_sf_lambda_alloc_sym sym 0) tail sym roots)))
 
     (defun nl_sf_lambda_captured_w (captured args roots)
-      (if (= captured 0) 0
+      (if (= captured 0) (vw-exit)
         (seq
          (ptr-write-u64 roots 8 captured)
          ;; A nonempty lexical marker distinguishes (closure (t) ...).
@@ -128,7 +128,7 @@
                (t
                 (let* ((marker (nl_cons_car_word form))
                        (value (extern-call nelisp_eval_call_w expr env 0)))
-                  (if (= value 0) 0
+                  (if (= value (vw-exit)) (vw-exit)
                     (let* ((args (ptr-read-u64 roots 0))
                            (rest (nl_cons_cdr_word (nl_cons_cdr_word args)))
                            (doc (nl_sf_lambda_doc_slot_w marker value))
@@ -152,12 +152,12 @@
               (seq
                (ptr-write-u64 roots 0 args)
                (let* ((args (nl_sf_lambda_documented_args_w args env roots))
-                      (word (if (= args 0) 0
+                      (word (if (= args (vw-exit)) (vw-exit)
                               (nl_sf_lambda_captured_w
                                (nl_env_capture_lexical_filtered_w env args 0 0) args roots))))
                  (nl_root_release env mark)
                  ;; The closure is a heap-kind-23 object around the cons.
-                 (if (= word 0) 0 (nl_cl_wrap word))))))
+                 (if (= word (vw-exit)) (vw-exit) (nl_cl_wrap word))))))
         (nl_abi_fail 1 0)))
 
     (defun nl_sf_lambda (args env out s1)

@@ -108,7 +108,7 @@
 
     ;; Walk the body forms (recursion depth = body length).
     (defun nl_sf_while_form_done (w body env _pad)
-      (if (= w 0) 1 (nl_sf_while_forms (nl_sf_while_body_word body) env 0 0)))
+      (if (= w (vw-exit)) 1 (nl_sf_while_forms (nl_sf_while_body_word body) env 0 0)))
 
     (defun nl_sf_while_form (car body env _pad)
       (nl_sf_while_form_done (extern-call nelisp_eval_call_w car env 0) body env 0))
@@ -146,14 +146,14 @@
              (while (= status 0)
                (seq
                 (setq w (extern-call nelisp_eval_call_w (ptr-read-u64 (vw-addr cons args) 0) env 0))
-                (if (= w 0) (setq status 1)
+                (if (= w (vw-exit)) (setq status 1)
                   (if (= w (vw-nil)) (setq status 2)
                     (seq
                      (setq body (ptr-read-u64 args (vw-off cons 8)))
                      (while (vw-is cons body)
                        (seq
                         (setq w (extern-call nelisp_eval_call_w (ptr-read-u64 (vw-addr cons body) 0) env 0))
-                        (if (= w 0)
+                        (if (= w (vw-exit))
                             (seq (setq status 1) (setq body (vw-nil)))
                           ;; Read the cdr only after possible GC / mutation.
                           (setq body (ptr-read-u64 body (vw-off cons 8))))))
@@ -161,7 +161,7 @@
                          (if (vw-isnt nil body) (setq status (nl_sf_while_forms body env 0 0)) 0)
                        0)
                      (if (= status 0) (nl_sf_while_midform_collect 0 0 0 0) 0))))))
-             (if (= status 1) 0 (vw-nil))))
+             (if (= status 1) (vw-exit) (vw-nil))))
         (if (= (sexp-tag args) 0)
           (vw-nil)
         (let ((status 0))
@@ -172,7 +172,7 @@
               (if (= status 0)
                   (nl_sf_while_midform_collect 0 0 0 0)
                 0)))
-           (if (= status 1) 0 (vw-nil)))))))
+           (if (= status 1) (vw-exit) (vw-nil)))))))
 
     ;; (rc, OUT) adapter.
     (defun nl_sf_while (args env out _pad)

@@ -189,7 +189,7 @@
            (ptr-write-u64 (data-addr nl_bt_snapshot) 0 0)
            (ptr-write-u64 268435472 0 1)
            (atomic-fetch-add 268435544 1)
-           0))
+           (vw-exit)))
     ;; The same with an explicit kind (1 signal, 2 throw): a throw, or a
     ;; frame that caught an exit and passes it on.
     (defun nl_exit_raise_w (kind tag val)

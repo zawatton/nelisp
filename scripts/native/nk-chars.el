@@ -191,7 +191,7 @@ The source is the generated GNU table, never a second Unicode database."
     (defun nk_chars_context_value (value env)
       (if (or (= (nl_val_tag value) 4) (= (nl_val_tag value) 16))
           (let* ((result (nl_sym_find_value_w env value 0)))
-            (if (= result 2) 0 result)) value))
+            (if (= result (vw-decline)) 0 result)) value))
     ;; NK: nk_chars_buffer_table -- Resolve a buffer's live table owner.
     ;; ARGS: context=table or [default table-map current-buffer-symbol]; env.
     ;; RETURNS: table WORD, 0 unsupported. EFFECTS: no GC; shared

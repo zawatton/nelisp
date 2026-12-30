@@ -96,8 +96,8 @@
     ;; made before the evaluation would be held across a collection by
     ;; nothing but the native stack.
     (defun nl_sf_setq_evaled_w (w pair val-cdr env _pad _pad6)
-      (if (= w 0)
-          0
+      (if (= w (vw-exit))
+          (vw-exit)
         (if (if (vw-is cons pair)
                 (if (vw-is cons val-cdr) (= (ptr-read-u64 val-cdr (vw-off cons 8)) (vw-nil)) 0)
               0)

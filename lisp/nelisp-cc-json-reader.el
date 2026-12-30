@@ -239,7 +239,7 @@
              (ptr-write-u8 out (+ n 3) (+ 128 (logand c 63))) (+ n 4)))))
     (defun nl_json_read_boot_obarray (p)
       (let* ((ob (wf_intern_default_obarray (ptr-read-u64 p 80))))
-        (or (= ob 0) (= ob 2) (= (wf_obarray_init_p ob) 1)
+        (or (= ob (vw-exit)) (= ob (vw-decline)) (= (wf_obarray_init_p ob) 1)
             (and (= (nl_val_tag ob) 8) (> (nl_vector_length ob) 0)
                  (= (wf_obarray_init_p (nl_vector_slot_word ob 0)) 1)))))
     (defun nl_json_read_custom_obarray_p (ob)
