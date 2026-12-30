@@ -307,7 +307,12 @@ Lisp で付けた署名の 18,317 ページのハッシュは全部一致。区�
 loopback socket、=scripts/macho-acceptance-tests.txt= の比較テストを順に実行し、一つの log
 （既定は =nelisp-macos-acceptance.log=）に、機械の版、ファイルの hash、各段の出力と
 状態、crash report（=~/Library/Logs/DiagnosticReports=）を書く。reader が起動しなければ
-後の段は飛ばす。Linux では代役の下で同じ script を回せる:
+後の段は飛ばす。=nemacs -nw= の段（=scripts/macos-nemacs-nw-acceptance.sh=）は擬似端末で
+ファイルを開き、入力、保存、終了し、ファイルの中身、終了状態、termios の復元を見る。dump は
+実機の reader で焼くので python3 と bootstrap bundle（GNU Emacs で作る）が要る。Linux の
+reader では通った。実機では未実行。起動系の shell は bash 3.2 と BSD のコマンドで動くことを
+=make macos-shell-lint= が検査する（bash 3.2 そのものでは未実行）。Linux では代役の下で
+同じ script を回せる（=nemacs -nw= の段は除く）:
 
 #+begin_src sh
 MACHO_ACCEPTANCE_RUNNER="qemu-aarch64-static macho-run" MACHO_ACCEPTANCE_SCALE=8 \
@@ -315,6 +320,10 @@ MACHO_ACCEPTANCE_RUNNER="qemu-aarch64-static macho-run" MACHO_ACCEPTANCE_SCALE=8
 #+end_src
 
 *** 代役の下で分かっていること（実機では未確認）
+
+- 違う: =test/par-marker-edit-chain.el= の =weak= は nil。macOS の binary だけ、捨てた
+  marker が 5〜6 個、保守的な root で残る（linux の x86-64 と aarch64 は 0 個）。保持元は
+  特定していない。
 
 - 直した: =mmap(PROT_NONE)= で予約した範囲を後から埋めると落ちた（dump の image-preload）。
   layer は埋める前にページを =mprotect= する。
@@ -331,6 +340,8 @@ MACHO_ACCEPTANCE_RUNNER="qemu-aarch64-static macho-run" MACHO_ACCEPTANCE_SCALE=8
   sysctl と libproc で答える（=emacs-darwin-info.el=、番号 1001-1005）。offset は
   Apple の header から出した表（=test/fixtures/darwin-proc-table.txt=）と比べる。
   GNU 31 は macOS の =memory-info= に nil を返すが、ここでは 4 値を返す。端末名
-  （=ttname=）は無い。=num-processors= は 1 のまま。
+  （=ttname=）は major 16（=ttysNNN=）と console だけを番号から作る（=e_tdev= の offset 572
+  は構造体の並びから出した値で、header のある host の test が確かめる）。=num-processors= は
+  =hw.logicalcpu=。どちらも実機では未確認。
 - signal の名前は =sys/signal.h= と一致する。
 - runtime dump の焼き込みは代役の下で最後まで通った（約 720 秒）。
