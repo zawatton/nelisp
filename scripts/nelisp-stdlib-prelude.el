@@ -27420,7 +27420,10 @@ Return (OBJECT . INDEX), where INDEX is the next character position."
       (let ((base (or start 0)) len)
         (if (and (null end) (stringp string) (fixnump base) (>= base 0)
                  (<= base (setq len (length string))))
-            (or (and read-circle (not read-symbol-shorthands)
+            ;; Labels (`#1=') are all that `read-circle' decides, so text
+            ;; without a `#' reads the same either way.
+            (or (and (or read-circle (not (string-search "#" string base)))
+                     (not read-symbol-shorthands)
                      (fboundp 'nelisp--read-all-from-string-native)
                      (nelisp--read-all-from-string-native string base len))
                 (nelisp--read-from-string-fallback string base len))
@@ -27439,7 +27442,8 @@ Return (OBJECT . INDEX), where INDEX is the next character position."
               (when (< base 0)
                 (signal 'args-out-of-range (list string start end))))
             (let ((limit (if end (if (< end 0) (+ len end) end) len)))
-              (or (and read-circle (not read-symbol-shorthands) (<= base limit)
+              (or (and (or read-circle (not (string-search "#" string base)))
+                       (not read-symbol-shorthands) (<= base limit)
                        (fboundp 'nelisp--read-all-from-string-native)
                        (nelisp--read-all-from-string-native string base limit))
                   (nelisp--read-from-string-fallback string base limit)))))))))
