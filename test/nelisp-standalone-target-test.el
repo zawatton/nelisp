@@ -3713,7 +3713,8 @@ constant of an algorithm (2^35 in `m5_mod32') silently changes on that target."
   "The per-word check mirrors the walk's acceptance rules and records offenders."
   (let* ((text (nelisp-standalone-target-test--build-text))
          (w (nelisp-standalone-target-test--defun-text text "nl_dump_verify_word")))
-    (should (string-match-p "(if (= (logand w 1) 1) 0" w))
+    (should (string-match-p "(if (vw-is immediate w) 0" w))
+    (should (equal (macroexpand-all '(vw-is immediate w)) '(= (logand w 1) 1)))
     (should (string-match-p "(if (< tg 4096) 0" w))
     (should (string-match-p "(if (< tg lim) 0" w))
     (should (string-match-p "(if (< tg 4194304) 0" w))

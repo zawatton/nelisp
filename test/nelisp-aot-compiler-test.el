@@ -5121,9 +5121,9 @@ grammar rather than comments alone."
             (dolist (accessor '(nl_record_type_word nl_record_slot_word
                                 nl_vector_length nl_vector_slot_word))
               (should (contains-p in-frame accessor)))
-            (should-not (contains-p in-frame 'ptr-read-u64))
-            (should-not (contains-p in-frame 'heap-read-u64))
-            (should (contains-p in-frame 'sar))
+            (should-not (contains-p (macroexpand-all in-frame) 'ptr-read-u64))
+            (should-not (contains-p (macroexpand-all in-frame) 'heap-read-u64))
+            (should (contains-p (macroexpand-all in-frame) 'sar))
             (should (contains-p in-frame 'nelisp_frame_stack_find_word_tag_p))
             (should (contains-p share 'nl_frame_set_flags))
             (should (contains-p flags 'nl_word_payload))

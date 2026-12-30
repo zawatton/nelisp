@@ -2,6 +2,7 @@
 (require 'nelisp-test-lowered-source)
 (require 'nelisp-directcall-test)
 (require 'nelisp-hashfast-test)
+(require 'nelisp-test-word-ops)
 
 (defconst npc--specs '(("1+" 105 1 1) ("1-" 106 1 1) ("+" 107 0 many)
                        ("-" 108 0 many) ("cdr" 109 1 1)

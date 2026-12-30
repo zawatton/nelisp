@@ -4,6 +4,7 @@
 ;; for the number of out-of-line helper calls (the instruction proxy).
 (require 'ert)
 (require 'cl-lib)
+(require 'nelisp-test-word-ops)
 
 (defconst hr--root (file-name-directory (directory-file-name
                                          (file-name-directory load-file-name))))
