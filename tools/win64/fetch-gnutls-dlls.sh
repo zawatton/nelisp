@@ -31,7 +31,7 @@ while IFS=$'\t' read -r package version sha licence dlls; do
   fi
 done < "$list"
 # Licence texts which the packages do not carry, from the upstream releases.
-while IFS=$'\t' read -r package _ url sha files; do
+while IFS=$'\t' read -r package _ url sha files _; do
   [[ -z "$package" || "$package" == \#* || "$url" == - ]] && continue
   file=${url##*/}
   [[ -f "$cache/$file" ]] || curl -fsSL --max-time 600 -o "$cache/$file" "$url"

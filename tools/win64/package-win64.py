@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Package a verified Win64 GUI build run as a portable ZIP.
 
-Usage: package-win64.py RUN_DIR OUTPUT_ZIP DLL_DIR
+Usage: package-win64.py RUN_DIR OUTPUT_ZIP DLL_DIR SOURCE_TAR
 
 RUN_DIR is a run directory written by tools/ai/win32-gui-regression.sh from
 this checkout; its stock smoke must have passed.  The ZIP contains the fresh
@@ -10,14 +10,17 @@ from tools/win64/, LICENSE, and BUILD-INFO.txt recording the source revision
 the run was built from.  Wine-only test files (winsqlite3.dll) are refused.
 DLL_DIR is the output of tools/win64/fetch-gnutls-dlls.sh: the DLLs go to
 bin/, their licence texts and a list of versions and source to licenses/.
+SOURCE_TAR is OUTPUT-dll-sources.tar, made by fetch-dll-sources.sh; it is
+checked and written beside the ZIP, and the notice in the ZIP names it.
 Normally invoked by tools/win64/build-win64-zip.sh.
 """
 from datetime import datetime, timezone
 from hashlib import file_digest, sha256
 from json import loads
 from pathlib import Path
-from subprocess import check_output
-from sys import argv
+from shutil import copyfile
+from subprocess import check_call, check_output
+from sys import argv, executable
 from zipfile import ZIP_DEFLATED, ZipFile
 
 SHIPPED_DIRECTORIES = ("bin", "lisp", "packages", "scripts", "src", "vendor")
@@ -58,7 +61,7 @@ def table(path):
             if line and not line.startswith("#")]
 
 
-def third_party(tools, directory):
+def third_party(tools, directory, archive_name, archive_sha):
     """Return the (member, bytes) pairs of the DLLs and their legal texts."""
     packages = table(tools / "gnutls-dlls.tsv")
     sources = {row[0]: row for row in table(tools / "gnutls-sources.tsv")}
@@ -72,7 +75,7 @@ def third_party(tools, directory):
             raise SystemExit(f"No licence text for {package} in {directory}")
         members += [(f"licenses/{file.relative_to(directory / 'licenses').as_posix()}",
                      file.read_bytes()) for file in texts]
-        _, base, url, _, _ = sources[package]
+        _, base, url = sources[package][:3]
         listing += ["", f"{package} {version}", f"  licence: {licence}",
                     f"  files: {dlls}",
                     "  source: https://repo.msys2.org/mingw/sources/"
@@ -80,20 +83,31 @@ def third_party(tools, directory):
         if url != "-":
             listing.append(f"  upstream release: {url}")
     notice = (tools / "SOURCE-OFFER.txt.in").read_text(encoding="ascii")
+    notice = notice.replace("@ARCHIVE@", archive_name).replace("@SHA256@", archive_sha)
     text = notice + "\n".join(listing) + "\n"
     members.append(("licenses/DLL-SOURCE.txt", text.replace("\n", "\r\n").encode()))
     return members
 
 
 def main():
-    if len(argv) != 4:
+    if len(argv) != 5:
         raise SystemExit(__doc__)
     run, output = Path(argv[1]).resolve(), Path(argv[2]).resolve()
     root = Path(__file__).resolve().parents[2]
     if output.exists():
         raise SystemExit(f"Output already exists: {output}")
+    sources = Path(argv[4]).resolve()
+    beside = output.with_name(output.stem + "-dll-sources.tar")
+    if sources.name != beside.name or not sources.is_file():
+        raise SystemExit(f"Need the DLL source archive {beside.name}, got {sources}")
+    if beside.exists() and beside != sources:
+        raise SystemExit(f"Output already exists: {beside}")
+    check_call([executable, "-I", str(root / "tools/win64/check-dll-sources.py"), str(sources)])
+    with sources.open("rb") as file:
+        sources_sha = file_digest(file, "sha256").hexdigest()
     identity = source_identity(root)
-    extra = third_party(root / "tools/win64", Path(argv[3]).resolve())
+    extra = third_party(root / "tools/win64", Path(argv[3]).resolve(),
+                        beside.name, sources_sha)
 
     stock_result = (run / "result.log").read_text(encoding="utf-8")
     if PASS_MARKER not in stock_result:
@@ -187,10 +201,13 @@ def main():
         if any(name.lower().endswith("winsqlite3.dll") for name in names):
             raise SystemExit("ZIP contains the Wine-only SQLite test DLL")
         count = len(names)
+    if beside != sources:
+        copyfile(sources, beside)
     partial.rename(output)
     with output.open("rb") as file:
         digest = file_digest(file, "sha256").hexdigest()
     print(f"{digest}  {output}")
+    print(f"{sources_sha}  {beside}")
     print(f"{output.stat().st_size} bytes; {count} files; source {revision}; PE SHA-256 {pe_sha}")
 
 
