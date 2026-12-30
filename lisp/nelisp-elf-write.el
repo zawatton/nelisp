@@ -2441,7 +2441,10 @@ the linker that the object does not need an executable stack."
          (data-size   (if have-data (nelisp-elf--byte-length data) 0))
          ;; ---- File layout (= no Phdrs, sections start after Ehdr).
          (text-off    nelisp-elf--ehdr-size)
-         (rodata-off  (+ text-off text-size))
+         (rodata-alignment (plist-get plist :rodata-alignment))
+         (rodata-off  (if (and have-rodata rodata-alignment)
+                          (nelisp-elf--align-up (+ text-off text-size) rodata-alignment)
+                        (+ text-off text-size)))
          (data-off    (+ rodata-off rodata-size))
          (after-data  (+ data-off data-size))
          ;; .bss is NOBITS — no file footprint.
@@ -2676,6 +2679,9 @@ the linker that the object does not need an executable stack."
     (nelisp-elf--cbuf-push cbuf text)
     ;; ---- .rodata
     (when have-rodata
+      (let ((pad (- rodata-off (nelisp-elf-buffer-length cbuf))))
+        (when (> pad 0)
+          (nelisp-elf--cbuf-push cbuf (make-string pad 0))))
       (nelisp-elf--cbuf-push cbuf rodata))
     ;; ---- .data
     (when have-data
@@ -2763,7 +2769,7 @@ the linker that the object does not need an executable stack."
       (nelisp-elf--build-rel-shdr
        cbuf sh-name-rodata nelisp-elf--sht-progbits
        nelisp-elf--shf-alloc
-       0 rodata-off rodata-size 0 0 8 0))
+       0 rodata-off rodata-size 0 0 (or rodata-alignment 8) 0))
     (when have-data
       (nelisp-elf--build-rel-shdr
        cbuf sh-name-data nelisp-elf--sht-progbits

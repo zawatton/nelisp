@@ -1,0 +1,11 @@
+;;; Runtime library application used by the C acceptance host.
+(defvar lib2-value)
+(defun lib2-add (a b) (+ a b))
+(defun lib2-echo (value) value)
+(defun lib2-fault () (error "expected"))
+(defun lib2-throw () (throw 'nowhere 88))
+(defun lib2-collect () (garbage-collect) 42)
+(defun lib2-exit () (kill-emacs 0))
+(defun lib2-log () (princ "hello") 9)
+(defun lib2-get () lib2-value)
+(defun lib2-set (value) (setq lib2-value value))

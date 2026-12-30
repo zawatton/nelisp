@@ -1,0 +1,25 @@
+;;; Copy a complete product with one corrupted embedded image digest. -*- lexical-binding: t; -*-
+(require 'nelisp-standalone-build)
+
+(defun runtime-library-test--bytes (file)
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert-file-contents-literally file)
+    (buffer-string)))
+
+(let* ((output (getenv "NELISP_RUNTIME_PRODUCT_OUTPUT"))
+       (image (runtime-library-test--bytes (getenv "NELISP_RUNTIME_IMAGE")))
+       (stock (runtime-library-test--bytes (getenv "NELISP_RUNTIME_EXECUTABLE")))
+       (marker nelisp-standalone--build-digest-marker)
+       (start (+ (or (string-search marker stock) (error "Missing executable digest")) (length marker)))
+       (digest (substring stock start (+ start 32)))
+       (offset (or (string-search digest image) (error "Missing image digest")))
+       (library (runtime-library-test--bytes (expand-file-name "libproduct_a.so.1" output)))
+       (base (or (string-search (substring image 0 128) library) (error "Missing embedded image")))
+       (file (expand-file-name "corrupt/libproduct_a.so.1" output)))
+  (unless (equal image (substring library base (+ base (length image))))
+    (error "Embedded image differs from input"))
+  (aset library (+ base offset) (logxor 1 (aref library (+ base offset))))
+  (make-directory (file-name-directory file) t)
+  (let ((coding-system-for-write 'binary))
+    (write-region library nil file nil 'silent)))
