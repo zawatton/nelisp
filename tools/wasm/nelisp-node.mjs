@@ -32,7 +32,8 @@ export function nodeOptions(file, args) {
   const input = Buffer.alloc(65536);
   const mounts = {};
   for (const name of fs.readdirSync('/')) {
-    if (!['dev', 'proc', 'sys', 'tmp'].includes(name) && fs.statSync('/' + name).isDirectory()) mounts['/' + name] = disk;
+    // A dangling link below / (seen in containers) is not mounted.
+    if (!['dev', 'proc', 'sys', 'tmp'].includes(name) && fs.statSync('/' + name, { throwIfNoEntry: false })?.isDirectory()) mounts['/' + name] = disk;
   }
   return {
     args: [program, ...args],
