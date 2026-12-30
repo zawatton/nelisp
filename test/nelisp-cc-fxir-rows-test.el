@@ -26,7 +26,7 @@
       (should (= (cadr (car (last rows)))
                  (1+ (apply #'max (mapcar #'cadr (butlast rows))))))
       (should (equal (secure-hash 'sha256 (prin1-to-string rows))
-                     "cad2925c98eb5b05277b2aee9409dfac939317ab7a18bff71d689f9b9fb11ef6")))
+                     "c9c22c5e4d02c79b14e6b28b9c684ee2c11aec0364d0d99aaab5a4c3f59e8df3")))
     (should-not (fboundp 'nelisp-cc-fxir-native-source))))
 
 (ert-deftest nelisp-cc-fxir-rows-win64-retains-word-vm-path ()
