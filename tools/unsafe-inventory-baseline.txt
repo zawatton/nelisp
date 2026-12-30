@@ -866,7 +866,7 @@ pinned-kernel-call lisp/nelisp-write-tracker.el 52
 pinned-kernel-call lisp/nelisp-signal-compiler.el 4
 pinned-kernel-call lisp/nelisp-pagemap-scan.el 29
 pinned-kernel-call lisp/nelisp-cc-env-lookup-function.el 10
-pinned-kernel-call lisp/nelisp-cc-nlstr-direct-ops.el 72
+pinned-kernel-call lisp/nelisp-cc-nlstr-direct-ops.el 73
 # 2026-12-29 (r193b): 99 -> 100.  NO-BREAK SPACE ends a token (gnutest1 lane): one more source byte read.
 pinned-kernel-call lisp/nelisp-cc-reader-parser.el 100
 pinned-kernel-call lisp/nelisp-comp-async-worker.el 1
