@@ -38,3 +38,8 @@ pinned-host-require filenotify nelisp-file-notify.el
 # Session manifest parsing remains host-only. The common DEV envelope uses
 # the existing nelisp-json package when host json.el is absent.
 pinned-host-require json nelisp-dev-session.el
+
+# r195 (2026-12-30): the builders of the library with the complete runtime (Doc 257 step c) run at build time only and
+# link the same units as the reader, so they need the reader's build script.
+pinned-host-require nelisp-standalone-build nelisp-runtime-library.el
+pinned-host-require nelisp-standalone-build nelisp-runtime-library-windows.el

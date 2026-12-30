@@ -76,7 +76,7 @@
                    expected-table-tag-ptr expected-entry-tag-ptr)
      ;; This raw scratch holds only the resolver's immutable Symbol result.
      ;; The target walk below is read-only; free scratch before the slot store.
-     (let ((resolved (alloc-bytes 32 8))
+     (let ((resolved (alloc-bytes (vw-slot) 8))
            (alias-entry 0)
            (target-entry 0)
            (current target-ptr)

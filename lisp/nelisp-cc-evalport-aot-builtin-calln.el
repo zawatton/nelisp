@@ -107,19 +107,19 @@ pointers dereferences them."
     (defun nelisp_aot_builtin_calln_w
        (mirror frames name argc _pad scratch
                ,@(nelisp-cc-evalport-aot-builtin-calln--arg-syms))
-     (let* ((nil_slot (alloc-bytes 32 8))
-            (builtin_sym (alloc-bytes 32 8))
+     (let* ((nil_slot (alloc-bytes (vw-slot) 8))
+            (builtin_sym (alloc-bytes (vw-slot) 8))
             (name_buf (alloc-bytes 8 1))
-            (args_list (alloc-bytes 32 8))
+            (args_list (alloc-bytes (vw-slot) 8))
             ,@(let ((slots nil))
                 ;; One accumulator per interior list position; position 0
                 ;; is `args_list' and the tail of the last is `nil_slot'.
                 (dotimes (i (1- nelisp-cc-evalport-aot-builtin-calln--max-args))
-                  (push `(,(intern (format "c%d" (1+ i))) (alloc-bytes 32 8))
+                  (push `(,(intern (format "c%d" (1+ i))) (alloc-bytes (vw-slot) 8))
                         slots))
                 (nreverse slots))
-            (inner (alloc-bytes 32 8))
-            (func (alloc-bytes 32 8)))
+            (inner (alloc-bytes (vw-slot) 8))
+            (func (alloc-bytes (vw-slot) 8)))
        (seq
         ,@(nelisp-cc-evalport-aot-builtin-calln--nil-writes 'nil_slot)
         (ptr-write-u64 name_buf 0

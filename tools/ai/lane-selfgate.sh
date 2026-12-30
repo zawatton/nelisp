@@ -181,6 +181,9 @@ pinrm=$(git diff "$base"...HEAD -- 'tools/ai/*pin*.txt' | grep -E '^-[^-]' | sed
 # whose function cell in the built image is not that builtin.
 retired=$(sed -n '/^#/!p' tools/ai/compall-retired-rows.txt 2>/dev/null | awk 'NF >= 3 {print $1}')
 [ -z "$pinrm" ] || pinrm=$(printf '%s\n' "$pinrm" | grep -vxF -f <(printf '%s\n' "$retired" | sed '/^$/d') || true)
+# A name moved to the other pin file is still pinned (r195: directory-name-p went
+# from the image harvest to the boot harvest).
+[ -z "$pinrm" ] || pinrm=$(printf '%s\n' "$pinrm" | grep -vxF -f <(cat tools/ai/*pin*.txt) || true)
 stdrm=$(git diff "$base"...HEAD -- lisp/nelisp-stdlib-list.el | grep -E '^-[^-]' | sed 's/^-//' | tr -s ' ()' '\n' | sed '/^[[:space:]]*$/d' | sort -u)
 stdadd=$(git diff "$base"...HEAD -- lisp/nelisp-stdlib-list.el | grep -E '^\+[^+]' | sed 's/^+//' | tr -s ' ()' '\n' | sed '/^[[:space:]]*$/d' | sort -u)
 # Only a name which the base file defines counts, not every word of a removed

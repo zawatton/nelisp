@@ -136,7 +136,7 @@
       ;; Publish the known integer directly; INT-SLOT remains a compatible
       ;; unused argument for the legacy frame-push caller.
       (record-slot-set frames-ptr 1
-                       (+ (* (+ (sar (nelisp_frame_push_depth_word frames-ptr) 2) 1) 4) 1)))
+                       (vw-fixnum (+ (sar (nelisp_frame_push_depth_word frames-ptr) 2) 1))))
     (defun nelisp_frame_push (frames-ptr scratch-vec-ptr)
      ;; frames-ptr:      *const Sexp pointing at Env::frames_record (=
      ;;                  Sexp::Record(`nelisp-lexframe-stack')).

@@ -256,8 +256,224 @@ opens its own file once more and reads 64 bytes to look for the marker.
 
 * Step c: a library with the complete runtime
 
-This section makes the plan above concrete. Nothing of it is implemented.
-It follows the six owner decisions.
+This section makes the plan above concrete. It follows the six owner decisions.
+
+** Implementation status (lane lib2)
+
+The Linux link-unit preparation is available in =lisp/nelisp-runtime-library.el=.
+It combines native units with section-relative addresses, retains their
+relocations and resolves the same strong and weak definitions as executable
+linking. PC32 and PLT32 addends are converted from the static link unit
+end-of-field convention back to the ELF field-origin convention. Only the requested product exports remain global. The existing ELF
+writer already emits =R_X86_64_RELATIVE= for internal data pointers. Its
+new optional =:nodelete= flag sets =DF_1_NODELETE= alongside =DF_1_NOW=.
+The =nelisp-library-runtime-write-linux= packager accepts prepared native units
+including the product accessor and stages the =.so.1= (with matching SONAME),
+=.so= link, =.a=, ABI header and relocatable =.pc= metadata. The =nelisp-library-runtime-abi-unit= generator compiles the versioned C
+accessor and pointer table from supplied native entry names. The packaging
+ERT calls that accessor and the relocated test-only create/destroy entries
+from C through both the shared library and static archive.
+
+The C fixture =test/runtime-library-private-link.c= builds and exercises two
+small products via the =nelisp-library/runtime-private-link= ERT case. Each
+has the same private function, pointer table and BSS symbol. Their counters
+are independent when linked statically and when loaded as two shared libraries.
+Closing and reopening the pinned ELF library preserves its counter. This checks
+link isolation and the relative relocation, before any Lisp runtime is booted.
+
+A subsequent dynamic reader-unit capture succeeded with 8,873 units and 77
+imports. With the corrected addends, two diagnostic products containing those
+complete native units linked as both ELF shared libraries and static archives.
+A C host reached a small compiled probe in each product and read and wrote
+its private =nl_arena_base= cell independently. The test allocated no Lisp
+runtime. It establishes link-level isolation of the complete native unit set.
+
+A second diagnostic linked a stock executable from the same units, stamped
+its build digest and baked a matching editor image. Both diagnostic libraries
+carried that verified digest. In one host, =nl_arena_init= and
+=nl_cold_load_arena= succeeded in each product, with arena bases
+=0x200000000000= and =0x7f52cde00000=. The second product therefore used the
+relocation path at a different base. A mismatched image returned failure to
+its host, with the existing stderr diagnostic.
+
+A further diagnostic initialized evaluator contexts in both products. It
+passed arithmetic, independent values of the same Lisp variable (11 and 22),
+a signalled error and a subsequent successful call. Explicit GC in the first
+product crashed. The captured fault address =0x429de28= is exactly the stock
+executable's =nl_empty_vector= symbol, and the fault PC is inside a reader-GC
+piece of the shared library. =nl_fa_field_kind= currently permits pointers
+into the static executable image to stay unrelocated, because an executable
+has a fixed load address. The library image needs a representation and
+relocation for these Lisp-visible static objects before GC or general calls
+can be supported. Arena/intern relocation alone leaves such pointers invalid.
+
+The Linux complete-runtime builder =nelisp-library-runtime-build-linux=
+now takes the captured units, imports, matching stamped executable, cold
+image, application source, exported Lisp function names, and output directory.
+=nelisp-library-runtime-application-source= combines Lisp application source
+files in their supplied order. The builder validates the executable digest
+and re-links the unchanged capture to verify its identity. A private native
+collector executable loads the matching image and runs the existing precise
+=nl_fa_field_kind= walk. It streams each field's offset and tagged old static
+target to the build process, which resolves them against the executable's
+ELF symbol table. The product
+carries its resolved pointer and field offset, so create writes the exact
+fields directly. Acceptance tests request a second precise walk via
+=NL_OPTION_VERIFY_IMAGE= and require zero remaining old static targets.
+The original executable's field walker and linked bytes are untouched.
+
+The captured image had 694 such fields, all pointing to =nl_empty_vector= at
+=0x429de28= with tag 6. Both products repaired all 694; a second
+walk found zero. The previous GC crash is gone. The image and application
+source reside in read-only data in the library. The image starts at a page
+boundary in the shared object and the static archive's read-only section
+requires page alignment in the host executable. The loader opens the backing
+file and maps the arena content and intern slots privately at their recorded
+bases when available. If the bases are occupied, it relocates the next
+product. An anonymous memfd is the fallback when the backing file can't be
+opened and identified. Create checks the short mapped-image header, extents
+and executable digest trailer. Create and call have a private
+outer nonlocal-exit boundary; =kill-emacs= returns =NL_ERROR_EXIT= and an
+unmatched throw returns =NL_ERROR_THROW=. The allocator failure entry unwinds
+to the same boundary; an injected allocation failure remains to be tested.
+
+=test/runtime-library-product.sh= builds two complete Linux products using a
+matching capture and image. Its C acceptance program exercises the same ABI
+through the shared products and their static archives: independent Lisp
+variables and GC, integer (including a wide integer), float and UTF-8 string
+round trips including NUL, stale and foreign handles, error text and recovery,
+unmatched throw, exit, owner-thread rejection, log callback and busy destroy,
+destroy/recreate, and preservation of the host's directory, environment,
+signal handlers and existing child. A corrupted image digest is also rejected
+at create. Scalar handles own copies of integers, floats and string bytes;
+general Lisp object handles and the optional =last_error= data handle remain
+pending. Teardown unmaps tracked arena and intern mappings and resets private BSS; full
+accounting for arbitrary Lisp-opened files, subprocesses and other OS
+resources, and running application shutdown hooks on explicit destroy, remain
+pending. The startup source files are embedded and evaluated; packaging
+arbitrary application data files as in step b remains pending.
+
+*** Windows x86-64 DLL (part 4)
+
+=lisp/nelisp-runtime-library-windows.el= builds =PRODUCT-1.dll=, the MinGW
+import library =libPRODUCT.dll.a=, the MSVC-named =PRODUCT.lib=, a module
+definition file, the same C header as Linux and a pkg-config file.  Inputs are
+a capture of the reader's units for =windows-x86_64=
+(=test/runtime-library-windows-capture.el=), the stock reader linked from the
+same units and its cold image (=test/runtime-library-windows-bake.el=).  The
+builder relinks the capture, requires the bytes to equal the stock reader,
+collects the static fields of the image with a private helper (run under Wine
+on a Linux host; 200 fields in the tested image) and resolves them against the
+reader's symbols.
+
+The entry points (handles, calls, errors, the outer nonlocal exit) are the
+Linux forms, rewritten only where they touch the operating system:
+
+- Each public entry runs on a private stack of 64 MiB (the reader's frames
+  assume far more than a host thread has).  The thread's stack bounds in the
+  TEB are switched and restored; Win64 callee-saved registers are preserved.
+  =setjmp= and =longjmp= are the library's own, so no SEH unwinding is used.
+  The listing is =test/runtime-library-windows-switch.s=.
+- =VirtualAlloc=, =VirtualFree= and =ExitProcess= called by the reader's units
+  are redirected: destroy releases every reservation, and =kill-emacs= or an
+  exhausted arena returns a status.
+- The image is *not* mapped.  It is read from the DLL file (found with
+  =GetModuleHandleExW= and the section table) into =VirtualAlloc= memory and
+  relocated, as the stock Windows cold loader does.  It is not aligned to
+  64 KiB in the file.
+- Log messages arrive through the callback; =nl_text= is passed by reference
+  as the Win64 convention requires.
+
+=test/runtime-library-windows-product.sh= builds two products and runs a MinGW
+host under Wine: two runtimes in one process, wrong thread, signal, throw,
+=kill-emacs=, busy destroy, NUL and invalid UTF-8, handles, garbage
+collection, log callback, unchanged directory, environment, standard output
+handle, stack bounds and child process, five create/destroy cycles and a
+damaged image digest.  All passed with the post-prelude cold image.
+
+Measured under Wine on CPUs 4, 5, 20, 21 (load about 17 to 24), three runs:
+first create 39 to 46 ms, second 40 to 44 ms; the Unix process's private
+memory was 216 MB with two 107 MB DLLs loaded and no runtime, +54 MB for the
+first runtime, +53 MB for the second, and back to 216.5 MB after both
+destroys.  Wine keeps a DLL whose sections are not page aligned in the file in
+private memory, so the baseline says little about Windows.  The stock reader
+is 74.3 MB and its image 33.2 MB.
+
+Not done on Windows: a run on real Windows; an editor-sized image (the tested
+one holds the prelude only); mapping the image; forced allocation failure;
+unwind tables (a host exception cannot be propagated through a call into the
+library, and a crash in the library ends the host, as on Linux); release of
+files, processes or other handles which Lisp code opened; =TerminateProcess=
+is not redirected (no use against the host was looked for).
+
+The bare =--make-library= directory-output failure came from a missing
+=directory-name-p= in the bootstrap prelude. GNU Emacs 31.1 implements it
+as =Fdirectory_name_p= in =src/fileio.c= (string check followed by the
+platform directory-separator test). The prelude now supplies the same
+operation in Lisp. Loading that definition into the existing bare executable
+allowed the directory-output build to write all seven outputs, byte-identical
+to GNU Emacs' build. Rebuilding the ordinary executable with this small
+prelude change remains to be done by the owner of the matching capture.
+
+*** Linux release measurement (2026-12-30)
+
+Three runs on CPUs 4, 5, 20 and 21 used the same executable digest and
+image, with the application source also evaluated before the standalone
+readiness marker. The stock executable is 51,776,232 bytes and its image
+109,617,152 bytes (161,393,384 together). Each product's shared library is
+160,973,992 bytes and its static archive 167,261,666 bytes.
+
+| Measurement | Median of three |
+| Standalone process start to readiness | 16.563 ms |
+| First library create | 492.720 ms |
+| Second library create | 500.856 ms |
+| Standalone private RSS at readiness | 62,328 KiB |
+| Host private RSS before create | 832 KiB |
+| Host private RSS after first create | 235,140 KiB |
+| Additional private RSS after second create | 228,432 KiB |
+| Host private RSS after both destroys | 260,532 KiB |
+
+The process readiness time includes executable launch; the library times
+measure the create calls. Private RSS is the sum of =Private_Clean= and
+=Private_Dirty= from Linux =smaps_rollup=. The global load average during
+the runs was approximately 18–19. A separate mapping breakdown after both
+destroys found 227,592 KiB clean and 32,952 KiB dirty. Most clean memory was
+the pinned products' file-backed read-only image pages (107,164 KiB per
+product). Two 14,056 KiB BSS mappings account for most retained dirty
+memory; roughly 201,004 KiB of dirty memory was released during the two
+destroys in that run. The owner decides whether the startup and private
+memory cost is acceptable. Logs are in the lane scratch directory
+=part2-measure.log= and =part2-breakdown.log=.
+
+*** Linux startup optimization (part 3, 2026-12-30)
+
+The shared library's image mapping is now file-backed directly. The static
+archive's host executable supplies the backing file through =/proc/self/exe=.
+The reopened file's device, inode, mapped offset and extent are checked
+against the process mapping before use. A replaced pathname is exercised in
+a separate host probe and selects the memfd fallback. The C acceptance gate
+checks the preferred arena and intern mappings, then confirms their removal
+after destroy while the relocated second product remains usable. Shared,
+non-PIE static and PIE static hosts pass, including the opt-in precise field
+verification and corrupt image digest acceptance tests.
+
+Three more runs used the same stock binary, image and CPUs. Each optimized
+shared library is 161,001,464 bytes and each archive is 167,294,978 bytes.
+
+| Measurement | Part 2 median | Part 3 median |
+| Standalone ready | 16.563 ms | 17.047 ms |
+| First create | 492.720 ms | 7.897 ms |
+| Second create | 500.856 ms | 79.162 ms |
+| Standalone private RSS | 62,328 KiB | 62,248 KiB |
+| Host private RSS before create | 832 KiB | 920 KiB |
+| Host private RSS after first create | 235,140 KiB | 38,652 KiB |
+| Additional private RSS after second create | 228,432 KiB | 116,460 KiB |
+| Host private RSS after both destroys | 260,532 KiB | 43,336 KiB |
+
+The first create satisfies the 40 ms target, and its process private RSS is
+below standalone readiness. The relocated second product still requires
+more private pages. The full gate and measurement logs are
+=part3-final-gate.log= and =part3-measure.log= in the lane scratch directory.
 
 ** Interface
 

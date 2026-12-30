@@ -2683,6 +2683,17 @@ ACTION is `upper', `lower', `capitalize', or `initials'."
 ;; An empty name is the CURRENT directory, so Emacs answers "./".  This
 ;; answered "/" -- turning a relative nothing into the filesystem root,
 ;; which is as wrong as a path result gets.
+;; GNU Emacs fileio.c, Fdirectory_name_p: CHECK_STRING and IS_DIRECTORY_SEP.
+(unless (fboundp 'directory-name-p)
+  (defun directory-name-p (name)
+    "Return non-nil if NAME ends with a directory separator character."
+    (nelisp--check-string name)
+    (let ((n (length name)))
+      (and (> n 0)
+           (let ((last (aref name (1- n))))
+             (or (= last ?/)
+                 (and (nelisp--windows-paths-p) (= last ?\\))))))))
+
 (defun file-name-as-directory (path)
   "Return PATH with a trailing `/' appended if needed."
   (nelisp--check-string path)
@@ -4754,7 +4765,7 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
                      (read-circle t)
                      (text (substring s start (+ i 3))))
                 (car (read-from-string text))))
-             ((and (= frac-digits 0) (not has-exp))
+             ((and (= frac-digits 0) (or (not has-exp) (= int-digits 0)))
               int-part)
              (t
               ;; Scaling by repeated multiplication by 10.0 or 0.1 drifted --
@@ -22764,6 +22775,7 @@ remote, otherwise search locally."
                                 (cdr command)))))
       (unless command
         (signal 'wrong-type-argument (list 'listp command)))
+      (nelisp--check-processes (car command))
       (if (fboundp 'nelisp-process-start)
           (let ((proc (apply #'nelisp-process-start
                              (let ((prefix (nelisp--env-spawn-prefix)))
@@ -22849,9 +22861,18 @@ A negative STATUS is minus a signal number; answer its strsignal text."
                    (stringp (cadr destination)))))
       (or (null destination) (eq destination t) (bufferp destination)
           (stringp destination))))
+  (defun nelisp--check-processes (program)
+    "Signal when the host of this runtime cannot start processes.
+The WebAssembly host sets NELISP_NO_PROCESSES."
+    (when (getenv "NELISP_NO_PROCESSES")
+      (signal 'file-missing (list "Searching for program"
+                                  "Processes are not available on this host"
+                                  program))))
+
   (defun call-process (program &optional infile destination display &rest args)
     ;; GNU callproc.c: PROGRAM is searched with openp in `exec-path'; a miss
     ;; signals `file-missing' instead of running and answering 127.
+    (nelisp--check-processes program)
     (let* ((resolved (or (executable-find program)
                          (signal 'file-missing
                                  (list "Searching for program"
@@ -28401,6 +28422,10 @@ processors not available."
                     (let ((end (string-search ":" (buffer-string))))
                       (when end (buffer-substring-no-properties 1 (1+ end))))))
               (error nil))))
+      (unless group
+        (setq group (condition-case nil
+                        (and (fboundp 'group-name) (group-name (cadr ids)))
+                      (error nil))))
       (when (stringp user) (setcar ids user))
       (when (stringp group) (setcar (cdr ids) group))))
   attributes)

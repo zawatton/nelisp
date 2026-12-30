@@ -145,6 +145,8 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
   "Run PROGRAM synchronously with INFILE, DESTINATION, DISPLAY and ARGS."
   (unless arguments
     (signal 'wrong-number-of-arguments (list 'call-process 0)))
+  (when (fboundp 'nelisp--check-processes)
+    (nelisp--check-processes (car arguments)))
   (let ((program (nth 0 arguments))
         (infile (nth 1 arguments))
         (destination (nth 2 arguments))
@@ -189,6 +191,8 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
 (when (emacs-process-builtins--install-function-p 'start-process)
   (defun start-process (name buffer program &rest args)
     "Start PROGRAM with ARGS and retain its original command spelling."
+    (when (fboundp 'nelisp--check-processes)
+      (nelisp--check-processes program))
     ;; Same order as GNU `make-process': buffer, name, command.
     (unless (or (null buffer) (stringp buffer) (bufferp buffer))
       (signal 'wrong-type-argument (list 'stringp buffer)))
@@ -231,7 +235,9 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
           (setq args (plist-put (copy-sequence args) :command
                                 (cons (emacs-process--resolve-required-program program)
                                       (cdr command)))))
-        (let ((process (emacs-process-builtins--initialize-command
+        (when (and command (fboundp 'nelisp--check-processes))
+        (nelisp--check-processes (car command)))
+      (let ((process (emacs-process-builtins--initialize-command
                         (apply #'emacs-process-make-process args) command args)))
           (when (plist-get args :noquery)
             ;; fns.c sets the field: no call of the Lisp function, so

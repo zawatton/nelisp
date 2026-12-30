@@ -125,7 +125,7 @@
     ;; Even arity (4) — register-only under SysV AMD64.
     (defun nelisp_emit_value_put_byte (out-vec idx byte next)
       (nelisp_emit_value_seq3
-       (vector-slot-set out-vec idx (sexp-int-make (alloc-bytes 32 8) byte))
+       (vector-slot-set out-vec idx (sexp-int-make (alloc-bytes (vw-slot) 8) byte))
        0
        next))
 

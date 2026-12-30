@@ -51,7 +51,7 @@
       ;; 32-byte view (low bits not 000) is stored as `nl_val_clone_into' would store it.
       (let* ((cell (extern-call nl_cons_alloc))
              (box (if (= cell 0) (alloc-bytes 16 8) cell)))
-        (seq (if (if (/= (logand arg0 7) 0) (/= (logand arg1 7) 0) 0)
+        (seq (if (if (vw-isnt view arg0) (vw-isnt view arg1) 0)
                  (seq (ptr-write-u64 box 0 arg0) (ptr-write-u64 box 8 arg1))
                ;; A legacy view is cloned into a fresh box, an allocation: seed the cell
                ;; with Nil first, as nl_alloc_consbox did, so it is a live-looking cons
@@ -59,7 +59,7 @@
                (seq (ptr-write-u64 box 0 3) (ptr-write-u64 box 8 3)
                     (extern-call nl_consbox_set_car box arg0)
                     (extern-call nl_consbox_set_cdr box arg1)))
-             (+ box 2)))))
+             (vw-ref cons box)))))
   "AOT source for the Doc 101 §101.D cons constructor swap.")
 
 (provide 'nelisp-cc-cons-construct)

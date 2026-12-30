@@ -3471,7 +3471,7 @@ A name that the headers lack gives nil."
 (ert-deftest nelisp-standalone-target-region-handle-validation ()
   "Handle validation compares the live flag and the generation."
   (let ((v (nelisp-standalone-target-test--region-defun-text "nl_region_slot_addr")))
-    (should (string-match-p "(logand hw 3) 1" v))
+    (should (string-match-p "(vw-is fixnum hw)" v))
     (should (string-match-p "heap-read-u64 st 24) 1" v))
     (should (string-match-p "heap-read-u64 st 16) (sar h 6)" v))
     (should (string-match-p "logand h 63" v)))

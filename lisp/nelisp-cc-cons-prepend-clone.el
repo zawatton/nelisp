@@ -69,7 +69,7 @@
     ;; returned as the WORD without a copy.  Both sources are cloned before
     ;; the box is written, so aliasing with the caller's OUT stays safe.
     (defun nl_cons_prepend_clone_w (car-ptr cdr-ptr _pad _pad1)
-      (let* ((box (alloc-bytes 32 8)))
+      (let* ((box (alloc-bytes (vw-slot) 8)))
         (seq (cons-make-with-clone car-ptr cdr-ptr box)
              box)))
     (defun nl_cons_prepend_clone (car-ptr cdr-ptr out)

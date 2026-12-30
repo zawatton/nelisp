@@ -1,0 +1,13 @@
+;;; wasm-differences.el --- weak tables and former differences -*- lexical-binding: t; -*-
+(defmacro wasm-row (&rest body)
+  `(progn (prin1 (condition-case e (progn ,@body) (error (list 'ERR (car e) (cdr e))))) (terpri)))
+(defvar wasm-weak (make-hash-table :weakness 'key))
+(defvar wasm-strong (cons 'kept 1))
+(defun wasm-fill () (dotimes (i 50) (puthash (cons i i) i wasm-weak)) nil)
+(wasm-row (puthash wasm-strong 'v wasm-weak) (wasm-fill) (garbage-collect) (garbage-collect)
+          (list (< (hash-table-count wasm-weak) 10) (gethash wasm-strong wasm-weak)))
+(wasm-row (mapcar (lambda (w) (hash-table-weakness (make-hash-table :weakness w))) '(nil key value key-or-value t)))
+(wasm-row (list (abs -0.0) (abs 0.0) (abs 0) (abs -3) (abs 2.5) (abs (- (expt 2 80))) (abs -1.0e+INF)))
+(wasm-row (mapcar #'string-to-number '("-.e1" ".e1" "1.0e+" "1.e1" "-.5e" "1e" "1." ".5" "+.5e2" "abc")))
+(wasm-row (round (expt 2 70) 3))
+(wasm-row (list (max 0.0e+NaN 1) (max 1 0.0e+NaN)))

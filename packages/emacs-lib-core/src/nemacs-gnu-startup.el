@@ -82,6 +82,7 @@
 (defconst nemacs-gnu-startup--delayed-settings
   '(user-mail-address auto-save-list-file-prefix tutorial-directory
     user-lisp-directory user-lisp-ignored-directories
+    auto-save-file-name-transforms project-list-file calc-settings-file ielm-history-file-name
     abbrev-file-name package-user-dir package-quickstart-file package-directory-list))
 
 (defvar nemacs-daemon-name nil

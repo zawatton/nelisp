@@ -137,7 +137,7 @@
 
     ;; `status' is the sole across-call local (§11.14).
     (defun nl_sf_while_w (args env _pad _pad1)
-      (if (= (logand args 7) 2)
+      (if (vw-is cons args)
           ;; The evaluator's arity gate already validated this proper list.
           ;; Canonical cons WORDs can be read directly; retain the generic
           ;; helpers for a legacy view encountered in the body.
@@ -145,20 +145,20 @@
             (seq
              (while (= status 0)
                (seq
-                (setq w (extern-call nelisp_eval_call_w (ptr-read-u64 (- args 2) 0) env 0))
+                (setq w (extern-call nelisp_eval_call_w (ptr-read-u64 (vw-addr cons args) 0) env 0))
                 (if (= w 0) (setq status 1)
                   (if (= w 3) (setq status 2)
                     (seq
-                     (setq body (ptr-read-u64 args 6))
-                     (while (= (logand body 7) 2)
+                     (setq body (ptr-read-u64 args (vw-off cons 8)))
+                     (while (vw-is cons body)
                        (seq
-                        (setq w (extern-call nelisp_eval_call_w (ptr-read-u64 (- body 2) 0) env 0))
+                        (setq w (extern-call nelisp_eval_call_w (ptr-read-u64 (vw-addr cons body) 0) env 0))
                         (if (= w 0)
                             (seq (setq status 1) (setq body 3))
                           ;; Read the cdr only after possible GC / mutation.
-                          (setq body (ptr-read-u64 body 6)))))
+                          (setq body (ptr-read-u64 body (vw-off cons 8))))))
                      (if (= status 0)
-                         (if (/= body 3) (setq status (nl_sf_while_forms body env 0 0)) 0)
+                         (if (vw-isnt nil body) (setq status (nl_sf_while_forms body env 0 0)) 0)
                        0)
                      (if (= status 0) (nl_sf_while_midform_collect 0 0 0 0) 0))))))
              (if (= status 1) 0 3)))

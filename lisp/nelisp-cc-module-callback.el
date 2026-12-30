@@ -45,7 +45,7 @@
       ;; (nelisp-module--note-exit FRAME KIND TAG VALUE); KIND is 1 for a
       ;; signal and 2 for a throw, as in emacs_funcall_exit.
       (seq
-       (ptr-write-u64 roots 0 (wf_bytecode_w_cons2 (nl_exit_val_w) 3))
+       (ptr-write-u64 roots 0 (wf_bytecode_w_cons2 (nl_exit_val_w) (vw-nil)))
        (ptr-write-u64 roots 0 (wf_bytecode_w_cons2 (nl_exit_tag_w) (ptr-read-u64 roots 0)))
        (ptr-write-u64 roots 0 (wf_bytecode_w_cons2 (wf_write_int_w 0 kind) (ptr-read-u64 roots 0)))
        (ptr-write-u64 roots 0 (wf_bytecode_w_cons2 (wf_write_int_w 0 frame) (ptr-read-u64 roots 0)))
@@ -80,7 +80,7 @@
              (ptr-write-u64 node 8 previous)
              (ptr-write-u64 node 16 node)
              (ptr-write-u64 head_slot 0 node)
-             (ptr-write-u64 roots 0 (wf_bytecode_w_cons2 (wf_write_int_w 0 frame_v) 3))
+             (ptr-write-u64 roots 0 (wf_bytecode_w_cons2 (wf_write_int_w 0 frame_v) (vw-nil)))
              (let* ((word (wf_slow_named_w (ptr-read-u64 roots 0) env_v
                                            7867067765078386030 7146418097341424751
                                            30227092422290529 0 23))

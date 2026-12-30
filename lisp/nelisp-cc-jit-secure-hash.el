@@ -159,15 +159,15 @@
        (ptr-write-u64 buf 728 0)
        (or (while (< (heap-read-u64 buf 728) 16)
              (ptr-write-u64 buf
-               (* (heap-read-u64 buf 728) 8)
-               (nl_sha1_mask
-                (logior
-                 (shl (heap-read-u8 bytes (+ byte-off (* (heap-read-u64 buf 728) 4))) 24)
-                 (logior
-                  (shl (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 728) 4) 1))) 16)
-                  (logior
-                   (shl (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 728) 4) 2))) 8)
-                   (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 728) 4) 3))))))))
+                            (* (heap-read-u64 buf 728) 8)
+                            (nl_sha1_mask
+                             (logior
+                              (shl (heap-read-u8 bytes (+ byte-off (* (heap-read-u64 buf 728) 4))) 24)
+                              (logior
+                               (shl (heap-read-u8 bytes (+ byte-off (vw-fixnum (heap-read-u64 buf 728)))) 16)
+                               (logior
+                                (shl (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 728) 4) 2))) 8)
+                                (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 728) 4) 3))))))))
              (ptr-write-u64 buf 728 (+ (heap-read-u64 buf 728) 1)))
            1)))
 
