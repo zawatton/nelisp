@@ -27836,6 +27836,121 @@ nil when they agree or `env' is unavailable."
               (setq args (cons (car i) (cons "-u" args)))))
           (and args (cons envprog (nreverse args))))))))
 
+;; The build records absolute paths of its own checkout.  A reader that is
+;; shipped elsewhere (an unpacked package, any directory) finds that tree
+;; next to its executable instead.  A reader whose build tree exists keeps
+;; the recorded paths.
+(defvar nelisp--build-tree-root nil
+  "Root of the tree this reader was built in, as the build recorded it.")
+(defvar nelisp--tree-root nil
+  "Root that the reader's own paths name now.")
+
+(defun nelisp--tree-sidecar ()
+  "Return the directory named in the file EXECUTABLE.home, or nil.
+It lets a program keep its place while its Lisp tree is somewhere else."
+  (let* ((text (and invocation-directory invocation-name
+                    (fboundp 'nelisp--syscall-read-file)
+                    (nelisp--syscall-read-file
+                     (concat invocation-directory invocation-name ".home"))))
+         (end 0))
+    (when (stringp text)
+      (while (and (< end (length text)) (> (aref text end) 31))
+        (setq end (1+ end)))
+      (when (> end 0)
+        (setq text (substring text 0 end))
+        (if (fboundp 'decode-coding-string)
+            (decode-coding-string text 'utf-8)
+          text)))))
+
+(defun nelisp--locate-tree-root ()
+  "Return the root of the Lisp tree this reader should use."
+  (if (file-directory-p (concat nelisp--build-tree-root "lisp"))
+      nelisp--build-tree-root
+    (let* ((exe (and (not (eq system-type 'windows-nt))
+                     (file-symlink-p "/proc/self/exe")))
+           (candidates
+            (list (getenv "NELISP_HOME")
+                  (nelisp--tree-sidecar)
+                  (expand-file-name
+                   ".." (if exe (file-name-directory exe)
+                          invocation-directory))))
+           (root nil))
+      (while (and candidates (not root))
+        (let ((dir (car candidates)))
+          (when (and dir (> (length dir) 0)
+                     (file-directory-p (expand-file-name "lisp" dir)))
+            (setq root (file-name-as-directory (expand-file-name dir)))))
+        (setq candidates (cdr candidates)))
+      (or root nelisp--build-tree-root))))
+
+;; The first call runs while the prelude is still being evaluated, before
+;; `string-prefix-p' and `string=' exist.
+(defun nelisp--tree-prefix-p (prefix path)
+  "Return non-nil when PATH starts with PREFIX."
+  (and (<= (length prefix) (length path))
+       (equal prefix (substring path 0 (length prefix)))))
+
+(defun nelisp--tree-path (path olds root)
+  "Return PATH moved below ROOT when it lies below one of the roots OLDS."
+  (if (or (not (stringp path)) (nelisp--tree-prefix-p root path))
+      path
+    (while (and olds
+                (not (nelisp--tree-prefix-p (car olds) path))
+                (not (equal path (substring (car olds) 0 -1))))
+      (setq olds (cdr olds)))
+    (cond
+     ((not olds) path)
+     ((nelisp--tree-prefix-p (car olds) path)
+      (concat root (substring path (length (car olds)))))
+     (t (substring root 0 -1)))))
+
+(defun nelisp--relocate-tree ()
+  "Move the reader's recorded paths to the tree it is running from.
+A runtime dump relocates itself (`nemacs-runtime-dump-reinit')."
+  (when (and nelisp--build-tree-root
+             (not (fboundp 'nemacs-runtime-dump-reinit)))
+    (let* ((root (nelisp--locate-tree-root))
+           (olds (delete root (list nelisp--build-tree-root nelisp--tree-root))))
+      (when olds
+        (dolist (name '(nelisp-standalone--backquote-file data-directory
+                        doc-directory nelisp-emacs-vendor-root
+                        nelisp-bootstrap-bytecode-directory
+                        widget-image-directory tutorial-directory))
+          (when (boundp name)
+            (set name (nelisp--tree-path (symbol-value name) olds root))))
+        (dolist (name '(load-path charset-map-path image-load-path
+                        native-comp-eln-load-path))
+          (when (boundp name)
+            (let ((tail (symbol-value name)))
+              (while (consp tail)
+                (setcar tail (nelisp--tree-path (car tail) olds root))
+                (setq tail (cdr tail))))))
+        ;; A package need not ship every directory of a build tree.
+        (let ((tail load-path) (kept nil))
+          (while tail
+            (let ((dir (car tail)))
+              (unless (and (stringp dir) (nelisp--tree-prefix-p root dir)
+                           (not (file-directory-p dir)))
+                (setq kept (cons dir kept))))
+            (setq tail (cdr tail)))
+          (setq load-path (nreverse kept)))
+        (dolist (name '(load-history nelisp--lh-parked
+                        custom-current-group-alist))
+          (when (boundp name)
+            (dolist (entry (symbol-value name))
+              (when (consp entry)
+                (setcar entry (nelisp--tree-path (car entry) olds root))))))
+        ;; (NAME PATH SOURCE) and (NAME SOURCE-HASH ARTIFACT HASH).
+        (when (boundp 'nelisp-boot-library-sources)
+          (dolist (entry nelisp-boot-library-sources)
+            (setcar (cdr entry)
+                    (nelisp--tree-path (nth 1 entry) olds root))))
+        (when (boundp 'nelisp--vendor-bytecode-map)
+          (dolist (entry nelisp--vendor-bytecode-map)
+            (setcar (cdr (cdr entry))
+                    (nelisp--tree-path (nth 2 entry) olds root))))
+        (setq nelisp--tree-root root)))))
+
 (defun nelisp--cold-boot-reinit-environment ()
   "Re-derive the environment-dependent prelude globals after a cold load.
 Called by the driver's <cold-boot> reinit source (see
@@ -27859,6 +27974,8 @@ start (Doc 243).  Keep the formulas in sync with the defvars of
         (setq nelisp--initial-environment (copy-sequence process-environment))
         (when (boundp 'initial-environment)
           (setq initial-environment (copy-sequence process-environment)))))
+  ;; The image may have been dumped in another directory than this one.
+  (nelisp--relocate-tree)
   (when (boundp 'nelisp--tf-local-zone)
     (setq nelisp--tf-local-zone nil))
   (when (boundp 'nelisp--empty-display-table-cache)

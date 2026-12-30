@@ -62904,6 +62904,10 @@ resolved fine.  Same feature, different answer per entry point."
            (mapconcat (lambda (d) (format "%S" d))
                       (nelisp-standalone--reader-tree-load-path)
                       " "))
+   ;; The paths above name the build tree; a shipped reader moves them.
+   (format "(setq nelisp--build-tree-root %S)\n(setq nelisp--tree-root nelisp--build-tree-root)\n(when (fboundp 'nelisp--relocate-tree) (nelisp--relocate-tree))\n"
+           (file-name-as-directory
+            (expand-file-name nelisp-standalone--repo-root)))
    ;; GNU Emacs exposes `define-inline' through its generated autoloads.
    ;; This standalone has no generated loaddefs, so load the exact provider
    ;; before libraries such as cconv.el that use the macro while loading.
@@ -63839,6 +63843,8 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
     ;; The providers above redefine some GNU primitive names in Lisp; mark
     ;; them too (see `nelisp--mark-lisp-primitives' in the prelude).
     (insert "\n(when (fboundp 'nelisp--mark-lisp-primitives) (nelisp--mark-lisp-primitives))\n")
+    ;; Providers added after `load-path' recorded more build-tree paths.
+    (insert "\n(when (fboundp 'nelisp--relocate-tree) (nelisp--relocate-tree))\n")
     (nelisp-boot-image-expand-composed-prelude (buffer-string))))
 
 (defun nelisp-standalone--prelude-subr-arity-metadata ()
@@ -72612,6 +72618,19 @@ correctly."
               (bf_rq_copy dptr buf 0 0 dlen)
               (nl_cli_copy_bytes ptr 0 buf dlen plen)
               (nl_alloc_str buf total out)))))))
+    ;; A Windows program found on PATH gets the bare name as argv[0], which
+    ;; would make `invocation-directory' the current directory.  Take the
+    ;; module's own path then, so a shipped tree is found next to it.
+    (defun nl_cli_invocation_argv0 (argv0)
+      ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
+           '(if (>= (nl_cli_last_slash argv0 (- (nl_cstr_len argv0) 1)) 0)
+                argv0
+              (let ((wide (extern-call VirtualAlloc 0 65536 12288 4)))
+                (if (= wide 0) (nl_os_alloc_fail)
+                  (let ((n (extern-call GetModuleFileNameW 0 wide 32767)))
+                    (if (or (<= n 0) (>= n 32767)) argv0
+                      (nl_win_wcs_utf8_dup wide))))))
+         'argv0))
     (defun nl_cli_compute_invocation (argv0 dd_value invname_out invdir_out)
       (let* ((n (nl_cstr_len argv0))
              (k (nl_cli_last_slash argv0 (- n 1))))
@@ -73284,7 +73303,8 @@ correctly."
          ;; what every one of this segment's callers runs against.
          (wf_write_t noninteractive_value)
          (nl_env_set_value ctx noninteractive_sym noninteractive_value)
-         (nl_cli_compute_invocation slot0 dd_value invname_value invdir_value)
+         (nl_cli_compute_invocation (nl_cli_invocation_argv0 slot0) dd_value
+                                    invname_value invdir_value)
          (nl_env_set_value ctx invname_sym invname_value)
          (nl_env_set_value ctx invdir_sym invdir_value)
          ;; fix/standalone-agent-cla-every-invocation: `command-line-args' =

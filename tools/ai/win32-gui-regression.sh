@@ -107,7 +107,8 @@ cp scripts/nemacs-win32-image.el scripts/nemacs-runtime-*-preload.el \
 import pathlib, subprocess, sys
 root, dest = map(pathlib.Path, sys.argv[1:])
 names = subprocess.check_output(
-    ["git", "-C", str(root), "ls-files", "-z", "lisp", "packages", "src"],
+    ["git", "-C", str(root), "ls-files", "-z", "lisp", "packages", "src",
+     "standalone-compat"],
     text=False,
 ).decode().split("\0")
 for name in filter(None, names):
@@ -175,6 +176,29 @@ else
   WINEPREFIX="$WINEPREFIX" wineserver -k 2>/dev/null || :
   WINEPREFIX="$WINEPREFIX" wineserver -w
 fi
+# Dump the quick-start image beside the PE, so that a plain `nelisp.exe' does
+# not evaluate the prelude at every start.  It relocates itself at load, and
+# the PE rejects an image that another build dumped.
+rm -f "$dist/bin/nelisp.exe.cold"
+(
+  cd "$root"
+  ulimit -v 8388608
+  NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_STANDALONE_COLD_RUNNER=wine \
+    NELISP_STANDALONE_NATIVE_COMPILER_COLD=0 NELISP_STANDALONE_COLD_IMAGE=1 \
+    timeout 1800 "$emacs" --batch -Q -L lisp -L src -L scripts \
+      --eval '(setq load-prefer-newer t)' -l nelisp-standalone-build \
+      --eval '(nelisp-standalone--build-cold-image (pop command-line-args-left))' \
+      "$dist/bin/nelisp.exe"
+) >>"$log" 2>&1 || fail "cold image dump (see $log)"
+test -s "$dist/bin/nelisp.exe.cold" || fail "missing cold image (see $log)"
+rm -f "$dist/bin/nelisp.exe.cold.digest"
+loaded=$(timeout 600 "$wine" "$dist/bin/nelisp.exe" \
+  --cold-load-from "$(zpath "$dist/bin/nelisp.exe.cold")" --eval '(+ 40 2)' \
+  2>>"$log" | tr -d '\r')
+test "$loaded" = 42 || fail "cold image does not load (see $log)"
+WINEPREFIX="$WINEPREFIX" wineserver -k 2>/dev/null || :
+WINEPREFIX="$WINEPREFIX" wineserver -w
+
 rm -f "$WINEPREFIX/dosdevices/z:"
 
 # Launch the shipped command file unchanged under a visible virtual display.
