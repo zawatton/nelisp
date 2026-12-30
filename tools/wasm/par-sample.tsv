@@ -1,0 +1,100 @@
+par-add-to-list-mutation	ok	3/3	
+par-apply-bytecode	ok	2/2	
+par-bcinterp-frames	ok	6/6	
+par-buffer-modified-tick	ok	12/12	
+par-bytecode-buffer-edit-signal	ok	18/18	
+par-bytecode-image-after-load	ok	2/2	
+par-bytecomp-positioned-hash	ok	15/15	
+par-call-edge-eviction	ok	3/3	
+par-callback-argv	ok	11/11	
+par-category	ok	17/17	
+par-char-width-display-table	ok	5/5	
+par-cl-member-key-test	ok	7/7	
+par-cold-path-subr	ok	2/2	
+par-command-surface	ok	2/2	
+par-comp-limple	ok	3/3	
+par-completion-empty-cells	ok	5/5	
+par-condcase-kd	ok	14/14	
+par-cus-start	ok	7/7	
+par-dedup-remq	ok	2/2	
+par-describe-variable-help	ok	3/3	
+par-eat-load-nconc	ok	9/9	
+par-editcore-motion	ok	1657/1657	
+par-elc-load	fail	29/37	compressing par-elc-byte8-0-3.elc.gz...
+par-eval-core-exits	ok	5/5	
+par-eval-entry	ok	2/2	
+par-expand-file-name	fail	63/64	got ((predicates . "file-link/") (nil t t t)) | want ((predicates . "file-link/") (nil t nil nil))
+par-face-text-fast-tier	ok	45/45	
+par-file-name-extension	ok	17/17	
+par-file-speed2	ok	3/3	
+par-fmt2-state	ok	59/59	
+par-forward-word-perbuf	ok	33/33	
+par-fx-callout-live	ok	1/1	
+par-fx-live-capture	ok	3/3	
+par-fxenv	ok	21/21	
+par-gc-shared-spines	ok	3/3	
+par-hashsort1	fail	14/15	got (weak 2 t) | want (weak 1 t)
+par-init-case-fold	ok	3/3	
+par-init-image-types	ok	7/7	
+par-insert-char-stickiness	ok	9/9	
+par-json-keys	ok	139/139	
+par-json-serialize	ok	13/13	
+par-keymap-live-lookup	ok	1/1	
+par-keymap-remap-default-reverse	ok	1/1	
+par-language-environment	ok	12/12	
+par-load-average	fail	0/2	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): error: ("load-average not implemented for this operating system")
+par-loadpath-directory-files	ok	7/7	
+par-locate-library-suffixes	ok	2/2	
+par-macro-lexical-binding	ok	5/5	
+par-mapconcat-fns	ok	3558/3558	
+par-match-data-retrieval	ok	57/57	
+par-mode-line-percent	ok	5/5	
+par-mule-skk	ok	10/10	
+par-natcall-varref	fail	0/12	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): error: ("Cannot initialize the NeLisp native compiler")
+par-native-comp-async-large-load-path	fail	0/1	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): error: ("Cannot find libgccjit library")
+par-native-comp-jit-redefinition	fail	0/1	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): error: ("The bytecode loads did not queue both late JIT jobs")
+par-native-load-without-linker	fail	0/1	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): wrong-type-argument: (stringp nil)
+par-obarray-callbacks	ok	8/8	
+par-obarray-live-slots	ok	1/1	
+par-org-element-reduced	ok	1/1	
+par-overlay-iterator-r15	ok	2/2	
+par-pbuf-case-undo	ok	52/52	
+par-posn-folds	ok	180/180	
+par-preload-window-split	ok	3/3	
+par-prim1-get-text-property	ok	5/5	
+par-prim1-string-to-syntax	ok	1/1	
+par-print-stream	ok	51/51	
+par-process-vc-sentinel	fail	0/1	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): error: ("git (\"init\" \"-q\") failed: ")
+par-pt1-hash	ok	40/40	
+par-pt1-timefmt	ok	226/226	
+par-r4-help	ok	3/3	
+par-r5-org	ok	4/4	
+par-read-only-text	ok	30/30	
+par-regexp-anchored-class-hit	ok	50/50	
+par-regexp-buffer-fixed-window	ok	14/14	
+par-regexp-class-word-entry	ok	69/69	
+par-regexp-fold-buffer	ok	10/10	
+par-regexp-literal-compile	ok	16/16	
+par-regexp-match-data-reuse	ok	8/8	
+par-regexp-narrowed	ok	3778/3778	
+par-regexp-point-limit	ok	70/70	
+par-regexp-string-encoding	ok	289/289	
+par-regexp-warm-match	ok	7/7	
+par-replace-match-data	ok	81/81	
+par-rss-scratch-reader	ok	2/2	
+par-rx-route-zero2	ok	19/19	
+par-rx-unibyte	ok	96/96	
+par-rxentry-context	ok	1/1	
+par-save-excursion	ok	22/22	
+par-search-chars-shared	ok	1/1	
+par-simple-vendor	ok	5/5	
+par-sort-loop	ok	384/384	
+par-sqlite-ffi	fail	0/2	nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): nl-ffi-loader-unsupported: (:dependency-unsupported "/usr/lib/x86_64-linux-gnu/libsqlite3.so.0" "libc.so.6" "/usr/lib/x86_64-linu
+par-string-prefix-bytecode	ok	3/3	
+par-subprocess	fail	0/117	got (cp-nil (1)) | want (cp-nil (0))
+par-symbol-cell-values	ok	5/5	
+par-syntax-family	ok	485/485	
+par-syntax-lookup-all	ok	328/328	
+par-syntax-scan-fast	ok	8008/8008	
+par-text-property-live-cache	ok	12/12	
+par-text-property-single-run	ok	144/144	

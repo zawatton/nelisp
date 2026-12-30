@@ -1225,7 +1225,10 @@ ns-prefix-violation 2499
 # the builtins and read-char, the overlay builders, window margins, the environment lookup at tty start, current-buffer readers.
 # 2026-12-30 r193-2: 3801 -> 3804, three references of emacs-keymap--property-maps-p to the current buffer object, its overlay store and its text properties.
 # 2026-12-30 r194: ns-private-escape 3804 -> 3809: the networking layer (TLS, zlib, name lookup) uses private helpers of the process adapter and the reader.
-ns-private-escape 3809
+# 3809 -> 3844: merge of cloud/wasm3-s.  The wasm emitter and build driver
+# call the private unit builders of the standalone build instead of copying
+# them, and the wasm front end names the private helpers of its own prelude.
+ns-private-escape 3844
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
 # 2026-12-26 (net3): 4727 -> 4728: the pipe-process constructor numbers a taken
 # name with `emacs-process--unique-name', as subprocesses do.

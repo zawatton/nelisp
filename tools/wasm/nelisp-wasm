@@ -1,0 +1,6 @@
+#!/bin/sh
+# Run the wasm runtime like the native binary: MODULE is $NELISP_WASM_MODULE,
+# by default build/wasm/nelisp.wasm below this tree.
+here=$(cd "$(dirname "$0")" && pwd)
+exec node --disable-wasm-trap-handler "$here/nelisp-node.mjs" \
+     "${NELISP_WASM_MODULE:-$here/../../build/wasm/nelisp.wasm}" "$@"

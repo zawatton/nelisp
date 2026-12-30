@@ -1,4 +1,4 @@
 ;;; nelisp-native-template-source-pin.el --- Generated compiler receipt -*- lexical-binding: t; -*-
 ;; SPDX-License-Identifier: GPL-3.0-or-later
-(defconst nelisp-native-template-current-compiler-source-key "ac3f9af6c7918726e84e5b0ce902d02946da52b545b74a7061dbd31b0c7d1e27")
+(defconst nelisp-native-template-current-compiler-source-key "a49c32ae067560590620507a31098cc33f5a084ef35390f821ee7585060a3677")
 (provide 'nelisp-native-template-source-pin)

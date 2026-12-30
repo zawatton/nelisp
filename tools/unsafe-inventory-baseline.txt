@@ -413,7 +413,11 @@
 # 2026-12-26 integration: bytecode2 adds the byte-code loop calls described at the
 # `scripts/nelisp-standalone-build.el' pin.
 # 2026-12-26 integration: 8705 -> 8719, arm64img thread and image paths (standalone-build +13).
-unsafe-call 8719
+# 8719 -> 8970: merge of cloud/wasm3-s (wasm1-3).  lisp/nelisp-wasm-lisp.el
+# and lisp/nelisp-wasm-lisp-gc.el are code generators (Doc 192 sec 8): the
+# calls are the text of the runtime they compile into a wasm module and reach
+# only that module's linear memory.
+unsafe-call 8970
 # 2026-12-26 (merge of r188d into cloud/native1-s): 8591, both sets of calls above.
 # 2026-12-26 (net3 merge of native1): 8583 + 8 = 8591, both reviewed above.
 # 2026-12-26 (langs2): 8583 -> 8584, the argv byte read described at the pinned-kernel-call line.
@@ -902,3 +906,5 @@ pinned-kernel-call scripts/nemacs-runtime-process-preload.el 27
 # nelisp-darwin-libsystem.el 8 -> 10 (2026-12-28, 223652b73): the thread start of macOS arm64 is translated
 # (clone's stack argument, and the child's environment word); both calls are in that one translation.
 pinned-kernel-call lisp/nelisp-darwin-libsystem.el 10
+pinned-kernel-call lisp/nelisp-wasm-lisp.el 216
+pinned-kernel-call lisp/nelisp-wasm-lisp-gc.el 65
