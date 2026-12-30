@@ -151,8 +151,8 @@
                  (ptr-write-u64 state 128 255)
                  (ptr-write-u64 state 136 code)
                  (ptr-write-u64 state 144
-                                (if (and (= len 4) (and (= (ptr-read-u8 code 0) 1) (= (ptr-read-u8 code 1) 1)))
-                                    (ptr-read-u8 code 2) 0))
+                   (if (and (= len 4) (and (= (ptr-read-u8 code 0) 1) (= (ptr-read-u8 code 1) 1)))
+                       (ptr-read-u8 code 2) 0))
                  (ptr-write-u64 state 152 (+ (nl_word_payload constants) 8))
                  1)))))))
     (defun nl_sort_leaf_binary (op a b)
@@ -591,7 +591,7 @@
                    (while (< i n)
                      (seq
                       (ptr-write-u64 values (* i 8)
-                                     (if (= vectorp 1) (nl_vector_slot_word sequence i) (nl_cons_car_word tail)))
+                        (if (= vectorp 1) (nl_vector_slot_word sequence i) (nl_cons_car_word tail)))
                       (when (= vectorp 0) (setq tail (nl_cons_cdr_word tail)))
                       (setq i (+ i 1)))))
                  (when (> n 1)
@@ -2425,9 +2425,9 @@
                                                         (if (> pt lo) (if (<= pt hi) (vw-fixnum-shl (nl_gb_at r d (- pt 2))) 1) 1)))
                                        0)
                                     (if (= id 56)
-                                        (seq (ptr-write-u64 resw 0 (if (<= pt lo) 7 (if (= (nl_gb_at r d (- pt 2)) 10) (vw-t) (vw-nil)))) 0)
+                                        (seq (ptr-write-u64 resw 0 (if (<= pt lo) (vw-t) (if (= (nl_gb_at r d (- pt 2)) 10) (vw-t) (vw-nil)))) 0)
                                       (if (= id 57)
-                                          (seq (ptr-write-u64 resw 0 (if (>= pt hi) 7 (if (= (nl_gb_at r d (- pt 1)) 10) (vw-t) (vw-nil)))) 0)
+                                          (seq (ptr-write-u64 resw 0 (if (>= pt hi) (vw-t) (if (= (nl_gb_at r d (- pt 1)) 10) (vw-t) (vw-nil)))) 0)
                                         (if (if (= id 54) 1 (= id 59))
                                             (seq (ptr-write-u64 resw 0 (vw-fixnum-shl (nl_gb_bol r d pt lo))) 0)
                                           (seq (ptr-write-u64 resw 0 (vw-fixnum-shl (nl_gb_eol r d pt hi))) 0)))))))))))))))))))
@@ -2950,7 +2950,7 @@
                                       (if (<= (sar y 2) (+ len 1))
                                           (if (= x y) 1
                                             (vw-fixnum-shl (+ (nl_gb_count r d (- (sar x 2) 1) (- (sar y 2) 1))
-                                                              (if (= (nl_gb_at r d (- (sar y 2) 2)) 10) 0 1))))
+                                                       (if (= (nl_gb_at r d (- (sar y 2) 2)) 10) 0 1))))
                                         0)
                                     0)
                                 0)
@@ -3506,7 +3506,7 @@
          (cond
           ((= action 1)
            (if (if (vw-is fixnum incomment) (> incomment 5) 0)
-               (ptr-write-u64 s 40 (vw-addr string incomment))
+               (ptr-write-u64 s 40 (- incomment 4))
              (seq (ptr-write-u64 s 40 3) (ptr-write-u64 s 80 3) (ptr-write-u64 s 48 3)
                   (setq out 0)
                   (if (= (logand (shr flags 2) 3) 2)
@@ -5910,9 +5910,9 @@
                              lookup)
                            (nelisp_cons_construct_w
                             (vw-nil) (nelisp_cons_construct_w
-                                      (vw-nil) (nelisp_cons_construct_w
-                                                lookup (nelisp_cons_construct_w
-                                                        canon (nl_la_list2 3 std) 0) 0) 0) 0) 0) 0)
+                               (vw-nil) (nelisp_cons_construct_w
+                                  lookup (nelisp_cons_construct_w
+                                          canon (nl_la_list2 3 std) 0) 0) 0) 0) 0) 0)
                          env (nl_la_word14 0))))
             (seq (nl_rxentry_delegate (nl_la_list3 table entry cache) env (nl_la_word8 0))
                  entry)))))
@@ -6246,7 +6246,7 @@
                        (ptr-write-u64 slots 48 (vw-fixnum generation))
                        (ptr-write-u64 slots 56 (if (= function 3)
                                                    (vw-fixnum 1099511627776)
-                                                 (vw-addr string done)))
+                                                 (- done 4)))
                        (ptr-write-u64 slots 64 3)
                        (ptr-write-u64 slots 72 (nl_rx_syntax_aliases (nl_la_value env 21)))
                        state))))))))))
@@ -7163,19 +7163,19 @@
                                           work scratch env))))
               (if (< found -1) 0
                 (if (= (if (= publish 1)
-                           (if (= (if (if (= (nl_smd_plain_p buf-sym) 1) (= (ptr-read-u64 buf-sym (vw-off vectorlike 16)) 3) 0) 1
-                                    (nl_smd_set env buf-sym 3)) 0) 0
-                             (if (>= found 0)
-                                 (let* ((ng (m5_rx_w program-data 1))
-                                        (old (if (= (nl_smd_plain_p caps-sym) 1) (ptr-read-u64 caps-sym (vw-off vectorlike 16)) -1))
-                                        (value (if (= ng 1) (nl_imm_int found)
-                                                 (if (= (nl_rxsm_reuse_registers old caps ng) 1)
-                                                     old (nl_la_caps caps ng 0)))))
-                                   (if (= old value) 1 (nl_smd_set env caps-sym value)))
-                               1))
-                         1) 0) 0
-                  (if (< found 0) 3
-                    (nl_imm_int (if (= work 3) found (shr found 31)))))))
+                     (if (= (if (if (= (nl_smd_plain_p buf-sym) 1) (= (ptr-read-u64 buf-sym (vw-off vectorlike 16)) 3) 0) 1
+                              (nl_smd_set env buf-sym 3)) 0) 0
+                      (if (>= found 0)
+                          (let* ((ng (m5_rx_w program-data 1))
+                                 (old (if (= (nl_smd_plain_p caps-sym) 1) (ptr-read-u64 caps-sym (vw-off vectorlike 16)) -1))
+                                 (value (if (= ng 1) (nl_imm_int found)
+                                          (if (= (nl_rxsm_reuse_registers old caps ng) 1)
+                                              old (nl_la_caps caps ng 0)))))
+                            (if (= old value) 1 (nl_smd_set env caps-sym value)))
+                        1))
+                   1) 0) 0
+                 (if (< found 0) 3
+                   (nl_imm_int (if (= work 3) found (shr found 31)))))))
           0)))
     (defun nl_rxentry_no_literal_spaces (regexp)
       (if (= (m5_string_tag_p (nl_val_tag regexp)) 0) 0
@@ -9140,8 +9140,8 @@
     ;; The character that stands for the syntax class CODE (0..15), as a word.
     (defun nl_ss_designator (code)
       (vw-fixnum-shl (logand (sar (if (< code 8) 2460980974758342176 8944500970976402468)
-                                  (* (logand code 7) 8))
-                             255)))
+                           (* (logand code 7) 8))
+                      255)))
     ;; char-syntax (GNU syntax.c Fchar_syntax): the designator of the class of
     ;; the character word W in the syntax table of the buffer record word B.
     ;; 0 with the word in RESW, or -3.
@@ -11315,26 +11315,26 @@
       (m5_fx_call_subr_resolved env fn fn (+ stk (shl (- sp argc) 3)) argc resw))
     ;; Link sets without the reader retain their local word-only subset.
     (defun m5_fx_subr_direct (env _operator fn stk sp argc resw)
-      (if (vw-is vectorlike fn)
-          (if (< fn 4096) -3
-            (let* ((hdr (ptr-read-u64 (vw-addr vectorlike fn) 0)))
-              (if (/= (logand hdr 63) 20) -3
-                (let* ((desc (sar hdr 8))
-                       (lo (logand desc 255))
-                       (id (- lo 17)))
-                  (if (if (= lo 0) 1 (> lo 128)) -3
-                    (if (< argc (logand (sar desc 8) 255)) -3
-                      (if (if (= (logand (sar desc 16) 255) 127) 0
-                            (> argc (logand (sar desc 16) 255)))
-                          -3
-                        (if (if (>= id 40) (if (<= id 66) 1 (if (>= id 69) (<= id 72) 0)) 0)
-                            ;; bufnative: the buffer read path, straight to its body
-                            (nl_buf_leaf_run id stk sp argc resw env)
+        (if (vw-is vectorlike fn)
+            (if (< fn 4096) -3
+              (let* ((hdr (ptr-read-u64 (vw-addr vectorlike fn) 0)))
+                (if (/= (logand hdr 63) 20) -3
+                  (let* ((desc (sar hdr 8))
+                         (lo (logand desc 255))
+                         (id (- lo 17)))
+                    (if (if (= lo 0) 1 (> lo 128)) -3
+                      (if (< argc (logand (sar desc 8) 255)) -3
+                        (if (if (= (logand (sar desc 16) 255) 127) 0
+                              (> argc (logand (sar desc 16) 255)))
+                            -3
+                          (if (if (>= id 40) (if (<= id 66) 1 (if (>= id 69) (<= id 72) 0)) 0)
+                              ;; bufnative: the buffer read path, straight to its body
+                              (nl_buf_leaf_run id stk sp argc resw env)
                           (if (if (= id 1) 1 (if (= id 10) 1 (if (= id -14) 1 (if (= id -15) 1 (if (= id -16) 1
-                                                                                                 (if (if (>= id 3) (<= id 7) 0) 1 (if (= id 11) 1 0)))))))
+                                (if (if (>= id 3) (<= id 7) 0) 1 (if (= id 11) 1 0)))))))
                               (m5_fx_primitive_run id stk sp argc resw env 0)
                             -3)))))))))
-        -3))
+          -3))
     ;; callpath2: the interpreter's primitive of a Subr object on the operand words;
     ;; the reader's definition is generated (`nelisp-standalone--argframe-m5-helpers'),
     ;; the link sets without `nl_eic_prim2_run' have none to run.
@@ -11346,7 +11346,7 @@
     ;; element WORD (`nl_cons_car_ptr'): a legacy view, a direct cons or a
     ;; symbol object as it is, anything else materialised into a fresh view.
     (defun m5_fx_word_ptr (word)
-      (if (= (logand word 5) 0) word
+      (if (vw-is view-or-cons word) word
         (if (if (vw-is vectorlike word)
                 (or (= (logand (ptr-read-u64 (vw-addr vectorlike word) 0) 63) 4)
                     (= (logand (ptr-read-u64 (vw-addr vectorlike word) 0) 63) 16))

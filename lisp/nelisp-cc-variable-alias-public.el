@@ -202,15 +202,15 @@
                 (seq
                  (wf_word_store_out (heap-read-u64 roots 24) terminal)
                  (setq terminal (heap-read-u64 roots 24))
-                 (if (and (/= saved 0) (/= saved 2))
+                 (if (and (/= saved (vw-exit)) (/= saved (vw-decline)))
                      (seq (wf_word_store_out (heap-read-u64 roots 32) saved)
                           (setq saved (heap-read-u64 roots 32))) 0)
                  (if (or (= (nl_val_tag base) 0) (= (nl_val_tag base) 1)
                          (= (bf_keyword_raw base-name) 1))
                      (seq (nl_ent_set base-entry 0 base)
                           (nl_ent_set base-entry 3 7)) 0)
-                 (if (and (/= saved 0) (/= saved 2)
-                          (= (bf_dynamic_lookup_w env terminal 0) 2))
+                 (if (and (/= saved (vw-exit)) (/= saved (vw-decline))
+                          (= (bf_dynamic_lookup_w env terminal 0) (vw-decline)))
                      (seq
                       ;; GNU calls this initialization a let notification.
                       (if (/= (logand (heap-read-u64 env 112) 1048576) 0)
@@ -332,7 +332,7 @@
                     (if (and (= entry 0) (= (nl_val_tag name) 19)
                              (= (nl_positioned_flag 0) 1))
                         (nl_pa_default_w op
-                                         (heap-read-u64 (wf_word_view name) 8) value env)
+                         (heap-read-u64 (wf_word_view name) 8) value env)
                       (seq (nl_stash_void_variable env name) 0))
                   old)))))))
     (defun nl_pa_watched_default_w (env name value _pad)
@@ -363,73 +363,73 @@
     (defun nl_pa_operation_w (args env _pad)
       (let* ((op (nl_apply_list_nth args 0)) (name (nl_apply_list_nth args 1)))
         (if (= (sexp-name-eq op "variable-aliases") 1) (nl_pa_alias_pairs_w env 0)
-          ;; Doc 226 D5: GNU Fdefvaralias refuses a FORWARDED new alias.
-          (if (= (sexp-name-eq op "variable-forwarded-p") 1)
-              (if (= (extern-call nl_sym_forwarded_p env name) 1) (vw-t) (vw-nil))
-            (if (= (sexp-name-eq op "variable-special-p") 1)
-                (if (= (extern-call bf_declared_special_p env name) 1) (vw-t) (vw-nil))
-              ;; GNU eval.c:889 internal--define-uninitialized-variable sets the
-              ;; declared_special bit; internal-make-var-non-special clears it.
-              (if (= (sexp-name-eq op "variable-declare-special") 1)
-                  (seq (extern-call bf_declare_special env name) 3)
-                (if (= (sexp-name-eq op "variable-make-non-special") 1)
-                    (seq (extern-call nl_sym_set_special env name 0) 3)
-                  ;; GNU add-variable-watcher / remove: trapped_write of NAME's own cell.
-                  (if (= (sexp-name-eq op "variable-set-trapped") 1)
-                      (seq (extern-call nl_sym_set_trapped env name
-                                        ;; 0 off, 1 on, 2 (the fixnum) on with nil writes unnotified.
-                                        (let* ((on (nl_apply_list_nth args 2)))
-                                          (if (= (nl_val_tag on) 0) 0
-                                            (if (= (nl_val_tag on) 2) 2 1)))) 3)
-                    (if (or (= (sexp-name-eq op "variable-default-value") 1)
-                            (= (sexp-name-eq op "variable-default-boundp") 1)
-                            (= (sexp-name-eq op "variable-set-default") 1))
-                        (nl_pa_default_w op name (nl_apply_list_nth args 2) env)
-                      ;; Doc 226 D9: Lisp reads and writes D1's entry slots by number;
-                      ;; the symbol object itself never reaches Lisp.  NAME K reads slot K
-                      ;; (`-create' makes the canonical variable's object first); NAME
-                      ;; (K . VALUE) stores VALUE and answers the slot's new value.
-                      (if (or (= (sexp-name-eq op "variable-entry-slot") 1)
-                              (= (sexp-name-eq op "variable-entry-slot-create") 1))
-                          ;; The list accessor answers a view, so K is read as an Int.
-                          (let* ((canonical (nl_pa_canonical env name))
-                                 (kv (nl_apply_list_nth args 2))
-                                 (k (if (vw-is fixnum kv) (sar kv 2) (heap-read-u64 kv 8))))
-                            (if (= canonical 0) 0
-                              (let ((entry (if (= (sexp-name-eq op "variable-entry-slot") 1)
-                                               (nelisp_mirror_lookup_entry env canonical)
-                                             (nl_pa_local_entry env canonical))))
-                                (if (= entry 0) 3 (nl_ent_w entry k)))))
-                        (if (= (sexp-name-eq op "variable-entry-slot-set") 1)
-                            (let ((canonical (nl_pa_canonical env name))
-                                  (cell (nl_apply_list_nth args 2)))
-                              (if (= canonical 0) 0
-                                (let ((entry (nl_pa_local_entry env canonical))
-                                      (k (sar (nl_cons_car_word cell) 2)))
-                                  (if (= entry 0) 0
-                                    (seq (wf_dirty)
-                                         (nl_ent_set entry k (nl_cons_cdr_word cell))
-                                         (nl_ent_w entry k))))))
-                          (if (= (sexp-name-eq op "variable-alias-source-kind") 1)
-                              (nl_pa_source_kind env name)
-                            (if (= (sexp-name-eq op "variable-alias-set") 1)
-                                (nl_sf_defvaralias_apply_w name (nl_apply_list_nth args 2) env 0)
-                              (if (= (sexp-name-eq op "variable-alias-delete") 1)
-                                  (let* ((entry (nelisp_mirror_lookup_entry env name))
-                                         (was-alias (if (= entry 0) 0
-                                                      (= (nelisp_env_alias_slot_candidate entry 0) 0))))
-                                    (if (= (nl_thread_mirror_mutation_guard env name) 1) 0
-                                      (seq (if (/= entry 0)
-                                               (seq (wf_dirty) (nl_ent_set entry 4 3)
-                                                    (nl_ent_set entry 0 (+ env 64))
-                                                    (if (= was-alias 1) (bf_fx_special_bump env) 0)) 0)
-                                           name)))
-                                (let ((canonical (if (or (= (nl_val_tag name) 4) (= (nl_val_tag name) 16))
-                                                     (nl_pa_canonical env name) name)))
-                                  (if (= canonical 0) 0
-                                    (if (= (sexp-name-eq op "constant-variable-p") 1)
-                                        (if (= (nelisp_mirror_is_constant env canonical) 1) (vw-t) (vw-nil))
-                                      (nl_pa_public_name canonical 0)))))))))))))))))))
+        ;; Doc 226 D5: GNU Fdefvaralias refuses a FORWARDED new alias.
+        (if (= (sexp-name-eq op "variable-forwarded-p") 1)
+            (if (= (extern-call nl_sym_forwarded_p env name) 1) (vw-t) (vw-nil))
+        (if (= (sexp-name-eq op "variable-special-p") 1)
+            (if (= (extern-call bf_declared_special_p env name) 1) (vw-t) (vw-nil))
+        ;; GNU eval.c:889 internal--define-uninitialized-variable sets the
+        ;; declared_special bit; internal-make-var-non-special clears it.
+        (if (= (sexp-name-eq op "variable-declare-special") 1)
+            (seq (extern-call bf_declare_special env name) 3)
+        (if (= (sexp-name-eq op "variable-make-non-special") 1)
+            (seq (extern-call nl_sym_set_special env name 0) 3)
+        ;; GNU add-variable-watcher / remove: trapped_write of NAME's own cell.
+        (if (= (sexp-name-eq op "variable-set-trapped") 1)
+            (seq (extern-call nl_sym_set_trapped env name
+                              ;; 0 off, 1 on, 2 (the fixnum) on with nil writes unnotified.
+                              (let* ((on (nl_apply_list_nth args 2)))
+                                (if (= (nl_val_tag on) 0) 0
+                                  (if (= (nl_val_tag on) 2) 2 1)))) 3)
+        (if (or (= (sexp-name-eq op "variable-default-value") 1)
+                (= (sexp-name-eq op "variable-default-boundp") 1)
+                (= (sexp-name-eq op "variable-set-default") 1))
+            (nl_pa_default_w op name (nl_apply_list_nth args 2) env)
+        ;; Doc 226 D9: Lisp reads and writes D1's entry slots by number;
+        ;; the symbol object itself never reaches Lisp.  NAME K reads slot K
+        ;; (`-create' makes the canonical variable's object first); NAME
+        ;; (K . VALUE) stores VALUE and answers the slot's new value.
+        (if (or (= (sexp-name-eq op "variable-entry-slot") 1)
+                (= (sexp-name-eq op "variable-entry-slot-create") 1))
+            ;; The list accessor answers a view, so K is read as an Int.
+            (let* ((canonical (nl_pa_canonical env name))
+                   (kv (nl_apply_list_nth args 2))
+                   (k (if (vw-is fixnum kv) (sar kv 2) (heap-read-u64 kv 8))))
+              (if (= canonical 0) 0
+                (let ((entry (if (= (sexp-name-eq op "variable-entry-slot") 1)
+                                 (nelisp_mirror_lookup_entry env canonical)
+                               (nl_pa_local_entry env canonical))))
+                  (if (= entry 0) 3 (nl_ent_w entry k)))))
+        (if (= (sexp-name-eq op "variable-entry-slot-set") 1)
+            (let ((canonical (nl_pa_canonical env name))
+                  (cell (nl_apply_list_nth args 2)))
+              (if (= canonical 0) 0
+                (let ((entry (nl_pa_local_entry env canonical))
+                      (k (sar (nl_cons_car_word cell) 2)))
+                  (if (= entry 0) 0
+                    (seq (wf_dirty)
+                         (nl_ent_set entry k (nl_cons_cdr_word cell))
+                         (nl_ent_w entry k))))))
+        (if (= (sexp-name-eq op "variable-alias-source-kind") 1)
+            (nl_pa_source_kind env name)
+        (if (= (sexp-name-eq op "variable-alias-set") 1)
+            (nl_sf_defvaralias_apply_w name (nl_apply_list_nth args 2) env 0)
+          (if (= (sexp-name-eq op "variable-alias-delete") 1)
+              (let* ((entry (nelisp_mirror_lookup_entry env name))
+                     (was-alias (if (= entry 0) 0
+                                  (= (nelisp_env_alias_slot_candidate entry 0) 0))))
+                (if (= (nl_thread_mirror_mutation_guard env name) 1) 0
+                  (seq (if (/= entry 0)
+                           (seq (wf_dirty) (nl_ent_set entry 4 3)
+                                (nl_ent_set entry 0 (+ env 64))
+                                (if (= was-alias 1) (bf_fx_special_bump env) 0)) 0)
+                       name)))
+            (let ((canonical (if (or (= (nl_val_tag name) 4) (= (nl_val_tag name) 16))
+                                 (nl_pa_canonical env name) name)))
+              (if (= canonical 0) 0
+                (if (= (sexp-name-eq op "constant-variable-p") 1)
+                    (if (= (nelisp_mirror_is_constant env canonical) 1) (vw-t) (vw-nil))
+              (nl_pa_public_name canonical 0)))))))))))))))))))
   "WORD-only variable alias operations; no additional public native entry.")
 
 (provide 'nelisp-cc-variable-alias-public)

@@ -30,6 +30,14 @@
     (swap-sv :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
              :view 0 :cons 2 :string 6 :vectorlike 4 :symbol 4 :float 0
              :exit 0 :decline 2 :runtime t :immediate-bit t)
+    ;; Keep the heap classes fixed while exchanging nil and t.
+    (swap-nt :nil 7 :t 3 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
+             :view 0 :cons 2 :string 4 :vectorlike 6 :symbol 6 :float 0
+             :exit 0 :decline 2 :runtime t :immediate-bit t)
+    ;; Reserved immediate-shaped results outside the v1 value encodings.
+    (status :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
+            :view 0 :cons 2 :string 4 :vectorlike 6 :symbol 6 :float 0
+            :exit 11 :decline 15 :runtime t :immediate-bit t)
     (swap-wide :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
                :view 0 :cons 6 :string 4 :vectorlike 2 :symbol 2 :float 0
                :exit 0 :decline 2 :runtime t :immediate-bit nil)
@@ -193,6 +201,22 @@ The caller owns type validation and nil/error handling."
                      (if ,(nelisp-value-layout--test '= 'nil w) ,yes
                        (if ,(nelisp-value-layout--test '= 't w) ,yes ,(- 1 yes))))))
        (if (eq w word) test `(let* ((,w ,word)) ,test))))
+    ;; A legacy view or a direct cons passes through the pointer ABI.
+    ;; In v1 these two classes differ in one bit, so preserve its mask test.
+    ((or 'view-or-cons 'cons-or-vectorlike)
+     (let* ((first-class (if (eq class 'view-or-cons) 'view 'cons))
+            (second-class (if (eq class 'view-or-cons) 'cons 'vectorlike))
+            (first-tag (nelisp-value-layout-constant (nelisp-value-layout--class-key first-class)))
+            (second-tag (nelisp-value-layout-constant (nelisp-value-layout--class-key second-class)))
+            (difference (logxor first-tag second-tag)))
+       (if (= (logand difference (1- difference)) 0)
+           (let ((mask (logxor 7 difference)))
+             `(,operator (logand ,word ,mask) ,(logand first-tag mask)))
+         (let* ((w (if (symbolp word) word (make-symbol "word")))
+                (test `(if ,(nelisp-value-layout--test '= first-class w)
+                           ,(if (eq operator '=) 1 0)
+                         ,(nelisp-value-layout--test operator second-class w))))
+           (if (eq w word) test `(let* ((,w ,word)) ,test))))))
     ('immediate `(,operator (logand ,word 1) 1))
     ('heap `(,operator (logand ,word 1) 0))
     ('nil `(,operator ,word ,(nelisp-value-layout-constant :nil)))
@@ -237,6 +261,12 @@ The caller owns type validation and nil/error handling."
     (`(vw-fixnum-shl ,number)
      `(+ (shl ,number ,(nelisp-value-layout-constant :fixnum-shift))
          ,(nelisp-value-layout-constant :fixnum-tag)))
+    (`(vw-exit) (nelisp-value-layout-constant :exit))
+    (`(vw-decline) (nelisp-value-layout-constant :decline))
+    (`(vw-tiny ,word) `(< ,word 8))
+    (`(vw-pin-small ,word) `(< ,word ,(+ (ash 65536 (nelisp-value-layout-constant :fixnum-shift))
+                                         (nelisp-value-layout-constant :fixnum-tag))))
+    (`(vw-null-page ,word) `(< ,word 4096))
     (`(vw-slot) nelisp-value-layout-slot-bytes)
     (`(vw-nil) (nelisp-value-layout-constant :nil))
     (`(vw-t) (nelisp-value-layout-constant :t))
@@ -244,7 +274,7 @@ The caller owns type validation and nil/error handling."
 
 (defconst nelisp-value-layout-forms
   '(vw-is vw-isnt vw-tag vw-bits vw-addr vw-ref vw-retag vw-off vw-fixnum vw-fixnum-shl
-    vw-slot vw-nil vw-t)
+    vw-slot vw-nil vw-t vw-exit vw-decline vw-tiny vw-pin-small vw-null-page)
   "Heads of the value-word forms.")
 
 (defun nelisp-value-layout-lower (source)
