@@ -60660,7 +60660,31 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
        ;; `b nl_sys_monotonic_ns'; the unit adds the relocation.
        (nelisp-asm-arm64--emit-word buf #x14000000)
        (nelisp-asm-arm64-buffer-bytes buf)))
-    ((or 'windows-x86_64 'windows-aarch64)
+    ('windows-x86_64
+     ;; The startup phase clock initializes the cached frequency before Lisp
+     ;; or any threads can run.  The unit supplies its data and IAT relocations.
+     ;; Win64: preserve RBX, RCX and R11; align SP and reserve shadow space.
+     (unibyte-string
+      #x53 #x51 #x41 #x53                   ; push rbx, rcx, r11
+      #x48 #x83 #xec #x30                   ; sub rsp, 48
+      #x48 #x8d #x1d 0 0 0 0                ; lea rbx, [rip+frequency]
+      #x48 #x83 #x3b 0                      ; cmp qword [rbx], 0
+      #x75 #x0c                             ; jne counter
+      #x48 #x89 #xd9                        ; mov rcx, rbx
+      #xe8 0 0 0 0                         ; call QueryPerformanceFrequency
+      #x85 #xc0 #x74 #x20                   ; test eax,eax; jz failure
+      #x48 #x8d #x4c #x24 #x20             ; counter: lea rcx, [rsp+32]
+      #xe8 0 0 0 0                         ; call QueryPerformanceCounter
+      #x85 #xc0 #x74 #x12                   ; test eax,eax; jz failure
+      #x48 #x8b #x44 #x24 #x20             ; mov rax, [rsp+32]
+      #xba #x00 #xca #x9a #x3b             ; mov edx, 1000000000
+      #x48 #xf7 #xe2                        ; mul rdx (full RDX:RAX product)
+      #x48 #xf7 #x33                        ; div qword [rbx]
+      #xeb #x02                             ; jmp done
+      #x31 #xc0                             ; failure: xor eax,eax
+      #x48 #x83 #xc4 #x30                   ; done: add rsp, 48
+      #x41 #x5b #x59 #x5b #xc3))            ; pop r11, rcx, rbx; ret
+    ('windows-aarch64
      (unibyte-string #x31 #xc0 #xc3))                   ; xor eax, eax ; ret
     (other
      (error "standalone: nl_os_monotonic_ns has no body for %S" other))))
@@ -60739,17 +60763,31 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
                        (nelisp-standalone--monotonic-ns-text))))
     (nelisp-link-unit-make
      (nelisp-standalone--target-object-name "float-time.o")
-     (list (cons 'text text))
-     (list (nelisp-link-symbol "nl_os_float_time" 0
-                               :section 'text :bind 'global :type 'func)
-           (nelisp-link-symbol "nl_os_monotonic_ns" mono-off
-                               :section 'text :bind 'global :type 'func))
-     (if (eq (nelisp-standalone-arena-rewrite-target) 'macos-aarch64)
-         (append relocs
-                 (list (list :offset mono-off :type 'b26-pc
-                             :symbol "nl_sys_monotonic_ns" :addend 0
-                             :section 'text)))
-       relocs))))
+     (append (list (cons 'text text))
+             (when (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
+               (list (cons 'data (unibyte-string 0 0 0 0 0 0 0 0)))))
+     (append (list (nelisp-link-symbol "nl_os_float_time" 0
+                                       :section 'text :bind 'global :type 'func)
+                   (nelisp-link-symbol "nl_os_monotonic_ns" mono-off
+                                       :section 'text :bind 'global :type 'func))
+             (when (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
+               (list (nelisp-link-symbol "nl_os_monotonic_frequency" 0
+                                         :section 'data :bind 'global :type 'object))))
+     (pcase (nelisp-standalone-arena-rewrite-target)
+       ('macos-aarch64
+        (append relocs
+                (list (list :offset mono-off :type 'b26-pc
+                            :symbol "nl_sys_monotonic_ns" :addend 0
+                            :section 'text))))
+       ('windows-x86_64
+        (append relocs
+                (list (list :offset (+ mono-off #x0b) :type 'pc32
+                            :symbol "nl_os_monotonic_frequency" :addend 0 :section 'text)
+                      (list :offset (+ mono-off #x19) :type 'plt32
+                            :symbol "QueryPerformanceFrequency" :addend 0 :section 'text)
+                      (list :offset (+ mono-off #x27) :type 'plt32
+                            :symbol "QueryPerformanceCounter" :addend 0 :section 'text))))
+       (_ relocs)))))
 
 (defun nelisp-standalone--source-loop-scan-unit ()
   "Build the source-load prefilter of the Linux targets.
@@ -61188,7 +61226,11 @@ dispatch arm in `nelisp-standalone--applyfn-dispatch-table'.")
 (defun nelisp-standalone--reader-pe-imports ()
   "Return PE imports for the current Windows-native standalone reader."
   (append
-   nelisp-standalone--windows-reader-imports
+   (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
+       (cons (append (car nelisp-standalone--windows-reader-imports)
+                     (list "QueryPerformanceFrequency" "QueryPerformanceCounter"))
+             (cdr nelisp-standalone--windows-reader-imports))
+     nelisp-standalone--windows-reader-imports)
    (when (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
      (let (groups)
        (dolist (row (cl-remove-if
