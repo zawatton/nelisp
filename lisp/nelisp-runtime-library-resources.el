@@ -409,7 +409,7 @@ search, 4 the library's own reference to a child process."
                     (nl_library_os_note (heap-read-u64 writer 0) 1)))
              ok)))
     (defun nl_library_CreateProcessW (application command process thread inherit flags
-                                      environment directory startup information)
+                                                  environment directory startup information)
       (let ((ok (extern-call CreateProcessW application command process thread inherit flags
                              environment directory startup information)))
         (seq (if (= (logand ok 4294967295) 0) 0

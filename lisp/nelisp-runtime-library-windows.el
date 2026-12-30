@@ -328,8 +328,8 @@ The other arguments are those of the Linux forms; IMAGE-BASE is added."
   "Redirect the memory and exit imports of copied UNITS to the library."
   (let ((map (append nelisp-library-runtime-resources-windows-imports
                      '(("VirtualAlloc" . "nl_library_VirtualAlloc")
-               ("VirtualFree" . "nl_library_VirtualFree")
-               ("ExitProcess" . "nl_library_ExitProcess")))))
+                       ("VirtualFree" . "nl_library_VirtualFree")
+                       ("ExitProcess" . "nl_library_ExitProcess")))))
     (dolist (unit units units)
       (plist-put unit :relocs
                  (mapcar (lambda (reloc)

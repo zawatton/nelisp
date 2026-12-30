@@ -346,12 +346,57 @@ unmatched throw, exit, owner-thread rejection, log callback and busy destroy,
 destroy/recreate, and preservation of the host's directory, environment,
 signal handlers and existing child. A corrupted image digest is also rejected
 at create. Scalar handles own copies of integers, floats and string bytes;
-general Lisp object handles and the optional =last_error= data handle remain
-pending. Teardown unmaps tracked arena and intern mappings and resets private BSS; full
-accounting for arbitrary Lisp-opened files, subprocesses and other OS
-resources, and running application shutdown hooks on explicit destroy, remain
-pending. The startup source files are embedded and evaluated; packaging
+object handles are described below. The optional =last_error= data handle and
+application shutdown hooks on explicit destroy remain pending. Teardown
+releases what Lisp opened, unmaps tracked arena and intern mappings and resets
+private BSS. The startup source files are embedded and evaluated; packaging
 arbitrary application data files as in step b remains pending.
+
+*** Object handles
+
+A result which is not an integer, float or string is returned as an object
+handle. Its value is element I of the Lisp vector
+=nelisp-library--objects=, where I is the slot of the handle, so the collector
+finds it, and may move it, without any new root kind. A call evaluates
+=(aset nelisp-library--objects I (FUNCTION ...))=; an object argument is the
+form =(aref nelisp-library--objects J)=. Release stores nil. The C type and
+the checks do not change: a released handle, or one of another runtime, is
+=NL_ERROR_ARGUMENT=, and so is =get_integer= and the like on an object. At
+most 64 handles are held at once; a call with no free slot answers
+=NL_ERROR_MEMORY= without running.
+
+*** Release of what Lisp opened
+
+=lisp/nelisp-runtime-library-resources.el=. Nothing of the captured reader is
+rebuilt. On Linux the library link copies the position-independent prologue of
+each creating function into a trampoline and redirects the function (system
+call bridge, socket, pipe, fork, open and close), and redirects =dlsym= so
+that =posix_spawn=, =waitpid=, =close=, =open=, =socket=, =pipe= and related
+functions reached through the foreign interface are recorded. Destroy, and a
+failed create, kill and collect the recorded children, then close each
+recorded descriptor which still has the recorded device and inode. Lisp cannot
+collect a child of the host, end the host process with =exit=, or replace it
+with =execve=; a forked child which leaves Lisp ends. On Windows the reader's
+imports =CreateFileW=, =CreatePipe=, =CreateProcessW=, =DuplicateHandle=,
+=FindFirstFileW=, =socket=, =accept= and their closing functions are
+redirected. Timers are Lisp objects in the arena.
+
+Not covered: functions which Lisp obtains from a C library other than the
+names above; SQLite and TLS (GnuTLS, SSPI) objects; grandchildren of a child
+(Linux kills the process group of a child which leads one); threads started by
+Lisp, which must not be used in a library; Windows handles opened through
+=GetProcAddress=.
+
+*** Memory failure
+
+When the collector cannot get more memory Lisp signals =memory-full=; the call
+answers =NL_ERROR_MEMORY= and the runtime stays usable. An allocation failure
+which cannot be signalled unwinds to the public boundary with the same status,
+after which the runtime is good for release and destroy only. Create under a
+limit answers =NL_ERROR_MEMORY= and releases everything. The acceptance hosts
+force these with =RLIMIT_AS= (Linux, 20 cycles of release in
+=test/runtime-library-resources.c=) and =ulimit -v= on Wine. The unwinding
+path (=longjmp= from the allocator) was not reached by these tests.
 
 *** Windows x86-64 DLL (part 4)
 
@@ -377,6 +422,9 @@ Linux forms, rewritten only where they touch the operating system:
 - =VirtualAlloc=, =VirtualFree= and =ExitProcess= called by the reader's units
   are redirected: destroy releases every reservation, and =kill-emacs= or an
   exhausted arena returns a status.
+- A second initialized =data= blob beside the static map in the COFF product
+  unit made create crash; such text is built in =bss=. The cause in the object
+  writer was not examined.
 - The image is *not* mapped.  It is read from the DLL file (found with
   =GetModuleHandleExW= and the section table) into =VirtualAlloc= memory and
   relocated, as the stock Windows cold loader does.  It is not aligned to
@@ -400,10 +448,9 @@ private memory, so the baseline says little about Windows.  The stock reader
 is 74.3 MB and its image 33.2 MB.
 
 Not done on Windows: a run on real Windows; an editor-sized image (the tested
-one holds the prelude only); mapping the image; forced allocation failure;
-unwind tables (a host exception cannot be propagated through a call into the
-library, and a crash in the library ends the host, as on Linux); release of
-files, processes or other handles which Lisp code opened; =TerminateProcess=
+one holds the prelude only, see below); mapping the image; unwind tables (a host exception cannot be propagated through a call into the
+library, and a crash in the library ends the host, as on Linux);
+=TerminateProcess=
 is not redirected (no use against the host was looked for).
 
 The bare =--make-library= directory-output failure came from a missing
