@@ -1745,6 +1745,8 @@ instead of signalling `emacs-process-not-implemented'.  Load-time
 feature/tool detection in vendor packages (e.g. org.el probing for
 external tools via `(eq 0 (call-process ...))') then treats the tool as
 unavailable and proceeds, rather than aborting the whole load."
+  (when (fboundp 'nelisp--check-processes)
+    (nelisp--check-processes program))
   (if (and (emacs-standalone-mode-p)
            (emacs-process--standalone-capture-available-p))
       (emacs-process--standalone-call-process
