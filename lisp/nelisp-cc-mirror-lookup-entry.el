@@ -194,6 +194,20 @@ written wrong, so the check must fire.  Anything else: no check."
     ;; is W-6 for a compact vectorlike and [W+8] for a box; a record keeps
     ;; its slot count in header>>8 and slot I at payload+16+8I, a vector
     ;; its length in header>>8 and slot I at payload+8+8I.
+    (defun nl_symcell_entry_buf (mirror-ptr buf)
+      (let* ((mp (if (vw-is vectorlike mirror-ptr) (vw-addr vectorlike mirror-ptr)
+                   (heap-read-u64 mirror-ptr 8)))
+             (hw (heap-read-u64 mp 16))
+             (ht (if (vw-is vectorlike hw) (vw-addr vectorlike hw) (heap-read-u64 hw 8))))
+        (if (< (sar (heap-read-u64 ht 0) 8) 4) 1
+          (let* ((idx (logand (heap-read-u64 (- buf 8) 0) 4294967295)))
+            (if (= idx 0) 0
+              (let* ((cw (heap-read-u64 ht 40))
+                     (cells (if (vw-is vectorlike cw) (vw-addr vectorlike cw)
+                              (heap-read-u64 cw 8))))
+                (if (>= idx (sar (heap-read-u64 cells 0) 8)) 0
+                  (let* ((entry (heap-read-u64 (+ cells (* idx 8)) 8)))
+                    (if (= (logand entry 1) 1) 0 entry)))))))))
     (defun nl_symcell_entry (mirror-ptr name)
       ;; An immediate where the mirror should be (gc-port's symcells root with its
       ;; low bit set, the self-test's hidden-root control): no table to consult.
@@ -202,19 +216,7 @@ written wrong, so the check must fire.  Anything else: no check."
              (base (heap-read-u64 268436288 0)))
         (if (and (> buf (+ base 16777224))
                  (< buf (heap-read-u64 268436296 0)))
-            (let* ((mp (if (vw-is vectorlike mirror-ptr) (vw-addr vectorlike mirror-ptr)
-                         (heap-read-u64 mirror-ptr 8)))
-                   (hw (heap-read-u64 mp 16))
-                   (ht (if (vw-is vectorlike hw) (vw-addr vectorlike hw) (heap-read-u64 hw 8))))
-              (if (< (sar (heap-read-u64 ht 0) 8) 4) 1
-                (let* ((idx (logand (heap-read-u64 (- buf 8) 0) 4294967295)))
-                  (if (= idx 0) 0
-                    (let* ((cw (heap-read-u64 ht 40))
-                           (cells (if (vw-is vectorlike cw) (vw-addr vectorlike cw)
-                                    (heap-read-u64 cw 8))))
-                      (if (>= idx (sar (heap-read-u64 cells 0) 8)) 0
-                        (let* ((entry (heap-read-u64 (+ cells (* idx 8)) 8)))
-                          (if (= (logand entry 1) 1) 0 entry))))))))
+            (nl_symcell_entry_buf mirror-ptr buf)
           ;; Doc 226 D9 stage 3.2: a view derived from an interned symbol's
           ;; object (`nl_sym_view_into') carries the object's address as its
           ;; identity at +8 and the name string's bytes at +16, not a

@@ -568,13 +568,16 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; byte, so two insertions do not have to update a shared mask.
     (defun nl_intern_set_occupied (base slot live)
       (ptr-write-u8 (+ base ,(nelisp-intern-layout :occupancy)) (sar (- slot base) ,(nelisp-intern-layout :slot-shift)) live))
-    (defun nl_intern_insert (slot p n dest-slot buf)
+    (defun nl_intern_insert_buf (slot p n buf)
       (and (nl_alloc_str_copy_loop p buf 0 n)
            (seq (ptr-write-u64 (- buf 16) 0 (nl_intern_hash buf 0 n 2166136261)) 1)
            (ptr-write-u64 slot 0 (+ n 1))
            (ptr-write-u64 slot 8 buf)
            (seq (nl_intern_set_occupied (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) slot 1)
-                (nl_intern_write_sexp dest-slot buf n))))
+                buf)))
+    (defun nl_intern_insert (slot p n dest-slot buf)
+      (and (nl_intern_insert_buf slot p n buf)
+           (nl_intern_write_sexp dest-slot buf n)))
     ;; Plain per-occurrence buffer: used when the region is disabled and
     ;; when it is exhausted (SLOT 0 = table full, or the arena cannot take
     ;; the name).  The symbol is still correct -- `eq' compares names -- it
@@ -782,9 +785,31 @@ lifetime of a Sexp value.  No `let' binding needed.")
     (defun nl_alloc_symbol_named_w (bytes-ptr len name-slot _pad)
       (if (= (nl_name_is_nil bytes-ptr len) 1) (vw-nil)
         (if (= (nl_name_is_t bytes-ptr len) 1) (vw-t)
-          (let ((object (alloc-bytes (vw-slot) 8)))
-            (if (/= (nl_alloc_symbol_named bytes-ptr len name-slot object) 0)
-                object (nl_abi_fail 1 0))))))
+          (let* ((n (if (< len 0) 0 len))
+                 (base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0))
+                 (slot (if (= base 0) 0
+                         (nl_intern_probe base
+                          (logand (nl_intern_hash bytes-ptr 0 n 2166136261) ,(nelisp-intern-layout :mask))
+                          bytes-ptr n 0)))
+                 (present (if (= slot 0) 0 (= (heap-read-u64 slot 0) (+ n 1)))))
+            ;; The ordinary intern arena has permanent name bytes. Hand those
+            ;; to the symbol-object constructor without a temporary Sexp.
+            (if (if (= slot 0) 0 (if (= present 1) 1 (= (nl_intern_arena_fits n) 1)))
+                (let* ((buf (if (= present 1) (heap-read-u64 slot 8)
+                              (nl_intern_insert_buf slot (str-bytes-ptr name-slot) n (nl_intern_bump n)))))
+                  (if (= buf 0) (nl_abi_fail 1 0)
+                    (if (if (= present 1) 1 (nl_symbol_name_register 1 buf n name-slot))
+                        (let* ((word (extern-call nl_symobj_for_buf buf n)))
+                          (if (/= word 0) word
+                            ;; Before the symbol mirror exists, or if object
+                            ;; creation fails, retain the legacy representation.
+                            (nl_intern_write_sexp (alloc-bytes (vw-slot) 8) buf n)))
+                      (nl_abi_fail 1 0))))
+              ;; Arena overflow and bootstrap without an intern table retain
+              ;; the existing allocation and status contract.
+              (let ((object (alloc-bytes (vw-slot) 8)))
+                (if (/= (nl_alloc_symbol_named bytes-ptr len name-slot object) 0)
+                    (extern-call nl_symobj_of object) (nl_abi_fail 1 0))))))))
 
     ;; NAME-SLOT is caller-rooted through allocation; bytes are reread from
     ;; that updated Sexp only after the destination buffer has been allocated.

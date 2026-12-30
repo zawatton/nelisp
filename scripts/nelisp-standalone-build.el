@@ -8877,61 +8877,66 @@ it shares with cons and symbol blocks.")
                   (nl_word_payload (nl_record_slot_word (nl_record_slot_word mp 0) 3))
                   idx obj)
                  1)))))
+    (defun nl_symobj_for_name (mp buf n e)
+      (let* ((base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)))
+        (if (> e 1)
+            ;; A view derived from the object has no canonical buffer: the
+            ;; object is complete already.  A canonical one fills what a
+            ;; lazily made object lacks.
+            (seq (if (if (> buf (+ base ,(nelisp-intern-layout :first-name))) (< buf (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0)) 0)
+                     (seq (if (= (heap-read-u64 (vw-addr vectorlike e) 8) (vw-nil))
+                              (let* ((nm (nl_symname_word buf n)))
+                                ;; The object's persistent state is written
+                                ;; here: keep the top-level boundary from
+                                ;; rewinding the arena over it (wf_dirty_escape).
+                                (seq (wf_dirty_escape)
+                                     ;; The String itself is the name: it is the
+                                     ;; side table's, so every `symbol-name'
+                                     ;; answer is `eq' (GNU's u.s.name).
+                                     (if (= nm 0) 0
+                                       (ptr-write-u64 (vw-addr vectorlike e) 8 nm))))
+                            0)
+                          (if (= (heap-read-u64 (vw-addr vectorlike e) 40) 0)
+                              (ptr-write-u64 (vw-addr vectorlike e) 40 (nl_symobj_meta_h buf (nl_intern_hash buf 0 n 2166136261)))
+                            0))
+                   0)
+                 e)
+          (if (= e 1) 0
+            (if (/= (heap-read-u64 (data-addr nl_thread_registry) 0) 0) 0
+              (let* ((u (heap-read-u64 268436336 0)))
+                (if (= u 0) 0
+                  (let* ((b (nl_symbol_alloc)))
+                    (if (= b 0) 0
+                      (let* ((h (nl_intern_hash buf 0 n 2166136261)))
+                        (seq
+                         ;; Everything allocated here is linked into the
+                         ;; mirror: keep the top-level boundary from
+                         ;; rewinding the arena over it (wf_dirty_escape).
+                         (wf_dirty_escape)
+                         (ptr-write-u64 b 0 8196)
+                         (ptr-write-u64 b 8 (vw-nil)) (ptr-write-u64 b 16 u)
+                         (ptr-write-u64 b 24 u) (ptr-write-u64 b 32 (vw-nil))
+                         ;; +40: the name's hash, its static symbol id (GNU's
+                         ;; lispsym index, which the builtin dispatch reads) and
+                         ;; its intern table slot (`nl_symobj_meta').
+                         (ptr-write-u64 b 40 (nl_symobj_meta_h buf h))
+                         ;; The name String is the chain's key: without it
+                         ;; (memory) the object is not registered.
+                         (let* ((nm (nl_symname_word buf n)))
+                           (if (= nm 0) 0
+                             (seq (ptr-write-u64 b 8 nm)
+                                  (nl_symobj_link mp nm (vw-ref vectorlike b) h)
+                                  (nl_symobj_cell_store mp buf n (vw-ref vectorlike b))
+                                  (vw-ref vectorlike b)))))))))))))))
+    (defun nl_symobj_for_buf (buf n)
+      (let* ((mp (nl_symcells_mirror)))
+        (if (or (= mp 0) (vw-is immediate mp)) 0
+          (nl_symobj_for_name mp buf n (nl_symcell_entry_buf mp buf)))))
     (defun nl_symobj_for_view (view)
       (let* ((mp (nl_symcells_mirror)))
         (if (= mp 0) 0
-          (let* ((buf (heap-read-u64 view 16)) (n (heap-read-u64 view 24))
-                 (e (nl_symcell_entry mp view))
-                 (base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)))
-            (if (> e 1)
-                ;; A view derived from the object has no canonical buffer: the
-                ;; object is complete already.  A canonical one fills what a
-                ;; lazily made object lacks.
-                (seq (if (if (> buf (+ base ,(nelisp-intern-layout :first-name))) (< buf (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0)) 0)
-                         (seq (if (= (heap-read-u64 (vw-addr vectorlike e) 8) (vw-nil))
-                                  (let* ((nm (nl_symname_word buf n)))
-                                    ;; The object's persistent state is written
-                                    ;; here: keep the top-level boundary from
-                                    ;; rewinding the arena over it (wf_dirty_escape).
-                                    (seq (wf_dirty_escape)
-                                         ;; The String itself is the name: it is the
-                                         ;; side table's, so every `symbol-name'
-                                         ;; answer is `eq' (GNU's u.s.name).
-                                         (if (= nm 0) 0
-                                           (ptr-write-u64 (vw-addr vectorlike e) 8 nm))))
-                                0)
-                              (if (= (heap-read-u64 (vw-addr vectorlike e) 40) 0)
-                                  (ptr-write-u64 (vw-addr vectorlike e) 40 (nl_symobj_meta view buf n))
-                                0))
-                       0)
-                     e)
-              (if (= e 1) 0
-                (if (/= (heap-read-u64 (data-addr nl_thread_registry) 0) 0) 0
-                  (let* ((u (heap-read-u64 268436336 0)))
-                    (if (= u 0) 0
-                      (let* ((b (nl_symbol_alloc)))
-                        (if (= b 0) 0
-                          (let* ((h (nl_intern_hash buf 0 n 2166136261)))
-                            (seq
-                             ;; Everything allocated here is linked into the
-                             ;; mirror: keep the top-level boundary from
-                             ;; rewinding the arena over it (wf_dirty_escape).
-                             (wf_dirty_escape)
-                             (ptr-write-u64 b 0 8196)
-                             (ptr-write-u64 b 8 (vw-nil)) (ptr-write-u64 b 16 u)
-                             (ptr-write-u64 b 24 u) (ptr-write-u64 b 32 (vw-nil))
-                             ;; +40: the name's hash, its static symbol id (GNU's
-                             ;; lispsym index, which the builtin dispatch reads) and
-                             ;; its intern table slot (`nl_symobj_meta').
-                             (ptr-write-u64 b 40 (nl_symobj_meta_h buf h))
-                             ;; The name String is the chain's key: without it
-                             ;; (memory) the object is not registered.
-                             (let* ((nm (nl_symname_word buf n)))
-                               (if (= nm 0) 0
-                                 (seq (ptr-write-u64 b 8 nm)
-                                      (nl_symobj_link mp nm (vw-ref vectorlike b) h)
-                                      (nl_symobj_cell_store mp buf n (vw-ref vectorlike b))
-                                      (vw-ref vectorlike b)))))))))))))))))
+          (nl_symobj_for_name mp (heap-read-u64 view 16)
+                              (heap-read-u64 view 24) (nl_symcell_entry mp view)))))
     ;; The reader's and `intern''s hook: W is the WORD they answer.  An
     ;; interned symbol's view gets its object here, so the symbol is complete
     ;; when it is first used; any other value passes through.
@@ -41869,7 +41874,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
   (let* ((copy (nl_intern_private_name sx)))
     (if (= copy 0) (nl_abi_fail (bf_signal_memory_full) 0)
       (let* ((w (nl_alloc_symbol_named_w (bf_str_ptr sx) (bf_str_len sx) copy 0)))
-        (if (= w 0) (nl_abi_fail (bf_signal_memory_full) 0) (nl_symobj_of w))))))
+        (if (= w 0) (nl_abi_fail (bf_signal_memory_full) 0) w)))))
     ;; Doc 163 Phase C: real soft-fail lookup backing elisp `intern-soft''s
     ;; string-argument case (lisp/nelisp-stdlib-misc.el).  `nl_intern_lookup'
     ;; (lisp/nelisp-cc-nlstr-direct-ops.el) probes the SAME open-addressing

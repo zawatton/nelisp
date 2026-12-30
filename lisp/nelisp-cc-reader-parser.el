@@ -372,16 +372,14 @@
     ;; unibyte view over a multibyte header: "\300\207" read as one multibyte character, the byte-code
     ;; strings of every .elc loaded as multibyte strings whose length and aref disagree (args-out-of-range
     ;; when a restored image printed a byte-code function).
-    (defun nelisp_reader_p_copy_str (dest-slot src-str-slot)
-      (if (= (sexp-tag src-str-slot) 14)
-          (nl_alloc_unibyte_str
-           (heap-read-u64 src-str-slot 16)
-           (heap-read-u64 src-str-slot 24)
-           dest-slot)
-        (sexp-write-str
-         dest-slot
-         (heap-read-u64 src-str-slot 16)
-         (heap-read-u64 src-str-slot 24))))
+    (defun nelisp_reader_p_copy_str (src-str-slot)
+      ;; The token owns its bytes. Allocate the reader result as a string WORD
+      ;; with the same unibyte/multibyte choice as the former view writer.
+      (let* ((data (heap-read-u64 src-str-slot 16))
+             (n (heap-read-u64 src-str-slot 24)))
+        (if (= (sexp-tag src-str-slot) 14)
+            (nl_alloc_unibyte_str_w data n 0)
+          (nl_alloc_str_w data n 0))))
 
     ;; ===========================================================
     ;; Hex-digit decoder.  Returns 0..15 for `0'..`9'/`a'..`f'/`A'..`F',
@@ -763,17 +761,14 @@
       (cond
        ((= kind 20) (nl_read_int_or_bignum_w payload-slot 0))
        ((= kind 22)
-        (let ((object (alloc-bytes (vw-slot) 8)))
-          (seq (nelisp_reader_p_copy_str object payload-slot) object)))
+        (let* ((word (nelisp_reader_p_copy_str payload-slot)))
+          (if (= word 0) (nl_abi_fail 1 0) word)))
        ((= kind 23)
         (cond ((= (nelisp_reader_p_is_nil_name payload-slot) 1) (vw-nil))
               ((= (nelisp_reader_p_is_t_name payload-slot) 1) (vw-t))
-              (t (let* ((w (nl_alloc_symbol_named_w
-                            (heap-read-u64 payload-slot 16)
-                            (heap-read-u64 payload-slot 24) payload-slot 0)))
-                   ;; Doc 226 D9 stage 3.1/3.4: the symbol gets its object when it is
-                   ;; read, and the reader answers that object's WORD.
-                   (if (= w (vw-exit)) (vw-exit) (extern-call nl_symobj_of w))))))
+              (t (nl_alloc_symbol_named_w
+                  (heap-read-u64 payload-slot 16)
+                  (heap-read-u64 payload-slot 24) payload-slot 0))))
        ((= kind 24) (nl_imm_int (nelisp_reader_p_decode_char payload-slot)))
        ((= kind 25)
         (let* ((sig (nelisp_reader_p_radix_sig payload-slot)))
