@@ -1,4 +1,5 @@
 ;;; nelisp-localized-migration-test.el --- Genuine-body legacy migration models -*- lexical-binding: t; -*-
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (defvar nelisp--fx-alias-hints)

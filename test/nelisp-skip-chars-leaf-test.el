@@ -5,6 +5,7 @@
 ;; `skip-chars-forward' and `-backward' for the specs and texts of
 ;; test/par-skip-chars-all.el.
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-standalone-build)

@@ -5,6 +5,7 @@
 ;; compared with the host `skip-syntax-forward' and `-backward' for the class
 ;; strings and texts of test/par-skip-syntax-all.el.
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-skip-chars-leaf-test)

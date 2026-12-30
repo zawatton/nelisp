@@ -88,7 +88,7 @@
           (extern-call nl_val_clone_into plist-ptr (+ b 32))
           (if (= (nl_val_tag constant-ptr) 0) 0
             (ptr-write-u64 b 0 (logior (heap-read-u64 b 0) 1024)))
-          (+ b 6)))))
+          (vw-ref vectorlike b)))))
   "AOT source for Doc 119 §119.A `mirror_alloc_entry'.
 
 Allocates a fresh nine-slot `symbol-entry' Record (Doc 226 D1) via

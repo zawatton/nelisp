@@ -100,7 +100,7 @@
        (extern-call nl_alloc_symbol tag-buf 29 tag-slot)))
     (defun nl_thread_mirror_condition_init ()
       (nl_thread_mirror_condition_init_at
-       (alloc-bytes 32 1) (alloc-bytes 32 8)))
+       (alloc-bytes 32 1) (alloc-bytes (vw-slot) 8)))
     (defun nl_thread_registry_add (env)
       (seq
        (nl_thread_mirror_condition_init)
@@ -110,7 +110,7 @@
       ;; Parent-only ADD transaction, as above. The three canonical WORDs
       ;; live in the existing private reserve, not a borrowed arena view.
       (if (or (< i 0) (>= i 64) (< env 4096) (>= env 2305843009213693952)
-              (/= (logand env 31) 0) (/= (logand startup 7) 2)
+              (/= (logand env 31) 0) (vw-isnt cons startup)
               (/= (heap-read-u64 env 120) (+ env 4096))
               (/= (heap-read-u64 env 168) 0))
           (- 0 1)
@@ -124,7 +124,7 @@
                  (seq (ptr-write-u64 entry 0 0) (ptr-write-u64 entry 8 0) (- 0 1))
                (seq
                 (ptr-write-u64 slots 0 startup)
-                (ptr-write-u64 slots 8 (+ (shl env 2) 1))
+                (ptr-write-u64 slots 8 (vw-fixnum-shl env))
                 (ptr-write-u64 slots 16 1)
                 (ptr-write-u64 env 168 slots)
                 ;; No callout between slot initialization and publication.
@@ -179,10 +179,10 @@
     (defun nl_exit_signal_w (sym data)
       ;; Tagged words already have the representation `nl_val_clone_into'
       ;; would store. A 32-byte view still needs the usual owned conversion.
-      (seq (if (= (logand sym 7) 0)
+      (seq (if (vw-is view sym)
                (extern-call nl_val_clone_into sym (data-addr nl_exit_values))
              (ptr-write-u64 (data-addr nl_exit_values) 0 sym))
-           (if (= (logand data 7) 0)
+           (if (vw-is view data)
                (extern-call nl_val_clone_into data (+ (data-addr nl_exit_values) 8))
              (ptr-write-u64 (data-addr nl_exit_values) 8 data))
            ;; A new signal supersedes any previous unwinding snapshot.
@@ -195,10 +195,10 @@
     (defun nl_exit_raise_w (kind tag val)
       ;; The tagged catch/throw operands already own their storage. Only
       ;; legacy views need the conversion before escaping the current frame.
-      (seq (if (= (logand tag 7) 0)
+      (seq (if (vw-is view tag)
                (extern-call nl_val_clone_into tag (data-addr nl_exit_values))
              (ptr-write-u64 (data-addr nl_exit_values) 0 tag))
-           (if (= (logand val 7) 0)
+           (if (vw-is view val)
                (extern-call nl_val_clone_into val (+ (data-addr nl_exit_values) 8))
              (ptr-write-u64 (data-addr nl_exit_values) 8 val))
            (ptr-write-u64 (data-addr nl_bt_snapshot) 0 0)
@@ -235,8 +235,8 @@
     ;; attempted global and a condition-case handler can inspect `(cadr err)'.
     (defun nl_thread_mirror_mutation_signal_at
         (name-ptr tag-buf nil-slot _pad)
-      (let* ((sig-tag (alloc-bytes 32 8))
-             (sig-val (alloc-bytes 32 8)))
+      (let* ((sig-tag (alloc-bytes (vw-slot) 8))
+             (sig-val (alloc-bytes (vw-slot) 8)))
         (seq
          (ptr-write-u64 tag-buf 0 8587643705457665390)
          (ptr-write-u64 (+ tag-buf 8) 0 7596778115794956911)
@@ -252,7 +252,7 @@
          1)))
     (defun nl_thread_mirror_mutation_signal (name-ptr)
       (nl_thread_mirror_mutation_signal_at
-       name-ptr (alloc-bytes 32 1) (alloc-bytes 32 8) 0))
+       name-ptr (alloc-bytes 32 1) (alloc-bytes (vw-slot) 8) 0))
     (defun nl_thread_mirror_mutation_guard_registered (entry name-ptr)
       (if (= entry 0) 0
         ;; Legacy eval threads have private dynamic bindings and retain their
@@ -431,7 +431,7 @@
     ;; pre-Stage-3 behaviour for that one value -- which is a bounded loss of
     ;; precision at a recursion depth that already had none.
     (defun nl_root_reserve_or_scratch (slot)
-      (if (= slot 0) (alloc-bytes 32 8) slot))
+      (if (= slot 0) (alloc-bytes (vw-slot) 8) slot))
     (defun nl_root_reserve_at (env entry)
       (if (= entry 0)
           (seq
@@ -911,7 +911,7 @@
     ;; did); an immediate is written as its storage form (tag 0 nil, 1 t,
     ;; 2 fixnum) without allocating.  Returns 0 (success status).
     (defun nl_native_store_word_v2 (output w)
-      (if (/= (logand w 7) 0)
+      (if (vw-isnt view w)
           (seq (nl_sexp_clone_into w output) 0)
         (seq (ptr-write-u64 output 0 (heap-read-u64 w 0))
              (ptr-write-u64 output 8 (heap-read-u64 w 8))

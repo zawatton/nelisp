@@ -1,5 +1,6 @@
 ;;; nelisp-fx-ordinary-vector-test.el --- Ordinary-vector FX controls -*- lexical-binding: t; -*-
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (require 'json)
@@ -47,7 +48,7 @@ the landed one.")
     (goto-char (point-min))
     (let (form answer)
       (condition-case nil
-          (while t (setq form (read (current-buffer)))
+          (while t (setq form (nelisp-value-layout-lower (read (current-buffer))))
                  (when (eq (car-safe form) 'defconst) (setq answer (cadr (nth 2 form)))))
         (end-of-file nil))
       answer)))
@@ -132,16 +133,17 @@ the landed one.")
                       (walk (car x)) (walk (cdr x))))))
       (with-temp-buffer
         (insert-file-contents file)
-        (condition-case nil (while t (walk (read (current-buffer)))) (end-of-file nil))))
+        (condition-case nil (while t (walk (nelisp-value-layout-lower (read (current-buffer))))) (end-of-file nil))))
     (dolist (name names)
       (unless (= 1 (cl-count name found :key #'cadr)) (error "Nonunique/missing %s" name)))
     (nreverse found)))
 
 (ert-deftest nelisp-fx-vector-actual-consumer-guards ()
   (require 'nelisp-standalone-build)
-  (let* ((defs (nelisp-fx-vector--extract
+  (let* ((defs (nelisp-value-layout-lower
+                (nelisp-fx-vector--extract
                 (expand-file-name "scripts/nelisp-standalone-build.el" nelisp-fx-vector--root)
-                '(m5_fx_callout m5_fx_callout_resolve m5_fx_callout_kind m5_fx_site_kind)))
+                '(m5_fx_callout m5_fx_callout_resolve m5_fx_callout_kind m5_fx_site_kind))))
          (site (nelisp-fx-vector--def (cons 'seq defs) 'm5_fx_site_kind))
          (eic (nelisp-fx-vector--def (cons 'seq (nelisp-standalone--eval-call-defuns)) 'nl_eic_primitive_w))
          (callout (nelisp-fx-vector--def (cons 'seq defs) 'm5_fx_callout))

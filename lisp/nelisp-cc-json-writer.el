@@ -167,10 +167,10 @@
             (if (or (and (= c 237) (>= d 160)) (and (= c 244) (>= d 144)))
                 0 width)))))
     (defun nl_json_write_unibyte_p (str)
-      (if (= (logand str 7) 4) (< (ptr-read-u64 (- str 4) 8) 0)
+      (if (vw-is string str) (< (ptr-read-u64 (vw-addr string str) 8) 0)
         (m5_observably_unibyte_p str)))
     (defun nl_json_write_string (j str skip)
-      (let* ((header (if (= (logand str 7) 4) (- str 4) 0))
+      (let* ((header (if (vw-is string str) (vw-addr string str) 0))
              (data (if (= header 0) (nl_bi_strptr str) (ptr-read-u64 header 24)))
              (end (if (= header 0) (nl_bi_strlen str) (nl_string_nbytes header)))
              (plain (nl_json_write_plain_end data skip end)))
@@ -218,7 +218,7 @@
       (let* ((name (nl_symbol_name_fast key)))
         (if (/= name 0) name
           (if (or (= key 3) (= key 7)) (bf_str_or_name_w (wf_word_view key) 0)
-            (let* ((out (alloc-bytes 32 8)))
+            (let* ((out (alloc-bytes (vw-slot) 8)))
               (if (= (nl_symbol_name_value (ptr-read-u64 j 40) (wf_word_view key) out) 1)
                   (nl_symbol_name_result out)
                 (nl_json_write_error j 8 3)))))))
@@ -498,13 +498,13 @@
                        (setq skip 0)
                        (setq phase 2)
                        (if (= k 1)
-                           (if (= (logand str 7) 4) 0 (setq c -7))
+                           (if (vw-is string str) 0 (setq c -7))
                          (seq
-                          (setq str (ptr-read-u64 str 2))
+                          (setq str (ptr-read-u64 str (vw-off vectorlike 8)))
                           ;; A plist key loses its colon.
                           (if (= k 3)
-                              (if (= (ptr-read-u8 (ptr-read-u64 str 20) 0) 58)
-                                  (if (/= (ptr-read-u64 str 4) 1) (setq skip 1) 0)
+                              (if (= (ptr-read-u8 (ptr-read-u64 str (vw-off string 24)) 0) 58)
+                                  (if (/= (ptr-read-u64 str (vw-off string 8)) 1) (setq skip 1) 0)
                                 0)
                             0)))))))))
                ((= phase 0)
@@ -516,7 +516,7 @@
                   ((= obj vfalse)
                    (seq (ptr-write-u64 o 0 435728179558) (setq o (+ o 5)) (setq phase 1)))
                   ((= k 4) (seq (setq str obj) (setq skip 0) (setq phase 3)))
-                  ((= (logand obj 3) 1)
+                  ((vw-is fixnum obj)
                    ;; Up to eight digits, collected in one word.
                    (seq
                     (setq u (sar obj 2))
@@ -538,7 +538,7 @@
                        (setq phase 1)))))
                   ((= k 6)
                    (seq
-                    (setq s (- obj 6))
+                    (setq s (vw-addr vectorlike obj))
                     (setq k (logand (ptr-read-u64 s 0) 63))
                     (cond
                      ((= k 3) (setq c -3))
@@ -560,19 +560,19 @@
                        ;; from the table's vector of slots.
                        (setq w (ptr-read-u64 s 8))
                        (setq u 6) (setq e 6) (setq n 1)
-                       (if (= (logand w 7) 6)
-                           (seq (setq n (ptr-read-u64 w 26))
-                                (setq u (ptr-read-u64 w 90))
-                                (setq e (ptr-read-u64 w 98)))
+                       (if (vw-is vectorlike w)
+                           (seq (setq n (ptr-read-u64 w (vw-off vectorlike 32)))
+                                (setq u (ptr-read-u64 w (vw-off vectorlike 96)))
+                                (setq e (ptr-read-u64 w (vw-off vectorlike 104))))
                          (setq n 0))
-                       (if (and (= (logand n 3) 1) (and (= (logand u 7) 6) (= (logand e 7) 6)))
+                       (if (and (vw-is fixnum n) (and (vw-is vectorlike u) (vw-is vectorlike e)))
                            (seq
                             (setq depth (+ depth 1)) (setq fp (+ fp 320))
                             (ptr-write-u64 fp 0 1)
                             (ptr-write-u64 fp 8 0)
                             (ptr-write-u64 fp 16 (sar n 2))
-                            (ptr-write-u64 fp 24 (+ u 2))
-                            (ptr-write-u64 fp 32 (+ e 2))
+                            (ptr-write-u64 fp 24 (+ u (vw-off vectorlike 8)))
+                            (ptr-write-u64 fp 32 (+ e (vw-off vectorlike 8)))
                             (ptr-write-u64 fp 40 0)
                             (ptr-write-u8 o 0 123)
                             (setq o (+ o 1))
@@ -588,25 +588,25 @@
                       (setq e obj) (setq u 0) (setq i 0)
                       (setq d (+ fp 320))
                       (setq s (+ d 64))
-                      (setq k (if (= (logand (ptr-read-u64 e -2) 7) 2) 2 3))
-                      (while (= (logand e 7) 2)
+                      (setq k (if (vw-is cons (ptr-read-u64 e (vw-off cons 0))) 2 3))
+                      (while (vw-is cons e)
                         (seq
-                         (setq w (ptr-read-u64 e -2))
-                         (setq e (ptr-read-u64 e 6))
+                         (setq w (ptr-read-u64 e (vw-off cons 0)))
+                         (setq e (ptr-read-u64 e (vw-off cons 8)))
                          (setq i (+ i 1))
                          (if (= k 2)
-                             (if (= (logand w 7) 2)
-                                 (seq (setq n (ptr-read-u64 w 6)) (setq w (ptr-read-u64 w -2)))
+                             (if (vw-is cons w)
+                                 (seq (setq n (ptr-read-u64 w (vw-off cons 8))) (setq w (ptr-read-u64 w (vw-off cons 0))))
                                (setq i 17))
-                           (if (= (logand e 7) 2)
-                               (seq (setq n (ptr-read-u64 e -2)) (setq e (ptr-read-u64 e 6)))
+                           (if (vw-is cons e)
+                               (seq (setq n (ptr-read-u64 e (vw-off cons 0))) (setq e (ptr-read-u64 e (vw-off cons 8))))
                              (setq i 17)))
                          ;; An ordinary symbol: kind 4 or 16, its name a string.
-                         (if (if (< i 17) (= (logand w 7) 6) 0)
+                         (if (if (< i 17) (vw-is vectorlike w) 0)
                              (seq
-                              (setq top (logand (ptr-read-u64 w -6) 63))
+                              (setq top (logand (ptr-read-u64 w (vw-off vectorlike 0)) 63))
                               (if (if (or (= top 4) (= top 16))
-                                      (= (logand (ptr-read-u64 w 2) 7) 4) 0)
+                                      (vw-is string (ptr-read-u64 w (vw-off vectorlike 8))) 0)
                                   (seq
                                    (setq top (shl 1 (logand (logxor (shr w 4) (shr w 10)) 63)))
                                    (if (= (logand u top) 0) 0
@@ -626,7 +626,7 @@
                                 (setq i 17)))
                            (setq i 17))
                          (if (= i 17) (setq e 0) 0)))
-                      (if (/= e 3) (setq c -1)
+                      (if (vw-isnt nil e) (setq c -1)
                         (seq
                          (setq depth (+ depth 1))
                          (setq fp d)
@@ -638,9 +638,9 @@
                          (ptr-write-u8 o 0 123)
                          (setq o (+ o 1))
                          (setq phase 1))))))
-                  ((= obj 3)
+                  ((vw-is nil obj)
                    (seq (ptr-write-u16 o 0 32123) (setq o (+ o 2)) (setq phase 1)))
-                  ((= obj 7)
+                  ((vw-is t obj)
                    (seq (ptr-write-u32 o 0 1702195828) (setq o (+ o 4)) (setq phase 1)))
                   (t (setq c -1)))))
                (t
@@ -648,8 +648,8 @@
                 ;; writes.  TOP is the last address where a whole word can be
                 ;; read: the bytes of a string and its NUL fill whole words.
                 (seq
-                 (setq n (ptr-read-u64 str 4))
-                 (if (< n 0) (setq n (logand (ptr-read-u64 str -4) 9223372036854775807)) 0)
+                 (setq n (ptr-read-u64 str (vw-off string 8)))
+                 (if (< n 0) (setq n (logand (ptr-read-u64 str (vw-off string 0)) 9223372036854775807)) 0)
                  (cond
                   ((> n 1024) (setq c -6))
                   ((> (+ o (* n 6)) lim) (seq (setq need (+ (* n 6) 128)) (setq c -5)))
@@ -657,7 +657,7 @@
                    (seq
                     (setq mark o)
                     (setq d excess)
-                    (setq s (ptr-read-u64 str 20))
+                    (setq s (ptr-read-u64 str (vw-off string 24)))
                     (setq e (+ s n))
                     (setq s (+ s skip))
                     (setq top (- (logand (+ e 8) -8) 8))
@@ -706,7 +706,7 @@
                              (ptr-write-u16 o 0 (+ 92 (shl u 8)))
                              (setq o (+ o 2))))))
                         ;; Two characters of three bytes, in a multibyte string.
-                        ((if (if (<= (+ s 6) e) (> (ptr-read-u64 str 4) 0) 0)
+                        ((if (if (<= (+ s 6) e) (> (ptr-read-u64 str (vw-off string 8)) 0) 0)
                              (if (= (logand w 211934905417968) 141291010687200)
                                    (seq
                                     (setq u (logand w 137690619919))
@@ -728,7 +728,7 @@
                                           (seq (setq u (+ (shl (logand w 7) 2) (logand (shr w 12) 3)))
                                                (if (and (> u 0) (<= u 16)) 4 0))
                                         0))))
-                          (if (or (= k 0) (< (ptr-read-u64 str 4) 0))
+                          (if (or (= k 0) (< (ptr-read-u64 str (vw-off string 8)) 0))
                               (seq (setq o mark) (setq excess d) (setq s e) (setq c -6))
                             (seq
                              (ptr-write-u32 o 0 (logand w 4294967295))
@@ -785,18 +785,18 @@
                        (if (= (nl_json_write_keep_p (ptr-read-u64 j 80)) 1) 0 1))))
              (data (if (= copy 0) (ptr-read-u64 box 8) (alloc-bytes size 8)))
              (body (nl_bv_write_sexp_w
-                    0 (nl_bv_write_box (alloc-bytes 32 8) data size (* size 8))))
+                    0 (nl_bv_write_box (alloc-bytes (vw-slot) 8) data size (* size 8))))
              (n (- size (ptr-read-u64 j 32))))
         (seq
          (if (= copy 0) 0 (nl_gb_mcopy (ptr-read-u64 box 8) data size))
-         (wf_bytecode_w_cons2 body (+ (shl n 2) 1)))))
+         (wf_bytecode_w_cons2 body (vw-fixnum-shl n)))))
     (defun nl_json_insert_bytes_w (args _env)
       (let* ((buffer (nl_gb_record (wf_arg_word args 0)))
              (packet (wf_arg_word args 1)))
         (if (or (= buffer 0) (/= (nl_val_tag packet) 7)) 3
-          (let* ((r (- buffer 6)) (body (nl_cons_car_word packet))
+          (let* ((r (vw-addr vectorlike buffer)) (body (nl_cons_car_word packet))
                  (chars (nl_cons_cdr_word packet)))
-            (if (or (/= (nl_val_tag body) 10) (/= (logand chars 3) 1)
+            (if (or (/= (nl_val_tag body) 10) (vw-isnt fixnum chars)
                     (= (nl_gb_ok r) 0) (/= (ptr-read-u64 r 104) 3)) 3
               (let* ((bytes (nl_word_payload body)) (size (ptr-read-u64 bytes 16))
                      (unicode (sar chars 2))
@@ -815,7 +815,7 @@
                      (ptr-write-u64 r 120 (+ (ptr-read-u64 r 120) (shl n 2)))
                      (ptr-write-u64 r 144 (+ (ptr-read-u64 r 144) (shl size 2)))
                      (ptr-write-u64 r 152 (+ (ptr-read-u64 r 152) (shl size 2)))
-                     (+ (shl n 2) 1))))))))))
+                     (vw-fixnum-shl n))))))))))
     (defun nl_json_writer_w (args env)
       (let* ((object (nl_word_canon (wf_arg_word args 0)))
              (options (wf_arg_word args 1))
@@ -851,13 +851,13 @@
              (nl_json_write_value j object)
              (let* ((result
                      (if (= (ptr-read-u64 j 16) 0)
-                         (if (or (= packet 7) (= (logand packet 3) 1)) (nl_json_write_packet j (= packet 7))
+                         (if (or (vw-is t packet) (vw-is fixnum packet)) (nl_json_write_packet j (vw-is t packet))
                            (m5_finish_string_w slot 0 0))
                        (let* ((failure (nl_alloc_vector_uninit 2)))
                          (seq
-                          (ptr-write-u64 failure 8 (+ (shl (ptr-read-u64 j 16) 2) 1))
+                          (ptr-write-u64 failure 8 (vw-fixnum-shl (ptr-read-u64 j 16)))
                           (ptr-write-u64 failure 16 (ptr-read-u64 roots 24))
-                          (+ failure 6))))))
+                          (vw-ref vectorlike failure))))))
                (seq (nl_json_write_drop j (nl_json_write_box j))
                     (nl_root_release env mark) result))))))))
   "Build JSON output through the byte workspace and Lisp value accessors.")

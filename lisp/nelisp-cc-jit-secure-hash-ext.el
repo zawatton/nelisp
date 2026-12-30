@@ -207,7 +207,7 @@
                 (logior
                  (shl (heap-read-u8 bytes (+ byte-off (* (heap-read-u64 buf 656) 4))) 24)
                  (logior
-                  (shl (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 656) 4) 1))) 16)
+                  (shl (heap-read-u8 bytes (+ byte-off (vw-fixnum (heap-read-u64 buf 656)))) 16)
                   (logior
                    (shl (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 656) 4) 2))) 8)
                    (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 656) 4) 3))))))))
@@ -1067,7 +1067,7 @@
                 (logior
                  (heap-read-u8 bytes (+ byte-off (* (heap-read-u64 buf 200) 4)))
                  (logior
-                  (shl (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 200) 4) 1))) 8)
+                  (shl (heap-read-u8 bytes (+ byte-off (vw-fixnum (heap-read-u64 buf 200)))) 8)
                   (logior
                    (shl (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 200) 4) 2))) 16)
                    (shl (heap-read-u8 bytes (+ byte-off (+ (* (heap-read-u64 buf 200) 4) 3))) 24))))))

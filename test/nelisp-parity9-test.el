@@ -1,5 +1,6 @@
 ;;; nelisp-parity9-test.el --- Small GNU object parity regressions -*- lexical-binding: t; -*-
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-fxvm-coverage-test)
