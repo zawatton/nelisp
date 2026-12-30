@@ -27732,9 +27732,26 @@ Compare the stored bytes, as GNU getenv_internal_1 does."
           ;; an invalid multibyte sequence.
           (if (= (string-bytes decoded) (string-bytes value)) decoded value))))))
 
+(defun nelisp--getenv-entry-fold (variable env)
+  "Return the first entry for VARIABLE in ENV, ignoring case.
+GNU getenv_internal_1 does so on Windows, where PATH is named Path."
+  (let ((size (length variable))
+        (match nil))
+    (while (and (consp env) (not match))
+      (let ((entry (car env)))
+        (when (and (stringp entry)
+                   (>= (length entry) size)
+                   (or (= (length entry) size) (= (aref entry size) ?=))
+                   (eq t (compare-strings variable nil nil entry 0 size t)))
+          (setq match entry)))
+      (setq env (cdr env)))
+    match))
+
 (defun nelisp--getenv-in (variable env)
   "Return VARIABLE's value in ENV, or nil if absent or masked."
-  (let ((entry (nelisp--getenv-entry variable env)))
+  (let ((entry (if (eq system-type 'windows-nt)
+                   (nelisp--getenv-entry-fold variable env)
+                 (nelisp--getenv-entry variable env))))
     (and entry (nelisp--getenv-value variable entry))))
 (unless (fboundp 'getenv)
   (defun getenv (variable &optional _frame)
