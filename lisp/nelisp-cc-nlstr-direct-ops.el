@@ -782,6 +782,14 @@ lifetime of a Sexp value.  No `let' binding needed.")
                    1 (heap-read-u64 result-slot 16) n name-slot))))))))
     ;; Doc 215 word ABI: the result WORD, or 0 after a stashed generic error when the legacy form answered 0.
     ;; `nl_alloc_symbol_named' keeps its C-ABI (nonzero/0) and is unchanged.
+    ;; The symbol object of the interned name bytes at BUF; 0 before the
+    ;; symbol mirror exists.  Here and not in the arena unit, which must
+    ;; compile alone for a runtime reload.
+    (defun nl_symobj_for_buf (buf n)
+      (let* ((mp (extern-call nl_symcells_mirror)))
+        (if (or (= mp 0) (vw-is immediate mp)) 0
+          (extern-call nl_symobj_for_name mp buf n
+                       (extern-call nl_symcell_entry_buf mp buf)))))
     (defun nl_alloc_symbol_named_w (bytes-ptr len name-slot _pad)
       (if (= (nl_name_is_nil bytes-ptr len) 1) (vw-nil)
         (if (= (nl_name_is_t bytes-ptr len) 1) (vw-t)

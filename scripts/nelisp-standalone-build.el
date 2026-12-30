@@ -8928,10 +8928,6 @@ it shares with cons and symbol blocks.")
                                   (nl_symobj_link mp nm (vw-ref vectorlike b) h)
                                   (nl_symobj_cell_store mp buf n (vw-ref vectorlike b))
                                   (vw-ref vectorlike b)))))))))))))))
-    (defun nl_symobj_for_buf (buf n)
-      (let* ((mp (nl_symcells_mirror)))
-        (if (or (= mp 0) (vw-is immediate mp)) 0
-          (nl_symobj_for_name mp buf n (nl_symcell_entry_buf mp buf)))))
     (defun nl_symobj_for_view (view)
       (let* ((mp (nl_symcells_mirror)))
         (if (= mp 0) 0
