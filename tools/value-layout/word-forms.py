@@ -48,6 +48,8 @@ POSITIONS = {"nl_json_read_string_decode": {"s", "o"}, "nl_json_read_value": {"e
              "bf_mksym_suffix": {"s"}, "m5_rx_scan": {"entry"},
              "nl_native_handlers_land_v2": {"r"},
              "wf_bytecode_w_fast_run": {"a", "tail-value"},
+             "nl_ht_remove_index": {"cnt"}, "nl_sb_pop_saved_local": {"count-word"},
+             "nl_sp_comment": {"incomment"}, "nl_rx_context": {"done"},
              "m5_fx_run_body": {"a"}, "-": {",a"}}
 # Operands reviewed by hand: with this tag they are WORDs in every definition.
 WORDS = {6: set("b record buffer caps context codes memo owner box hint w f gobj fd old "
@@ -211,6 +213,12 @@ def folded(group, evidence):
 def scan(text):
     """Yield (start, end, family, replacement or None, form, defun)."""
     for row in candidates(text):
+        # The x86-64 MOVABS stub's immediate starts two bytes into machine code.
+        # CODEPAGE is a raw executable-memory address, not a tagged object.
+        if (row[2] == "off" and " ".join(row[4].split()) ==
+                "(ptr-write-u64 (+ codepage ,(plist-get stub :offset)) 2 "
+                "(data-addr ,(intern (plist-get stub :name))))"):
+            continue
         operand = re.match(r"\((?:[-+]|<=) (,?[a-z][a-z0-9_-]*) [0-9]", row[4])
         if operand and operand[1] in POSITIONS.get(row[5], ()):
             continue

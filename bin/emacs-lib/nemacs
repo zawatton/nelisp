@@ -70,6 +70,29 @@
 
 set -euo pipefail
 
+# This launcher must also run under bash 3.2 and BSD userland (macOS):
+# tools/macos-shell-lint.sh checks it.
+# `stat -c' is GNU, `stat -f' is BSD; they take different formats.
+if stat -Lc %s / >/dev/null 2>&1; then  # macos-ok: probe, fails on BSD
+  nemacs_file_size() { stat -Lc '%s' -- "$1" 2>/dev/null; }  # macos-ok: GNU branch
+  nemacs_file_mtime() { stat -Lc '%Y:%y' -- "$1" 2>/dev/null; }  # macos-ok: GNU branch
+else
+  nemacs_file_size() { stat -L -f '%z' -- "$1" 2>/dev/null; }
+  nemacs_file_mtime() { stat -L -f '%m:%Fm' -- "$1" 2>/dev/null; }
+fi
+if command -v sha256sum >/dev/null 2>&1; then  # macos-ok: probed
+  NEMACS_SHA256=(sha256sum)  # macos-ok: probed
+else
+  NEMACS_SHA256=(shasum -a 256)
+fi
+# BSD mktemp replaces only trailing X's, so the suffix is added afterwards.
+nemacs_mktemp_el() {
+  local made
+  made="$(mktemp "${TMPDIR:-/tmp}/$1.XXXXXX")" || return 1
+  mv "$made" "$made.el" || return 1
+  printf '%s\n' "$made.el"
+}
+
 SCRIPT_PATH="$(cd "$(dirname "$0")" && pwd)"
 
 # Detect the repository root: the nearest ancestor of this script that holds
@@ -174,14 +197,14 @@ if identity_dir="$(cd "$identity_dir" 2>/dev/null && pwd -P)"; then
 elif [[ "$NEMACS_NELISP" != /* ]]; then
   NEMACS_NELISP_IDENTITY_PATH="$(pwd -P)/$NEMACS_NELISP"
 fi
-NEMACS_NELISP_IDENTITY_SIZE="$(stat -Lc '%s' -- "$NEMACS_NELISP" 2>/dev/null || printf 'unavailable')"
-NEMACS_NELISP_IDENTITY_MTIME="$(stat -Lc '%Y:%y' -- "$NEMACS_NELISP" 2>/dev/null || printf 'unavailable')"
+NEMACS_NELISP_IDENTITY_SIZE="$(nemacs_file_size "$NEMACS_NELISP" || printf 'unavailable')"
+NEMACS_NELISP_IDENTITY_MTIME="$(nemacs_file_mtime "$NEMACS_NELISP" || printf 'unavailable')"
 NEMACS_NELISP_IDENTITY="$(printf 'v1\npath=%s\nsize=%s\nmtime=%s\n' \
   "$NEMACS_NELISP_IDENTITY_PATH" \
   "$NEMACS_NELISP_IDENTITY_SIZE" \
   "$NEMACS_NELISP_IDENTITY_MTIME")"
 NEMACS_COLD_CACHE_KEY="$(printf '%s\n' "$NEMACS_NELISP_IDENTITY" |
-  sha256sum | awk '{print $1}')"
+  "${NEMACS_SHA256[@]}" | awk '{print $1}')"  # macos-ok: never empty
 NEMACS_COLD_CACHE_ROOT="${NEMACS_COLD_CACHE_ROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/nemacs}"
 NEMACS_COLD_CACHE_DIR="$NEMACS_COLD_CACHE_ROOT/$NEMACS_COLD_CACHE_KEY"
 COLD_ROUTE_EXPLICIT=0
@@ -274,9 +297,17 @@ doctor_block() {
   fi
 }
 
+# macOS refuses `ulimit -s unlimited'; take its hard limit instead.
+nemacs_raise_stack() {
+  ulimit -s "$NEMACS_NELISP_STACK" 2>/dev/null && return 0
+  case "${OSTYPE:-}" in
+    darwin*) ulimit -s hard 2>/dev/null || true ;;
+  esac
+}
+
 nelisp_driver_kind() {
   case "$(basename "$NEMACS_NELISP")" in
-    nelisp|nelisp-standalone-reader) printf '%s\n' "standalone-reader" ;;
+    nelisp|nelisp-macos|nelisp-standalone-reader) printf '%s\n' "standalone-reader" ;;
     *) printf '%s\n' "cli" ;;
   esac
 }
@@ -377,7 +408,7 @@ compile_bootstrap_artifact() {
     --input "$NEMACS_BOOTSTRAP_BUNDLE" \
     --output "$NEMACS_COLD_ARTIFACT" \
     --native-policy opportunistic \
-    "${lp[@]}"
+    ${lp[@]+"${lp[@]}"}
 }
 
 # Reached only when the artifact route is enabled -- see
@@ -446,10 +477,10 @@ cold_source_route_available_p() {
 # a truncated or half-written image without hashing 82 MB on every start.
 cold_source_fingerprint() {
   local sums size
-  sums="$(cold_source_inputs | tr '\n' '\0' | xargs -0 sha256sum 2>/dev/null |
+  sums="$(cold_source_inputs | tr '\n' '\0' | xargs -0 "${NEMACS_SHA256[@]}" 2>/dev/null |  # macos-ok: never empty
           awk '{printf "%s ", $1}')" || return 1
   [[ -n "$sums" ]] || return 1
-  size="$(stat -Lc%s "$NEMACS_COLD_IMAGE" 2>/dev/null || echo 0)"
+  size="$(nemacs_file_size "$NEMACS_COLD_IMAGE" || echo 0)"
   printf 'v2\nnelisp-cache-key=%s\n%s\nsource-sha256=%s\nimage-size=%s\n' \
     "$NEMACS_COLD_CACHE_KEY" "$NEMACS_NELISP_IDENTITY" "$sums" "$size"
 }
@@ -468,7 +499,7 @@ invalidate_cold_source_cache() {
 build_cold_image_from_source() {
   local tmp="$NEMACS_COLD_IMAGE.tmp.$$" sidecar_tmp="$NEMACS_COLD_SIDECAR.tmp.$$"
   local drv rc=0
-  drv="$(mktemp "${TMPDIR:-/tmp}/nemacs-cold-src.XXXXXX.el")" || return 1
+  drv="$(nemacs_mktemp_el nemacs-cold-src)" || return 1
   {
     printf '(progn '
     printf '(load "%s" nil (quote no-message) t t) ' \
@@ -509,7 +540,7 @@ build_cold_image_from_source() {
     return 1
   fi
   printf 'flat-image-cache=rebuilt route=source image=%s (%s B)\n' \
-    "$NEMACS_COLD_IMAGE" "$(stat -Lc%s "$NEMACS_COLD_IMAGE" 2>/dev/null || echo '?')"
+    "$NEMACS_COLD_IMAGE" "$(nemacs_file_size "$NEMACS_COLD_IMAGE" || echo '?')"
 }
 
 # The artifact route needs `compile-runtime-image --flat-artifact-cache
@@ -609,7 +640,7 @@ run_doctor() {
     nelisp_kind="$(nelisp_driver_kind)"
     echo "  nelisp-driver-kind: $nelisp_kind"
 
-    ulimit -s "$NEMACS_NELISP_STACK" 2>/dev/null || true
+    nemacs_raise_stack
     [[ "$NEMACS_NELISP_MEMORY" == "unlimited" ]] || ulimit -v "$NEMACS_NELISP_MEMORY" 2>/dev/null || true
     if [[ "$nelisp_kind" == "standalone-reader" ]]; then
       echo "  nelisp-version: skip"
@@ -686,7 +717,9 @@ IMAGE_FILES=()
 ACTION_ARGS=()
 # GNU emacs.c sorts startup options ahead of action arguments.  Within
 # each priority, preserve command-line order, including every operand.
-declare -A priority_at
+# The keys are indexes of ACTION_ARGS: an ordinary array (bash 3.2 has no
+# associative ones).
+declare -a priority_at
 while (( $# > 0 )); do
   priority=0
   operands=0
@@ -865,26 +898,26 @@ if (( RUNTIME_DUMP_EXPLICIT == 0 && COLD_ROUTE_EXPLICIT == 0 && BATCH == 0 )) &&
 fi
 
 if [[ "$NEMACS_DRIVER" == "host" ]]; then
-  BOOT_HOST_PRELOAD_FORM="$(cat <<EOF
+  IFS= read -r -d '' BOOT_HOST_PRELOAD_FORM <<EOF || true
   (require 'cl-lib)
   (require 'cl-generic)
 EOF
-)"
-  BOOT_LOAD_PATH_FORM="$(cat <<EOF
+  BOOT_HOST_PRELOAD_FORM="${BOOT_HOST_PRELOAD_FORM%$'\n'}"
+  IFS= read -r -d '' BOOT_LOAD_PATH_FORM <<EOF || true
   (setq load-path
         (append (list$(elisp_dir_strings "${NEMACS_SRC_DIRS[@]+"${NEMACS_SRC_DIRS[@]}"}"))
                 (and (boundp 'load-path) load-path)
                 (list$(elisp_dir_strings "${NEMACS_VENDOR_DIRS[@]+"${NEMACS_VENDOR_DIRS[@]}"}"))))
 EOF
-)"
+  BOOT_LOAD_PATH_FORM="${BOOT_LOAD_PATH_FORM%$'\n'}"
 else
   BOOT_HOST_PRELOAD_FORM=""
-  BOOT_LOAD_PATH_FORM="$(cat <<EOF
+  IFS= read -r -d '' BOOT_LOAD_PATH_FORM <<EOF || true
   (setq load-path
         (append (list$(elisp_dir_strings "${NEMACS_SRC_DIRS[@]+"${NEMACS_SRC_DIRS[@]}"}" "${NEMACS_VENDOR_DIRS[@]+"${NEMACS_VENDOR_DIRS[@]}"}"))
                 (and (boundp 'load-path) load-path)))
 EOF
-)"
+  BOOT_LOAD_PATH_FORM="${BOOT_LOAD_PATH_FORM%$'\n'}"
 fi
 
 BOOTSTRAP_BUNDLE_LOAD=""
@@ -894,16 +927,16 @@ fi
 
 BOOT_NELISP_SOURCE_REFRESH=""
 if [[ "$NEMACS_DRIVER" == "nelisp" ]]; then
-  BOOT_NELISP_SOURCE_REFRESH="$(cat <<EOF
+  IFS= read -r -d '' BOOT_NELISP_SOURCE_REFRESH <<EOF || true
   (load "$(shell_quote "$(nemacs_find_src emacs-fns.el || printf '%s' "$NEMACS_HOME/src/emacs-fns.el")")" nil 'no-message)
   (load "$(shell_quote "$(nemacs_find_src nemacs-main.el || printf '%s' "$NEMACS_HOME/src/nemacs-main.el")")" nil 'no-message)
 EOF
-)"
+  BOOT_NELISP_SOURCE_REFRESH="${BOOT_NELISP_SOURCE_REFRESH%$'\n'}"
 fi
 
 # Self-invocations need the same frontend that booted this editor.  The
 # standalone reader alone does not initialize the GNU batch libraries.
-OPTIONS_FORM="$(cat <<EOF
+IFS= read -r -d '' OPTIONS_FORM <<EOF || true
 (when (and (eq '$NEMACS_DRIVER 'nelisp)
            (file-executable-p "$(shell_quote "$NEMACS_HOME/bin/nemacs")"))
   (setq invocation-directory "$(shell_quote "$NEMACS_HOME/bin/")"
@@ -917,12 +950,12 @@ $( (( MODULE_ASSERTIONS )) && echo "(setq nelisp-module--assertions t)")
             :frontend-directory "$(shell_quote "$NEMACS_HOME/packages/nelisp-gui-xcb/src")"
             :home "$(shell_quote "$NEMACS_HOME")"
             :daemon $DAEMON_FORM
-            :images (list$(elisp_dir_strings "${IMAGE_FILES[@]}"))
-            :command-line (list$(elisp_dir_strings "${CLI_ARGS[@]}"))))
+            :images (list$(elisp_dir_strings ${IMAGE_FILES[@]+"${IMAGE_FILES[@]}"}))
+            :command-line (list$(elisp_dir_strings ${CLI_ARGS[@]+"${CLI_ARGS[@]}"}))))
 EOF
-)"
+OPTIONS_FORM="${OPTIONS_FORM%$'\n'}"
 
-BOOT_FORM="$(cat <<EOF
+IFS= read -r -d '' BOOT_FORM <<EOF || true
 (progn
   (setq native-comp-enable-subr-trampolines nil
         comp-enable-subr-trampolines nil)
@@ -945,11 +978,11 @@ $BOOT_NELISP_SOURCE_REFRESH
 $OPTIONS_FORM
   (nemacs-main))
 EOF
-)"
+BOOT_FORM="${BOOT_FORM%$'\n'}"
 
 # Restored heaps already contain the runtime and bootstrap load path.
 # Use an explicit eval, leaving stdin available to the terminal frontend.
-COLD_BOOT_FORM="$(cat <<EOF
+IFS= read -r -d '' COLD_BOOT_FORM <<EOF || true
 (progn
   (cond ((fboundp 'nemacs-user-snapshot-reinit) (nemacs-user-snapshot-reinit))
         ((fboundp 'nemacs-runtime-dump-reinit) (nemacs-runtime-dump-reinit)))
@@ -957,7 +990,7 @@ COLD_BOOT_FORM="$(cat <<EOF
 $OPTIONS_FORM
   (nemacs-main))
 EOF
-)"
+COLD_BOOT_FORM="${COLD_BOOT_FORM%$'\n'}"
 
 # --- driver dispatch -----------------------------------------------
 
@@ -971,7 +1004,7 @@ case "$NEMACS_DRIVER" in
     if [[ -n ${NEMACS_USER_EMACS_DIRECTORY:-} ]]; then
       HOST_EARLY_ARGS+=("--init-directory" "$NEMACS_USER_EMACS_DIRECTORY")
     fi
-    exec "$NEMACS_EMACS" "${HOST_EARLY_ARGS[@]}" --eval "$BOOT_FORM" "${CLI_ARGS[@]}"
+    exec "$NEMACS_EMACS" ${HOST_EARLY_ARGS[@]+"${HOST_EARLY_ARGS[@]}"} --eval "$BOOT_FORM" ${CLI_ARGS[@]+"${CLI_ARGS[@]}"}
     ;;
   nelisp)
     if [[ ! -x "$NEMACS_NELISP" ]]; then
@@ -980,7 +1013,7 @@ case "$NEMACS_DRIVER" in
       echo "  Direct build: cd $NELISP_HOME && make standalone-reader" >&2
       exit 1
     fi
-    ulimit -s "$NEMACS_NELISP_STACK" 2>/dev/null || true
+    nemacs_raise_stack
     [[ "$NEMACS_NELISP_MEMORY" == "unlimited" ]] || ulimit -v "$NEMACS_NELISP_MEMORY" 2>/dev/null || true
     if [[ -n "$USER_SNAPSHOT" ]]; then
       snapshot_base="${NEMACS_RUNTIME_DUMP:-$NEMACS_HOME/build/nemacs-runtime.dump}"
@@ -1125,7 +1158,7 @@ case "$NEMACS_DRIVER" in
       elif [[ -n "$NEMACS_RUNTIME_IMAGE" ]]; then
         exec "$NEMACS_NELISP" exec-runtime-image "$NEMACS_RUNTIME_IMAGE" "$BOOT_FORM"
       elif [[ -r "$NEMACS_BOOTSTRAP_REPL" ]]; then
-        tmp="$(mktemp "${TMPDIR:-/tmp}/nemacs-repl-boot.XXXXXX.el")"
+        tmp="$(nemacs_mktemp_el nemacs-repl-boot)"
         : > "$tmp"
         if [[ -r "$NELISP_HOME/scripts/nelisp-stdlib-prelude.el" ]]; then
           printf '(nelisp--eval-source-string "%s")\n' \
@@ -1170,7 +1203,7 @@ case "$NEMACS_DRIVER" in
         fi
         exit "$rc"
       else
-        tmp="$(mktemp "${TMPDIR:-/tmp}/nemacs-boot.XXXXXX.el")"
+        tmp="$(nemacs_mktemp_el nemacs-boot)"
         printf '%s\n0\n' "$BOOT_FORM" > "$tmp"
         set +e
         "$NEMACS_NELISP" --load "$tmp"

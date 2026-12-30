@@ -237,6 +237,33 @@ for g in $gl; do
 done
 if [ -n "$gbad" ]; then fail "goldens: differ from GNU:$gbad"; else note "ok goldens ($gn checked with $("$emacs" --version | head -1))"; fi
 
+# --- size and unsafe ------------------------------------------------------
+# The repository ratchets can already be red on the base (stale baselines),
+# so the lane is judged against the base's measured values, recorded in
+# tools/ai/selfgate/size-unsafe-baseline.tsv: payload bytes and the number of
+# files outside the unsafe kernel.  The binary embeds the build-tree path
+# (about 35 times) and the git-describe version, and sections pad in 64-byte
+# steps, so the same source built in another directory moves the payload by
+# +-64 bytes.  The size check therefore allows 128 bytes (two padding steps)
+# over the base; the delta is always printed.  An unsafe increase fails.
+make -s binary-size-ratchet > "$work/size.log" 2>&1
+payload=$(grep -o 'payload (total minus .text) is [0-9]*' "$work/size.log" | grep -o '[0-9]*$' | head -1)
+make -s unsafe-inventory > "$work/unsafe.log" 2>&1
+ufiles=$(grep -o '[0-9]* file(s) outside the kernel' "$work/unsafe.log" | grep -o '^[0-9]*' | head -1)
+[ -n "$ufiles" ] || { grep -q -i 'unsafe-inventory: *ok\|PASS' "$work/unsafe.log" && ufiles=0; }
+bpay=$(awk -F'\t' '$1=="payload"{print $2}' tools/ai/selfgate/size-unsafe-baseline.tsv)
+bunsafe=$(awk -F'\t' '$1=="unsafe-files"{print $2}' tools/ai/selfgate/size-unsafe-baseline.tsv)
+if [ -z "$payload" ]; then
+  if grep -q -i 'pass\|ok' "$work/size.log"; then note "ok size (ratchet passes)"; else fail "size: could not read the payload ($(tail -1 "$work/size.log" | cut -c1-100))"; fi
+elif [ "$payload" -gt $((bpay + 128)) ]; then fail "size: payload $payload bytes > base $bpay + 128"
+else note "ok size (payload $payload, base $bpay, delta $((payload - bpay)))"; fi
+if [ -z "$ufiles" ]; then fail "unsafe: could not read the inventory ($(tail -1 "$work/unsafe.log" | cut -c1-100))"
+elif [ "$ufiles" -gt "$bunsafe" ]; then fail "unsafe: $ufiles files outside the kernel > base $bunsafe"
+else note "ok unsafe ($ufiles <= base $bunsafe)"; fi
+
+# SELFGATE_FAIL_FAST=1: a finding above cannot be waived and the rows below take most of an hour, so stop here (r195).
+if [ "${SELFGATE_FAIL_FAST:-0}" = 1 ] && [ $status = FAIL ]; then echo "STOP before the rows: see the FAIL lines above"; exit 1; fi
+
 # --- par ---------------------------------------------------------------
 if [ "${SELFGATE_SKIP_PAR:-0}" = 1 ]; then
   status=FAIL; note "SKIPPED par (SELFGATE_SKIP_PAR=1; not accepted by intake)"
@@ -288,30 +315,6 @@ else
   fail "bundle specials: $(grep -E '^(LOST|bundle-specials:)' "$work/specials.log" | head -20 | paste -sd ';')"
   tail -n 5 "$work/specials.log" >&2
 fi
-
-# --- size and unsafe ------------------------------------------------------
-# The repository ratchets can already be red on the base (stale baselines),
-# so the lane is judged against the base's measured values, recorded in
-# tools/ai/selfgate/size-unsafe-baseline.tsv: payload bytes and the number of
-# files outside the unsafe kernel.  The binary embeds the build-tree path
-# (about 35 times) and the git-describe version, and sections pad in 64-byte
-# steps, so the same source built in another directory moves the payload by
-# +-64 bytes.  The size check therefore allows 128 bytes (two padding steps)
-# over the base; the delta is always printed.  An unsafe increase fails.
-make -s binary-size-ratchet > "$work/size.log" 2>&1
-payload=$(grep -o 'payload (total minus .text) is [0-9]*' "$work/size.log" | grep -o '[0-9]*$' | head -1)
-make -s unsafe-inventory > "$work/unsafe.log" 2>&1
-ufiles=$(grep -o '[0-9]* file(s) outside the kernel' "$work/unsafe.log" | grep -o '^[0-9]*' | head -1)
-[ -n "$ufiles" ] || { grep -q -i 'unsafe-inventory: *ok\|PASS' "$work/unsafe.log" && ufiles=0; }
-bpay=$(awk -F'\t' '$1=="payload"{print $2}' tools/ai/selfgate/size-unsafe-baseline.tsv)
-bunsafe=$(awk -F'\t' '$1=="unsafe-files"{print $2}' tools/ai/selfgate/size-unsafe-baseline.tsv)
-if [ -z "$payload" ]; then
-  if grep -q -i 'pass\|ok' "$work/size.log"; then note "ok size (ratchet passes)"; else fail "size: could not read the payload ($(tail -1 "$work/size.log" | cut -c1-100))"; fi
-elif [ "$payload" -gt $((bpay + 128)) ]; then fail "size: payload $payload bytes > base $bpay + 128"
-else note "ok size (payload $payload, base $bpay, delta $((payload - bpay)))"; fi
-if [ -z "$ufiles" ]; then fail "unsafe: could not read the inventory ($(tail -1 "$work/unsafe.log" | cut -c1-100))"
-elif [ "$ufiles" -gt "$bunsafe" ]; then fail "unsafe: $ufiles files outside the kernel > base $bunsafe"
-else note "ok unsafe ($ufiles <= base $bunsafe)"; fi
 
 # --- ir -------------------------------------------------------------------
 note "ir backend: ${SELFGATE_IR_BACKEND:-pmc} (vcd/prw/ldsw/pf-insert retain Callgrind)"

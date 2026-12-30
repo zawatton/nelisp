@@ -18,6 +18,8 @@ jobs:
         uses: purcell/setup-emacs@v8.0
         with:
           version: '31.1'
+      - name: Lint the shell scripts which run on macOS
+        run: make macos-shell-lint
       - name: Cross-build the macOS reader
         run: make standalone-reader-macos NELISP_BUILD_EMACS=emacs
       - uses: actions/upload-artifact@v4
@@ -36,9 +38,24 @@ jobs:
         with:
           name: nelisp-macos
           path: target
+      # The `nemacs -nw' stage bakes its runtime dump on the Mac, from a
+      # bootstrap bundle which holds this checkout's paths.
+      - name: Set up Emacs
+        uses: purcell/setup-emacs@v8.0
+        with:
+          version: '31.1'
+      - name: Build the nemacs bootstrap bundle
+        continue-on-error: true
+        run: |
+          chmod +x target/nelisp-macos
+          make=make
+          command -v gmake >/dev/null && make=gmake
+          "$make" -f mk/emacs-lib.mk build/nemacs-bootstrap.el \
+            NELISP_BIN="$PWD/target/nelisp-macos" EMACS="emacs --batch"
       - name: Run the acceptance script
         run: |
           chmod +x target/nelisp-macos
+          MACHO_ACCEPTANCE_NW=required \
           sh scripts/macho-image-acceptance.sh -o "$PWD/acceptance.log" "$PWD/target/nelisp-macos"
       - uses: actions/upload-artifact@v4
         if: always()

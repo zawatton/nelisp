@@ -184,6 +184,7 @@ IMAGE-SIZE is the size of the embedded cold image."
       (let ((i 0) (table (data-addr nl_library_mappings)) (ctl (data-addr nl_library_control)))
         (seq
          (nl_library_clear_error)
+         (nl_library_release_os)
          (if (>= (heap-read-u64 ctl 40) 0) (extern-call CloseHandle (heap-read-u64 ctl 40)) 0)
          (while (< i 4096)
            (let ((p (heap-read-u64 table (* i 16))))
@@ -249,6 +250,7 @@ IMAGE-BASE is where the reader's static data begins."
   (cond
    ((not (consp form)) form)
    ((equal form '(syscall-direct 186 0 0 0 0 0 0)) '(extern-call GetCurrentThreadId))
+   ((equal form '(syscall-direct 39 0 0 0 0 0 0)) 0)
    ((and (eq (car form) 'syscall-direct) (eq (nth 1 form) 1) (eq (nth 2 form) 1))
     (list 'nl_win_write (nth 3 form) (nth 4 form)))
    ((and (eq (car form) 'syscall-direct) (eq (nth 1 form) 3))
@@ -264,7 +266,9 @@ IMAGE-BASE is where the reader's static data begins."
    (t form)))
 
 (defconst nelisp-library-runtime-windows--linux-only
-  '(nl_library_backing_matches nl_library_file_open nl_library_embed_open
+  (append
+   (mapcar #'cadr (nelisp-library-runtime-resources-forms))
+   '(nl_library_backing_matches nl_library_file_open nl_library_embed_open
     nl_library_memfd_open nl_library_track nl_library_replace_nl_os_alloc_chunk
     nl_library_replace_nl_os_alloc_fixed nl_library_replace_nl_os_free_chunk
     nl_library_replace_nl_intern_region_init nl_library_replace_nl_cold_move_intern
@@ -272,7 +276,7 @@ IMAGE-BASE is where the reader's static data begins."
     nl_library_replace_nl_cold_extent nl_library_replace_nl_cold_force_reloc_p
     nl_library_log nl_library_reset
     nl_library_memfd_name nl_library_proc_exe nl_library_proc_maps
-    nl_library_read_mode nl_library_maps_format)
+    nl_library_read_mode nl_library_maps_format))
   "Names of the Linux forms which have no place in the Windows product.")
 
 (defun nelisp-library-runtime-windows--boot-call (form boot)
@@ -305,7 +309,8 @@ The other arguments are those of the Linux forms; IMAGE-BASE is added."
                              (nelisp-library-runtime-windows--boot-call form boot)
                            form)
                          image-base))
-                      (append kept (nelisp-library-runtime-windows--os-forms image-size)))))
+                      (append kept (nelisp-library-runtime-windows--os-forms image-size)
+                              (nelisp-library-runtime-resources-windows-forms)))))
     (let ((unit (nelisp-link-unit-from-aot
                  "runtime-product.o"
                  (nelisp-aot-compile-to-link-unit (cons 'seq all) :arch 'x86_64 :format 'coff))))
@@ -323,9 +328,10 @@ The other arguments are those of the Linux forms; IMAGE-BASE is added."
 
 (defun nelisp-library-runtime-windows--rename-imports (units)
   "Redirect the memory and exit imports of copied UNITS to the library."
-  (let ((map '(("VirtualAlloc" . "nl_library_VirtualAlloc")
-               ("VirtualFree" . "nl_library_VirtualFree")
-               ("ExitProcess" . "nl_library_ExitProcess"))))
+  (let ((map (append nelisp-library-runtime-resources-windows-imports
+                     '(("VirtualAlloc" . "nl_library_VirtualAlloc")
+                       ("VirtualFree" . "nl_library_VirtualFree")
+                       ("ExitProcess" . "nl_library_ExitProcess")))))
     (dolist (unit units units)
       (plist-put unit :relocs
                  (mapcar (lambda (reloc)
@@ -351,7 +357,10 @@ The other arguments are those of the Linux forms; IMAGE-BASE is added."
 (defconst nelisp-library-runtime-windows--extra-imports
   '(("KERNEL32.dll" "VirtualAlloc" "VirtualFree" "VirtualProtect" "ExitProcess"
      "GetCurrentThreadId" "CreateFileW" "SetFilePointerEx" "CloseHandle"
-     "GetModuleHandleExW" "GetModuleFileNameW" "GetStdHandle" "WriteFile")
+     "GetModuleHandleExW" "GetModuleFileNameW" "GetStdHandle" "WriteFile"
+     "CreatePipe" "CreateProcessW" "DuplicateHandle" "TerminateProcess" "WaitForSingleObject"
+     "FindFirstFileW" "FindClose")
+    ("WS2_32.dll" "socket" "accept" "closesocket")
     ("msvcrt.dll" "malloc" "free" "memcpy" "memset" "strlen" "strcmp"))
   "Imports of the private entry points.")
 

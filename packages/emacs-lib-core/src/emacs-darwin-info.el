@@ -31,7 +31,7 @@
     (kinfo.svgid . 404)
     (kinfo.ppid . 560)
     (kinfo.pgid . 564)
-    (kinfo.tpgid . 576)
+    (kinfo.tpgid . 576) (kinfo.tdev . 572)
     (rusage.user . 16)
     (rusage.system . 24)
     (rusage.pageins . 48)
@@ -206,6 +206,7 @@ GNU Emacs 31 answers nil on macOS; this fills the four values in."
            (cons 'ppid (emacs-darwin-info--signed a (emacs-darwin-info--at 'kinfo.ppid) 4))
            (cons 'pgrp (emacs-darwin-info--signed a (emacs-darwin-info--at 'kinfo.pgid) 4))
            (cons 'tpgid (emacs-darwin-info--signed a (emacs-darwin-info--at 'kinfo.tpgid) 4))
+           (cons 'tdev (emacs-darwin-info--signed a (emacs-darwin-info--at 'kinfo.tdev) 4))
            (cons 'nice (emacs-darwin-info--signed a (emacs-darwin-info--at 'kinfo.nice) 1))
            (cons 'start (cons (+ (* (emacs-darwin-info--signed
                                   a (emacs-darwin-info--at 'kinfo.start-sec) 8)
@@ -247,9 +248,23 @@ GNU Emacs 31 answers nil on macOS; this fills the four values in."
                 (/ (emacs-darwin-info--unsigned a (emacs-darwin-info--at 'taskinfo.rss) 8) 1024)
                 (emacs-darwin-info--unsigned a (emacs-darwin-info--at 'taskinfo.threadnum) 4))))))
 
+(defun emacs-darwin-info--ttyname (dev)
+  "Name the terminal with device number DEV as devname(3) does, or nil.
+A dev_t of macOS holds the major number in its top byte.  Only the console
+\(major 0) and the pseudo terminals of /dev/ptmx (major 16) are named."
+  (and dev (>= dev 0)
+       (let ((major (ash dev -24))
+             (minor (logand dev #xffffff)))
+         (cond ((= major 16) (format "ttys%03d" minor))
+               ((and (= major 0) (= minor 0)) "console")))))
+
+(defun emacs-darwin-info-processors ()
+  "Return the number of logical processors, or nil."
+  (let ((n (emacs-darwin-info--number "hw.logicalcpu")))
+    (and n (> n 0) n)))
+
 (defun emacs-darwin-info-attributes (pid)
-  "Return the attributes of process PID, as GNU Emacs on macOS does.
-The controlling terminal's name is left out."
+  "Return the attributes of process PID, as GNU Emacs on macOS does."
   (let ((info (emacs-darwin-info--kinfo pid))
         (attributes nil))
     (when info
@@ -277,6 +292,8 @@ The controlling terminal's name is left out."
                                 "")))
         (funcall add 'ppid (funcall value 'ppid))
         (funcall add 'pgrp (funcall value 'pgrp))
+        (let ((tty (emacs-darwin-info--ttyname (funcall value 'tdev))))
+          (when tty (funcall add 'ttname tty)))
         (funcall add 'tpgid (funcall value 'tpgid))
         (when usage
           (let ((user-ns (car usage)) (system-ns (nth 1 usage)))

@@ -9,6 +9,7 @@
 # r192-2: merge of r192 and main: 0 stale dropped, 4 added as pending.
 # r195: runtime library, value-word forms: 427 stale dropped, 4 added as pending.
 # r195: WebAssembly lane: 1 stale dropped, 9 added as pending.
+# r196: libraries, macOS terminal, Doc 252 step 2: 1 stale dropped, 2 added as pending.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--aot-direct-tag-predicate-form	tag-const-ref	0	walked	Read this ABI constant consumer and added tag-14/tag-15 constants to its exported or emitted string-tag set.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--aot-direct-tag-predicate-form	tag-const-ref	1	walked	Read this ABI constant consumer and added tag-14/tag-15 constants to its exported or emitted string-tag set.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--collect-strings	unresolved-numeric	0	n-a	This compares AOT compiler IR/grammar-op tag 5/6 (call/cell-make), not a Sexp tag.
@@ -514,7 +515,6 @@ scripts/nelisp-standalone-build.el	nl_gc_weak_table_mode_meta	unresolved-numeric
 scripts/nelisp-standalone-build.el	nl_lct_owner_ref_depth	unresolved-numeric	0	pending	Added by the r181 merge catch-up; not yet audited.
 scripts/nelisp-standalone-build.el	nl_lct_owner_ref_depth	unresolved-numeric	1	pending	Added by the r181 merge catch-up; not yet audited.
 scripts/nelisp-standalone-build.el	nl_lct_unicode_property_ref	unresolved-numeric	0	pending	Added by the r181 merge catch-up; not yet audited.
-scripts/nelisp-standalone-build.el	nl_symbol_word_eq	unresolved-numeric	0	pending	Added by the r181 merge catch-up; not yet audited.
 scripts/nelisp-standalone-build.el	wf_bytecode_cleanup_kind_p	unresolved-numeric	0	pending	Added by the r181 merge catch-up; not yet audited.
 scripts/nelisp-standalone-build.el	wf_bytecode_unwind_buffer_scope	unresolved-numeric	0	pending	Added by the r181 merge catch-up; not yet audited.
 scripts/nelisp-standalone-build.el	wf_bytecode_unwind_buffer_scope	unresolved-numeric	1	pending	Added by the r181 merge catch-up; not yet audited.
@@ -641,3 +641,5 @@ lisp/nelisp-wasm-unit.el	nlw_op_symbol_eq	unresolved-numeric	0	pending	Added aft
 lisp/nelisp-wasm-unit.el	nlw_op_symbol_eq	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.
 lisp/nelisp-wasm-unit.el	nlw_op_symbol_object_p	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 lisp/nelisp-wasm-unit.el	nlw_op_vectorlike_payload	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-runtime-library-resources.el	nl_library_replace_nl_os_net_call	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-runtime-library.el	nl_library_call_inner	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.

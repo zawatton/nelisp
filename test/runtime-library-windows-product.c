@@ -1,5 +1,6 @@
 /* Acceptance for two complete Win64 runtime products (DLLs). */
 #include <windows.h>
+#include <tlhelp32.h>
 #include <process.h>
 #include <assert.h>
 #include <inttypes.h>
@@ -93,6 +94,108 @@ static void stack_bounds(ULONG_PTR out[3])
     out[2] = *(ULONG_PTR *)((char *)tib + 0x1478);
 }
 
+/* Handles of this process: Wine does not implement every counter, so ask
+   for each possible value. */
+static int handles(void)
+{
+    int n = 0;
+    DWORD flags;
+    for (uintptr_t h = 4; h < 0x10000; h += 4)
+        if (GetHandleInformation((HANDLE)h, &flags))
+            ++n;
+    return n;
+}
+
+static int children(void)
+{
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    REQUIRE(snapshot != INVALID_HANDLE_VALUE);
+    PROCESSENTRY32 entry = {.dwSize = sizeof entry};
+    int n = 0;
+    for (BOOL more = Process32First(snapshot, &entry); more;
+         more = Process32Next(snapshot, &entry))
+        if (entry.th32ParentProcessID == GetCurrentProcessId())
+            ++n;
+    CloseHandle(snapshot);
+    return n;
+}
+
+/* Twenty create/destroy cycles with a socket and a child left open. */
+static int resources(const nl_api *a, const char *program)
+{
+    nl_runtime *ra;
+    nl_value path, value;
+    HANDLE own = CreateFileA(program, GENERIC_READ, FILE_SHARE_READ, NULL,
+                             OPEN_EXISTING, 0, NULL);
+    REQUIRE(own != INVALID_HANDLE_VALUE);
+    /* Winsock and others keep handles from their first use. */
+    for (int i = -2; i < 20; ++i) {
+        static int base, kids;
+        if (i == 0) { base = handles(); kids = children(); }
+        CHECK(a->create(NULL, &ra), NL_OK);
+        nl_text text = {program, strlen(program)};
+        CHECK(a->make_string(ra, text, &path), NL_OK);
+        CHECK(a->call(ra, "lib3-open-windows", &path, 1, &value), NL_OK);
+        CHECK(a->release(ra, value), NL_OK);
+        CHECK(a->release(ra, path), NL_OK);
+        int open = handles() - base, started = children() - kids;
+        CHECK(a->destroy(ra), NL_OK);
+        if (i >= 0) {
+            if (i == 0 || i == 19)
+                printf("cycle %d: opened %d handles, %d children; left %d, %d\n",
+                       i, open, started, handles() - base, children() - kids);
+            REQUIRE(open >= 3 && started == 1);
+            /* A killed child can stay in the list for a moment. */
+            for (int wait = 0; wait < 200 && children() != kids; ++wait)
+                Sleep(10);
+            REQUIRE(handles() == base && children() == kids);
+        }
+    }
+    DWORD flags;
+    REQUIRE(GetHandleInformation(own, &flags));
+    CloseHandle(own);
+    puts("RUNTIME-RESOURCES-PASS");
+    return 0;
+}
+
+static int objects(const nl_api *a, const nl_api *b)
+{
+    nl_runtime *ra, *rb;
+    nl_value list, value;
+    int64_t n;
+    CHECK(a->create(NULL, &ra), NL_OK);
+    CHECK(b->create(NULL, &rb), NL_OK);
+    CHECK(a->call(ra, "lib3-list", NULL, 0, &list), NL_OK);
+    REQUIRE(integer_call(a, ra, "lib2-collect", NULL, 0) == 42);
+    REQUIRE(integer_call(a, ra, "lib3-sum", &list, 1) == 6);
+    CHECK(a->get_integer(ra, list, &n), NL_ERROR_ARGUMENT);
+    CHECK(b->call(rb, "lib3-sum", &list, 1, &value), NL_ERROR_ARGUMENT);
+    CHECK(a->destroy(ra), NL_ERROR_BUSY);
+    CHECK(a->release(ra, list), NL_OK);
+    CHECK(a->release(ra, list), NL_ERROR_ARGUMENT);
+    CHECK(a->destroy(ra), NL_OK);
+    CHECK(b->destroy(rb), NL_OK);
+    puts("RUNTIME-OBJECTS-PASS");
+    return 0;
+}
+
+/* The caller limits the address space of the whole process. */
+static int memory_failure(const nl_api *a)
+{
+    nl_runtime *ra;
+    nl_value value;
+    CHECK(a->create(NULL, &ra), NL_OK);
+    nl_status status = a->call(ra, "lib3-eat", NULL, 0, &value);
+    printf("memory failure: status %d\n", status);
+    REQUIRE(status == NL_ERROR_MEMORY);
+    CHECK(a->destroy(ra), NL_OK);
+    CHECK(a->create(NULL, &ra), NL_OK);
+    REQUIRE(integer_call(a, ra, "lib2-get", NULL, 0) == 11);
+    CHECK(a->destroy(ra), NL_OK);
+    puts("RUNTIME-MEMORY-PASS");
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     const nl_api *a, *b;
@@ -101,6 +204,13 @@ int main(int argc, char **argv)
     CHECK(product_a_runtime(1, &a), NL_OK);
     CHECK(product_b_runtime(1, &b), NL_OK);
     REQUIRE(a != b);
+
+    if (argc == 2 && !strcmp(argv[1], "--resources"))
+        return resources(a, argv[0]);
+    if (argc == 2 && !strcmp(argv[1], "--objects"))
+        return objects(a, b);
+    if (argc == 2 && !strcmp(argv[1], "--memory"))
+        return memory_failure(a);
 
     if (argc == 2 && !strcmp(argv[1], "--bad-image")) {
         nl_runtime *runtime = NULL;

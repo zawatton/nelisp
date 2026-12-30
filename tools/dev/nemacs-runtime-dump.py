@@ -32,7 +32,13 @@ DONE = "NEMACS-RUNTIME-DUMP-WRITTEN"
 
 def file_hash(path):
     with path.open("rb") as source:
-        return hashlib.file_digest(source, "sha256").hexdigest()
+        if hasattr(hashlib, "file_digest"):
+            return hashlib.file_digest(source, "sha256").hexdigest()
+        # Python before 3.11, such as the python3 of macOS.
+        total = hashlib.sha256()
+        for chunk in iter(lambda: source.read(1 << 20), b""):
+            total.update(chunk)
+        return total.hexdigest()
 
 
 def digest(value):
@@ -89,9 +95,22 @@ def runner(binary, env):
     return [found]
 
 
+def seconds(duration):
+    """Seconds of a timeout(1) DURATION such as "900s" or "15m"."""
+    units = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+    if duration[-1:] in units:
+        return float(duration[:-1]) * units[duration[-1]]
+    return float(duration)
+
+
 def run_lisp(args, env, form, cold=None, capture=False):
-    command = ["timeout", "--kill-after=5", args.timeout, *runner(args.binary, env),
-               os.path.relpath(args.binary, args.root)]
+    # macOS has no timeout(1): subprocess keeps the limit there.
+    command = [*runner(args.binary, env), os.path.relpath(args.binary, args.root)]
+    limit = None
+    if shutil.which("timeout"):
+        command = ["timeout", "--kill-after=5", args.timeout, *command]
+    else:
+        limit = seconds(args.timeout)
     if cold is not None:
         command.extend(("--cold-load-from", os.path.relpath(cold, args.root)))
     else:
@@ -106,7 +125,7 @@ def run_lisp(args, env, form, cold=None, capture=False):
             child_env[name] = os.path.relpath(value, args.root)
     return subprocess.run(command, cwd=args.root, env=child_env, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE if capture else None,
-                          check=True)
+                          check=True, timeout=limit)
 
 
 def startup_paths(args, env):
@@ -467,7 +486,7 @@ def main():
                 os.replace(image, args.output)
         else:
             bake_incremental(args, env, stages)
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"runtime dump bake: {error}\n")
     print(f"runtime dump {args.output} ({time.monotonic() - start:.2f}s)", flush=True)
 
