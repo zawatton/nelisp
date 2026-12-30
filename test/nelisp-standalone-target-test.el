@@ -934,10 +934,11 @@ Without the check a failed mmap became rsp = -errno + SIZE - 16 and the
     ;; `nelisp_eval_call_w', retires its private frame stack, publishes the
     ;; result and still ends with SYS_exit (the form grew in the S4.2
     ;; activation-record work, fd8e91589, and the Doc 215 WORD entry).
-    (should (equal (car (last (cdddr
-                               (cl-find 'nl_thread_run
-                                        (cdr nelisp-standalone--applyfn-bf-helpers)
-                                        :key #'cadr))))
+    (should (equal (nelisp-value-layout-lower
+                    (car (last (cdddr
+                                (cl-find 'nl_thread_run
+                                         (cdr nelisp-standalone--applyfn-bf-helpers)
+                                         :key #'cadr)))))
                    '(let* ((env (sar (ptr-read-u64 box 8) 2)))
                       (seq (nl_gc_worker_stack_register (aot-current-sp))
                            (ptr-write-u64 268435688 0 0)
@@ -1191,7 +1192,8 @@ with the failure block reporting the errno and exiting 88."
                    '(:word nl_bi_process_windows_write_w args 0)))
     (should (equal (cdr (funcall arm "nelisp-process-close-stdin"))
                    '(:word nl_bi_process_windows_close_stdin_w args 0)))
-    (should (equal (cdr (funcall arm "nelisp-process-delete"))
+    (should (equal (nelisp-value-layout-lower
+                    (cdr (funcall arm "nelisp-process-delete")))
                    '(:word seq
                      (nl_bi_process_windows_delete_object (wf_arg_ptr args 0))
                      3)))
@@ -1370,7 +1372,8 @@ with the failure block reporting the errno and exiting 88."
 
 (ert-deftest nelisp-standalone-target-unwind-cleanup-errors-propagate ()
   "The generated cleanup uses words and restores only a surviving exit."
-  (let* ((source (cdr nelisp-cc-sf-unwind-protect--source))
+  (let* ((source (nelisp-value-layout-lower
+                  (cdr nelisp-cc-sf-unwind-protect--source)))
          (cleanup (assq 'nl_sf_uw_cleanup_w (mapcar #'cdr source)))
          (pending (assq 'nl_sf_uw_cleanup_pending_w (mapcar #'cdr source))))
     (cl-labels ((has-form (needle tree)
