@@ -2425,9 +2425,9 @@
                                                         (if (> pt lo) (if (<= pt hi) (vw-fixnum-shl (nl_gb_at r d (- pt 2))) 1) 1)))
                                        0)
                                     (if (= id 56)
-                                        (seq (ptr-write-u64 resw 0 (if (<= pt lo) 7 (if (= (nl_gb_at r d (- pt 2)) 10) (vw-t) (vw-nil)))) 0)
+                                        (seq (ptr-write-u64 resw 0 (if (<= pt lo) (vw-t) (if (= (nl_gb_at r d (- pt 2)) 10) (vw-t) (vw-nil)))) 0)
                                       (if (= id 57)
-                                          (seq (ptr-write-u64 resw 0 (if (>= pt hi) 7 (if (= (nl_gb_at r d (- pt 1)) 10) (vw-t) (vw-nil)))) 0)
+                                          (seq (ptr-write-u64 resw 0 (if (>= pt hi) (vw-t) (if (= (nl_gb_at r d (- pt 1)) 10) (vw-t) (vw-nil)))) 0)
                                         (if (if (= id 54) 1 (= id 59))
                                             (seq (ptr-write-u64 resw 0 (vw-fixnum-shl (nl_gb_bol r d pt lo))) 0)
                                           (seq (ptr-write-u64 resw 0 (vw-fixnum-shl (nl_gb_eol r d pt hi))) 0)))))))))))))))))))
@@ -3506,7 +3506,7 @@
          (cond
           ((= action 1)
            (if (if (vw-is fixnum incomment) (> incomment 5) 0)
-               (ptr-write-u64 s 40 (vw-addr string incomment))
+               (ptr-write-u64 s 40 (- incomment 4))
              (seq (ptr-write-u64 s 40 3) (ptr-write-u64 s 80 3) (ptr-write-u64 s 48 3)
                   (setq out 0)
                   (if (= (logand (shr flags 2) 3) 2)
@@ -6246,7 +6246,7 @@
                        (ptr-write-u64 slots 48 (vw-fixnum generation))
                        (ptr-write-u64 slots 56 (if (= function 3)
                                                    (vw-fixnum 1099511627776)
-                                                 (vw-addr string done)))
+                                                 (- done 4)))
                        (ptr-write-u64 slots 64 3)
                        (ptr-write-u64 slots 72 (nl_rx_syntax_aliases (nl_la_value env 21)))
                        state))))))))))
@@ -11346,7 +11346,7 @@
     ;; element WORD (`nl_cons_car_ptr'): a legacy view, a direct cons or a
     ;; symbol object as it is, anything else materialised into a fresh view.
     (defun m5_fx_word_ptr (word)
-      (if (= (logand word 5) 0) word
+      (if (vw-is view-or-cons word) word
         (if (if (vw-is vectorlike word)
                 (or (= (logand (ptr-read-u64 (vw-addr vectorlike word) 0) 63) 4)
                     (= (logand (ptr-read-u64 (vw-addr vectorlike word) 0) 63) 16))

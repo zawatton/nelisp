@@ -49,16 +49,16 @@
 
 (defun nelisp-cc-env-lookup-function--cell-form ()
   "Emit the live function-cell read shared by both lookup ABIs.
-The result is the raw function WORD, or 2 for the internal void marker."
+The result is the raw function WORD, or the decline status for the internal void marker."
   (let ((general
          '(let* ((entry (nelisp_mirror_lookup_entry_owned mirror-ptr name-ptr)))
-            (if (= entry 0) 2
+            (if (= entry 0) (vw-decline)
               (let* ((w (nl_record_slot_word entry 1)))
                 (if (if (vw-is immediate w) 0
                       (if (= (nl_val_tag w) 16)
                           (= (heap-sexp-payload w) (heap-sexp-payload unbound-ptr))
                         0))
-                    2 w))))))
+                    (vw-decline) w))))))
     (if (member (getenv "NELISP_SYMCELL_DISABLE") '("function" "all"))
         general
       `(if (if (vw-is vectorlike name-ptr)
@@ -77,7 +77,7 @@ The result is the raw function WORD, or 2 for the internal void marker."
                            0)
                        0)
                    0)
-                 2 w))
+                 (vw-decline) w))
          ,general))))
 
 (defun nelisp-cc-env-lookup-function--legacy-form (word)
@@ -92,16 +92,16 @@ The result is the raw function WORD, or 2 for the internal void marker."
   (cl-labels
       ((tail (form)
          (cond
-          ((equal form 2) 2)
+          ((equal form '(vw-decline)) 2)
           ((eq form 'w) `(seq (ptr-write-u64 ,outw 0 w) 0))
           ((eq (car-safe form) 'if)
            ;; The two value tails share the unbound-marker predicate. Tiny
            ;; opaque payloads cannot be that marker; do not dereference them.
-           `(if ,(if (and (equal (nth 2 form) 2) (eq (nth 3 form) 'w)
+           `(if ,(if (and (equal (nth 2 form) '(vw-decline)) (eq (nth 3 form) 'w)
                          ;; The direct-cell predicate already rejects tiny
                          ;; words before its first dereference (>4095).
                          (not (equal (cadr (cadr form)) '(vw-is view w))))
-                     `(if (< w 8) 0 ,(cadr form)) (cadr form))
+                     `(if (vw-tiny w) 0 ,(cadr form)) (cadr form))
                 ,(tail (nth 2 form)) ,(tail (nth 3 form))))
           ((memq (car-safe form) '(let let*))
            `(,(car form) ,(cadr form) ,@(butlast (cddr form))

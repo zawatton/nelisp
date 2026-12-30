@@ -202,15 +202,15 @@
                 (seq
                  (wf_word_store_out (heap-read-u64 roots 24) terminal)
                  (setq terminal (heap-read-u64 roots 24))
-                 (if (and (/= saved 0) (/= saved 2))
+                 (if (and (/= saved (vw-exit)) (/= saved (vw-decline)))
                      (seq (wf_word_store_out (heap-read-u64 roots 32) saved)
                           (setq saved (heap-read-u64 roots 32))) 0)
                  (if (or (= (nl_val_tag base) 0) (= (nl_val_tag base) 1)
                          (= (bf_keyword_raw base-name) 1))
                      (seq (nl_ent_set base-entry 0 base)
                           (nl_ent_set base-entry 3 7)) 0)
-                 (if (and (/= saved 0) (/= saved 2)
-                          (= (bf_dynamic_lookup_w env terminal 0) 2))
+                 (if (and (/= saved (vw-exit)) (/= saved (vw-decline))
+                          (= (bf_dynamic_lookup_w env terminal 0) (vw-decline)))
                      (seq
                       ;; GNU calls this initialization a let notification.
                       (if (/= (logand (heap-read-u64 env 112) 1048576) 0)

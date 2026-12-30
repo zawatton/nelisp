@@ -46,7 +46,7 @@
             ;; kind 4 or 16): a view made for it would be a transient box that the
             ;; native stack alone keeps alive, and the callers read a symbol
             ;; through the semantic accessors (`sexp-tag', `heap-sexp-data' ...).
-            (if (= (logand word 5) 0) word
+            (if (vw-is view-or-cons word) word
               (if (vw-is vectorlike word)
                   (if (or (= (logand (heap-read-u64 (vw-addr vectorlike word) 0) 63) 4)
                           (= (logand (heap-read-u64 (vw-addr vectorlike word) 0) 63) 16))

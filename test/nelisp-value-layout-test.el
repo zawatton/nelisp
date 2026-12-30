@@ -145,7 +145,7 @@ Only the emitted DSL is selected by the generator profile.")
 
 (ert-deftest nelisp-value-layout/word-forms-round-trip ()
   "Every form agrees with the profile's own constants, in each profile."
-  (dolist (nelisp-value-layout-profile '(v1 swap swap-sv swap-wide))
+  (dolist (nelisp-value-layout-profile '(v1 swap swap-sv swap-nt status swap-wide))
     (let* ((run (lambda (form word)
                   (nelisp-value-layout-test--eval (nelisp-value-layout-lower form) word)))
            (base 65536)
@@ -176,6 +176,34 @@ Only the emitted DSL is selected by the generator profile.")
           (should (= (funcall run '(vw-bits w) w) (funcall run `(vw-tag ,class) 0)))
           (should (= (cdr (assq 'string words))
                      (funcall run `(vw-retag ,class string w) w))))))))
+
+(ert-deftest nelisp-value-layout/union-class-tests ()
+  (let ((nelisp-value-layout-profile 'v1))
+    (should (equal (nelisp-value-layout-lower '(vw-is view-or-cons w))
+                   '(= (logand w 5) 0)))
+    (should (equal (nelisp-value-layout-lower '(vw-is cons-or-vectorlike w))
+                   '(= (logand w 3) 2))))
+  (dolist (nelisp-value-layout-profile '(v1 swap swap-sv swap-nt status))
+    (dolist (union '((view-or-cons view cons)
+                     (cons-or-vectorlike cons vectorlike)))
+      (dolist (class '(view cons string vectorlike))
+        (let* ((word (nelisp-value-layout-lower `(vw-ref ,class 65536)))
+               (w (nelisp-value-layout-test--eval word 0))
+               (expected (if (memq class (cdr union)) 1 0)))
+          (should (= expected (nelisp-value-layout-test--eval
+                               (nelisp-value-layout-lower `(vw-is ,(car union) w)) w)))
+          (should (= (- 1 expected) (nelisp-value-layout-test--eval
+                                     (nelisp-value-layout-lower `(vw-isnt ,(car union) w)) w))))))))
+
+(ert-deftest nelisp-value-layout/status-and-guard-forms ()
+  (dolist (nelisp-value-layout-profile '(v1 swap swap-sv swap-nt status))
+    (should (= (nelisp-value-layout-lower '(vw-exit))
+               (nelisp-value-layout-constant :exit)))
+    (should (= (nelisp-value-layout-lower '(vw-decline))
+               (nelisp-value-layout-constant :decline)))
+    (should (equal (nelisp-value-layout-lower '(vw-tiny w)) '(< w 8)))
+    (should (equal (nelisp-value-layout-lower '(vw-pin-small w)) '(< w 262145)))
+    (should (equal (nelisp-value-layout-lower '(vw-null-page w)) '(< w 4096)))))
 
 ;; These passes choose by the shape or size of unit source.  Each one silently
 ;; chose differently when it saw the forms instead of what they stand for.
