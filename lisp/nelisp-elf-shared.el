@@ -350,7 +350,7 @@ the loader runs.  NODELETE pins the library for the lifetime of the process."
                    (and (> rela-size 0) (list ".rela.dyn" 4 2 rela-at rela 2 0 8 24))
                    (and (> import-count 0) (list ".plt" 1 6 plt-at plt 0 0 16 16))
                    (list ".text" 1 6 text-at code 0 0 64 0)
-                   (and (not (equal rodata "")) (list ".rodata" 1 2 rodata-at rodata 0 0 64 0))
+                   (and (not (equal rodata "")) (list ".rodata" 1 2 rodata-at rodata 0 0 (or (plist-get unit :rodata-alignment) 64) 0))
                    (list ".dynamic" 6 3 relro-at dynamic-bytes 3 0 16 16)
                    (and (> import-count 0)
                         (list ".got" 1 3 got-at (make-string got-size 0) 0 0 8 8))

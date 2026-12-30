@@ -314,18 +314,25 @@ image, application source, exported Lisp function names, and output directory.
 files in their supplied order. The builder validates the executable digest
 and re-links the unchanged capture to verify its identity. A private native
 collector executable loads the matching image and runs the existing precise
-=nl_fa_field_kind= walk. It streams old static addresses to the build process,
-which resolves them against the executable's ELF symbol table. The product
-carries a sorted old-address table with relocated symbol-plus-offset pointers.
-Create reuses the precise walk to repair its image fields by binary search,
-resets the GC marks, and requires a second walk to find zero remaining targets.
+=nl_fa_field_kind= walk. It streams each field's offset and tagged old static
+target to the build process, which resolves them against the executable's
+ELF symbol table. The product
+carries its resolved pointer and field offset, so create writes the exact
+fields directly. Acceptance tests request a second precise walk via
+=NL_OPTION_VERIFY_IMAGE= and require zero remaining old static targets.
 The original executable's field walker and linked bytes are untouched.
 
 The captured image had 694 such fields, all pointing to =nl_empty_vector= at
 =0x429de28= with tag 6. Both products repaired all 694; a second
 walk found zero. The previous GC crash is gone. The image and application
-source reside in read-only data in the library, with an anonymous memfd
-used to feed the existing Linux image loader. Create and call have a private
+source reside in read-only data in the library. The image starts at a page
+boundary in the shared object and the static archive's read-only section
+requires page alignment in the host executable. The loader opens the backing
+file and maps the arena content and intern slots privately at their recorded
+bases when available. If the bases are occupied, it relocates the next
+product. An anonymous memfd is the fallback when the backing file can't be
+opened and identified. Create checks the short mapped-image header, extents
+and executable digest trailer. Create and call have a private
 outer nonlocal-exit boundary; =kill-emacs= returns =NL_ERROR_EXIT= and an
 unmatched throw returns =NL_ERROR_THROW=. The allocator failure entry unwinds
 to the same boundary; an injected allocation failure remains to be tested.
@@ -340,17 +347,19 @@ destroy/recreate, and preservation of the host's directory, environment,
 signal handlers and existing child. A corrupted image digest is also rejected
 at create. Scalar handles own copies of integers, floats and string bytes;
 general Lisp object handles and the optional =last_error= data handle remain
-pending. Teardown tracks runtime chunk mappings and resets private BSS; full
+pending. Teardown unmaps tracked arena and intern mappings and resets private BSS; full
 accounting for arbitrary Lisp-opened files, subprocesses and other OS
 resources, and running application shutdown hooks on explicit destroy, remain
 pending. The startup source files are embedded and evaluated; packaging
 arbitrary application data files as in step b remains pending.
 
-The Wine run is blocked in the lane sandbox: both an isolated prefix and a
-scratch =XDG_RUNTIME_DIR= fail because wineserver attempts to create a socket
-directory under the read-only =/run/user/1000/wine=. The complete Windows
-runtime DLL, Win64 entry and loader adaptation and its Wine acceptance are
-therefore handed to the coordinator as specified in the lane brief.
+The Windows DLL and import library remain pending. The writable isolated
+Wine prefix now reaches wineserver socket creation, which fails with
+=bind: Operation not permitted=. The escalated smoke command was rejected
+because approval was unavailable. The supplied Windows build caches contain
+120 native units; an offline PE DLL link of those units fails on unresolved
+=nl_arena_base= in =alloc-str.obj=. A matching complete native capture and
+image collector are still needed, followed by the MinGW host tests under Wine.
 
 The bare =--make-library= directory-output failure came from a missing
 =directory-name-p= in the bootstrap prelude. GNU Emacs 31.1 implements it
@@ -390,6 +399,36 @@ memory; roughly 201,004 KiB of dirty memory was released during the two
 destroys in that run. The owner decides whether the startup and private
 memory cost is acceptable. Logs are in the lane scratch directory
 =part2-measure.log= and =part2-breakdown.log=.
+
+*** Linux startup optimization (part 3, 2026-12-30)
+
+The shared library's image mapping is now file-backed directly. The static
+archive's host executable supplies the backing file through =/proc/self/exe=.
+The reopened file's device, inode, mapped offset and extent are checked
+against the process mapping before use. A replaced pathname is exercised in
+a separate host probe and selects the memfd fallback. The C acceptance gate
+checks the preferred arena and intern mappings, then confirms their removal
+after destroy while the relocated second product remains usable. Shared,
+non-PIE static and PIE static hosts pass, including the opt-in precise field
+verification and corrupt image digest acceptance tests.
+
+Three more runs used the same stock binary, image and CPUs. Each optimized
+shared library is 161,001,464 bytes and each archive is 167,294,978 bytes.
+
+| Measurement | Part 2 median | Part 3 median |
+| Standalone ready | 16.563 ms | 17.047 ms |
+| First create | 492.720 ms | 7.897 ms |
+| Second create | 500.856 ms | 79.162 ms |
+| Standalone private RSS | 62,328 KiB | 62,248 KiB |
+| Host private RSS before create | 832 KiB | 920 KiB |
+| Host private RSS after first create | 235,140 KiB | 38,652 KiB |
+| Additional private RSS after second create | 228,432 KiB | 116,460 KiB |
+| Host private RSS after both destroys | 260,532 KiB | 43,336 KiB |
+
+The first create satisfies the 40 ms target, and its process private RSS is
+below standalone readiness. The relocated second product still requires
+more private pages. The full gate and measurement logs are
+=part3-final-gate.log= and =part3-measure.log= in the lane scratch directory.
 
 ** Interface
 

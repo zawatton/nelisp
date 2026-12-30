@@ -4,6 +4,7 @@
 #include "product_b.h"
 
 #include <assert.h>
+#include <dlfcn.h>
 #include <inttypes.h>
 #include <pthread.h>
 #include <signal.h>
@@ -70,6 +71,58 @@ static double milliseconds(void)
     return (double)t.tv_sec * 1000 + (double)t.tv_nsec / 1000000;
 }
 
+static int mapped_at(uint64_t address, const char *file)
+{
+    FILE *maps = fopen("/proc/self/maps", "r");
+    assert(maps);
+    char line[4096];
+    int found = 0;
+    while (fgets(line, sizeof line, maps)) {
+        uint64_t start, end;
+        int path = 0;
+        if (sscanf(line, "%" SCNx64 "-%" SCNx64 " %*s %*s %*s %*s %n",
+                   &start, &end, &path) != 2 || address < start || address >= end)
+            continue;
+        line[path + strcspn(line + path, "\n")] = '\0';
+        found = file ? path > 0 && !strcmp(line + path, file) : 1;
+        break;
+    }
+    fclose(maps);
+    return found;
+}
+
+static void check_image_mapping(const nl_api *a, const nl_api *b, const char *image)
+{
+    FILE *input = fopen(image, "rb");
+    assert(input);
+    uint64_t header[16];
+    assert(fread(header, sizeof header, 1, input) == 1);
+    fclose(input);
+    uint64_t arena = header[9], intern = header[10];
+    Dl_info info;
+    assert(dladdr((const void *)product_a_runtime, &info));
+    char *path = realpath(info.dli_fname, NULL);
+    assert(path);
+    char *cwd = getcwd(NULL, 0);
+    assert(cwd && chdir("/") == 0);
+    nl_runtime *ra, *rb;
+    assert(!mapped_at(arena + 4096, NULL) && !mapped_at(intern, NULL));
+    CHECK(a->create(NULL, &ra), NL_OK);
+    assert(mapped_at(arena + 4096, path) && mapped_at(intern, path));
+    CHECK(b->create(NULL, &rb), NL_OK);
+    assert(mapped_at(arena + 4096, path) && mapped_at(intern, path));
+    CHECK(a->destroy(ra), NL_OK);
+    assert(!mapped_at(arena + 4096, NULL) && !mapped_at(intern, NULL));
+    assert(integer_call(b, rb, "lib2-get", NULL, 0) == 22);
+    CHECK(b->destroy(rb), NL_OK);
+    char *later = getcwd(NULL, 0);
+    assert(later && !strcmp(later, "/") && chdir(cwd) == 0);
+    free(later);
+    free(cwd);
+    free(path);
+    puts("RUNTIME-IMAGE-MAPPING-PASS");
+}
+
 static long private_kib(void)
 {
     FILE *file = fopen("/proc/self/smaps_rollup", "r");
@@ -92,12 +145,17 @@ int main(int argc, char **argv)
     CHECK(product_b_runtime(1, &b), NL_OK);
     assert(a != b);
 
+    if (argc == 3 && !strcmp(argv[1], "--mapping")) {
+        check_image_mapping(a, b, argv[2]);
+        return 0;
+    }
+
     if (argc == 2 && !strcmp(argv[1], "--bad-image")) {
         nl_runtime *runtime = NULL;
         CHECK(a->create(NULL, &runtime), NL_ERROR_IMAGE);
         assert(!runtime);
         struct log_context log = {.api = a};
-        nl_options options = {sizeof options, log_message, &log};
+        nl_options options = {sizeof options, log_message, &log, 0};
         CHECK(a->create(&options, &runtime), NL_ERROR_IMAGE);
         assert(!runtime && log.digest_message);
         puts("RUNTIME-BAD-IMAGE-PASS");
@@ -144,7 +202,8 @@ int main(int argc, char **argv)
 
     nl_runtime *ra = NULL, *rb = NULL, *duplicate = NULL;
     struct log_context log = {.api = a};
-    nl_options opts = {sizeof opts, log_message, &log};
+    nl_options opts = {sizeof opts, log_message, &log, NL_OPTION_VERIFY_IMAGE};
+    nl_options verify = {sizeof verify, NULL, NULL, NL_OPTION_VERIFY_IMAGE};
     nl_options invalid = {0};
     duplicate = (nl_runtime *)(uintptr_t)1;
     CHECK(a->create(&invalid, &duplicate), NL_ERROR_ARGUMENT);
@@ -153,7 +212,7 @@ int main(int argc, char **argv)
     log.runtime = ra;
     CHECK(a->create(NULL, &duplicate), NL_ERROR_BUSY);
     assert(!duplicate);
-    CHECK(b->create(NULL, &rb), NL_OK);
+    CHECK(b->create(&verify, &rb), NL_OK);
     assert(ra != rb);
     assert(integer_call(a, ra, "lib2-get", NULL, 0) == 11);
     assert(integer_call(b, rb, "lib2-get", NULL, 0) == 22);
@@ -216,7 +275,8 @@ int main(int argc, char **argv)
     log.runtime = NULL;
     assert(integer_call(b, rb, "lib2-get", NULL, 0) == 22);
     CHECK(b->destroy(rb), NL_OK);
-    CHECK(a->create(NULL, &ra), NL_OK);
+    nl_options legacy = {offsetof(nl_options, flags), NULL, NULL, 0};
+    CHECK(a->create(&legacy, &ra), NL_OK);
     assert(integer_call(a, ra, "lib2-get", NULL, 0) == 11);
     CHECK(a->destroy(ra), NL_OK);
 

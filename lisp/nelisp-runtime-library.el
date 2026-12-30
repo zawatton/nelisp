@@ -45,6 +45,7 @@ until the shared or static library linker chooses the final addresses."
                         :offset (+ offset (plist-get rel :offset)) :addend addend)
                   relocs)))))
     (list :machine 'x86_64
+          :rodata-alignment (when (gethash "nl_library_image" symtab) 4096)
           :text (plist-get (cdr (assq 'text combined)) :bytes)
           :rodata (plist-get (cdr (assq 'rodata combined)) :bytes)
           :data (plist-get (cdr (assq 'data combined)) :bytes)
@@ -121,7 +122,10 @@ typedef struct {
     size_t size;
     void (*log)(void *user, int level, nl_text message);
     void *user;
+    uint64_t flags;
 } nl_options;
+
+#define NL_OPTION_VERIFY_IMAGE UINT64_C(1)
 
 typedef struct {
     size_t size;
@@ -301,22 +305,15 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
                    (>= waddr ds) (< waddr (+ ds span)))
               (seq
                (ptr-write-u64 cin 0 (+ (heap-read-u64 cin 0) 1))
-               (if (= dir 4)
-                   (let ((lo 0) (hi ,(length static-map)) (found 0))
-                     (seq
-                      (while (< lo hi)
-                        (let* ((mid (sar (+ lo hi) 1))
-                               (old (heap-read-u64 (data-addr nl_library_static_map) (* mid 16))))
-                          (if (= old tgt)
-                              (seq (setq found (heap-read-u64 (data-addr nl_library_static_map) (+ (* mid 16) 8)))
-                                   (setq lo hi))
-                            (if (< old tgt) (setq lo (+ mid 1)) (setq hi mid)))))
-                      (if (= found 0) (ptr-write-u64 cout 8 (+ (heap-read-u64 cout 8) 1))
-                        (ptr-write-u64 waddr 0 (+ found ptag)))))
-                 (if (= dir 6)
-                     (seq (ptr-write-u64 cin 16 tgt)
-                          (if (/= (syscall-direct 1 1 (+ cin 16) 8 0 0 0) 8)
-                              (ptr-write-u64 cout 8 1) 0)) 0))
+               (if (= dir 6)
+                     (let ((field (- waddr ds)))
+                       (seq
+                        (ptr-write-u64 cin 16 field)
+                        (if (/= (syscall-direct 1 1 (+ cin 16) 8 0 0 0) 8)
+                            (ptr-write-u64 cout 8 1) 0)
+                        (ptr-write-u64 cin 16 (+ tgt ptag))
+                        (if (/= (syscall-direct 1 1 (+ cin 16) 8 0 0 0) 8)
+                            (ptr-write-u64 cout 8 1) 0))) 0)
                0) 0))
         (defun ,eval-name (source length)
           (let* ((base (heap-read-u64 (data-addr nl_arena_base) 0))
@@ -343,7 +340,7 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
               (defun nl_library_collect_main ()
                 (if (/= (,boot (data-addr nl_library_collect_path)) 0) 8
                   (if (< (,scan-name 6) 0) 8 0)))))
-        (data-blob nl_library_control ,(make-list 96 0) bss)
+        (data-blob nl_library_control ,(make-list 144 0) bss)
         (data-blob nl_library_jump ,(make-list 256 0) bss)
         (data-blob nl_library_handles ,(make-list 2048 0) bss)
         (data-blob nl_library_mappings ,(make-list 65536 0) bss)
@@ -374,8 +371,10 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
              (if (< i 4096) (ptr-write-u64 table (* i 16) 0) 0)
              (syscall-direct 11 base size 0 0 0 0))))
         (defun nl_library_replace_nl_intern_region_init ()
-          (let ((p (nl_library_replace_nl_os_alloc_chunk ,(nelisp-intern-layout :intern-bytes)))
-                (base (heap-read-u64 (data-addr nl_arena_base) 0)))
+          (let* ((fixed (heap-read-u64 (data-addr nl_library_image) 80))
+                 (p0 (nl_library_replace_nl_os_alloc_fixed fixed ,(nelisp-intern-layout :intern-bytes)))
+                 (p (if (= p0 0) (nl_library_replace_nl_os_alloc_chunk ,(nelisp-intern-layout :intern-bytes)) p0))
+                 (base (heap-read-u64 (data-addr nl_arena_base) 0)))
             (if (= p 0) (nl_library_replace_nl_os_alloc_fail)
               (seq (ptr-write-u64 base ,(nelisp-intern-layout :control-base) p)
                    (ptr-write-u64 base ,(nelisp-intern-layout :control-cursor) (+ p ,(nelisp-intern-layout :table-bytes))) p))))
@@ -384,9 +383,79 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
         (defun nl_library_replace_nl_os_exit_process (code) (seq (extern-call longjmp (data-addr nl_library_jump) 3) 0))
         (defun nl_library_replace_nl_cold_open (override)
           (let* ((fd (heap-read-u64 (data-addr nl_library_control) 40))
-                 (seek (syscall-direct 8 fd 0 0 0 0 0)))
+                 (seek (syscall-direct 8 fd (heap-read-u64 (data-addr nl_library_control) 96) 0 0 0 0)))
             (if (< seek 0) -1 (syscall-direct 32 fd 0 0 0 0 0))))
+        (defun nl_library_replace_nl_boot_application_origin ()
+          (heap-read-u64 (data-addr nl_library_control) 96))
+        (defun nl_library_replace_nl_cold_extent (fd) ,image-size)
+        (defun nl_library_replace_nl_cold_force_reloc_p () 0)
+        (data-blob nl_library_proc_exe ,(append (string-to-list "/proc/self/exe") (list 0)) rodata)
+        (data-blob nl_library_proc_maps ,(append (string-to-list "/proc/self/maps") (list 0)) rodata)
+        (data-blob nl_library_read_mode (114 0) rodata)
+        (data-blob nl_library_maps_format ,(append (string-to-list "%lx-%lx %*4s %lx %x:%x %lu") (list 0)) rodata)
+        (defun nl_library_backing_matches (fd addr offset)
+          (let ((buf (extern-call malloc 4352)) (ok 0))
+            (if (= buf 0) 0
+              (seq
+               (if (and (= (syscall-direct 5 fd buf 0 0 0 0) 0)
+                        (>= (heap-read-u64 buf 48) (+ offset ,image-size)))
+                   (let ((maps (extern-call fopen (data-addr nl_library_proc_maps) (data-addr nl_library_read_mode)))
+                         (line (+ buf 256))
+                         (dev (heap-read-u64 buf 0))
+                         (ino (heap-read-u64 buf 8)))
+                     (if (= maps 0) 0
+                       (seq
+                        (while (and (= ok 0) (/= (extern-call fgets line 4096 maps) 0))
+                          (if (= (extern-call sscanf line (data-addr nl_library_maps_format)
+                                             (+ buf 144) (+ buf 152) (+ buf 160)
+                                             (+ buf 168) (+ buf 172) (+ buf 176)) 6)
+                              (let ((start (heap-read-u64 buf 144))
+                                    (end (heap-read-u64 buf 152))
+                                    (major (logand (heap-read-u64 buf 168) 4294967295))
+                                    (minor (logand (sar (heap-read-u64 buf 168) 32) 4294967295)))
+                                (if (and (>= addr start) (< addr end)
+                                         (= (+ (heap-read-u64 buf 160) (- addr start)) offset)
+                                         (= (heap-read-u64 buf 176) ino)
+                                         (= major (logior (logand (sar dev 8) 4095) (logand (sar dev 32) 4294963200)))
+                                         (= minor (logior (logand dev 255) (logand (sar dev 12) 4294967040))))
+                                    (setq ok 1) 0)) 0))
+                        (extern-call fclose maps)))) 0)
+               (extern-call free buf)
+               ok))))
+        (defun nl_library_file_open ()
+          (let* ((ctl (data-addr nl_library_control))
+                 (addr (data-addr nl_library_image))
+                 (info (+ ctl 104)))
+            (if (= (extern-call dladdr addr info) 0) -1
+              (let* ((base (heap-read-u64 info 8))
+                     (ph (+ base (heap-read-u64 base 32)))
+                     (path (if (= ph (extern-call getauxval 3))
+                               (data-addr nl_library_proc_exe)
+                             (heap-read-u64 info 0)))
+                     (fd (syscall-direct 2 path 0 0 0 0 0))
+                     (count (logand (heap-read-u64 base 56) 65535))
+                     (offset -1))
+                (seq
+                 (while (> count 0)
+                   (let ((vaddr (+ (if (= (logand (heap-read-u64 base 16) 65535) 2) 0 base) (heap-read-u64 ph 16))))
+                     (seq
+                      (if (and (= (logand (heap-read-u64 ph 0) 4294967295) 1)
+                               (>= addr vaddr)
+                               (<= (+ addr ,image-size) (+ vaddr (heap-read-u64 ph 32))))
+                          (setq offset (+ (heap-read-u64 ph 8) (- addr vaddr))) 0)
+                      (setq ph (+ ph 56))
+                      (setq count (- count 1)))))
+                 (if (or (< fd 0) (< offset 0) (/= (logand offset 4095) 0)
+                         (= (nl_library_backing_matches fd addr offset) 0))
+                     (seq (if (>= fd 0) (syscall-direct 3 fd 0 0 0 0 0) 0) -1)
+                   (seq (ptr-write-u64 ctl 96 offset)
+                        (ptr-write-u64 (data-addr nl_float_state) 112 offset)
+                        (ptr-write-u64 (data-addr nl_float_state) 120 ,image-size)
+                        fd)))))))
         (defun nl_library_embed_open ()
+          (let ((fd (nl_library_file_open)))
+            (if (>= fd 0) fd (nl_library_memfd_open))))
+        (defun nl_library_memfd_open ()
           (let ((fd (syscall-direct 319 (data-addr nl_library_memfd_name) 1 0 0 0 0)) (off 0) (n 0))
             (if (< fd 0) -1
               (seq
@@ -454,7 +523,7 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
              (extern-call memset (data-addr ,state) 0 56)
              (ptr-write-u64 ctl 8 0) (ptr-write-u64 ctl 16 0)
              (ptr-write-u64 ctl 24 0) (ptr-write-u64 ctl 40 -1)
-             (ptr-write-u64 ctl 56 0) (ptr-write-u64 ctl 64 0) (ptr-write-u64 ctl 0 0) 0)))
+             (ptr-write-u64 ctl 136 0) (ptr-write-u64 ctl 96 0) (ptr-write-u64 ctl 56 0) (ptr-write-u64 ctl 64 0) (ptr-write-u64 ctl 0 0) 0)))
         (defun nl_library_create_start (out)
           (let ((ctl (data-addr nl_library_control)))
             (if (= (extern-call nl_cold_trailer_valid_p
@@ -466,14 +535,23 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
                     (if (< fd 0) (seq (nl_library_reset) 7)
                       (seq
                        (ptr-write-u64 ctl 40 fd)
-                       (if (or (/= (,boot 1) 0) (< (,scan-name 4) 0) (/= (,scan-name 5) 0))
+                       (if (/= (,boot 1) 0)
                            (seq (nl_library_reset) 8)
                          (seq
+                          (let ((ds (+ (heap-read-u64 (data-addr nl_arena_base) 0) 1024)) (i 0))
+                            (while (< i ,(length static-map))
+                              (seq (ptr-write-u64 ds (heap-read-u64 (data-addr nl_library_static_map) (* i 16))
+                                                   (heap-read-u64 (data-addr nl_library_static_map) (+ (* i 16) 8)))
+                                   (setq i (+ i 1)))))
                           (syscall-direct 3 fd 0 0 0 0 0) (ptr-write-u64 ctl 40 -1)
-                          (if (/= (,eval-name (data-addr nl_library_app) ,app-size) 0)
+
+                          (if (and (/= (logand (heap-read-u64 ctl 136) 1) 0)
+                                   (/= (,scan-name 5) 0))
+                              (seq (nl_library_reset) 8)
+                            (if (/= (,eval-name (data-addr nl_library_app) ,app-size) 0)
                               (seq (nl_library_reset) 1)
                             (seq (ptr-write-u64 ctl 8 0)
-                                 (ptr-write-u64 out 0 ctl) 0))))))))))))
+                                 (ptr-write-u64 out 0 ctl) 0)))))))))))))
         (defun nl_library_create (options out)
           (let ((ctl (data-addr nl_library_control)))
             (if (= out 0) 6
@@ -483,7 +561,9 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
                        (seq
                         (if (= options 0) 0
                           (seq (ptr-write-u64 ctl 56 (heap-read-u64 options 8))
-                               (ptr-write-u64 ctl 64 (heap-read-u64 options 16))))
+                               (ptr-write-u64 ctl 64 (heap-read-u64 options 16))
+                               (if (>= (heap-read-u64 options 0) 32)
+                                   (ptr-write-u64 ctl 136 (heap-read-u64 options 24)) 0)))
                         (ptr-write-u64 ctl 8 1) (ptr-write-u64 ctl 40 -1)
                         (nl_library_create_start out))))))))
         (defun nl_library_check (rt)
@@ -691,7 +771,7 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
     (dolist (u units)
       (dolist (s (plist-get u :symbols))
         (puthash (plist-get s :name) (or (plist-get s :size) 0) sizes)))
-    (cl-loop for old in (sort (delete-dups targets) (function <)) collect
+    (cl-loop for (field old tag) in (sort (delete-dups targets) (lambda (a b) (< (car a) (car b)))) collect
              (let ((best nil))
                (dolist (s symbols)
                  (when (and (<= (car s) old)
@@ -700,7 +780,7 @@ COLLECTOR-PATH enables the build-time executable's streaming walk."
                             (or (null best) (> (car s) (car best))))
                    (setq best s)))
                (unless best (error "Unresolved static image target 0x%x" old))
-               (list old (intern (cdr best)) (- old (car best)))))))
+               (list field (intern (cdr best)) (+ (- old (car best)) tag))))))
 (defun nelisp-library-runtime--replace-units (units names marker digest)
   "Copy UNITS, redirect private functions to library entries, and stamp DIGEST.
 A five-byte PC-relative jump preserves internal calls in multi-function units.
@@ -774,17 +854,19 @@ The executable's capture is never modified."
           (error "Static image collector failed (%s): %s" status
                  (with-temp-buffer (insert-file-contents stderr-file nil 0 1000) (buffer-string))))
         (let ((bytes (buffer-string)) targets)
-          (unless (= (% (length bytes) 8) 0) (error "Truncated static image collector output"))
-          (cl-loop for off from 0 below (length bytes) by 8 do
-                   (let ((target (nelisp-library-runtime--u64 bytes off)))
+          (unless (= (% (length bytes) 16) 0) (error "Truncated static image collector output"))
+          (cl-loop for off from 0 below (length bytes) by 16 do
+                   (let* ((field (nelisp-library-runtime--u64 bytes off))
+                          (tagged (nelisp-library-runtime--u64 bytes (+ off 8)))
+                          (target (logand tagged -8)))
                      (unless (and (>= target #x400000) (< target end))
                        (error "Invalid static image collector target 0x%x" target))
-                     (push target targets)))
+                     (push (list field target (logand tagged 7)) targets)))
           (message "Collected %d static image fields" (length targets))
           (delete-dups targets))))))
 (defun nelisp-library-runtime--imports (imports)
   (let ((extra (mapcar (lambda (name) (cons "libc.so.6" name))
-                       (list "_setjmp" "longjmp" "malloc" "free" "memcpy" "memset" "strlen" "strcmp"))))
+                       (list "_setjmp" "longjmp" "malloc" "free" "memcpy" "memset" "strlen" "strcmp" "dladdr" "getauxval" "fopen" "fgets" "fclose" "sscanf"))))
     (delete-dups (append (copy-tree imports) extra))))
 (defun nelisp-library-runtime--import-groups (imports)
   (let (groups)
@@ -834,7 +916,7 @@ before linking the product.  The stock executable and UNITS remain intact."
           (let* ((imports (nelisp-library-runtime--imports imports))
                  (targets (nelisp-library-runtime--collect-targets units imports symbols image-path image marker digest scratch))
                  (map (nelisp-library-runtime--resolve-map targets symbols units))
-                 (prepared (nelisp-library-runtime--replace-units units (list "nl_fa_field_kind" "nl_os_alloc_chunk" "nl_os_alloc_fixed" "nl_os_free_chunk" "nl_intern_region_init" "nl_cold_move_intern" "nl_os_alloc_fail" "nl_os_exit_process" "nl_cold_open" "nl_os_write_stdout" "nl_os_write_stderr"
+                 (prepared (nelisp-library-runtime--replace-units units (list "nl_fa_field_kind" "nl_os_alloc_chunk" "nl_os_alloc_fixed" "nl_os_free_chunk" "nl_intern_region_init" "nl_cold_move_intern" "nl_os_alloc_fail" "nl_os_exit_process" "nl_cold_open" "nl_boot_application_origin" "nl_cold_extent" "nl_cold_force_reloc_p" "nl_os_write_stdout" "nl_os_write_stderr"
                                                             "nl_cold_diag_bad_header" "nl_cold_diag_bad_reloc"
                                                             "nl_cold_diag_bad_intern" "nl_cold_diag_bad_digest") marker digest))
                  (entries (cl-loop for field in (quote (create call destroy make_integer make_float make_string get_integer get_float get_string release last_error)) collect (cons field (concat "nl_library_" (symbol-name field)))))

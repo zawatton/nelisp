@@ -215,13 +215,15 @@
                                  (list :name "static_code" :size 32))))))
     (should
      (equal (nelisp-library-runtime--resolve-map
-             (list #x402004 #x401000 #x402004 #x401008) symbols units)
-            '((#x401000 static_data 0)
-              (#x401008 static_data 8)
-              (#x402004 static_code 4))))
+             (list '(40 #x402004 0) '(8 #x401000 6) '(40 #x402004 0)
+                   '(16 #x401008 6) '(24 #x401000 6)) symbols units)
+            '((8 static_data 6)
+              (16 static_data 14)
+              (24 static_data 6)
+              (40 static_code 4))))
     (let ((condition (should-error
                       (nelisp-library-runtime--resolve-map
-                       (list #x401010) symbols units))))
+                       (list '(8 #x401010 0)) symbols units))))
       (should (string-match-p "0x401010" (error-message-string condition))))))
 
 (ert-deftest nelisp-library/runtime-image-digest ()
