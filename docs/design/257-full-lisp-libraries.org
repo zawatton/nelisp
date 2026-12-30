@@ -307,14 +307,89 @@ has a fixed load address. The library image needs a representation and
 relocation for these Lisp-visible static objects before GC or general calls
 can be supported. Arena/intern relocation alone leaves such pointers invalid.
 
-The full-runtime product entry and lifecycle are still pending. In particular,
-there is no Lisp application-to-runtime build command yet, and no proof of
-host-safe exit or allocation failure, owner-thread checks, root handles,
-UTF-8 conversion, private teardown, or host OS ownership. The initial reader-unit capture timed out after 600 seconds;
-the longer retry produced the units above. A separate editor image bake from
-the existing executable succeeded on retry, and its standalone forced-relocate
-request with a GC and arithmetic assertion passed. The Windows DLL and release
-measurements also remain pending.
+The Linux complete-runtime builder =nelisp-library-runtime-build-linux=
+now takes the captured units, imports, matching stamped executable, cold
+image, application source, exported Lisp function names, and output directory.
+=nelisp-library-runtime-application-source= combines Lisp application source
+files in their supplied order. The builder validates the executable digest
+and re-links the unchanged capture to verify its identity. A private native
+collector executable loads the matching image and runs the existing precise
+=nl_fa_field_kind= walk. It streams old static addresses to the build process,
+which resolves them against the executable's ELF symbol table. The product
+carries a sorted old-address table with relocated symbol-plus-offset pointers.
+Create reuses the precise walk to repair its image fields by binary search,
+resets the GC marks, and requires a second walk to find zero remaining targets.
+The original executable's field walker and linked bytes are untouched.
+
+The captured image had 694 such fields, all pointing to =nl_empty_vector= at
+=0x429de28= with tag 6. Both products repaired all 694; a second
+walk found zero. The previous GC crash is gone. The image and application
+source reside in read-only data in the library, with an anonymous memfd
+used to feed the existing Linux image loader. Create and call have a private
+outer nonlocal-exit boundary; =kill-emacs= returns =NL_ERROR_EXIT= and an
+unmatched throw returns =NL_ERROR_THROW=. The allocator failure entry unwinds
+to the same boundary; an injected allocation failure remains to be tested.
+
+=test/runtime-library-product.sh= builds two complete Linux products using a
+matching capture and image. Its C acceptance program exercises the same ABI
+through the shared products and their static archives: independent Lisp
+variables and GC, integer (including a wide integer), float and UTF-8 string
+round trips including NUL, stale and foreign handles, error text and recovery,
+unmatched throw, exit, owner-thread rejection, log callback and busy destroy,
+destroy/recreate, and preservation of the host's directory, environment,
+signal handlers and existing child. A corrupted image digest is also rejected
+at create. Scalar handles own copies of integers, floats and string bytes;
+general Lisp object handles and the optional =last_error= data handle remain
+pending. Teardown tracks runtime chunk mappings and resets private BSS; full
+accounting for arbitrary Lisp-opened files, subprocesses and other OS
+resources, and running application shutdown hooks on explicit destroy, remain
+pending. The startup source files are embedded and evaluated; packaging
+arbitrary application data files as in step b remains pending.
+
+The Wine run is blocked in the lane sandbox: both an isolated prefix and a
+scratch =XDG_RUNTIME_DIR= fail because wineserver attempts to create a socket
+directory under the read-only =/run/user/1000/wine=. The complete Windows
+runtime DLL, Win64 entry and loader adaptation and its Wine acceptance are
+therefore handed to the coordinator as specified in the lane brief.
+
+The bare =--make-library= directory-output failure came from a missing
+=directory-name-p= in the bootstrap prelude. GNU Emacs 31.1 implements it
+as =Fdirectory_name_p= in =src/fileio.c= (string check followed by the
+platform directory-separator test). The prelude now supplies the same
+operation in Lisp. Loading that definition into the existing bare executable
+allowed the directory-output build to write all seven outputs, byte-identical
+to GNU Emacs' build. Rebuilding the ordinary executable with this small
+prelude change remains to be done by the owner of the matching capture.
+
+*** Linux release measurement (2026-12-30)
+
+Three runs on CPUs 4, 5, 20 and 21 used the same executable digest and
+image, with the application source also evaluated before the standalone
+readiness marker. The stock executable is 51,776,232 bytes and its image
+109,617,152 bytes (161,393,384 together). Each product's shared library is
+160,973,992 bytes and its static archive 167,261,666 bytes.
+
+| Measurement | Median of three |
+| Standalone process start to readiness | 16.563 ms |
+| First library create | 492.720 ms |
+| Second library create | 500.856 ms |
+| Standalone private RSS at readiness | 62,328 KiB |
+| Host private RSS before create | 832 KiB |
+| Host private RSS after first create | 235,140 KiB |
+| Additional private RSS after second create | 228,432 KiB |
+| Host private RSS after both destroys | 260,532 KiB |
+
+The process readiness time includes executable launch; the library times
+measure the create calls. Private RSS is the sum of =Private_Clean= and
+=Private_Dirty= from Linux =smaps_rollup=. The global load average during
+the runs was approximately 18–19. A separate mapping breakdown after both
+destroys found 227,592 KiB clean and 32,952 KiB dirty. Most clean memory was
+the pinned products' file-backed read-only image pages (107,164 KiB per
+product). Two 14,056 KiB BSS mappings account for most retained dirty
+memory; roughly 201,004 KiB of dirty memory was released during the two
+destroys in that run. The owner decides whether the startup and private
+memory cost is acceptable. Logs are in the lane scratch directory
+=part2-measure.log= and =part2-breakdown.log=.
 
 ** Interface
 

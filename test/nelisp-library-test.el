@@ -206,5 +206,34 @@
                      '("libsample.so.1" "sample_runtime")))))
       (delete-directory directory t))))
 
+(ert-deftest nelisp-library/runtime-static-targets ()
+  (require 'nelisp-runtime-library)
+  (let ((symbols '((#x401000 . "static_data")
+                   (#x402000 . "static_code")))
+        (units (list (list :symbols
+                           (list (list :name "static_data" :size 16)
+                                 (list :name "static_code" :size 32))))))
+    (should
+     (equal (nelisp-library-runtime--resolve-map
+             (list #x402004 #x401000 #x402004 #x401008) symbols units)
+            '((#x401000 static_data 0)
+              (#x401008 static_data 8)
+              (#x402004 static_code 4))))
+    (let ((condition (should-error
+                      (nelisp-library-runtime--resolve-map
+                       (list #x401010) symbols units))))
+      (should (string-match-p "0x401010" (error-message-string condition))))))
+
+(ert-deftest nelisp-library/runtime-image-digest ()
+  (require 'nelisp-runtime-library)
+  (let* ((digest (make-string 32 #x5a))
+         (image (concat "test"
+                        (unibyte-string #x4e #x42 #x44 #x47 0 0 0 0
+                                        6 0 0 0 0 0 0 0)
+                        digest)))
+    (should (= (nelisp-library-runtime--image-trailer-offset image digest) 4))
+    (should-error
+     (nelisp-library-runtime--image-trailer-offset image (make-string 32 #x5b)))))
+
 (provide 'nelisp-library-test)
 ;;; nelisp-library-test.el ends here
