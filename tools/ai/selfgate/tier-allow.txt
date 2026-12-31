@@ -388,3 +388,14 @@ nelisp--tree-path	r198: runs once at start, only when the program was moved away
 nelisp--tree-prefix-p	r198: runs once at start, only when the program was moved away from its build tree
 nelisp--tree-sidecar	r198: runs once at start, only when the program was moved away from its build tree
 nelisp--getenv-entry-fold	r198: getenv on Windows only
+nelisp-gui-pango--cairo-image	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--canvas-changed	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--c-bytes	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--composite-image	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--decode-image	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--gdk	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--image-background	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--image-type-p	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--max-image-p	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--pixbuf	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--release-canvas-surface	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
