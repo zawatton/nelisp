@@ -23775,6 +23775,7 @@ When ANY is non-nil, only a usable pathname is needed, not search order."
   ;; Use the same package owners in a plain start and in an editor image.
 ;; These functions are loaded on demand, after the bootstrap is complete.
 (autoload 'documentation "emacs-cc-census-other-w301")
+(autoload 'define-abbrev-table "abbrev")
 (autoload 'process-type "emacs-cc-process-2")
 (autoload 'sleep-for "emacs-cc-census-display-w302")
 ;; ERT's batch failure reporter pretty-prints and indents the condition.

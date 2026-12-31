@@ -759,7 +759,7 @@ already there.  Returns FEATURE."
                         (list "Cannot open load file" "No such file or directory" name))))
         (if (memq feature features)
             feature
-          (error "Required feature was not provided: %S" feature))))))
+          (error "Loading file %s failed to provide feature `%s'" (or path name) feature))))))
 
 ;; Doc segI (vendor-emacs-lisp), Phase 2: mirror of the same block in
 ;; scripts/nelisp-stdlib-prelude.el.  This is the load-time plumbing the
