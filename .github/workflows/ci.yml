@@ -15,7 +15,7 @@ name: CI
 #                 inside `smoke'; splitting them into their own job is
 #                 what keeps per-push wall clock inside the 25-minute
 #                 budget (they were ~6 min each, serial, per lane).
-#   - mutation:   gate-mutation, sharded 16 ways.
+#   - mutation:   gate-mutation, sharded 20 ways.
 #   - subsystems: the extras/smokes/perf AI-toolchain tiers.
 #   - verify:     downloads every job's `gate-reports-*' artifact and
 #                 checks the union against tools/ai/gates.expected.
@@ -2040,7 +2040,7 @@ jobs:
       NELISP_STANDALONE_JOBS: '4'
     strategy:
       matrix:
-        # 1 to 16: tools/ci-mutation-plan.sh.  The nightly sweep uses 16.
+        # 1 to 20: tools/ci-mutation-plan.sh.  The nightly sweep uses 20.
         shard: ${{ fromJSON(needs.mutation-plan.outputs.shards) }}
       fail-fast: false
     steps:

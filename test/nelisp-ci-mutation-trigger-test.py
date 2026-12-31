@@ -381,7 +381,7 @@ class SelectionStep(unittest.TestCase):
 
 
 class Plan(unittest.TestCase):
-    """tools/ci-mutation-plan.sh: enough shards, no more, 16 when unsure."""
+    """tools/ci-mutation-plan.sh: enough shards, no more, 20 when unsure."""
 
     def plan(self, event, rows=1, weight=60, before=None, damage=None):
         with tempfile.TemporaryDirectory(prefix="nelisp-plan-") as root:
@@ -428,13 +428,13 @@ class Plan(unittest.TestCase):
     def test_many_rows_take_more_shards(self):
         self.assertEqual(self.plan("push", rows=30, weight=60), 2)
         self.assertEqual(self.plan("push", rows=30, weight=100), 4)
-        self.assertEqual(self.plan("push", rows=30, weight=3000), 16)
+        self.assertEqual(self.plan("push", rows=30, weight=3000), 20)
 
     def test_the_night_an_unknown_base_and_a_failure_take_twelve(self):
-        self.assertEqual(self.plan("schedule"), 16)
-        self.assertEqual(self.plan("workflow_dispatch"), 16)
-        self.assertEqual(self.plan("push", before="0" * 40), 16)
-        self.assertEqual(self.plan("push", damage="gate-mutations.txt"), 16)
+        self.assertEqual(self.plan("schedule"), 20)
+        self.assertEqual(self.plan("workflow_dispatch"), 20)
+        self.assertEqual(self.plan("push", before="0" * 40), 20)
+        self.assertEqual(self.plan("push", damage="gate-mutations.txt"), 20)
 
     def test_the_workflow_uses_the_plan_everywhere(self):
         job = load()["jobs"]["mutation"]
