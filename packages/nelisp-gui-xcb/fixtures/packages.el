@@ -11,11 +11,28 @@
   "Copy a shared provider's definition, excluding runtime function objects."
   (let* ((function (symbol-function name))
          (macro (and (consp function) (eq (car function) 'macro)))
-         (definition (if macro (cdr function) function))
-         (closure (eq (car definition) 'closure)))
-    (unless (memq (car definition) '(lambda closure))
+         (provider (if macro (cdr function) function))
+         ;; An interpreted function is a list in older runtimes and an
+         ;; object with the slots (arguments body environment) in newer ones.
+         (definition (if (and (not (consp provider))
+                              (functionp provider) (not (subrp provider))
+                              (listp (aref provider 1)))
+                         (cons 'closure (cons (aref provider 2)
+                                              (cons (aref provider 0) (aref provider 1))))
+                       provider))
+         (closure (eq (car-safe definition) 'closure)))
+    (unless (memq (car-safe definition) '(lambda closure))
       (error "Library provider has no source definition: %S" name))
-    (when (and closure (not (member (cadr definition) '(nil (t)))))
+    ;; Bare symbols in the environment only mark variables which the
+    ;; defining file declared special; they matter if the body uses them.
+    (when (and closure
+               (let ((body (flatten-tree (cddr definition))) state)
+                 (dolist (entry (cadr definition) state)
+                   (when (or (consp entry)
+                             (and (not (memq entry '(nil t)))
+                                  (memq entry body)
+                                  (not (special-variable-p entry))))
+                     (setq state t)))))
       (error "Library provider captures lexical state: %S" name))
     (list name nil (get name 'compiler-macro)
           (cons (if macro 'defmacro 'defun)
