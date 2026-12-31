@@ -55,6 +55,7 @@ Unless RAW is non-nil, substitute command keys in the resulting string."
 (when (autoloadp (symbol-function 'documentation))
   (fmakunbound 'documentation))
 (unless (fboundp 'documentation)
+  (put 'documentation 'emacs-cc-census-other-w301 t)
   (defun documentation (function &optional raw)
     "Return FUNCTION's documentation string.
 Unless RAW is non-nil, substitute command keys in the resulting string."

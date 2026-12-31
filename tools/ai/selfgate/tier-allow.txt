@@ -402,3 +402,4 @@ nelisp-gui-pango--release-canvas-surface	New: GUI package function, loaded from 
 nelisp--cli-load	New: runs once per command-line file, at start; it reads the file and calls load.
 nelisp--file-truename-walk	New: runs in a plain start before the byte code of files.el is there; the image has GNU's own file-truename.
 emacs-process-coding--utf-8-tail	Moved: now nelisp-coding-utf8-tail in src/nelisp-coding.el, native there.
+emacs-cc-pipe-process-1--user-plist-p	Removed: nelisp-process-buffer-set-user-plist replaces it.

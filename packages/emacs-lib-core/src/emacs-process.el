@@ -477,7 +477,7 @@ ENCODE, if non-nil, turns each program argument into the bytes the child gets."
       (when (and (fboundp 'nelisp-process-buffer-p)
                  (nelisp-process-buffer-p stderr))
         (process-put process :stderr-channel stderr)
-        (process-put stderr :owner process)))
+        (nelisp-process-buffer-metadata-put stderr :owner process)))
     process))
 
 (defun emacs-process--native-adaptive-note-read (process byte-count)

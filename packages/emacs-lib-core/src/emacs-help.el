@@ -1167,6 +1167,12 @@ generic."
           doc))
     (function-documentation function)))
 
+;; The plain start has an autoload here, or the short definition which it
+;; loads.  Neither must keep this definition out of the editor.
+(when (or (autoloadp (symbol-function 'documentation))
+          (get 'documentation 'emacs-cc-census-other-w301))
+  (fmakunbound 'documentation)
+  (put 'documentation 'emacs-cc-census-other-w301 nil))
 (unless (fboundp 'documentation)
   (defun documentation (function &optional raw)
     "Return the documentation string of FUNCTION.
