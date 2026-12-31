@@ -1,0 +1,11 @@
+1 uninterned arg, varref => 21
+2 uninterned arg, list => (21 2)
+3 interned arg, user fn => (21 2)
+4 interned arg, user &rest fn => (21 (2))
+5 uninterned arg, user fn => (21 2)
+6 via byte-compile => (21 2)
+7 interpreted uninterned => (21 2)
+8 &rest uninterned => (3 4)
+9 uninterned optional omitted => nil
+10 uninterned marker spelling => 42
+11 compiled dynamic rest => (3 4)
