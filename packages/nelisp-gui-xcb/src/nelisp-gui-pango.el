@@ -1209,6 +1209,19 @@ The size is taken in whole pixels, as GNU Emacs opens a font."
 
 ;;; Canvas images.
 
+(defvar nelisp-gui-pango--row-paint-pixels)
+(declare-function emacs-cc-image-1-canvas-release-all "emacs-cc-image-1")
+(declare-function ptr-read-u32 "ext:nelisp-runtime" (pointer offset))
+(declare-function ptr-read-u8 "ext:nelisp-runtime" (&rest arguments))
+(declare-function emacs-cc-image-1-canvas-entry "emacs-cc-image-1")
+(declare-function emacs-cc-image-1-image-metrics "emacs-cc-image-1")
+;; emacs-cc-image-1.el owns these.
+(defvar emacs-cc-image-1-canvas-release-function)
+(defvar emacs-cc-image-1-canvas-changed-function)
+(defvar emacs-cc-image-1-decode-function)
+(defvar emacs-cc-image-1-type-function)
+(defvar emacs-cc-image-1-background-function)
+
 (defvar nelisp-gui-pango--text-ascent nil
   "The default font's ascent while a row is painted on its own baseline.")
 
@@ -1418,7 +1431,7 @@ keep transparent pixels."
     (nelisp-gui-pango--cairo-image "cairo_destroy" :void '(:pointer) cr)
     surface))
 
-(defun nelisp-gui-pango--decode-image (file type background composite max-size)
+(defun nelisp-gui-pango--decode-image (file _type background composite max-size)
   "Decode the image FILE of TYPE into a Cairo surface.
 Return (WIDTH HEIGHT SURFACE) or (error . REASON).  The size is read
 from the header and checked against MAX-SIZE before any pixel is
