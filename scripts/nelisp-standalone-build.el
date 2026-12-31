@@ -28457,6 +28457,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (setq rc 2))
                     (nl_root_release env mark) rc)))))))))
     (defun wf_native_call_words (env function slots first argc out)
+      (if (= (nl_native_float_leaf env function slots first argc out) 0) 0
       ;; Evaluator entry (minimal-native clause 2). The gateway still owns
       ;; aliases, exotic bytecode templates and the JIT or AOT routes.
       (let* ((depth (ptr-read-u64 env 96))
@@ -28496,7 +28497,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                 env roots argv args argc out)
                                  (extern-call wf_bytecode_word_call
                                               env roots argv argc depth out))))
-                       (seq (nl_root_release env mark) rc)))))))))))
+                       (seq (nl_root_release env mark) rc))))))))))))
     ;; Evaluator entry (minimal-native clause 2). All words are authenticated
     ;; indices. The caller's roots remain published while the gateway stages
     ;; private roots; no heap value is carried in an unrooted machine local.
@@ -28508,14 +28509,22 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; frame depth invalidate the cached quit/force word before this edge.
     ;; Persistent setters bump wf_dirty; native bank arithmetic does not.
     ;; The GC debt/growth test is always read independently, never cached.
+    (defun nl_native_poll_set_p (env state index scratch)
+      ;; 1 when the variable named by slot INDEX of STATE is bound and non-nil.
+      ;; `nl_gv_fast', the byte-code VM's reader of a plain variable, answers
+      ;; from the symbol cell without writing; an alias, a buffer-local or an
+      ;; unbound cell takes the full lookup.
+      (let* ((word (extern-call nl_gv_fast env (nl_vector_slot_word state index))))
+        (if (or (= word -1) (= word 2) (= word 0))
+            (if (and (= (bf_dynamic_lookup env (vector-ref-ptr state index) scratch) 0)
+                     (/= (sexp-tag scratch) 0)) 1 0)
+          (if (= (nl_val_tag word) 0) 0 1))))
     (defun nl_native_poll_flags_v2 (env state scratch)
       (if (/= (sexp-tag (nl_vector_slot_word state 4)) 0) 1
-        (if (and (= (bf_dynamic_lookup env (vector-ref-ptr state 3) scratch) 0)
-                 (/= (sexp-tag scratch) 0)) 1
-          (if (and (= (bf_dynamic_lookup env (vector-ref-ptr state 1) scratch) 0)
-                   (/= (sexp-tag scratch) 0))
-              (if (and (= (bf_dynamic_lookup env (vector-ref-ptr state 2) scratch) 0)
-                       (/= (sexp-tag scratch) 0)) 0 1) 0))))
+        (if (= (nl_native_poll_set_p env state 3 scratch) 1) 1
+          (if (= (nl_native_poll_set_p env state 1 scratch) 1)
+              (if (= (nl_native_poll_set_p env state 2 scratch) 1) 0 1)
+            0))))
     (defun nl_native_poll_due_v2 (env state scratch)
       ;; Vector/record SLOT_PTR helpers allocate views for immediate words.
       ;; These authenticated private cache slots must use their backing WORDS;
@@ -77517,28 +77526,110 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                     (if (= (bf_hash_table_p_raw table) 0) 0
                       (if (= (nl_ht_custom_function_w table (if (= id 101) 2 3)) (vw-nil))
                           0 1))))))))))
-    (defun nl_native_limple_leaf_float (class a b out)
-      ;; `*' (class 5) and `/' (class 6) with at least one float operand.  A
-      ;; float slot needs no heap object.  An integer zero divisor declines.
+    (defun nl_native_float_compare (op x y)
+      ;; 1 or 0 for the comparison with static id OP of the doubles with bits
+      ;; X and Y; false with a NaN.  Fewer than four tests of OP in one chain:
+      ;; the compiler would make a jump table of them, which the prelink
+      ;; closure proof refuses.
+      (if (or (= op ,(nelisp-standalone--sid "<"))
+              (= op ,(nelisp-standalone--sid "<=")))
+          (if (= op ,(nelisp-standalone--sid "<"))
+              (if (= (f64-lt (bits-to-f64 x) (bits-to-f64 y)) 1) 1 0)
+            (if (= (f64-le (bits-to-f64 x) (bits-to-f64 y)) 1) 1 0))
+        (if (= op ,(nelisp-standalone--sid ">"))
+            (if (= (f64-gt (bits-to-f64 x) (bits-to-f64 y)) 1) 1 0)
+          (if (= op ,(nelisp-standalone--sid ">="))
+              (if (= (f64-ge (bits-to-f64 x) (bits-to-f64 y)) 1) 1 0)
+            (if (= (f64-le (bits-to-f64 x) (bits-to-f64 y)) 1)
+                (if (= (f64-ge (bits-to-f64 x) (bits-to-f64 y)) 1) 1 0)
+              0)))))
+    (defun nl_native_limple_leaf_float (op a b out)
+      ;; The operation with static id OP on two slots, at least one a float.
+      ;; 0 done, 1 not handled and nothing written.  A float or boolean slot
+      ;; needs no heap object.  An integer zero divisor declines, and so does a
+      ;; comparison with a fixnum which a double cannot hold exactly.
       (let* ((ta (heap-sexp-tag-word a))
-             (tb (heap-sexp-tag-word b)))
+             (tb (heap-sexp-tag-word b))
+             (compare (if (or (= op ,(nelisp-standalone--sid "<"))
+                              (= op ,(nelisp-standalone--sid "<="))
+                              (= op ,(nelisp-standalone--sid ">"))
+                              (= op ,(nelisp-standalone--sid ">="))
+                              (= op ,(nelisp-standalone--sid "=")))
+                          1 0)))
         (if (or (and (/= ta 3) (/= tb 3))
                 (and (/= ta 2) (/= ta 3))
                 (and (/= tb 2) (/= tb 3))
-                (and (= class 6) (= tb 2) (= (heap-read-u64 b 8) 0)))
+                (and (= op ,(nelisp-standalone--sid "/"))
+                     (= tb 2) (= (heap-read-u64 b 8) 0))
+                (and (= compare 1) (= ta 2)
+                     (or (> (heap-read-u64 a 8) 9007199254740992)
+                         (< (heap-read-u64 a 8) -9007199254740992)))
+                (and (= compare 1) (= tb 2)
+                     (or (> (heap-read-u64 b 8) 9007199254740992)
+                         (< (heap-read-u64 b 8) -9007199254740992))))
             1
           (let* ((x (if (= ta 3) (heap-read-u64 a 8)
                       (f64-bits (i64-to-f64 (heap-read-u64 a 8)))))
                  (y (if (= tb 3) (heap-read-u64 b 8)
-                      (f64-bits (i64-to-f64 (heap-read-u64 b 8)))))
-                 (z (if (= class 5)
-                        (f64-bits (f64-mul (bits-to-f64 x) (bits-to-f64 y)))
-                      (f64-bits (f64-div (bits-to-f64 x) (bits-to-f64 y))))))
-            (seq (ptr-write-u64 out 0 3)
-                 (ptr-write-u64 out 8 z)
-                 (ptr-write-u64 out 16 0)
-                 (ptr-write-u64 out 24 0)
-                 0)))))
+                      (f64-bits (i64-to-f64 (heap-read-u64 b 8))))))
+            (seq
+             (if (= compare 1)
+                 (seq (ptr-write-u64 out 0 (nl_native_float_compare op x y))
+                      (ptr-write-u64 out 8 0))
+               (seq (ptr-write-u64
+                     out 8
+                     (if (= op ,(nelisp-standalone--sid "+"))
+                         (f64-bits (f64-add (bits-to-f64 x) (bits-to-f64 y)))
+                       (if (= op ,(nelisp-standalone--sid "-"))
+                           (f64-bits (f64-sub (bits-to-f64 x) (bits-to-f64 y)))
+                         (if (= op ,(nelisp-standalone--sid "*"))
+                             (f64-bits (f64-mul (bits-to-f64 x) (bits-to-f64 y)))
+                           (f64-bits (f64-div (bits-to-f64 x) (bits-to-f64 y)))))))
+                    (ptr-write-u64 out 0 3)))
+             (ptr-write-u64 out 16 0)
+             (ptr-write-u64 out 24 0)
+             0)))))
+    (defun nl_native_builtin_sid (env function)
+      ;; The static id of the builtin which the symbol in slot FUNCTION calls
+      ;; now, 0 when its function cell holds anything else.
+      (let* ((operator (nl_symview_object function))
+             (target (if (= operator 0) 0
+                       (nelisp_env_lookup_function_raw_w env (+ env 64) operator 0))))
+        (if (< target 4096) 0
+          (let* ((cell (if (vw-is vectorlike target)
+                           (if (= (logand (ptr-read-u64 (vw-addr vectorlike target) 0) 63) 20)
+                               (ptr-read-u64 target (vw-off vectorlike 8))
+                             0)
+                         target)))
+            (if (< cell 4096) 0
+              (if (/= (nl_val_tag cell) 7) 0
+                (if (/= (nl_sym_sid (nl_cons_car_word cell))
+                        ,(nelisp-standalone--sid "builtin"))
+                    0
+                  (let* ((tail (nl_cons_cdr_word cell)))
+                    (if (/= (nl_val_tag tail) 7) 0
+                      (nl_sym_sid (nl_cons_car_word tail)))))))))))
+    (defun nl_native_float_leaf (env function slots first argc out)
+      ;; The generic call of `+ - < <= > >= =' on two bank slots with a float:
+      ;; 0 done, 1 not handled and nothing written.
+      (if (/= argc 2) 1
+        (let* ((x (+ slots (* first 32)))
+               (y (+ x 32)))
+          (if (and (/= (heap-sexp-tag-word x) 3) (/= (heap-sexp-tag-word y) 3)) 1
+            (if (or (/= (logand (ptr-read-u64 env 112) 2097156) 0)
+                    (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                    (/= (ptr-read-u8 function 0) 4))
+                1
+              (let* ((op (nl_native_builtin_sid env function)))
+                (if (or (= op ,(nelisp-standalone--sid "+"))
+                        (= op ,(nelisp-standalone--sid "-"))
+                        (= op ,(nelisp-standalone--sid "<"))
+                        (= op ,(nelisp-standalone--sid "<="))
+                        (= op ,(nelisp-standalone--sid ">"))
+                        (= op ,(nelisp-standalone--sid ">="))
+                        (= op ,(nelisp-standalone--sid "=")))
+                    (nl_native_limple_leaf_float op x y out)
+                  1)))))))
     (defun nl_native_limple_leaf (bank class indexes argc result)
       ;; Answer a classed call (aref 3, aset 4, `*' 5, `/' 6) on the bank
       ;; slots: 0 done, 1 not handled and nothing written.  No allocation, no
@@ -77547,7 +77638,9 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
              (b (+ bank (* (logand (shr indexes 8) 255) 32)))
              (out (+ bank (* result 32))))
         (if (>= class 5)
-            (if (= argc 2) (nl_native_limple_leaf_float class a b out) 1)
+            (if (= argc 2) (nl_native_limple_leaf_float
+                 (if (= class 5) ,(nelisp-standalone--sid "*") ,(nelisp-standalone--sid "/"))
+                 a b out) 1)
           (if (or (/= argc (if (= class 3) 2 3))
                   (/= (heap-sexp-tag-word a) 8)
                   (/= (heap-sexp-tag-word b) 2))
