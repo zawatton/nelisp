@@ -251,7 +251,6 @@ bytecode. Closure validation retains its existing source-owner boundary."
                            "packages/emacs-lib-core/src/emacs-cc-command-modes-1.el"
                            "packages/emacs-lib-core/src/emacs-char-table.el"
                            "packages/emacs-lib-core/src/emacs-minibuffer-builtins.el"
-                           "packages/emacs-lib-core/src/emacs-completion-quote.el"
                            "packages/emacs-lib-core/src/emacs-stub.el"
                            "packages/emacs-lib-core/src/files-standalone-buffer.el")))))
       (when (and (not (string-match-p "native-data\\|native-corpus" file))
@@ -484,7 +483,7 @@ macros. A source defun found elsewhere therefore cannot make them eligible."
   '(forward-sexp-default-function
     ;; The dump prepares these providers' callback sites as marker lambdas.
     ;; Harvest their exact source just like the other prepared GNU providers.
-    minibuffer--double-dollars emacs-completion-quote--double-dollars
+    minibuffer--double-dollars
     completion--file-name-table
     macroexpand--all-toplevel cl--loop-handle-accum rx--generate-alt
     byte-compile-fdefinition byte-optimize-let-form

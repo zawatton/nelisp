@@ -1139,7 +1139,6 @@ match-string|packages/emacs-lib-core/src/emacs-search-builtins.el|probed against
 menu-bar-bookmark-map|scripts/nemacs-runtime-image-preload.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
 merge-ordered-lists|lisp/nelisp-cl-macros.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (6 call(s)); was: (merge-ordered-lists '((1 2) (2 1))): GNU (1 2); ours (1 2 1)
 message|lisp/nelisp-stdlib-misc.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
-minibuffer--double-dollars|packages/emacs-lib-core/src/emacs-completion-quote.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
 minusp|packages/emacs-lib-core/src/emacs-numeric.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
 name|lisp/nelisp-cl-macros.el|not in force in the editor: not a function: parameter of a generating form in nelisp-cl-macros
 native--compile-async|packages/emacs-lib-core/src/comp-run.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
