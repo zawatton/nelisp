@@ -3514,13 +3514,14 @@ S7.6 pin-end fixture."
             (nelisp-eln-registration--release-load-tables (list target))))))))
 
 (defconst nelisp-eln-registration--limple-globals-classes
-  '((* . 1) (/ . 1) (% . 1) (< . 1) (<= . 1) (= . 1) (> . 1) (>= . 1) (/= . 1)
+  '((* . 5) (/ . 6) (% . 1) (< . 1) (<= . 1) (= . 1) (> . 1) (>= . 1) (/= . 1)
     (min . 1) (max . 1) (float . 1) (truncate . 1)
     (mod . 2) (aref . 3) (aset . 4))
   "Builtins whose argv entry may run from native code in globals mode.
 None binds or assigns a Lisp variable.  Class 2 (mod) and 3 or 4 (aref,
 aset) have operands which run Lisp; `nl_native_limple_callout_p' declines
-those calls.")
+those calls.  Classes 3 to 6 (aref, aset, *, /) are first offered to
+`nl_native_limple_leaf', which answers the common case on the bank slots.")
 
 (defun nelisp-eln-registration--limple-function-cells (names table width predicate &optional argv-base)
   "Install live function cell guards for NAMES in TABLE and return their roots."

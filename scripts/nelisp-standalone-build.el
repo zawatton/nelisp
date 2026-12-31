@@ -77499,7 +77499,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
               (if (= (nl_val_tag a) 2)
                   (if (= (nl_val_tag b) 2) (if (= (nl_word_payload b) 0) 1 0) 1)
                 1))
-          (if (>= flag 3)
+          (if (if (= flag 3) 1 (= flag 4))
               (let* ((a (ptr-read-u64 argv 0))
                      (tag (nl_val_tag a)))
                 (if (= tag 9) (if (= flag 4) 1 0)
@@ -77507,6 +77507,8 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                     (let* ((p (wf_word_view a)))
                       (if (= (bf_nemacs_char_table_vector_p p) 1) 1
                         (bf_nemacs_char_table_owned_vector_p p))))))
+            ;; Classes 5 and 6 (`*', `/') run no Lisp; they reach the id tests
+            ;; below, none of which matches them.
             (let* ((id (nl_directcall_id fn fn argc)))
               (if (if (= id 100) 1 (= id 142))
                   (if (> argc 2) 1 0)
@@ -77515,12 +77517,78 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                     (if (= (bf_hash_table_p_raw table) 0) 0
                       (if (= (nl_ht_custom_function_w table (if (= id 101) 2 3)) (vw-nil))
                           0 1))))))))))
+    (defun nl_native_limple_leaf_float (class a b out)
+      ;; `*' (class 5) and `/' (class 6) with at least one float operand.  A
+      ;; float slot needs no heap object.  An integer zero divisor declines.
+      (let* ((ta (heap-sexp-tag-word a))
+             (tb (heap-sexp-tag-word b)))
+        (if (or (and (/= ta 3) (/= tb 3))
+                (and (/= ta 2) (/= ta 3))
+                (and (/= tb 2) (/= tb 3))
+                (and (= class 6) (= tb 2) (= (heap-read-u64 b 8) 0)))
+            1
+          (let* ((x (if (= ta 3) (heap-read-u64 a 8)
+                      (f64-bits (i64-to-f64 (heap-read-u64 a 8)))))
+                 (y (if (= tb 3) (heap-read-u64 b 8)
+                      (f64-bits (i64-to-f64 (heap-read-u64 b 8)))))
+                 (z (if (= class 5)
+                        (f64-bits (f64-mul (bits-to-f64 x) (bits-to-f64 y)))
+                      (f64-bits (f64-div (bits-to-f64 x) (bits-to-f64 y))))))
+            (seq (ptr-write-u64 out 0 3)
+                 (ptr-write-u64 out 8 z)
+                 (ptr-write-u64 out 16 0)
+                 (ptr-write-u64 out 24 0)
+                 0)))))
+    (defun nl_native_limple_leaf (bank class indexes argc result)
+      ;; Answer a classed call (aref 3, aset 4, `*' 5, `/' 6) on the bank
+      ;; slots: 0 done, 1 not handled and nothing written.  No allocation, no
+      ;; signal, no frame, no Lisp.
+      (let* ((a (+ bank (* (logand indexes 255) 32)))
+             (b (+ bank (* (logand (shr indexes 8) 255) 32)))
+             (out (+ bank (* result 32))))
+        (if (>= class 5)
+            (if (= argc 2) (nl_native_limple_leaf_float class a b out) 1)
+          (if (or (/= argc (if (= class 3) 2 3))
+                  (/= (heap-sexp-tag-word a) 8)
+                  (/= (heap-sexp-tag-word b) 2))
+              1
+            (let* ((idx (heap-read-u64 b 8)))
+              (if (or (< idx 0)
+                      (>= idx (vector-len a))
+                      (= (bf_nemacs_char_table_vector_p a) 1)
+                      (= (bf_nemacs_char_table_owned_vector_p a) 1))
+                  1
+                (if (= class 3)
+                    (seq (wf_word_store_out out (nl_vector_slot_word a idx)) 0)
+                  ;; Only values whose WORD needs no allocation.
+                  (let* ((c (+ bank (* (logand (shr indexes 16) 255) 32)))
+                         (tag (heap-sexp-tag-word c))
+                         (word
+                          (if (= tag 0) (vw-nil)
+                            (if (= tag 1) (vw-t)
+                              (if (= tag 2)
+                                  (let* ((v (heap-read-u64 c 8)))
+                                    (if (or (< v (vw-fixnum-min)) (> v (vw-fixnum-max))) 0
+                                      (vw-fixnum v)))
+                                (if (and (= tag 7) (/= (heap-read-u64 c 16) 13108))
+                                    (vw-ref cons (heap-read-u64 c 8))
+                                  0))))))
+                    (if (= word 0) 1
+                      (seq (wf_dirty_fx_vector a)
+                           (vector-slot-set a idx word)
+                           (wf_copy32 out c)
+                           0))))))))))
     (defun nl_native_limple_subr_v2 (env bank target indexes argc result)
   ;; Byte 7 of the entry word is the class the loader gave the target (see
   ;; `nelisp-eln-registration--limple-globals-classes'); the rest is the address.
   (let* ((raw (ptr-read-u64 target 16))
          (flag (shr raw 56))
          (entry (logand raw 72057594037927935)))
+    (if (and (>= flag 3)
+             (= (logand (ptr-read-u64 env 112) 2097152) 0)
+             (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+             (= (nl_native_limple_leaf bank flag indexes argc result) 0))
+        0
     (if (= entry 0)
         (if (/= (shr indexes 56) 0)
             (nl_native_limple_set_v2 env bank target indexes argc result)
@@ -77579,7 +77647,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                                     (nl_native_limple_take_exit_v2 (+ bank (* result 32)) result)
                                   (seq (ptr-write-u64 roots 0 word)
                                        (wf_word_store_out (+ bank (* result 32)) word) 0))))))))
-                   (seq (nl_root_release env mark) status)))))))))))
+                   (seq (nl_root_release env mark) status))))))))))))
 
 ;; The LIMPLE loader owns TARGET, which pairs an authenticated code entry
 ;; with its registered subr. Generated callers check the live function WORD
