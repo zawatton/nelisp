@@ -404,3 +404,4 @@ nelisp--file-truename-walk	New: runs in a plain start before the byte code of fi
 emacs-process-coding--utf-8-tail	Moved: now nelisp-coding-utf8-tail in src/nelisp-coding.el, native there.
 emacs-cc-pipe-process-1--user-plist-p	Removed: nelisp-process-buffer-set-user-plist replaces it.
 nelisp-process-adapter--insert-output	Its caller is native now. The function only tests for the FFI and calls nelisp-process-buffer-insert; one insertion costs 302,500 instructions against 322,200 in r198.
+nelisp--env-display-fallback	New: runs only when a program is started while process-environment has no DISPLAY entry; one frame-parameter call.
