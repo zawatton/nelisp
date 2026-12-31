@@ -314,19 +314,46 @@ OBJECT can be a string or an external documentation reference."
 ;; which is the honest half of what Emacs does (recorded in
 ;; tools/partial-accepted.txt).
 (unless (fboundp 'file-truename)
-  (defun file-truename (path &optional counter prev-dirs)
-    ;; Two predicates, by what the argument is: a SYMBOL (nil included) gets
-    ;; `arrayp', anything else `stringp'.  Measured across nil / 1 / a
-    ;; symbol / a vector / a float -- guessing one name gets three of the
-    ;; five wrong.
+  (defun nelisp--file-truename-walk (path counter &optional cache)
+    "Resolve absolute PATH component by component, consuming COUNTER for links."
+    (let ((true "")
+          (drive (and (eq system-type 'windows-nt)
+                      (> (length path) 1) (= (aref path 1) ?:))))
+      (when drive
+        (setq true (substring path 0 2) path (substring path 2)))
+      (dolist (comp (split-string path "/" t))
+        (cond
+         ((equal comp "."))
+         ((equal comp "..")
+          (unless (or (equal true "") (and drive (= (length true) 2)))
+            (setq true (directory-file-name (file-name-directory true)))
+            (when (equal true "/") (setq true ""))))
+         (t
+          (let* ((cand (concat true "/" comp))
+                 (cached (and cache (gethash cand cache))))
+            (setq true
+                  (or cached
+                      (let ((link (nelisp--syscall-readlink cand)))
+                        (if link
+                            (progn
+                              (setcar counter (1- (car counter)))
+                              (when (<= (car counter) 0)
+                                (error "Apparent cycle of symbolic links for %s" cand))
+                              (nelisp--file-truename-walk
+                               (if (file-name-absolute-p link) link
+                                 (concat true "/" link))
+                               counter cache))
+                          cand))))
+            (when (equal true "/") (setq true ""))
+            (when cache (puthash cand true cache))))))
+      (if (or (equal true "") (and drive (= (length true) 2)))
+          (concat true "/")
+        true)))
+
+(defun file-truename (path &optional counter prev-dirs)
     (unless (stringp path)
       (signal 'wrong-type-argument
               (list (if (symbolp path) 'arrayp 'stringp) path)))
-    ;; COUNTER is a symlink-depth list in Emacs, and it names `listp'.
-    ;; COUNTER is a CONS whose car counts the links left to chase -- Emacs
-    ;; defaults it to (list 100).  So a non-cons names `listp', a cons with a
-    ;; non-number car names `number-or-marker-p' about the CAR, and a car at
-    ;; or below zero is the cycle report.
     (when counter
       (unless (consp counter)
         (signal 'wrong-type-argument (list 'listp counter)))
@@ -334,15 +361,34 @@ OBJECT can be a string or an external documentation reference."
         (signal 'wrong-type-argument
                 (list 'number-or-marker-p (car counter))))
       (when (<= (car counter) 0)
-        (signal 'error (list (format "Apparent cycle of symbolic links for %s"
-                                     path)))))
-    ;; PREV-DIRS is a list of (DIR . TRUENAME) pairs, and the walk asks each
-    ;; entry for its car -- so a non-list entry names itself, not the list.
+        (signal 'error (list (format "Apparent cycle of symbolic links for %s" path)))))
     (unless (listp prev-dirs)
       (signal 'wrong-type-argument (list 'listp prev-dirs)))
     (dolist (e prev-dirs)
       (unless (listp e) (signal 'wrong-type-argument (list 'listp e))))
-    (expand-file-name path)))
+    ;; The Windows readlink shim returns ENOSYS. Retain its path expander.
+    (if (or (eq system-type 'windows-nt)
+            (not (fboundp 'nelisp--syscall-readlink))
+            (not (fboundp 'file-name-absolute-p)))
+        (expand-file-name path)
+      (let* ((absolute
+              (cond
+               ((and (> (length path) 0) (= (aref path 0) ?~))
+                (let ((slash (string-match "/" path)))
+                  (if slash
+                      (concat (directory-file-name (expand-file-name (substring path 0 slash)))
+                              (substring path slash))
+                    (expand-file-name path))))
+               ((file-name-absolute-p path) path)
+               (t (concat (file-name-as-directory default-directory) path))))
+             (true (nelisp--file-truename-walk
+                    absolute (or counter (list 100))
+                    (and (boundp 'files--truename-prefix-cache)
+                         (symbol-value 'files--truename-prefix-cache)))))
+        (if (and (> (length absolute) 0)
+                 (= (aref absolute (1- (length absolute))) ?/))
+            (file-name-as-directory true)
+          true)))))
 (unless (fboundp 'buffer-file-name)
   (defun buffer-file-name (&optional buffer)
     (when buffer (signal 'wrong-type-argument (list 'bufferp buffer)))
@@ -27922,7 +27968,8 @@ It lets a program keep its place while its Lisp tree is somewhere else."
 
 (defun nelisp--locate-tree-root ()
   "Return the root of the Lisp tree this reader should use."
-  (if (file-directory-p (concat nelisp--build-tree-root "lisp"))
+  (if (and (not (eq system-type 'windows-nt))
+           (file-directory-p (concat nelisp--build-tree-root "lisp")))
       nelisp--build-tree-root
     (let* ((exe (and (not (eq system-type 'windows-nt))
                      (file-symlink-p "/proc/self/exe")))
@@ -28492,7 +28539,10 @@ processors not available."
     (eq (nelisp--syscall-stat filename) 'directory)))
 (unless (fboundp 'file-regular-p)
   (defun file-regular-p (filename)
-    (eq (nelisp--syscall-stat filename) 'file)))
+    (let ((mode (nelisp--syscall-stat-field (expand-file-name filename) 24)))
+      (if (= mode -38)
+          (eq (nelisp--syscall-stat filename) 'file)
+        (and (>= mode 0) (= (logand mode #o170000) #o100000))))))
 ;; feat/standalone-agent-loadpath: `void-function' on 1 of the ~80
 ;; nelisp-agent host-only test files' load closures
 ;; (../nelisp-agent/lisp/nl-agent-improvement-config.el, called at its own

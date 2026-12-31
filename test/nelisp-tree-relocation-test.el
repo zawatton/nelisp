@@ -99,16 +99,29 @@
         (nelisp--relocate-tree))
       (should (equal load-path (list (concat package "lisp")))))))
 
-(ert-deftest nelisp-tree-relocation-keeps-an-existing-build-tree ()
+(ert-deftest nelisp-tree-relocation-windows-prefers-package-to-build-tree ()
   (nelisp-tree-relocation-test--with-trees
     (make-directory (concat build "lisp") t)
-    (setq load-path (list (concat build "lisp"))
-          nelisp--build-tree-root build
-          nelisp--tree-root build)
-    (let ((before load-path))
+    (dolist (home (list nil package))
+      (setenv "NELISP_HOME" home)
+      (setq load-path (list (concat build "lisp"))
+            nelisp--build-tree-root build
+            nelisp--tree-root build)
       (nelisp--relocate-tree)
-      (should (eq load-path before))
-      (should (equal load-path (list (concat build "lisp")))))))
+      (should (equal nelisp--tree-root package))
+      (should (equal load-path (list (concat package "lisp")))))))
+
+(ert-deftest nelisp-tree-relocation-linux-keeps-an-existing-build-tree ()
+  (nelisp-tree-relocation-test--with-trees
+    (let ((system-type 'gnu/linux))
+      (make-directory (concat build "lisp") t)
+      (setq load-path (list (concat build "lisp"))
+            nelisp--build-tree-root build
+            nelisp--tree-root build)
+      (let ((before load-path))
+        (nelisp--relocate-tree)
+        (should (eq load-path before))
+        (should (equal load-path (list (concat build "lisp"))))))))
 
 (ert-deftest nelisp-tree-relocation-follows-a-moved-image ()
   (nelisp-tree-relocation-test--with-trees

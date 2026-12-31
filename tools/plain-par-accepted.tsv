@@ -1,0 +1,29 @@
+# row<TAB>reason
+# Observed GNU-equivalent in the r198 editor image, divergent in its plain
+# binary. These rows specifically depend on the editor's frame/window model
+# or mode-line implementation, which the plain reader does not initialize.
+par-batch-frame-size	Terminal frame and selected-window geometry require the editor frame model.
+par-bufloc-window-live	Window liveness and buffer replacement require editor windows.
+par-cxcmd1-save-window-current-buffer	Restoring a window excursion requires the editor's window state.
+par-cxcmd1-scratch-startup	The editor startup selects lisp-interaction-mode for the scratch buffer.
+par-cxman4-format-mode-line	Mode-line formatting belongs to the editor display implementation.
+par-disp1-window-print	Print representations require actual editor window objects.
+par-face-frame-check	Frame-specific face attributes require editor frame identity.
+par-face-frame-enumeration	Face broadcasting depends on the editor's frame registry.
+par-face-runtime-frame-identity	Frame-local face identity requires editor frame objects.
+par-frame-argument	Frame primitive argument validation requires installed editor frame primitives.
+par-frame-char-size-batch	Terminal character and pixel geometry require an initialized editor frame.
+par-frame-initial-terminal	The plain reader does not create an editor terminal frame.
+par-frame-private-parameters	Frame-local parameters require the editor frame implementation.
+par-mode-line-percent	Percent expansion requires the editor mode-line implementation.
+par-preload-window-kill	Killing a displayed buffer requires the editor window registry.
+par-preload-window-split	Window splitting requires the editor window tree.
+par-reselect-window-point	Selected-window point preservation requires editor windows.
+par-window-argument	Window primitive argument validation requires installed editor window primitives.
+par-window-config-buffer	Window configurations require the editor window tree.
+par-window-config-dead	Window configuration liveness requires editor window objects.
+par-window-discard-history	Window history belongs to the editor window implementation.
+par-window-geometry-scroll-both	Scroll geometry requires initialized editor frame and window dimensions.
+par-window-geometry-scroll-margins	Margin geometry requires initialized editor frame and window dimensions.
+par-window-geometry-scroll-neither	Scroll geometry requires initialized editor frame and window dimensions.
+par-window-geometry-scroll-tab-line	Tab-line geometry requires initialized editor frame and window dimensions.
