@@ -55952,8 +55952,10 @@ those async names unsupported."
              (let* ((cmdline (nl_win_cmdline_valloc
                               (nl_win_utf8_wcs_dup
                                (nl_win_build_cmdline program_sx arglst))))
-                    (cwd (if (= (nl_bi_process_string_sx_p cwd_sx) 1)
-                             (nl_win_utf8_wcs_dup (nl_bi_make_cpath cwd_sx)) 0))
+                    ;; 0 without a redirection vector: a direct call.
+                    (cwd (if (= cwd_sx 0) 0
+                           (if (= (nl_bi_process_string_sx_p cwd_sx) 1)
+                               (nl_win_utf8_wcs_dup (nl_bi_make_cpath cwd_sx)) 0)))
                     (si (nl_win_valloc 104))
                     (pi (nl_win_valloc 24))
                     (created 0))
