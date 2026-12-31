@@ -419,7 +419,8 @@
 # 2026-12-30 (lib3): 9127 -> 9167, object handles in the runtime library (+9) and its resource wrappers (+31).
 # r200: +30, the compact class tests of the trial value layout and the split eq helpers, all inside the runtime units that already read object headers.
 # r200: +4, the native loader looks at the first four bytes of a file for ";ELC".
-unsafe-call 9218
+# r202: +2, the symbol `many' of a &rest function's arity data and its test for the flag.
+unsafe-call 9220
 # 8719 -> 8970: merge of cloud/wasm3-s (wasm1-3).  lisp/nelisp-wasm-lisp.el
 # and lisp/nelisp-wasm-lisp-gc.el are code generators (Doc 192 sec 8): the
 # calls are the text of the runtime they compile into a wasm module and reach
@@ -742,7 +743,8 @@ pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 104
 # 2026-12-26 r189: 7219 + 3, the fill2-s merge.
 # 2026-12-26 integration: 7222 -> 7316, the bytecode2 loop operations described below.
 # 2026-12-26 integration: 7316 -> 7329, arm64img.
-pinned-kernel-call scripts/nelisp-standalone-build.el 7329
+# r202: the symbol `many' written for the arity data of a &rest function.
+pinned-kernel-call scripts/nelisp-standalone-build.el 7330
 # 2026-12-26 (merge of r188d into cloud/native1-s): 7218, both changes.
 # 2026-12-26 (net3 merge of native1): 7210 + 8 = 7218.
 # 2026-12-26 (langs2): 7210 -> 7211, the command line reads the first byte of a trailing argument to tell a
