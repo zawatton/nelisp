@@ -177,7 +177,7 @@
     ;; No extern-call in this defun ✓.
     (defun nelisp_env_bind_local
         (mirror-ptr frames-ptr name-ptr val-ptr scratch-ptr _pad)
-      (if (= (sar (nelisp_frame_slot_raw_word frames-ptr 1) 2) 0)
+      (if (= (vw-fixnum-sar (nelisp_frame_slot_raw_word frames-ptr 1)) 0)
           (nelisp_env_bl_mirror mirror-ptr name-ptr scratch-ptr 0)
         (nelisp_env_bl_frame frames-ptr name-ptr val-ptr scratch-ptr))))
   "AOT source for Wave b `Env::bind_local' body.

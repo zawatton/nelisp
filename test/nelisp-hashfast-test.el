@@ -1,6 +1,7 @@
 ;;; nelisp-hashfast-test.el --- Hash/walker production IR checks -*- lexical-binding: t; -*-
 (require 'ert)
 (require 'cl-lib)
+(require 'nelisp-test-word-ops)
 
 (defconst hf--root (file-name-directory (directory-file-name
                                        (file-name-directory load-file-name))))

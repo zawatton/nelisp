@@ -3,6 +3,7 @@
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-hashfast-test)
+(require 'nelisp-test-word-ops)
 
 (defun nelisp-gcmark-assoc--run (key first second &optional empty)
   "Run the production assoc walk over two encoded pairs and host values."

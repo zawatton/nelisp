@@ -2,6 +2,7 @@
 (require 'nelisp-hashfast-test)
 (require 'nelisp-cc-reader-parser)
 (require 'nelisp-cc-nlrecord-alloc)
+(require 'nelisp-test-word-ops)
 
 (ert-deftest npc-uninitialized-record-owns-type-and-accounts-exact-bytes ()
   (eval (hf--host

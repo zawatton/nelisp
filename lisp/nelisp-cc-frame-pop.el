@@ -127,16 +127,16 @@
       ;; record shape meets the precondition.
       ;; Shallow binding: put back the values the frame's dynamic
       ;; bindings saved (FRAMES-PTR is env+32).
-      (if (< 0 (sar (nelisp_frame_pop_depth_word frames-ptr) 2))
+      (if (< 0 (vw-fixnum-sar (nelisp_frame_pop_depth_word frames-ptr)))
           (nelisp_frame_pop_inner_sb
            frames-ptr scratch-slot (nl_sb_restore_top frames-ptr) 0)
         0))
     (defun nelisp_frame_pop_inner_sb (frames-ptr scratch-slot _restored _pad)
-      (if (< 0 (sar (nelisp_frame_pop_depth_word frames-ptr) 2))
+      (if (< 0 (vw-fixnum-sar (nelisp_frame_pop_depth_word frames-ptr)))
           (nelisp_frame_pop_inner
            frames-ptr
            scratch-slot
-           (- (sar (nelisp_frame_pop_depth_word frames-ptr) 2) 1)
+           (- (vw-fixnum-sar (nelisp_frame_pop_depth_word frames-ptr)) 1)
            0) ; _pad — Doc 124.F-blocker even-arity fix
         0)))
   "AOT source for Doc 111 §111.E #22 / Doc 115 §115.2

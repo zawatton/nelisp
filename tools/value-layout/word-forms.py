@@ -12,6 +12,7 @@ forms of lisp/nelisp-value-layout.el (`nelisp-value-layout-lower'):
   (vw-fixnum N) (vw-fixnum-shl N)     WORD of a range-checked integer (by * or shl)
   (vw-tag CLASS) (vw-bits W)          CLASS's low bits; a reference WORD's low bits
   (vw-slot) (vw-nil) (vw-t)           slot size in bytes, nil and t
+  (vw-both-immediate A B)             both operands are immediate WORDs
 
   word-forms.py list [FILE...]     direct uses left: file:line, family, defun, form
   word-forms.py counts [FILE...]   the same, counted per file and family
@@ -72,10 +73,39 @@ ADDRESS = {0: ("nl_alloc_", "bf_identity_hash", "nl_bvx_", "nl_dump_include")}
 SKIP = {"lisp/nelisp-value-layout.el", "lisp/nelisp-fxir-native-data.el"}
 
 
+# Encoded increments of buffer position/length and modification
+# counters. These locals and record fields are WORDs or WORD deltas.
+BUFFER_DELTAS = {
+    "nl_gb_modiff": {"inc"},
+    "nl_gb_replace_plain": {"length"},
+    "nl_si_mark": {"from"},
+    "nl_si_hooked_after": {"at"},
+    "nl_rx_propertize": {"asked"},
+    "nl_rxbuf_point": {"(ptr-read-u64 record 112)"},
+    "nl_buf_forward_char": {"(ptr-read-u64 r 120)"},
+}
+
 EMITTER = re.compile(
     r"-(?:mov-imm(?:32|64)) buf ('?\w+) 7\)\s*\(nelisp-asm-\w+-and-reg-reg buf \1[^()]*\)[^\n]*\s*"
     r"(?:;[^\n]*\s*)*(\(nelisp-asm-\w+-cmp-imm(?:32)? buf \1 [1-7]\))")
 LISP = re.compile(r"\(=\s+\(logand\s+[\w-]+\s+7\)\s+[246]\)")
+# The VM prototype emits machine instructions directly. These raw shifts
+# and low-bit masks are the encoded fixnum ABI in that emitter.
+VM_FIXNUM_EMITTER = re.compile(
+    r"\(vmp-(?:sari|shli|shri) [^\s()]+ 2\)"
+    r"|\(vmp-(?:andi32|testi8|test32i) [^\s()]+ 3\)"
+    r"|\(vmp-andi [^\s()]+ -4\)|\(vmp--op t #x83 6 0 -4\)"
+    r"|\(vmp-shri vmp-rdx 10\)|\(vmp-shri 0 9\)")
+
+
+# These names and slots carry tagged sentinel fixnums in the regexp
+# context, even when the native regexp status ABI uses raw negative ints.
+RX_CONTEXT_SENTINEL = re.compile(
+    r"\(rx_syntax_context -3\)|\(= rx_syntax_context -3\)"
+    r"|\(ptr-write-u64 \(\+ to ,\(\* 8 (?:460|nelisp-rx-context-syntax-state-slot)\)\) 0 -3\)"
+    r"|,\(\* 8 \(1- nelisp-rx-capture-length\)\) (?:-3|5)\)"
+    r"|,\(\* 8 nelisp-rx-capture-length\)\) 5\)"
+    r"|\(\* syntax-context-slot 8\) -3\)")
 
 
 def plain(text, family, pattern):
@@ -226,6 +256,7 @@ def scan(text):
         yield row
     yield from word_literals(text)
     yield from status_candidates(text)
+    yield from plain(text, "rx-context-fixnum", RX_CONTEXT_SENTINEL)
 
 
 # These functions' arguments/results are WORDs by their native ABI.  An
@@ -256,21 +287,21 @@ def word_literals(text):
     forms = parse(text)
     # The dispatch table explicitly declares its result ABI.  Follow only
     # return positions; an argument or condition can still be a raw integer.
-    def result_words(node):
+    def result_words(node, values=(3, 7)):
         if isinstance(node, tuple):
-            if num(node) in (3, 7):
+            if num(node) in values:
                 yield node
         elif node:
             head = atom(node[0])
             if head == "if" and len(node) == 4:
                 for branch in node[2:]:
-                    yield from result_words(branch)
+                    yield from result_words(branch, values)
             elif head == "cond":
                 for clause in node[1:]:
                     if isinstance(clause, Form) and len(clause) > 1:
-                        yield from result_words(clause[-1])
+                        yield from result_words(clause[-1], values)
             elif head in ("let", "let*", "seq", "progn") and len(node) > 1:
-                yield from result_words(node[-1])
+                yield from result_words(node[-1], values)
 
     for form in forms:
         body = None
@@ -388,12 +419,25 @@ def word_literals(text):
         name = atom(definition[1])
         if name in MARKS:
             continue
+        if name == "wf_mapcar_cap_setup":
+            # Zero is the raw retry answer. The never answer is a WORD,
+            # stored directly in the walk's Lisp cache root.
+            for node in result_words(definition[-1], (5,)):
+                yield (node[1], node[2], "word-fixnum-literal", "(vw-fixnum-literal 1)",
+                       text[definition.start:definition.end], name)
         known = set()
         if name == "wf_bytecode_scratch":
             # A bytecode activation's +24 slot owns either nil or its
             # legacy scratch address. The address is itself a WORD.
             known.add("b")
         rooted_words = set()
+        if name == "wf_bytecode_cleanup_kind_p":
+            known.add("word")
+        if name == "wf_bytecode_unwind_inline_cleanup":
+            rooted_words.add("slot")
+        if name == "nl_buf_leaf_run":
+            # RESW receives the point/min/max result as a WORD.
+            rooted_words.add("resw")
         reader_word_slots = set()
         bindings = []
         expressions = []
@@ -481,10 +525,25 @@ def word_literals(text):
         found = set()
 
         def literal(node, family, form):
-            if num(node) not in (3, 7) or node[1] in found:
+            value = num(node)
+            if value is None or node[1] in found:
+                return
+            if value in (3, 7):
+                replacement = "(vw-nil)" if value == 3 else "(vw-t)"
+            elif value != 1 and value % 4 == 1 and (
+                    family in ("word-test", "word-argument")
+                    or family == "word-store" and name == "nl_buf_leaf_run"):
+                # The known WORD ABI makes these constant fixnums. Raw
+                # negative interpreter statuses and JSON byte-pattern tests
+                # are separate domains, even when their integer bits match.
+                if (value == -3 and name == "m5_fx_run_body") or name == "nl_json_write_run":
+                    return
+                replacement = f"(vw-fixnum-literal {(value - 1) // 4})"
+                family = "word-fixnum-literal"
+            else:
                 return
             found.add(node[1])
-            return (node[1], node[2], family, "(vw-nil)" if num(node) == 3 else "(vw-t)",
+            return (node[1], node[2], family, replacement,
                     text[form.start:form.end], name)
 
         for var, value, form in bindings:
@@ -517,6 +576,19 @@ def word_literals(text):
                 # decoding nil by shifting accidentally gives 1 in swap-nt.
                 yield (form.start, form.end, "word-fixnum-decode", None,
                        text[form.start:form.end], name)
+            # Local WORD transport also proves the operand of an immediate
+            # test when the current definition has no explicit class test.
+            if (head in ("=", "/=") and len(form) == 3
+                    and isinstance(form[1], Form) and len(form[1]) == 3
+                    and atom(form[1][0]) == "logand" and num(form[1][2]) == 1
+                    and num(form[2]) in (0, 1)):
+                operand = form[1][1]
+                paired = (isinstance(operand, Form) and len(operand) == 3
+                          and atom(operand[0]) == "logand"
+                          and is_word(operand[1]) and is_word(operand[2]))
+                if paired or is_word(operand):
+                    yield (form.start, form.end, "word-immediate", None,
+                           text[form.start:form.end], name)
             indices = WORD_ARGUMENTS.get(head, ())
             family = "word-argument"
             if head in ("=", "/=") and len(form) == 3:
@@ -1234,16 +1306,33 @@ def candidates(text):
 
     norm = lambda s: re.sub(r"\s+", " ", s)
     evidence = set()
+    fixnums = set()
+    fixnum_fields = set()
+    # These numeric reads are WORD-valued by their documented native ABI.
+    word_slot_readers = {
+        "nelisp_frame_slot_raw_word", "nelisp_frame_bind_slot_raw_word",
+        "nelisp_frame_pop_depth_word", "nelisp_frame_push_depth_word",
+        "nelisp_mirror_slot_raw_word", "nl_tp_slot", "nl_record_slot_word",
+        "nl_vector_slot_word", "nl_la_value", "wf_arg_word", "nl_cons_car_word",
+    }
     code = [f for f in forms if f.quoted and f and atom(f[0]) and f.end]
     for f in code:
+        if (atom(f[0]) == "ptr-write-u64" and len(f) == 4
+                and isinstance(f[3], Form) and f[3]
+                and atom(f[3][0]) in ("vw-fixnum", "vw-fixnum-shl", "vw-fixnum-literal")):
+            fixnum_fields.add((owner(f), norm(whole(f[1])), norm(whole(f[2]))))
         if atom(f[0]) in ("=", "/=") and len(f) == 3 and isinstance(f[1], Form) \
                 and len(f[1]) == 3 and atom(f[1][0]) == "logand":
             mask, want = num(f[1][2]), num(f[2])
             if (mask, want) in ((7, 2), (7, 4), (7, 6), (3, 1)):
                 if atom(f[1][1]) not in STATES:
                     evidence.add((owner(f), norm(whole(f[1][1]))))
+                    if (mask, want) == (3, 1):
+                        fixnums.add((owner(f), norm(whole(f[1][1]))))
         elif atom(f[0]) in ("vw-is", "vw-isnt", "vw-addr") and len(f) == 3:
             evidence.add((owner(f), norm(whole(f[2]))))
+            if atom(f[0]) in ("vw-is", "vw-isnt") and atom(f[1]) == "fixnum":
+                fixnums.add((owner(f), norm(whole(f[2]))))
     done = set()
     groups = {}
     for f in code:
@@ -1281,6 +1370,60 @@ def candidates(text):
         head, where = atom(f[0]), owner(f)
         name = (atom(defs[where][1]) or "-") if where >= 0 else "-"
         known = lambda x: (where, norm(whole(x))) in evidence
+        # A signed decode following an explicit fixnum type test depends on
+        # the encoded payload shift. List it until that ABI is generalized.
+        if head == "sar" and len(f) == 3 and num(f[2]) == 2:
+            operand = f[1]
+            word_call = isinstance(operand, Form) and operand and atom(operand[0]) in word_slot_readers
+            word_field = (isinstance(operand, Form) and len(operand) == 3
+                          and atom(operand[0]) in ("ptr-read-u64", "heap-read-u64")
+                          and (where, norm(whole(operand[1])), norm(whole(operand[2]))) in fixnum_fields)
+            # The AOT symbol switch decodes hash-table WORD fields and
+            # bucket and chain elements, not the raw vector length.
+            aot_hash_word = (name == "wf_aot_switch_sym" and isinstance(operand, Form)
+                             and len(operand) == 3 and atom(operand[0]) == "ptr-read-u64"
+                             and (atom(operand[1]) in {"ib", "nb"}
+                                  or atom(operand[1]) == "fh" and num(operand[2]) in (48, 56, 64)))
+            if (where, norm(whole(operand))) in fixnums or word_call or word_field or aot_hash_word:
+                yield f.start, f.end, "fixnum-decode", f"(vw-fixnum-sar {whole(operand)})", src(f), name
+        # The ASCII regexp map is a vector of encoded signed fixnums.
+        if (name == "m5_rx_sy" and head == "/" and len(f) == 3 and num(f[2]) == 4
+                and isinstance(f[1], Form) and len(f[1]) == 3
+                and atom(f[1][0]) == "-" and num(f[1][2]) == 1):
+            yield f.start, f.end, "fixnum-decode-division", None, src(f), name
+        if (name == "m5_rx_syntax_at" and head == "=" and len(f) == 3
+                and atom(f[1]) == "state" and num(f[2]) == -3):
+            yield f.start, f.end, "rx-context-fixnum", None, src(f), name
+        if (head == "+" and len(f) == 3 and num(f[2]) == 4
+                and norm(whole(f[1])) in BUFFER_DELTAS.get(name, ())):
+            yield f.start, f.end, "fixnum-delta", None, src(f), name
+        if (name == "wf_mapcar_cap_fill" and head == "ptr-write-u64" and len(f) == 4
+                and norm(whole(f[1])) == "(+ v (vw-off vectorlike 8))"
+                and num(f[2]) == 0 and num(f[3]) == 309):
+            yield f.start, f.end, "word-fixnum-literal", None, src(f), name
+        # In-place cleanup and saved-local event kinds are stored as fixnums
+        # in AUX slots, distinct from the raw unwind result/status ABI.
+        if (name in {"wf_bytecode_w_aux_spill", "nl_sb_pop_saved_local"}
+                and head == "=" and len(f) == 3
+                and norm(whole(f[1])) == "(ptr-read-u64 slot 0)" and num(f[2]) == 13):
+            yield f.start, f.end, "word-fixnum-literal", None, src(f), name
+        if (name in {"wf_aot_lean_call", "wf_aot_prof"} and head == "+" and len(f) == 3
+                and num(f[2]) == 4 and isinstance(f[1], Form) and len(f[1]) == 3
+                and atom(f[1][0]) == "ptr-read-u64" and atom(f[1][1]) == "lc"):
+            yield f.start, f.end, "fixnum-delta", None, src(f), name
+        # These bit operations operate on the encoded payload, not a raw
+        # pointer alignment or unrelated packed integer.
+        if (name in {"nl_bit_ash_fixnum_w", "nl_bit_fixnum_w"}
+                and head in ("logand", "logxor") and len(f) == 3 and num(f[2]) == -4):
+            yield f.start, f.end, "fixnum-mask", None, src(f), name
+        # These functions' contract is the physical compatibility view pool,
+        # not an arbitrary 32-byte record or byte offset.
+        if (name in {"nelisp_reader_p_slot", "nl_gc_mark_pool_slots",
+                     "nl_compact_rw_pool_slots", "nl_fa_pool_slots",
+                     "wf_bytecode_slot", "wf_bytecode_w_call_views",
+                     "nl_fmt_sexp_try_reader_macro", "nl_fmt_sexp_write_list_body"}
+                and head in ("*", "+") and len(f) == 3 and num(f[2]) == 32):
+            yield f.start, f.end, "view-stride", None, src(f), name
         if head in ("=", "/=") and len(f) == 3 and isinstance(f[1], Form) \
                 and len(f[1]) == 3 and atom(f[1][0]) == "logand" and num(f[2]) is not None:
             mask, want, word = num(f[1][2]), num(f[2]), f[1][1]
@@ -1394,7 +1537,8 @@ def main():
             continue
         line = [0, *(m.end() for m in re.finditer("\n", text))]
         rows = scan(text) if name in native or chosen and name not in others() else (
-            *plain(text, "emitter", EMITTER), *plain(text, "lisp", LISP))
+            *plain(text, "emitter", EMITTER), *plain(text, "lisp", LISP),
+            *(plain(text, "vm-fixnum", VM_FIXNUM_EMITTER) if name == "scripts/nelisp-vmproto.el" else ()))
         for start, _, family, _, form, defun in rows:
             counts[name, family] += 1
             if mode == "list":

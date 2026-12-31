@@ -23,8 +23,10 @@ from subprocess import check_call, check_output
 from sys import argv, executable
 from zipfile import ZIP_DEFLATED, ZipFile
 
-SHIPPED_DIRECTORIES = ("bin", "lisp", "packages", "scripts", "src", "vendor")
-REQUIRED_MEMBERS = ("bin/nelisp.exe", "bin/nemacs-win32.dump",
+SHIPPED_DIRECTORIES = ("bin", "lisp", "packages", "scripts", "src",
+                       "standalone-compat", "vendor")
+REQUIRED_MEMBERS = ("bin/nelisp.exe", "bin/nelisp.exe.cold",
+                    "bin/nemacs-win32.dump",
                     "bin/nelisp-win32-gui.dll", "bin/nemacs-win32.cmd",
                     "bin/nemacs-win32-start.el")
 PASS_MARKER = "WIN32-GUI PASS build stock-image launcher"

@@ -8,6 +8,7 @@
 
 (require 'nelisp-directcall-test)
 (require 'nelisp-hashfast-test)
+(require 'nelisp-test-word-ops)
 
 (defconst ndl--leaf-ids '(1 10 -16 -15 27 90 91 92 93 94 101 102 103 104 105 106 107 108 109 110 111))
 

@@ -104,11 +104,11 @@ written wrong, so the check must fire.  Anything else: no check."
               (if (= (nl_val_tag pair) 7)
                   (let* ((pair-box (nl_word_payload pair))
                          (key (heap-read-u64 pair-box 0)))
-                    (if (if (= (logand key 1) 0)
+                    (if (if (vw-is heap key)
                             (= (extern-call nelisp_symbol_key_equal key sym-ptr) 1)
                           0)
                         (let ((entry (heap-read-u64 pair-box 8)))
-                          (if (= (logand entry 1) 0) entry 0))
+                          (if (vw-is heap entry) entry 0))
                       (nelisp_mirror_walk_bucket
                        (heap-read-u64 cell-box 8) sym-ptr)))
                 (nelisp_mirror_walk_bucket
@@ -194,6 +194,20 @@ written wrong, so the check must fire.  Anything else: no check."
     ;; is W-6 for a compact vectorlike and [W+8] for a box; a record keeps
     ;; its slot count in header>>8 and slot I at payload+16+8I, a vector
     ;; its length in header>>8 and slot I at payload+8+8I.
+    (defun nl_symcell_entry_buf (mirror-ptr buf)
+      (let* ((mp (if (vw-is vectorlike mirror-ptr) (vw-addr vectorlike mirror-ptr)
+                   (heap-read-u64 mirror-ptr 8)))
+             (hw (heap-read-u64 mp 16))
+             (ht (if (vw-is vectorlike hw) (vw-addr vectorlike hw) (heap-read-u64 hw 8))))
+        (if (< (sar (heap-read-u64 ht 0) 8) 4) 1
+          (let* ((idx (logand (heap-read-u64 (- buf 8) 0) 4294967295)))
+            (if (= idx 0) 0
+              (let* ((cw (heap-read-u64 ht 40))
+                     (cells (if (vw-is vectorlike cw) (vw-addr vectorlike cw)
+                              (heap-read-u64 cw 8))))
+                (if (>= idx (sar (heap-read-u64 cells 0) 8)) 0
+                  (let* ((entry (heap-read-u64 (+ cells (* idx 8)) 8)))
+                    (if (= (logand entry 1) 1) 0 entry)))))))))
     (defun nl_symcell_entry (mirror-ptr name)
       ;; An immediate where the mirror should be (gc-port's symcells root with its
       ;; low bit set, the self-test's hidden-root control): no table to consult.
@@ -202,19 +216,7 @@ written wrong, so the check must fire.  Anything else: no check."
              (base (heap-read-u64 268436288 0)))
         (if (and (> buf (+ base 16777224))
                  (< buf (heap-read-u64 268436296 0)))
-            (let* ((mp (if (vw-is vectorlike mirror-ptr) (vw-addr vectorlike mirror-ptr)
-                         (heap-read-u64 mirror-ptr 8)))
-                   (hw (heap-read-u64 mp 16))
-                   (ht (if (vw-is vectorlike hw) (vw-addr vectorlike hw) (heap-read-u64 hw 8))))
-              (if (< (sar (heap-read-u64 ht 0) 8) 4) 1
-                (let* ((idx (logand (heap-read-u64 (- buf 8) 0) 4294967295)))
-                  (if (= idx 0) 0
-                    (let* ((cw (heap-read-u64 ht 40))
-                           (cells (if (vw-is vectorlike cw) (vw-addr vectorlike cw)
-                                    (heap-read-u64 cw 8))))
-                      (if (>= idx (sar (heap-read-u64 cells 0) 8)) 0
-                        (let* ((entry (heap-read-u64 (+ cells (* idx 8)) 8)))
-                          (if (= (logand entry 1) 1) 0 entry))))))))
+            (nl_symcell_entry_buf mirror-ptr buf)
           ;; Doc 226 D9 stage 3.2: a view derived from an interned symbol's
           ;; object (`nl_sym_view_into') carries the object's address as its
           ;; identity at +8 and the name string's bytes at +16, not a
@@ -236,8 +238,8 @@ written wrong, so the check must fire.  Anything else: no check."
              (head (heap-read-u64
                     (+ (+ (nl_word_payload (nl_record_slot_word ht 1)) 8)
                        (* (logand (extern-call nelisp_fnv1a key)
-                                  (- (sar (nelisp_mirror_slot_raw_word ht 0) 2) 1)) 8)) 0)))
-        (if (= (logand head 1) 1) 0
+                                  (- (vw-fixnum-sar (nelisp_mirror_slot_raw_word ht 0)) 1)) 8)) 0)))
+        (if (vw-is immediate head) 0
           (nelisp_mirror_walk_bucket head key))))
 
     ;; Cell maintenance.  Every writer that prepends a mirror entry calls
@@ -271,7 +273,7 @@ written wrong, so the check must fire.  Anything else: no check."
                               3 (vw-ref vectorlike fresh))
                  1)))))))
     (defun nl_symcell_refresh (mirror-ptr key)
-      (if (if (= key 0) 1 (= (logand key 1) 1)) 0
+      (if (if (= key 0) 1 (vw-is immediate key)) 0
         (if (or (= (sexp-tag key) 4) (= (sexp-tag key) 5))
             (let* ((idx (extern-call nl_symcell_assign
                                      (str-bytes-ptr key) (str-len key))))
@@ -288,7 +290,7 @@ written wrong, so the check must fire.  Anything else: no check."
                                           (nl_record_slot_word mirror-ptr 0) 3))
                                   (old (if (< idx (nl_vector_length cells))
                                            (nl_vector_slot_word cells idx) 3)))
-                             (if (or (= (logand old 1) 1) (= entry 0)
+                             (if (or (vw-is immediate old) (= entry 0)
                                      (= (nl_word_payload old) (nl_word_payload entry)))
                                  0
                                (syscall-direct 231 97 0 0 0 0 0)))))
@@ -390,7 +392,7 @@ written wrong, so the check must fire.  Anything else: no check."
                             (nl_record_slot_word
                              (nl_record_slot_word mirror-ptr 0) 3)
                             (- idx 1))))
-                (if (= (logand prev 1) 1) entry prev)))))))
+                (if (vw-is immediate prev) entry prev)))))))
   "AOT source for Doc 111 §111.E #1 `mirror_lookup_entry'.
 
 Composes record-slot-ref-ptr (§111.B) + vector-ref-ptr (§111.C) +

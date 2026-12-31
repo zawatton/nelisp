@@ -65,7 +65,7 @@
                     ((= class 0)
                      (heap-read-u64 (+ (heap-read-u64 sexp-ptr 8) (* idx 8)) 16))
                     (t (nl_record_slot_word sexp-ptr idx)))))
-        (if (= (logand word 1) 0)
+        (if (vw-is heap word)
             ;; Consumers read through semantic accessors; a tagged object
             ;; already denotes the live backing and needs no fresh view.
             word

@@ -2,6 +2,7 @@
 (require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
+(require 'nelisp-test-word-ops)
 
 (defconst swf--root (file-name-directory (directory-file-name
                                       (file-name-directory load-file-name))))

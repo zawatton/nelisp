@@ -2,6 +2,7 @@
 
 (require 'ert)
 (require 'cl-lib)
+(require 'nelisp-test-word-ops)
 ;; require, not load: other suites require the same file, and a second
 ;; load redefines its tests.
 (let ((load-path (cons (file-name-directory load-file-name) load-path)))

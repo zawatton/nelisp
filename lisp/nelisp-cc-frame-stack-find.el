@@ -63,7 +63,7 @@
       ;; and would put the old allocator cost back into this hot path.
       (if (= word 0)
           0
-        (if (= (logand word 1) 1)
+        (if (vw-is immediate word)
           0
           (if (= (sexp-tag word) tag) 1 0))))
 
@@ -118,7 +118,7 @@
               ;; A shared closure environment (`nelisp_frame_try_share_chain')
               ;; also holds bare declarations: skip any non-pair element.
               (if (= (nelisp_frame_stack_find_word_tag_p pair-word 7) 0)
-                  (if (= (logand next-word 1) 1)
+                  (if (vw-is immediate next-word)
                       0
                     (nelisp_frame_stack_find_walk_bucket_m next-word name-ptr raw 0))
                 (let* ((pair-box (heap-sexp-payload pair-word)))
@@ -145,7 +145,7 @@
                             (if (= (nelisp_frame_stack_find_word_tag_p value-word 11) 1)
                                 value-word
                               (if (= raw 1) value-word (nl_frame_pair_cell pair-word 0)))
-                          (if (= (logand next-word 1) 1)
+                          (if (vw-is immediate next-word)
                               0
                             (nelisp_frame_stack_find_walk_bucket_m
                              next-word name-ptr raw 0)))))))))))))
@@ -174,7 +174,7 @@
                          (buckets-word (nl_record_slot_word ht-word 1)))
                     (if (vw-isnt fixnum count-word)
                         0
-                      (let* ((bucket-count (sar count-word 2)))
+                      (let* ((bucket-count (vw-fixnum-sar count-word)))
                         (if (<= bucket-count 0)
                             0
                           ;; The mask is sound only for power-of-two tables.
@@ -187,7 +187,7 @@
                                 (let* ((idx (logand (extern-call nelisp_fnv1a name-ptr)
                                                     (- bucket-count 1)))
                                        (head-word (nl_vector_slot_word buckets-word idx)))
-                                  (if (= (logand head-word 1) 1)
+                                  (if (vw-is immediate head-word)
                                       0
                                     (nelisp_frame_stack_find_walk_bucket_m
                                      head-word name-ptr raw 0)))))))))))))))))
@@ -267,7 +267,7 @@
           0
         (nelisp_frame_stack_find_descend
          (nl_record_slot_word frames-ptr 0)
-         (- (sar (nelisp_frame_slot_raw_word frames-ptr 1) 2) 1)
+         (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames-ptr 1)) 1)
          name-ptr)))
 
     ;; ============================================================
@@ -372,7 +372,7 @@
       ;; paying for the allocation first.
       (if (= (sexp-tag frame-ptr) 12)
           (if (> (record-slot-count frame-ptr) 1)
-              (if (= (logand (nelisp_frame_slot_raw_word frame-ptr 1) 1) 1)
+              (if (vw-is immediate (nelisp_frame_slot_raw_word frame-ptr 1))
                   0
                 (nl_capture_filter_contains
                  (record-slot-ref-ptr frame-ptr 1) name-ptr))
@@ -450,7 +450,7 @@
           (if (= status 0) 0
             (let* ((frame (vector-ref-ptr
                            (nl_record_slot_word frames 0)
-                           (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))))
+                           (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)) 1))))
               (seq
                (if (= status 2)
                    (let* ((scratch (alloc-bytes (vw-slot) 8)))
@@ -563,7 +563,7 @@
               (seq (nelisp_frame_local_prepend_fresh
                     (vector-ref-ptr
                      (nl_record_slot_word frames 0)
-                     (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))
+                     (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)) 1))
                     al)
                    0)
             0)
@@ -591,7 +591,7 @@
                           (nelisp_frame_local_prepend_fresh
                            (vector-ref-ptr
                             (nl_record_slot_word frames 0)
-                            (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))
+                            (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)) 1))
                            item)
                         0)))))))
            skip))))
@@ -638,10 +638,10 @@
                                (if (= (extern-call nelisp_symbol_key_equal head name) 1) 2 0)))
                          0)))
             (if (= kind 1)
-                (let* ((nw (nelisp_cons_construct_w (+ head 4) (nl_cons_cdr_word names) 0)))
+                (let* ((nw (nelisp_cons_construct_w (+ head (vw-fixnum-delta 1)) (nl_cons_cdr_word names) 0)))
                   (seq (record-slot-set frame 3 nw) 0))
               (if (= kind 2)
-                  (let* ((nw (nelisp_cons_construct_w 5 names 0)))
+                  (let* ((nw (nelisp_cons_construct_w (vw-fixnum-literal 1) names 0)))
                     (seq (record-slot-set frame 3 nw) 0))
                 (let* ((old (record-slot-ref-ptr frame 3))
                        (new-names (alloc-bytes (vw-slot) 8)))
@@ -660,7 +660,7 @@
 
     (defun nelisp_frame_local_declare (frames name)
       (nelisp_frame_local_declare_walk (nl_record_slot_word frames 0)
-       (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1) name))
+       (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)) 1) name))
 
     (defun nelisp_frame_local_special_walk (backing i name)
       (if (< i 0) 0
@@ -672,7 +672,7 @@
 
     (defun nelisp_frame_local_special_p (frames name)
       (nelisp_frame_local_special_walk (nl_record_slot_word frames 0)
-       (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1) name))
+       (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames 1)) 1) name))
 
     ;; Frame slot 3 holds [body defvars, newest first] and, when the call
     ;; install skipped a special name, the env sentinel (a direct cons element,
@@ -703,7 +703,7 @@
             (if (if (vw-is fixnum item) (if (= lmode 1) 0 (if (= lmode 2) 0 1)) 0)
                 ;; Run marker K: expand K extra copies of the next element.
                 (nl_capture_local_names_w (nl_cons_cdr_word names) acc roots
-                                          (+ lmode (* 4 (sar item 2))))
+                                          (+ lmode (* 4 (vw-fixnum-sar item))))
             (if (= lmode 2)
                 (if (= (nl_val_tag item) 7) 1
                   (nl_capture_local_names_w (nl_cons_cdr_word names) acc roots 2))
@@ -738,7 +738,7 @@
             (if (= (nl_capture_local_names_w names acc roots 2) 1) (vw-nil) 0)))))
 
     (defun nelisp_frame_scope_mark (frames-ptr)
-      (let* ((depth (sar (nelisp_frame_slot_raw_word frames-ptr 1) 2)))
+      (let* ((depth (vw-fixnum-sar (nelisp_frame_slot_raw_word frames-ptr 1))))
         (if (> depth 0)
             (let* ((frame (vector-ref-ptr (nl_record_slot_word frames-ptr 0)
                                          (- depth 1))))
@@ -785,7 +785,7 @@
         (let* ((rec (if (vw-is vectorlike frames) (vw-addr vectorlike frames)
                       (ptr-read-u64 frames 8)))
                (backing (ptr-read-u64 (+ rec 16) 0))
-               (i (- (- (sar (ptr-read-u64 (+ rec 24) 0) 2) 1) (shr mode 2))))
+               (i (- (- (vw-fixnum-sar (ptr-read-u64 (+ rec 24) 0)) 1) (shr mode 2))))
           (if (vw-isnt vectorlike backing)
               -1
             (let* ((bp (vw-addr vectorlike backing)) (hit 0) (cur 0))
@@ -800,7 +800,7 @@
                          (seq
                           ;; Slot 1 of a frame with one is a fixnum; the count is HDR >> 8.
                           (if (>= hdr 512)
-                              (if (/= (logand (ptr-read-u64 (+ f (vw-off vectorlike 24)) 0) 1) 1) (setq hit -1) 0)
+                              (if (vw-isnt immediate (ptr-read-u64 (+ f (vw-off vectorlike 24)) 0)) (setq hit -1) 0)
                             0)
                           (setq cur (ptr-read-u64 (+ f (vw-off vectorlike 16)) 0))
                           (if (= hit 0)
@@ -865,7 +865,7 @@
         (let* ((rec (if (vw-is vectorlike frames) (vw-addr vectorlike frames)
                       (ptr-read-u64 frames 8)))
                (backing (ptr-read-u64 (+ rec 16) 0))
-               (i (- (- (sar (ptr-read-u64 (+ rec 24) 0) 2) 1) (shr mode 2))))
+               (i (- (- (vw-fixnum-sar (ptr-read-u64 (+ rec 24) 0)) 1) (shr mode 2))))
           (if (vw-isnt vectorlike backing)
               3
             (let* ((bp (vw-addr vectorlike backing)) (hit 0) (cur 0))
@@ -880,7 +880,7 @@
                          (seq
                           ;; Slot 1 of a frame with one is a fixnum; the count is HDR >> 8.
                           (if (>= hdr 512)
-                              (if (/= (logand (ptr-read-u64 (+ f (vw-off vectorlike 24)) 0) 1) 1) (setq hit -1) 0)
+                              (if (vw-isnt immediate (ptr-read-u64 (+ f (vw-off vectorlike 24)) 0)) (setq hit -1) 0)
                             0)
                           (setq cur (ptr-read-u64 (+ f (vw-off vectorlike 16)) 0))
                           (if (= hit 0)
@@ -1035,7 +1035,7 @@
                   (if (= fast -1)
                       (nelisp_frame_stack_find_kind_descend_m
                        (nl_record_slot_word frames-ptr 0)
-                       (- (sar (nelisp_frame_slot_raw_word frames-ptr 1) 2) 1)
+                       (- (vw-fixnum-sar (nelisp_frame_slot_raw_word frames-ptr 1)) 1)
                        name-ptr dynamic raw 0)
                     fast)))
             (if (and (= dynamic 1) (/= (heap-read-u64 (- frames-ptr 32) 168) 0))

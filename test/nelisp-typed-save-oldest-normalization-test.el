@@ -2,6 +2,7 @@
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-bytecode-stackset-fast-test)
+(require 'nelisp-test-word-ops)
 (defconst tso--root (file-name-directory (directory-file-name (file-name-directory load-file-name))))
 (defun tso--pairs (table)
   (let (pairs) (maphash (lambda (k v) (push (cons k v) pairs)) table) pairs))
@@ -109,7 +110,7 @@
                     (pcase mutant
                       ('kind (when (eq n 'nl_ps_typed_saved)
                                (setq f (cl-subst '(= (nl_cons_car_word event) 9)
-                                                '(= (nl_cons_car_word event) 13) f :test #'equal))))
+                                                '(= (nl_cons_car_word event) (vw-fixnum-literal 3)) f :test #'equal))))
                       ('chronology (when (eq n 'nl_ps_outer_saved_select)
                                      (setq f (cl-subst '(< saved-depth oldest) '(<= saved-depth oldest) f :test #'equal))))
                       ('order (when (eq n 'wf_bytecode_w_aux_spill)

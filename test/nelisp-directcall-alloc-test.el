@@ -8,6 +8,7 @@
 ;; header (+0 chars, +8 bytes or -1 for unibyte, +16 intervals, +24 data).
 
 (require 'nelisp-directcall-test)
+(require 'nelisp-test-word-ops)
 
 (defvar nda--mem nil)
 (defvar nda--bytes nil)

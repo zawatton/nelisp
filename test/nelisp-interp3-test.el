@@ -11,6 +11,7 @@
 (let ((root (getenv "INTERP3_SOURCE_ROOT")))
   (when root (add-to-list 'load-path (expand-file-name "scripts" root))))
 (require 'nelisp-standalone-build)
+(require 'nelisp-test-word-ops)
 
 (defvar i3--defs nil)
 (defvar i3--memory nil)

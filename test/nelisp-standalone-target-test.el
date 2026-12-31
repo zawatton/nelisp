@@ -1178,9 +1178,12 @@ with the failure block reporting the errno and exiting 88."
          (arms (nelisp-standalone--process-dispatch-arms))
          (arm (lambda (name) (assoc (list :lit name) arms))))
     ;; Doc 215: converted arms are word arms (:word . WORD-FORM).
-    ;; The synchronous arm forks, which Windows cannot; it must stay out.
-    (should-not (equal (cdr (funcall arm "nelisp-process-call-process"))
-                       '(:word nl_bi_process_call_process_w args 0)))
+    ;; The synchronous arm is served, by the body which does not fork.
+    (should (equal (cdr (funcall arm "nelisp-process-call-process"))
+                   '(:word nl_bi_process_call_process_w args 0)))
+    (let ((forms (nelisp-standalone--fileio-process-call-forms)))
+      (should (string-search "CreateProcessW" (prin1-to-string forms)))
+      (should-not (string-search "nl_os_process_fork" (prin1-to-string forms))))
     (should (equal (cdr (funcall arm "nelisp-process-start"))
                    '(:word nl_bi_process_windows_start_w args 0)))
     (should (equal (cdr (funcall arm "nelisp-process-poll"))
@@ -3713,7 +3716,8 @@ constant of an algorithm (2^35 in `m5_mod32') silently changes on that target."
   "The per-word check mirrors the walk's acceptance rules and records offenders."
   (let* ((text (nelisp-standalone-target-test--build-text))
          (w (nelisp-standalone-target-test--defun-text text "nl_dump_verify_word")))
-    (should (string-match-p "(if (= (logand w 1) 1) 0" w))
+    (should (string-match-p "(if (vw-is immediate w) 0" w))
+    (should (equal (macroexpand-all '(vw-is immediate w)) '(= (logand w 1) 1)))
     (should (string-match-p "(if (< tg 4096) 0" w))
     (should (string-match-p "(if (< tg lim) 0" w))
     (should (string-match-p "(if (< tg 4194304) 0" w))
