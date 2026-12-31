@@ -1,2 +1,2 @@
 (:name "nl-ns"
- :requires ("nl-prelude" "nelisp-secure-hash"))
+ :requires ("nelisp-secure-hash" "nl-prelude"))

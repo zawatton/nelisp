@@ -1325,7 +1325,7 @@ BASELINE is that of the glyph's row, whose top is Y."
 
 (defmacro nelisp-gui-pango--with-memory (bindings &rest body)
   "Bind each (NAME SIZE) of BINDINGS to the address of fresh memory in BODY."
-  (let ((owners (mapcar (lambda (binding) (gensym)) bindings)))
+  (let ((owners (mapcar (lambda (_binding) (gensym)) bindings)))
     `(progn
        (require 'nl-ffi-memory)
        (let* ,(apply #'append
