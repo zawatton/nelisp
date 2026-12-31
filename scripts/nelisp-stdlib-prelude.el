@@ -27917,6 +27917,14 @@ A bare \"NAME\" entry yields (NAME), an unset marker."
             (setq out (cons cell out))))))
     out))
 
+(defun nelisp--env-display-fallback (init)
+  "Return the DISPLAY of a child when `process-environment' has no entry for it.
+As in GNU Emacs: the display of the selected frame, else the value in INIT,
+the alist of the environment this process started with."
+  (let ((display (and (fboundp 'frame-parameter)
+                      (frame-parameter nil 'display))))
+    (if (stringp display) display (cdr (assoc "DISPLAY" init)))))
+
 (defun nelisp--env-spawn-prefix ()
   "Return an `env' command prefix carrying `process-environment' to a child.
 The native spawn primitives hand the child the OS environment this process
@@ -27930,18 +27938,25 @@ nil when they agree or `env' is unavailable."
       (when envprog
         (let ((cur (nelisp--env-effective process-environment))
               (init (nelisp--env-effective nelisp--initial-environment))
+              (unset nil)
               (args nil))
+          (unless (assoc "DISPLAY" cur)
+            (let ((display (nelisp--env-display-fallback init)))
+              (when display
+                (setq cur (cons (cons "DISPLAY" display) cur)))))
           (dolist (c cur)
             (let ((i (assoc (car c) init)))
               (if (cdr c)
                   (unless (and i (equal (cdr i) (cdr c)))
                     (setq args (cons (concat (car c) "=" (cdr c)) args)))
                 (when (and i (cdr i))
-                  (setq args (cons (car c) (cons "-u" args)))))))
+                  (setq unset (cons "-u" (cons (car c) unset)))))))
           (dolist (i init)
             (when (and (cdr i) (not (assoc (car i) cur)))
-              (setq args (cons (car i) (cons "-u" args)))))
-          (and args (cons envprog (nreverse args))))))))
+              (setq unset (cons "-u" (cons (car i) unset)))))
+          ;; `env' takes the first NAME=VALUE as the end of its options.
+          (and (or unset args)
+               (cons envprog (nconc unset (nreverse args)))))))))
 
 ;; The build records absolute paths of its own checkout.  A reader that is
 ;; shipped elsewhere (an unpacked package, any directory) finds that tree

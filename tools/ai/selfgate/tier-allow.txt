@@ -403,3 +403,4 @@ nelisp--cli-load	New: runs once per command-line file, at start; it reads the fi
 nelisp--file-truename-walk	New: runs in a plain start before the byte code of files.el is there; the image has GNU's own file-truename.
 emacs-process-coding--utf-8-tail	Moved: now nelisp-coding-utf8-tail in src/nelisp-coding.el, native there.
 emacs-cc-pipe-process-1--user-plist-p	Removed: nelisp-process-buffer-set-user-plist replaces it.
+nelisp-process-adapter--insert-output	Its caller is native now. The function only tests for the FFI and calls nelisp-process-buffer-insert; one insertion costs 302,500 instructions against 322,200 in r198.
