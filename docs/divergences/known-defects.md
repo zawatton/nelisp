@@ -358,3 +358,5 @@ there is not measured).
   it is opened once, not per connection).
 - Messages use `grave' quoting, because the quote style follows what the
   console's code page can display.
+- `(length CHAR-TABLE)` answers 8, the length of the vector which holds it; GNU 31.1 answers 4194304 (r201, row `par-native-globals-direct`).
+- Interpreted (not compiled) code calls `+`, `<` and the other fixnum builtins without looking at a redefinition by `fset`; byte code and native code honour it.
