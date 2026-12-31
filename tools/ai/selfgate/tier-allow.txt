@@ -409,4 +409,3 @@ nelisp-value-layout--known-string-data	Compile-time helper of the value layout: 
 nelisp-value-layout--split-object-classes-p	Compile-time helper of the value layout: it runs only while a unit is compiled, never in a running program.
 nelisp-value-layout-word-test	Compile-time helper of the value layout: it runs only while a unit is compiled, never in a running program.
 nelisp-value-layout-word-address	Compile-time helper of the value layout: it runs only while a unit is compiled, never in a running program.
-emacs-redisplay-builtins--install-function-p	Runs only while emacs-redisplay-builtins.el is loaded at the bake: one fboundp and one get.
