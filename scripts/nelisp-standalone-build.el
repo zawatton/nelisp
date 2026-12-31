@@ -82682,6 +82682,20 @@ two flag bits 20 and 21."
                         (seq (vector-make n out) (bf_mv_fill out 0 n b) out))))
                 -1))
           -1))
+      (defun nl_eic_name_arity (function call_name)
+        ;; GNU's eval_sub reports the call form's symbol for a subr, funcall the
+        ;; subr object; the arms name FUNCTION in both cases.
+        (if (= call_name 0) 0
+          (if (/= (nl_val_tag (nl_exit_tag_w)) 4) 0
+            (if (/= (nl_val_tag (nl_exit_val_w)) 7) 0
+              (let* ((tag (alloc-bytes (vw-slot) 8)))
+                (seq
+                 (nl_bf_err_arity_write_wna_sym tag)
+                 (if (/= (symbol-eq tag (nl_exit_tag_w)) 1) 0
+                   (if (/= (nl_word_canon (nl_cons_car_word (nl_exit_val_w)))
+                           (nl_word_canon function))
+                       0
+                     (cons-set-car (nl_exit_val_w) call_name)))))))))
       ;; GNU's argv lives through its result hook. The caller owns the mark
       ;; and FW; this initialized boundary owns only the new argument frame.
       (defun nl_eic_argframe_call_w (tail env fw call_name argc)
@@ -82712,7 +82726,9 @@ two flag bits 20 and 21."
                           (seq
                            (if (= v (vw-exit))
                                ;; Preserve owned arguments for error backtraces.
-                               (nl_n4_materialize frame)
+                               (seq
+                                (nl_eic_name_arity (heap-read-u64 fw 0) call_name)
+                                (nl_n4_materialize frame))
                              (seq (ptr-write-u64 frame 8 (vw-nil))
                                   (ptr-write-u64 frame 24 0)))
                            v))))))))))))
