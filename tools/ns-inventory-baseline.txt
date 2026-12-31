@@ -1229,7 +1229,8 @@ ns-prefix-violation 2499
 # r195 with the WebAssembly lane: 3828 -> 3865 (its emitter uses private helpers of the compiler).
 # r199: +8, the buffer bridge walks emacs-window--root and process-list reads the adapter registries.
 # r199: canvas and PNG drawing uses private names of the redisplay and image files.
-ns-private-escape 3875
+# r200: the compiler and the argument-frame lowering use two private helpers of nelisp-value-layout.el (trial layout 9).
+ns-private-escape 3877
 # 3809 -> 3844: merge of cloud/wasm3-s.  The wasm emitter and build driver
 # call the private unit builders of the standalone build instead of copying
 # them, and the wasm front end names the private helpers of its own prelude.
