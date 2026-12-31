@@ -41,3 +41,5 @@ emacs-cc-marker-1--remember-buffer-markers - Deleted: a detached marker keeps it
 emacs-cc-macros-1--safe-run-hook-function - Deleted: joined into emacs-cc-macros-1--run-safe-hooks
 emacs-cc-macros-1--safe-run-hook-value - Deleted: joined into emacs-cc-macros-1--run-safe-hooks
 emacs-process-coding--utf-8-tail - Moved: nelisp-coding-utf8-tail in src/nelisp-coding.el
+emacs-completion-quote--double-dollars - Deleted: GNU minibuffer--double-dollars is used
+match-substitute-replacement - Deleted here: the definition of GNU subr.el is used

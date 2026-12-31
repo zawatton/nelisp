@@ -409,3 +409,5 @@ nelisp-value-layout--known-string-data	Compile-time helper of the value layout: 
 nelisp-value-layout--split-object-classes-p	Compile-time helper of the value layout: it runs only while a unit is compiled, never in a running program.
 nelisp-value-layout-word-test	Compile-time helper of the value layout: it runs only while a unit is compiled, never in a running program.
 nelisp-value-layout-word-address	Compile-time helper of the value layout: it runs only while a unit is compiled, never in a running program.
+match-substitute-replacement	deleted here; the definition of GNU subr.el is used, as fast or faster (measured 2027-01-01)
+replace-regexp-in-region	deleted here; the definition of GNU subr.el is used, as fast or faster (measured 2027-01-01)
