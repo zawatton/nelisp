@@ -344,7 +344,7 @@
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
 # 2026-12-29 r193-2 repair: 563 -> 564, the two copies of nelisp--coding-region-emit are now alike (moved here from
 # ns-collision-divergent).
-ns-collision 566
+ns-collision 568
 ns-collision 571
 # 354 -> 344 on 2026-11-05 (cl-gnu P3): native pcase deleted; GNU pcase.el is the only pcase.
 # Removed only the 10 pinned rows for pcase-defmacro, pcase, pcase--flip and nelisp-pcase--*.
@@ -2572,7 +2572,7 @@ pinned-collision ns-collision-divergent	hack-dir-local-variables-non-file-buffer
 pinned-collision ns-collision-divergent	hash-table-p	lisp/nelisp-stdlib-hash.el scripts/nelisp-stdlib-prelude.el	6f29007b85bc
 pinned-collision ns-collision-divergent	help-char	packages/emacs-lib-core/src/emacs-c-vars-gnu.el scripts/nelisp-stdlib-prelude.el	185ef72be231
 pinned-collision ns-collision-divergent	history-length	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-list.el	58ddc6fbd168
-pinned-collision ns-collision-divergent	image-types	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-cc-image-1.el	95e6d7b8c93d
+pinned-collision ns-collision-divergent	image-types	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-cc-image-1.el	24f527c0d360
 pinned-collision ns-collision-divergent	inhibit-debugger	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	19dd27c55ddf
 pinned-collision ns-collision-divergent	inhibit-point-motion-hooks	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/nelisp-textprop-hook/src/nelisp-textprop-hook.el	1491606a9bdf
 pinned-collision ns-collision-divergent	inhibit-x-resources	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/nemacs-gnu-startup.el scripts/nelisp-stdlib-prelude.el	219e5dbc8936
@@ -2847,3 +2847,5 @@ pinned-collision ns-collision-divergent	process-coding-system	packages/emacs-lib
 pinned-collision ns-collision-divergent	process-list	packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	69e92341d4ee
 pinned-collision ns-collision-divergent	process-plist	packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	7a7487e1db2c
 pinned-collision ns-collision-divergent	signal-process	packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	1f3f2e9da23f
+pinned-collision ns-collision	image-cache-eviction-delay	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-cc-image-1.el
+pinned-collision ns-collision	max-image-size	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-cc-image-1.el

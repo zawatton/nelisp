@@ -92,7 +92,7 @@
 (declare-function nelisp-process-start "ext:nelisp-runtime" (program &rest args))
 (declare-function nelisp-process-object-p "ext:nelisp-runtime" (obj))
 (declare-function nelisp-process-poll "ext:nelisp-runtime" (proc))
-(declare-function nelisp-process-read-output "ext:nelisp-runtime" (proc limit))
+(declare-function nelisp-process-read-output "ext:nelisp-runtime" (proc limit &optional raw))
 (declare-function nelisp-process-delete "ext:nelisp-runtime" (proc))
 (declare-function nelisp-process-exit-status "ext:nelisp-runtime" (proc))
 ;; Doc 184 S1.1's stdin-write pair (`nl_bi_process_write'/`nl_bi_process_
