@@ -23785,6 +23785,8 @@ When ANY is non-nil, only a usable pathname is needed, not search order."
 (defalias 'signal-process 'emacs-process-signal-process)
 (autoload 'emacs-process-set-process-plist "emacs-process")
 (defalias 'set-process-plist 'emacs-process-set-process-plist)
+(autoload 'emacs-process-process-name "emacs-process")
+(defalias 'process-name 'emacs-process-process-name)
 (autoload 'emacs-process-process-plist "emacs-process")
 (defalias 'process-plist 'emacs-process-process-plist)
 (autoload 'emacs-process-process-list "emacs-process")

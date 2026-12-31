@@ -431,9 +431,15 @@ instead of silently discarding CHUNK."
           (nelisp-process-adapter--dispatch-output proc bytes filter))
       (let ((pending (nelisp-process-buffer-metadata-get proc :coding-tail)))
         (when pending (setq bytes (concat pending bytes)))
-        (unless (fboundp 'nelisp-coding-utf8-tail)
-          (require 'nelisp-coding))
-        (let ((tail (if last 0 (nelisp-coding-utf8-tail bytes))))
+        ;; An ASCII byte at the end leaves nothing open.  In a plain start
+        ;; this also saves loading nelisp-coding (0.11 s) for such output.
+        (let ((tail (cond
+                     ((or last (= (length bytes) 0)
+                          (< (aref bytes (1- (length bytes))) 128))
+                      0)
+                     (t (unless (fboundp 'nelisp-coding-utf8-tail)
+                          (require 'nelisp-coding))
+                        (nelisp-coding-utf8-tail bytes)))))
           (nelisp-process-buffer-metadata-put proc :coding-tail (and (> tail 0) (substring bytes (- tail))))
           (when (> tail 0) (setq bytes (substring bytes 0 (- tail))))
           (when (> (length bytes) 0)
@@ -2029,13 +2035,20 @@ are zero, or those of :remote in CONTACT, until a datagram arrives."
       name
     ;; List the names once: `get-process' for every candidate rebuilds the
     ;; process list each time, which is cubic over many connections.
-    (let ((taken (mapcar #'process-name (process-list)))
+    (let ((taken (mapcar (lambda (process)
+                           (if (nelisp--network-process-p process)
+                               (aref process 1)
+                             (process-name process)))
+                         (process-list)))
           (candidate name) (i 0))
       (while (member candidate taken)
         (setq i (1+ i) candidate (format "%s<%d>" name i)))
       candidate)))
 
 (defun nelisp-net--register (proc)
+  ;; An editor image has the accessors; a plain start gets them here.
+  (unless (get 'process-name 'nelisp-net--wrapper)
+    (nelisp-net-install-accessors))
   (setq nelisp-net--processes (cons proc nelisp-net--processes))
   (setq nelisp-process-adapter--live (cons proc nelisp-process-adapter--live))
   proc)
