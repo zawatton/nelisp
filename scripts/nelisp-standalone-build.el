@@ -58086,7 +58086,9 @@ stated value-vs-whole-record trade-off vs. real Emacs.")
                    (if (= (sexp-tag more) 7) (nl_sf_cond_walk_w more env 0 0) (vw-nil))
                  (let* ((body (nl_cons_cdr_ptr clause)))
                    (if (= (sexp-tag body) 7) (nl_sf_progn_w body env 0 0) w)))))
-         (if (= (sexp-tag more) 7) (nl_sf_cond_walk_w more env 0 0) (vw-nil))))))
+         ;; Fcar (clause) in GNU's Fcond: nil is an empty clause.
+         (if (/= (sexp-tag clause) 0) (nl_abi_fail (bf_wrong_type_listp clause) 0)
+           (if (= (sexp-tag more) 7) (nl_sf_cond_walk_w more env 0 0) (vw-nil)))))))
 
 (defconst nelisp-standalone--sf-cond
   '(defun nl_sf_cond_w (args env _pad _pad1)
