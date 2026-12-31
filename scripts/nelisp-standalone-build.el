@@ -77644,9 +77644,11 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
              (b (+ bank (* (logand (shr indexes 8) 255) 32)))
              (out (+ bank (* result 32))))
         (if (>= class 5)
-            (if (= argc 2) (nl_native_limple_leaf_float
+            (if (= argc 2)
+                (nl_native_limple_leaf_float
                  (if (= class 5) ,(nelisp-standalone--sid "*") ,(nelisp-standalone--sid "/"))
-                 a b out) 1)
+                 a b out)
+              1)
           (if (or (/= argc (if (= class 3) 2 3))
                   (/= (heap-sexp-tag-word a) 8)
                   (/= (heap-sexp-tag-word b) 2))
