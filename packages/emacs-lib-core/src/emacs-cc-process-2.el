@@ -116,6 +116,8 @@
                    (emacs-process--native-metadata process :stderr-fd)))
          (emacs-process--native-metadata process :tty-name))))
 
+(when (autoloadp (symbol-function 'process-type))
+  (fmakunbound 'process-type))
 (unless (fboundp 'process-type)
   (defun process-type (process)
     "Return the connection type of PROCESS."

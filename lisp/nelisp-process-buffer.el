@@ -71,10 +71,22 @@
   (and (vectorp object) (= (length object) 6)
        (eq (aref object 0) 'nelisp-buffer-pipe)))
 
+(defun nelisp-process-buffer-metadata-get (process key)
+  "Read the adapter's private metadata, independent of the user plist."
+  (if (nelisp-process-buffer-p process)
+      (plist-get (aref process 4) key)
+    (funcall nelisp-process-buffer--original-get process key)))
+
+(defun nelisp-process-buffer-metadata-put (process key value)
+  "Set the adapter's private metadata, independent of the user plist."
+  (if (nelisp-process-buffer-p process)
+      (aset process 4 (plist-put (aref process 4) key value))
+    (funcall nelisp-process-buffer--original-put process key value)))
+
 (defun nelisp-process-buffer-get (process key)
   "Read KEY from PROCESS, preserving native and network metadata."
   (if (nelisp-process-buffer-p process)
-      (plist-get (aref process 4) key)
+      (plist-get (nelisp-process-buffer-user-plist process) key)
     ;; The bare reader has no `process-plist': emacs-lib-core brings it.
     (if (fboundp 'process-plist)
         (plist-get (process-plist process) key)
@@ -85,19 +97,27 @@
 The channel keeps its own options under keyword keys, ahead of the user's
 properties, so the result is the live list and not a copy."
   (let ((tail (aref process 4)))
+    (if (plist-member tail :user-plist)
+        (plist-get tail :user-plist)
+      (while (keywordp (car tail))
+        (setq tail (cdr (cdr tail))))
+      tail)))
+
+(defun nelisp-process-buffer-set-user-plist (process plist)
+  "Replace the user's PLIST of channel PROCESS, preserving its options."
+  (let ((tail (aref process 4))
+        (metadata nil))
     (while (keywordp (car tail))
-      (setq tail (cdr (cdr tail))))
-    tail))
+      (push (pop tail) metadata)
+      (push (pop tail) metadata))
+    (aset process 4 (plist-put (nreverse metadata) :user-plist plist)))
+  plist)
 
 (defun nelisp-process-buffer-put (process key value)
   "Store KEY VALUE on PROCESS, preserving native and network metadata."
   (if (nelisp-process-buffer-p process)
-      (progn
-        (aset process 4
-              (if (and (keywordp key) (not (plist-member (aref process 4) key)))
-                  (cons key (cons value (aref process 4)))
-                (plist-put (aref process 4) key value)))
-        (nelisp-process-buffer-user-plist process))
+      (nelisp-process-buffer-set-user-plist
+       process (plist-put (nelisp-process-buffer-user-plist process) key value))
     (if (fboundp 'set-process-plist)
         (set-process-plist process (plist-put (process-plist process) key value))
       (funcall nelisp-process-buffer--original-put process key value))))
@@ -117,12 +137,12 @@ This channel has no child pid or externally usable OS descriptor."
 
 (defun nelisp-process-buffer-mark (process)
   "Return the stable output marker associated with PROCESS."
-  (or (process-get process :output-marker)
+  (or (nelisp-process-buffer-metadata-get process :output-marker)
       (let* ((buffer (process-buffer process))
              (marker (nelisp-marker--make)))
         (when (and buffer (buffer-live-p buffer))
           (with-current-buffer buffer (set-marker marker (point-max) buffer)))
-        (process-put process :output-marker marker)
+        (nelisp-process-buffer-metadata-put process :output-marker marker)
         marker)))
 
 (defun nelisp-process-buffer-insert (process text)
@@ -148,12 +168,12 @@ This channel has no child pid or externally usable OS descriptor."
 (defun nelisp-process-buffer-drain (channel)
   "Deliver pending bytes to CHANNEL's filter or output buffer."
   (let ((text (aref channel 5))
-        (owner (process-get channel :owner)))
+        (owner (nelisp-process-buffer-metadata-get channel :owner)))
     (when owner (nelisp-process-buffer-drain-stderr owner))
     (setq text (aref channel 5))
     (aset channel 5 "")
     (when (> (length text) 0)
-      (let ((filter (process-get channel :filter)))
+      (let ((filter (nelisp-process-buffer-metadata-get channel :filter)))
         (if filter (funcall filter channel text)
           (nelisp-process-buffer-insert channel text)))
       t)))
@@ -173,7 +193,7 @@ NAME is the owning process name; GNU calls a stderr buffer's channel
   (if (null stderr) (list command nil nil)
     (let* ((channel (if (nelisp-process-buffer-p stderr) stderr
                       (nelisp-process-buffer-make :name (if name (format "%s stderr" name) "stderr")
-                                                  :buffer stderr)))
+                                                  :buffer stderr :sentinel #'ignore)))
            (shell (or (executable-find "sh") (error "Separate stderr requires POSIX sh")))
            (mktemp (or (executable-find "mktemp")
                        (error "Separate stderr requires mktemp")))
@@ -190,7 +210,7 @@ NAME is the owning process name; GNU calls a stderr buffer's channel
 
 (defun nelisp-process-buffer-deliver (channel text)
   "Hand TEXT, read for CHANNEL, to its filter or its buffer."
-  (let ((filter (process-get channel :filter)))
+  (let ((filter (nelisp-process-buffer-metadata-get channel :filter)))
     (if filter (funcall filter channel text)
       (nelisp-process-buffer-insert channel text))))
 
@@ -200,7 +220,7 @@ NAME is the owning process name; GNU calls a stderr buffer's channel
     (nelisp-process-buffer-delete channel)
     ;; GNU notifies a pipe's sentinel (default: inserts a message) when
     ;; the child's output ends.
-    (let ((sentinel (process-get channel :sentinel)))
+    (let ((sentinel (nelisp-process-buffer-metadata-get channel :sentinel)))
       (if (functionp sentinel)
           (funcall sentinel channel "finished\n")
         (nelisp-process-buffer-insert
@@ -208,13 +228,13 @@ NAME is the owning process name; GNU calls a stderr buffer's channel
 
 (defun nelisp-process-buffer-drain-stderr (process)
   "Deliver newly spooled stderr before PROCESS's completion sentinel."
-  (let ((path (process-get process :stderr-spool))
-        (channel (process-get process :stderr-channel)))
+  (let ((path (nelisp-process-buffer-metadata-get process :stderr-spool))
+        (channel (nelisp-process-buffer-metadata-get process :stderr-channel)))
     (when (and path channel (file-exists-p path))
       (let* ((text (with-temp-buffer (insert-file-contents path) (buffer-string)))
-             (offset (or (process-get process :stderr-offset) 0)))
+             (offset (or (nelisp-process-buffer-metadata-get process :stderr-offset) 0)))
         (when (> (length text) offset)
-          (process-put process :stderr-offset (length text))
+          (nelisp-process-buffer-metadata-put process :stderr-offset (length text))
           (let ((chunk (substring text offset)))
             ;; Direct dispatch avoids recursive owner polling on this channel.
             (nelisp-process-buffer-deliver channel chunk)
@@ -222,11 +242,11 @@ NAME is the owning process name; GNU calls a stderr buffer's channel
 
 (defun nelisp-process-buffer-close-stderr (process)
   "Remove PROCESS's private spool and close its owned stderr channel."
-  (let ((path (process-get process :stderr-spool))
-        (channel (process-get process :stderr-channel)))
+  (let ((path (nelisp-process-buffer-metadata-get process :stderr-spool))
+        (channel (nelisp-process-buffer-metadata-get process :stderr-channel)))
     (when path
       (when (file-exists-p path) (delete-file path))
-      (process-put process :stderr-spool nil))
+      (nelisp-process-buffer-metadata-put process :stderr-spool nil))
     (when channel
       (if (eq (aref channel 2) 'open)
           (nelisp-process-buffer-finish channel)

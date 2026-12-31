@@ -463,6 +463,19 @@ the original input* (BOM included if present)."
 
 ;;; Public API: UTF-8 encode
 
+(defun nelisp-coding-utf8-tail (bytes)
+  "Return how many bytes of an unfinished character end BYTES."
+  (let ((n (length bytes)) (k 1) (tail 0))
+    (while (and (<= k 3) (<= k n))
+      (let ((b (aref bytes (- n k))))
+        (cond ((< b #x80) (setq k 4))
+              ((>= b #xC0)
+               (when (< k (cond ((>= b #xF0) 4) ((>= b #xE0) 3) (t 2)))
+                 (setq tail k))
+               (setq k 4))
+              (t (setq k (1+ k))))))
+    tail))
+
 (defun nelisp-coding-utf8-encode (string &optional bom-emit)
   "Encode NeLisp STRING (host Emacs string of codepoints) to UTF-8.
 
