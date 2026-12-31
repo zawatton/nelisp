@@ -207,7 +207,7 @@ written wrong, so the check must fire.  Anything else: no check."
                               (heap-read-u64 cw 8))))
                 (if (>= idx (sar (heap-read-u64 cells 0) 8)) 0
                   (let* ((entry (heap-read-u64 (+ cells (* idx 8)) 8)))
-                    (if (= (logand entry 1) 1) 0 entry)))))))))
+                    (if (vw-is immediate entry) 0 entry)))))))))
     (defun nl_symcell_entry (mirror-ptr name)
       ;; An immediate where the mirror should be (gc-port's symcells root with its
       ;; low bit set, the self-test's hidden-root control): no table to consult.

@@ -1529,7 +1529,7 @@ def class_spelling_counts(text):
         if not form:
             continue
         operator = atom(form[0])
-        if operator in ("vw-is", "vw-isnt", "vw-tag", "vw-addr", "vw-ref", "vw-off"):
+        if operator in ("vw-is", "vw-isnt", "vw-class-is", "vw-tag", "vw-addr", "vw-ref", "vw-off"):
             operands = form[1:2]
         elif operator == "vw-retag":
             operands = form[1:3]

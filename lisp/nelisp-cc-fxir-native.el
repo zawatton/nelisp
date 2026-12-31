@@ -416,7 +416,7 @@ call cache vector (kind 8, symbol in slot 0) or the symbol itself."
                     (if (< lgsym 4096) 0
                       (if (= (logand (ptr-read-u64 (vw-addr symbol lgsym) 0) 63) 4) lgsym 0))
                   0))
-          (lgfn (if (= lgsy 0) 0 (ptr-read-u64 (+ lgsy (vw-off vectorlike 24)) 0))))
+          (lgfn (if (= lgsy 0) 0 (ptr-read-u64 (+ lgsy (vw-off symbol 24)) 0))))
      (if (vw-is vectorlike lgfn)
          (if (< lgfn 4096) 0
            (if (= (logand (ptr-read-u64 (vw-addr vectorlike lgfn) 0) 63) 20)
@@ -771,7 +771,7 @@ Answers (STMTS . RESULT-TEMP)."
   '(if (vw-is vectorlike site)
        (let* ((gsym (ptr-read-u64 (+ site (vw-off vectorlike 8)) 0)))
          (if (if (vw-is vectorlike gsym) (>= gsym 4096) 0)
-             (let* ((cell (ptr-read-u64 (+ gsym (vw-off vectorlike 24)) 0)))
+             (let* ((cell (ptr-read-u64 (+ gsym (vw-off symbol 24)) 0)))
                (if (if (= cell (vw-nil)) 0 (= cell (ptr-read-u64 (+ site (vw-off vectorlike 32)) 0)))
                    (let* ((grec (ptr-read-u64 (+ site (vw-off vectorlike 40)) 0)))
                      (if (if (vw-is vectorlike grec) (= (ptr-read-u64 (+ grec (vw-off vectorlike 64)) 0) (vw-nil)) 0)
@@ -850,7 +850,7 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
                         (ptr-read-u64 (+ symbol (vw-off symbol 24)) 0) (vw-nil)))
               (box (if (and (>= cell 4096) (vw-is vectorlike cell))
                        ;; Match m5_fx_prepared_box, including its optional name bit.
-                       (if (= (logand (ptr-read-u64 cell (vw-off vectorlike 0)) -257) 1047) (vw-addr vectorlike cell) 0)
+                       (if (= (logand (ptr-read-u64 cell (vw-off vectorlike 0 cell)) -257) 1047) (vw-addr vectorlike cell) 0)
                      0))
               (rec ,(cl-subst nelisp-cc-fxir-native--legacy-site-rec-form
                               'LEGACY-SITE-RECORD nelisp-cc-fxir-native--site-rec-form)))
@@ -1561,7 +1561,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
       (let* ((sym (nc_site_sym site))
              (fn (if (= sym 0) 0 (ptr-read-u64 (vw-addr symbol sym) 24)))
              (cls (logand fn 7))
-             (header (if (and (= cls (vw-tag vectorlike)) (>= fn 4096))
+             (header (if (and (vw-class-is vectorlike cls fn) (>= fn 4096))
                          (ptr-read-u64 (vw-addr vectorlike fn) 0) 0))
              (kind (logand header 63))
              (status
@@ -1572,7 +1572,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                ((= kind 4)
                 ;; Match the VM's one-hop Subr alias. The original symbol
                 ;; names the call in backtraces; other aliases use resolution.
-                (let* ((target (ptr-read-u64 fn (vw-off vectorlike 24))))
+                (let* ((target (ptr-read-u64 fn (vw-off symbol 24))))
                   (if (vw-is cons target)
                       (m5_fx_subr_direct env sym target stk argc argc resw)
                     (m5_fx_call_subr_resolved env sym target stk argc resw))))

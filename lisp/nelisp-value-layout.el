@@ -45,6 +45,12 @@
     (swap-wide :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
                :view 0 :cons 6 :string 4 :vectorlike 2 :symbol 2 :float 2
                :exit 0 :decline 2 :runtime t :immediate-bit nil :null-guard vectorlike)
+    ;; Absolute tags for the symbol/float separation trial. Exact immediate
+    ;; classification permits the two aligned classes to reuse low bits 3/7.
+    (split-absolute :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
+                    :view 0 :cons 2 :string 4 :vectorlike 6 :symbol 3 :float 7
+                    :exit 0 :decline 2 :runtime t :immediate-bit nil
+                    :null-guard (symbol float))
     (doc252 :nil 0 :t 48 :fixnum-mask 3 :fixnum-tag 2 :fixnum-shift 2
             :view nil :cons 3 :string 4 :vectorlike 5 :symbol 0 :float 7
             :exit 1 :decline 9 :runtime nil :immediate-bit nil))
@@ -65,7 +71,7 @@ These numbers do not change when a WORD class changes.")
 (defvar nelisp-value-layout-profile
   (let ((switch (getenv "NELISP_VALUE_LAYOUT_SCRATCH")))
     (cond ((or (null switch) (equal switch "")) 'v1)
-          ((member switch '("swap" "swap-sv" "swap-nt" "status" "swap-wide" "fx3" "doc252")) (intern switch))
+          ((member switch '("swap" "swap-sv" "swap-nt" "status" "swap-wide" "fx3" "split-absolute" "doc252")) (intern switch))
           (t (error "Unknown NELISP_VALUE_LAYOUT_SCRATCH: %s" switch))))
   "Build-time selection, default v1.  doc252 is for isolated generators only;
 swap and swap-wide build a complete runtime for measurements.
@@ -75,7 +81,7 @@ Bind this before generating source, not after a source constant was loaded.")
   "Return the stable image header number for the selected WORD layout."
   (pcase nelisp-value-layout-profile
     ('v1 1) ('swap 2) ('swap-sv 3) ('swap-nt 4)
-    ('status 5) ('fx3 6) ('swap-wide 7) ('doc252 8)
+    ('status 5) ('fx3 6) ('swap-wide 7) ('doc252 8) ('split-absolute 9)
     (_ (error "No image layout number for %S" nelisp-value-layout-profile))))
 
 (defun nelisp-value-layout-constant (key)
@@ -91,6 +97,10 @@ Bind this before generating source, not after a source constant was loaded.")
     (unless entry (error "Unknown object kind: %S" kind))
     (cdr entry)))
 
+(defun nelisp-value-layout--split-object-classes-p ()
+  "Whether the trial separates absolute symbol and float tags."
+  (eq nelisp-value-layout-profile 'split-absolute))
+
 (defun nelisp-value-layout-word-test (class word)
   "Emit a pure test of WORD's CLASS.  WORD must be a side-effect-free operand."
   (pcase class
@@ -100,7 +110,15 @@ Bind this before generating source, not after a source constant was loaded.")
     (:view (let ((tag (nelisp-value-layout-constant :view)))
              (if tag `(= (logand ,word 7) ,tag) 0)))
     ((or :cons :string :vectorlike :symbol :float)
-     `(= (logand ,word 7) ,(nelisp-value-layout-constant class)))
+     (let ((test `(= (logand ,word 7) ,(nelisp-value-layout-constant class))))
+       (if (nelisp-value-layout--split-object-classes-p)
+           (pcase class
+             (:vectorlike `(if ,test 1
+                            (if ,(nelisp-value-layout-word-test :symbol word) 1
+                              ,(nelisp-value-layout-word-test :float word))))
+             ((or :symbol :float) `(if (< ,word 8) 0 ,test))
+             (_ test))
+         test)))
     (_ (error "Unknown WORD class: %S" class))))
 
 (defun nelisp-value-layout-word-address (class word)
@@ -109,7 +127,9 @@ Symbol displacements in Doc 252 require a symbol base and are deliberately
 excluded: they belong to the later walker/symbol-restoration step."
   (when (and (eq class :symbol) (eq nelisp-value-layout-profile 'doc252))
     (error "Doc 252 symbol addresses require the step B symbol base"))
-  `(- ,word ,(nelisp-value-layout-constant class)))
+  (if (and (nelisp-value-layout--split-object-classes-p) (eq class :vectorlike))
+      `(logand ,word -8)
+    `(- ,word ,(nelisp-value-layout-constant class))))
 
 (defun nelisp-value-layout-reference-word (class address)
   "Emit a reference WORD of CLASS from aligned ADDRESS."
@@ -205,6 +225,12 @@ The caller owns type validation and nil/error handling."
   "Emit OPERATOR, `=' or `/=', on the class bits of WORD for CLASS."
   (pcase class
     ;; An immediate is a fixnum, nil or t; every other WORD is an address.
+    ;; The bitmap shortcut uses vectorlike-tagged bounds. In split layouts
+    ;; symbols and floats take the common class-aware marker instead.
+    ('vectorlike-only
+     (if (nelisp-value-layout--split-object-classes-p)
+         `(,operator (logand ,word 7) ,(nelisp-value-layout-constant :vectorlike))
+       (nelisp-value-layout--test operator 'vectorlike word)))
     ((and (or 'immediate 'heap)
           (guard (not (nelisp-value-layout-constant :immediate-bit))))
      (let* ((w (if (symbolp word) word (make-symbol "word")))
@@ -215,6 +241,17 @@ The caller owns type validation and nil/error handling."
        (if (eq w word) test `(let* ((,w ,word)) ,test))))
     ;; A legacy view or a direct cons passes through the pointer ABI.
     ;; In v1 these two classes differ in one bit, so preserve its mask test.
+    ((and 'vectorlike (guard (nelisp-value-layout--split-object-classes-p)))
+     (let* ((w (if (symbolp word) word (make-symbol "word")))
+            (test (nelisp-value-layout-word-test :vectorlike w))
+            (test (if (eq operator '=) test `(if ,test 0 1))))
+       (if (eq w word) test `(let* ((,w ,word)) ,test))))
+    ((and 'cons-or-vectorlike (guard (nelisp-value-layout--split-object-classes-p)))
+     (let* ((w (if (symbolp word) word (make-symbol "word")))
+            (test `(if ,(nelisp-value-layout--test '= 'cons w)
+                       ,(if (eq operator '=) 1 0)
+                     ,(nelisp-value-layout--test operator 'vectorlike w))))
+       (if (eq w word) test `(let* ((,w ,word)) ,test))))
     ((or 'view-or-cons 'cons-or-vectorlike)
      (let* ((first-class (if (eq class 'view-or-cons) 'view 'cons))
             (second-class (if (eq class 'view-or-cons) 'cons 'vectorlike))
@@ -238,7 +275,7 @@ The caller owns type validation and nil/error handling."
     ((guard (let ((guard (plist-get (cdr (assq nelisp-value-layout-profile
                                                  nelisp-value-layout--profiles))
                                       :null-guard)))
-              (or (eq class guard)
+              (or (eq class guard) (and (consp guard) (memq class guard))
                   (and (eq guard 'vectorlike) (memq class '(symbol float))
                        (= (nelisp-value-layout-constant (nelisp-value-layout--class-key class))
                           (nelisp-value-layout-constant :vectorlike))))))
@@ -263,11 +300,26 @@ The caller owns type validation and nil/error handling."
          `(= (logand (logand ,left ,right) 1) 1)
        `(if ,(nelisp-value-layout--test '= 'immediate left)
             ,(nelisp-value-layout--test '= 'immediate right) 0)))
+    ;; A caller with precomputed class bits retains its original test on v1.
+    (`(vw-class-is ,class ,bits ,word)
+     (if (and (eq class 'vectorlike) (nelisp-value-layout--split-object-classes-p))
+         (nelisp-value-layout--test '= class word)
+       `(= ,bits ,(nelisp-value-layout-constant (nelisp-value-layout--class-key class)))))
     (`(vw-tag ,class) (nelisp-value-layout-constant (nelisp-value-layout--class-key class)))
+    ;; The flat image writer temporarily stores its string relocation index
+    ;; in the property field as a raw odd word ending in 5 or 7. Under v1
+    ;; that is an immediate; the split layout must not trace tag 7 as Float.
+    (`(vw-string-property-p ,word ,dump-mode)
+     (if (nelisp-value-layout--split-object-classes-p)
+         `(if (= ,dump-mode 0) (/= ,word 0)
+            (if (= (logand ,word 5) 5) 0 (/= ,word 0)))
+       `(/= ,word 0)))
     (`(vw-bits ,word)
      `(logand ,word ,(if (nelisp-value-layout-constant :immediate-bit) 6 7)))
     (`(vw-addr ,class ,word)
-     `(- ,word ,(nelisp-value-layout-constant (nelisp-value-layout--class-key class))))
+     (if (and (eq class 'vectorlike) (nelisp-value-layout--split-object-classes-p))
+         `(logand ,word -8)
+       `(- ,word ,(nelisp-value-layout-constant (nelisp-value-layout--class-key class)))))
     (`(vw-ref ,class ,address)
      `(+ ,address ,(nelisp-value-layout-constant (nelisp-value-layout--class-key class))))
     (`(vw-ref ,class ,address ,(and offset (pred integerp)))
@@ -276,6 +328,12 @@ The caller owns type validation and nil/error handling."
     (`(vw-retag ,from ,to ,word)
      `(+ ,word ,(- (nelisp-value-layout-constant (nelisp-value-layout--class-key to))
                    (nelisp-value-layout-constant (nelisp-value-layout--class-key from)))))
+    ;; A mixed object header uses the actual class in split layouts.  The
+    ;; optional WORD keeps v1's constant displacement unchanged.
+    (`(vw-off vectorlike ,(and field (pred integerp)) ,word)
+     (if (nelisp-value-layout--split-object-classes-p)
+         `(- ,field (logand ,word 7))
+       (- field (nelisp-value-layout-constant :vectorlike))))
     (`(vw-off ,class ,(and field (pred integerp)))
      (- field (nelisp-value-layout-constant (nelisp-value-layout--class-key class))))
     (`(vw-fixnum-width) (- 64 (nelisp-value-layout-constant :fixnum-shift)))
@@ -322,7 +380,7 @@ The caller owns type validation and nil/error handling."
     (_ (error "Malformed value-word form: %S" form))))
 
 (defconst nelisp-value-layout-forms
-  '(vw-is vw-isnt vw-both-immediate vw-tag vw-bits vw-addr vw-ref vw-retag vw-off vw-fixnum vw-fixnum-shl vw-fixnum-sar
+  '(vw-is vw-isnt vw-class-is vw-both-immediate vw-tag vw-bits vw-string-property-p vw-addr vw-ref vw-retag vw-off vw-fixnum vw-fixnum-shl vw-fixnum-sar
     vw-fixnum-min vw-fixnum-max vw-fixnum-limit vw-fixnum-scale-shl
     vw-fixnum-literal vw-fixnum-word-min vw-fixnum-word-max vw-fixnum-delta vw-fixnum-shift vw-fixnum-shr vw-fixnum-div vw-fixnum-width
     vw-slot vw-nil vw-t vw-exit vw-decline vw-tiny vw-pin-small vw-null-page)

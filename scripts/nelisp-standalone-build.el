@@ -11221,7 +11221,7 @@ that are no slots (rbx and its padding)."
         (seq (while (< i end)
                (seq (let* ((w (heap-read-u64 owner (* i 8))))
                       (if (vw-is immediate w) (nl_gc_pin_imm_word w)
-                        (if (and (vw-is vectorlike w) (>= w lo) (< w hi))
+                        (if (and (vw-is vectorlike-only w) (>= w lo) (< w hi))
                             (let* ((g (sar (- w lo) 3)))
                               (if (= (logand (heap-read-u8 (+ marks (sar g 3)) 0)
                                              (shl 1 (logand g 7))) 0)
@@ -11247,7 +11247,8 @@ that are no slots (rbx and its padding)."
               0
             (seq (nl_gc_typed_add 3 s (nl_string_nbytes s) 48 1)
                  (ptr-write-u64 s 0 (logior size -9223372036854775808))
-                 (if (/= (heap-read-u64 s 16) 0)
+                 (if (vw-string-property-p (heap-read-u64 s 16)
+                                            (heap-read-u64 (data-addr nl_typed_alloc) 296))
                      (nl_gc_mark_word (heap-read-u64 s 16)) 0) 1)))))
     (defun nl_gc_mark_word (word)
       (if (vw-is immediate word) (nl_gc_pin_imm_word word)
@@ -11820,7 +11821,7 @@ that are no slots (rbx and its padding)."
                                ;; Dispatch the car tag once. Only a vectorlike
                                ;; can be weak metadata; its classification must
                                ;; precede even an already-marked image shortcut.
-                               (if (vw-is vectorlike car-word)
+                               (if (vw-is vectorlike-only car-word)
                                    (if (and (>= car-word 4096)
                                             (= (logand (ptr-read-u8 (vw-addr vectorlike car-word) 0) 63) 8)
                                             (> (nl_gc_weak_table_mode (vw-addr cons word)) 0))
@@ -11842,7 +11843,7 @@ that are no slots (rbx and its padding)."
                (let ((tag (logand word 7)))
                  (if (= tag (vw-tag cons)) (nl_gc_mark_cons_view word)
                    (if (vw-is immediate word) (nl_gc_pin_imm_word word)
-                     (if (or (= tag (vw-tag vectorlike)) (= tag (vw-tag string))) (nl_gc_mark_word word)
+                     (if (or (vw-class-is vectorlike tag word) (= tag (vw-tag string))) (nl_gc_mark_word word)
                        (nl_gc_mark_cdr_view word))))))))
         (nl_gc_mark_cons_view sp)))
     (defun nl_gc_mark_cdr_view (dw)
@@ -26242,7 +26243,7 @@ eval applyfn.")
           (if (/= (logand (ptr-read-u64 fw (vw-off symbol 0)) 63) 4) 2
             (let* ((func (ptr-read-u64 fw (vw-off symbol 24))))
               (if (or (vw-isnt vectorlike func) (< func 4096)) 2
-                (if (/= (logand (ptr-read-u64 func (vw-off vectorlike 0)) 63) 20) 2
+                (if (/= (logand (ptr-read-u64 func (vw-off vectorlike 0 func)) 63) 20) 2
                   (if (= (nl_sb_worker_p env) 1) 2
                     (extern-call wf_vl_subr env roots 3 1 func fw)))))))))
     (defun wf_mapcar_step (roots env n)
@@ -27783,9 +27784,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; operands at ARGS: 0 done, 1 signalled, 2 not a Subr with its own entry.
     (defun wf_bytecode_call_provider_subr (env name args argc)
       (if (vw-isnt vectorlike name) 2
-        (let* ((cell (ptr-read-u64 name (vw-off vectorlike 24))))
+        (let* ((cell (ptr-read-u64 name (vw-off symbol 24))))
           (if (if (vw-is vectorlike cell) (> cell 4095) 0)
-              (if (/= (logand (ptr-read-u8 cell (vw-off vectorlike 0)) 63) 20) 2
+              (if (/= (logand (ptr-read-u8 cell (vw-off vectorlike 0 cell)) 63) 20) 2
                 (wf_bytecode_call_subr_at env name cell args args argc))
             2))))
     (defun wf_bytecode_opcode_argv (env func sym mem first argc)
@@ -29208,7 +29209,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        (if (or (and (vw-is fixnum key) (vw-is fixnum other))
                                (and (= kso 1)
                                     (let ((kind (logand other 7)))
-                                      (if (= kind (vw-tag vectorlike))
+                                      (if (vw-class-is vectorlike kind other)
                                           (/= (logand (ptr-read-u8 other (vw-off vectorlike 0)) 63) 19)
                                         (/= kind 0)))))
                            (setq i (vw-fixnum-sar (ptr-read-u64 nb (* 8 i))))
@@ -30898,7 +30899,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; is Breturn reads its top argument from the caller's rooted window.
       ;; It cannot reenter Lisp, poll, signal or observe an activation.
       (if ,(if nelisp-standalone--callpath-disabled 1 0) 0
-      (let* ((header (ptr-read-u64 fn (vw-off vectorlike 0))))
+      (let* ((header (ptr-read-u64 fn (vw-off vectorlike 0 fn))))
         (if (or (< (sar header 8) 4) (/= (logand header 64) 0)
                 (< argc 1) (> argc 127)
                 (/= (ptr-read-u64 fn (vw-off vectorlike 16)) (+ (shl argc (vw-fixnum-shift 8)) (vw-fixnum-shl argc))))
@@ -30943,11 +30944,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  ;; The threaded caller has already offered the compact
                  ;; fast entries. Keep ordinary resolution in this path.
                  (fcell (if (= ftag 4)
-                            (let* ((slot (if (vw-is vectorlike fw) (ptr-read-u64 fw (vw-off vectorlike 24)) 0)))
+                            (let* ((slot (if (vw-is vectorlike fw) (ptr-read-u64 fw (vw-off symbol 24)) 0)))
                               (if (vw-is cons slot) slot
                                 (if (if (vw-is vectorlike slot)
                                         (if (< slot 4096) 0
-                                          (let* ((kind (logand (ptr-read-u8 slot (vw-off vectorlike 0)) 63)))
+                                          (let* ((kind (logand (ptr-read-u8 slot (vw-off vectorlike 0 slot)) 63)))
                                             (or (= kind 20) (= kind 17) (= kind 23))))
                                       0)
                                     slot
@@ -31103,7 +31104,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; A live Subr without a direct leaf id can try its argv entry first.
       ;; Apply still needs its special call path to spread the last operand.
       (if (/= (logand (ptr-read-u64 env 112) 2097152) 0) 2
-        (let* ((hdr (ptr-read-u64 target (vw-off vectorlike 0)))
+        (let* ((hdr (ptr-read-u64 target (vw-off vectorlike 0 target)))
                (id (logand (shr hdr 8) 255))
                (leafdone 1)
                (status
@@ -31226,7 +31227,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (seq
             (setq def (nelisp_env_lookup_function_raw_w env (+ env 64) def 0))
             (setq kind (if (and (>= def 4096) (vw-is vectorlike def))
-                           (logand (ptr-read-u8 def (vw-off vectorlike 0)) 63) 0))
+                           (logand (ptr-read-u8 def (vw-off vectorlike 0 def)) 63) 0))
             (setq left (- left 1))))
          (if (= kind 23)
              (wf_bytecode_w_call_words env name mem fi argc def 23)
@@ -31748,7 +31749,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           -2
         (let* ((flow0 (logand fw 7))
                (tag (if (= flow0 0) (heap-read-u8 fw 0)
-                      (logand (heap-read-u8 fw (vw-off vectorlike 0)) 63)))
+                      (logand (heap-read-u8 fw (vw-off vectorlike 0 fw)) 63)))
                (func (if (= tag 17) fw
                        (if (= tag 4)
                            (if (= flow0 0)
@@ -31772,7 +31773,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (let* ((lowf (if (= tag 17) flow0 (logand func 7)))
                    (ftag (if (= tag 17) 17
                            (if (= lowf 0) (ptr-read-u8 func 0)
-                             (logand (ptr-read-u8 func (vw-off vectorlike 0)) 63))))
+                             (logand (ptr-read-u8 func (vw-off vectorlike 0 func)) 63))))
                    (p (if (= lowf 0) (ptr-read-u64 func 8) (vw-addr vectorlike func))))
               (if (if (/= ftag 17) 1
                     (let* ((header (ptr-read-u64 p 0)))
@@ -32205,7 +32206,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                    0))
           (if (= (- cur 1) e) 0 16))))
     (defun wf_bytecode_verify_run (fn base cap)
-      (if (or (vw-isnt vectorlike fn) (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 63) 17)
+      (if (or (vw-isnt vectorlike fn) (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0 fn)) 63) 17)
               (< (sar (ptr-read-u64 fn (vw-off vectorlike 0)) 8) 4))
           1
         (let* ((tpl (ptr-read-u64 fn (vw-off vectorlike 16))) (code (ptr-read-u64 fn (vw-off vectorlike 24)))
@@ -32392,7 +32393,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_ready (fn)
       (if (vw-isnt vectorlike fn) 0
         (if (< fn 4096) 0
-          (let* ((h (ptr-read-u64 fn (vw-off vectorlike 0))))
+          (let* ((h (ptr-read-u64 fn (vw-off vectorlike 0 fn))))
             (if (/= (logand h 63) 17) 0
               (if (/= (logand h 128) 0) 1
                 (if (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 0) 0
@@ -32411,7 +32412,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_ready2 (fn)
       ;; 145 = kind 17 plus the checked bit (128): one read of the header word decides the usual case.
       (if (and (vw-is vectorlike fn) (>= fn 4096)
-               (= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 191) 145))
+               (= (logand (ptr-read-u64 fn (vw-off vectorlike 0 fn)) 191) 145))
           1
         (let* ((slot (+ (data-addr nl_vmproto_mode) (+ 6144 (* 8 (logand (shr fn 4) 255))))))
           (if (= (ptr-read-u64 slot 0) fn) 0
@@ -32482,13 +32483,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)))
               1
             (let* ((blv (ptr-read-u64 name (vw-off symbol 16))) (cnt (vw-fixnum-sar (ptr-read-u64 aux 96)))
-                   (hdr (if (vw-is vectorlike blv) (ptr-read-u64 blv (vw-off vectorlike 0)) 0)))
+                   (hdr (if (vw-is vectorlike blv) (ptr-read-u64 blv (vw-off vectorlike 0 blv)) 0)))
               (if (if (/= (logand hdr 63) 8) 1 (if (< (sar hdr 8) 2) 1 (>= cnt 24))) 1
                 (let* ((rv (ptr-read-u64 blv (vw-off vectorlike 8))) (saved (ptr-read-u64 blv (vw-off vectorlike 16)))
-                       (rh (if (vw-is vectorlike rv) (ptr-read-u64 rv (vw-off vectorlike 0)) 0)))
+                       (rh (if (vw-is vectorlike rv) (ptr-read-u64 rv (vw-off vectorlike 0 rv)) 0)))
                   (if (if (/= (logand rh 63) 8) 1 (if (< (sar rh 8) 2) 1 (vw-is view saved))) 1
                     (if (/= (wf_bytecode_w_local_cell env rv) -1) 1
-                      (let* ((key (wf_bytecode_w_cons2 (ptr-read-u64 (ptr-read-u64 rv (vw-off vectorlike 8)) (vw-off vectorlike 16)) name))
+                      (let* ((key (wf_bytecode_w_cons2 (ptr-read-u64 (ptr-read-u64 rv (vw-off vectorlike 8)) (vw-off symbol 16)) name))
                              (slot (+ aux (+ 104 (* cnt 16)))))
                         (seq
                          (ptr-write-u64 slot 0 key)
@@ -32633,17 +32634,17 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                    (vw-isnt vectorlike fw)))
                0
              (seq
-              (setq kind (logand (ptr-read-u8 fw (vw-off vectorlike 0)) 63))
+              (setq kind (logand (ptr-read-u8 fw (vw-off vectorlike 0 fw)) 63))
               (if (= kind 4)
                   (seq
-                   (setq func (ptr-read-u64 fw (vw-off vectorlike 24)))
+                   (setq func (ptr-read-u64 fw (vw-off symbol 24)))
                    (setq kind (if (if (>= func 4096) (vw-is vectorlike func) 0)
-                                  (logand (ptr-read-u8 func (vw-off vectorlike 0)) 63) 0))
+                                  (logand (ptr-read-u8 func (vw-off vectorlike 0 func)) 63) 0))
                    (if (= kind 4)
                        (seq
-                        (setq func (ptr-read-u64 func (vw-off vectorlike 24)))
+                        (setq func (ptr-read-u64 func (vw-off symbol 24)))
                         (setq kind (if (if (>= func 4096) (vw-is vectorlike func) 0)
-                                       (logand (ptr-read-u8 func (vw-off vectorlike 0)) 63) 0)))
+                                       (logand (ptr-read-u8 func (vw-off vectorlike 0 func)) 63) 0)))
                      0))
                 0))))
          (if (< fi 0) 2
@@ -32673,7 +32674,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; argument count, a full record stack and the profiler all keep the
     ;; route of `wf_bytecode_call_subr_argv'.
     (defun wf_vl_subr (env mem fi argc func fw)
-      (let* ((hdr (ptr-read-u64 func (vw-off vectorlike 0))) (id (logand (shr hdr 8) 255))
+      (let* ((hdr (ptr-read-u64 func (vw-off vectorlike 0 func))) (id (logand (shr hdr 8) 255))
              (entry (ptr-read-u64 func (vw-off vectorlike 16))) (max (logand (shr hdr 24) 255)))
         (if (or (= (logand (shr hdr 32) 1) 0)
                 (= entry 0)
@@ -32720,7 +32721,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_big_count (w)
       (if (vw-is fixnum w) 2
         (if (and (vw-is vectorlike w) (> w 4096))
-            (let* ((hdr (ptr-read-u64 w (vw-off vectorlike 0)))) (if (= (logand hdr 63) 13) (shr hdr 8) 0))
+            (let* ((hdr (ptr-read-u64 w (vw-off vectorlike 0 w)))) (if (= (logand hdr 63) 13) (shr hdr 8) 0))
           0)))
     (defun wf_vl_big_add (mem sp base)
       (let* ((bin (if (or (= base 83) (= base 84)) 0 1)))
@@ -32735,10 +32736,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (seq
                  (if (vw-is fixnum a)
                      (seq (setq sa (nl_bignum_int_limbs (vw-fixnum-sar a) pa)) (setq na (nl_bignum_canon_count pa 2)))
-                   (seq (setq sa (logand (shr (ptr-read-u64 a (vw-off vectorlike 0)) 6) 1)) (setq pa (+ a (vw-off vectorlike 8)))))
+                   (seq (setq sa (logand (shr (ptr-read-u64 a (vw-off vectorlike 0 a)) 6) 1)) (setq pa (+ a (vw-off vectorlike 8)))))
                  (if (vw-is fixnum b)
                      (seq (setq sb (nl_bignum_int_limbs (vw-fixnum-sar b) pb)) (setq nb (nl_bignum_canon_count pb 2)))
-                   (seq (setq sb (logand (shr (ptr-read-u64 b (vw-off vectorlike 0)) 6) 1)) (setq pb (+ b (vw-off vectorlike 8)))))
+                   (seq (setq sb (logand (shr (ptr-read-u64 b (vw-off vectorlike 0 b)) 6) 1)) (setq pb (+ b (vw-off vectorlike 8)))))
                  (if (or (= base 90) (= base 83)) (setq sb (- 1 sb)) 0)
                  (setq count (nl_bignum_add_raw sa pa na sb pb nb (+ buf 24) (+ buf 16)))
                  (setq w (nl_bignum_finish_w (ptr-read-u64 buf 16) (+ buf 24) count 0))
@@ -32848,7 +32849,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                      (if (vw-is cons p) (ptr-read-u64 p (vw-off cons 0)) (if (vw-is nil p) (vw-nil) 0)))))
               (if (vw-is string seq) (nl_aref_flat_string_w seq index)
                 (if (if (vw-is vectorlike seq) (< seq 4096) 1) 0
-                  (let* ((h (ptr-read-u64 seq (vw-off vectorlike 0))) (n (sar h 8)))
+                  (let* ((h (ptr-read-u64 seq (vw-off vectorlike 0 seq))) (n (sar h 8)))
                     (if (if (/= (logand h 63) 8) 1 (if (= n 7) 1 (if (= n 8) 1 (>= i n)))) 0
                       (ptr-read-u64 (+ seq (vw-off vectorlike 8)) (* 8 i)))))))))))
     ;; Index of the first byte that differs in the N bytes at A and B, N when there is none.
@@ -32900,7 +32901,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       ;; A symbol or number object needs no more than `wf_eqd'; a vector may head a
                       ;; marker, which `wf_eqd' knows by its cons.
                       (if (= e 3)
-                          (if (if (vw-is vectorlike x) (if (>= x 4096) (= (logand (ptr-read-u8 x (vw-off vectorlike 0)) 63) 8) 1) 1)
+                          (if (if (vw-is vectorlike x) (if (>= x 4096) (= (logand (ptr-read-u8 x (vw-off vectorlike 0 x)) 63) 8) 1) 1)
                               (setq n 65536)
                             (setq e (wf_eqd x y 1)))
                         0)
@@ -33219,7 +33220,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (i (if (= h 0) -2 (wf_vl_ht_index h table key))))
         (if (< i 0)
             (if (= i -1)
-                (if (if (vw-is vectorlike key) (= (logand (ptr-read-u64 key (vw-off vectorlike 0)) 63) 19) 0) -2 -1)
+                (if (if (vw-is vectorlike-only key) (= (logand (ptr-read-u64 key (vw-off vectorlike 0)) 63) 19) 0) -2 -1)
               -2)
           (let* ((w (ptr-read-u64 (+ (ptr-read-u64 h 96) (vw-off vectorlike 8)) (+ (* 16 i) 8))))
             (if (vw-isnt fixnum w) -2
@@ -33350,7 +33351,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; symbol word is kept at block +5888 (symbols never move, and an interned symbol with a function is a
     ;; root).  `symbol-function' gives a builtin as the word its subr object (kind 20) holds at +8.
     (defun wf_vl_loop_at (vec f n)
-      (let* ((g (if (if (vw-is vectorlike f) (= (logand (ptr-read-u64 f (vw-off vectorlike 0)) 63) 20) 0)
+      (let* ((g (if (if (vw-is vectorlike-only f) (= (logand (ptr-read-u64 f (vw-off vectorlike 0)) 63) 20) 0)
                     (ptr-read-u64 f (vw-off vectorlike 8)) f))
              (i 0) (loop 0))
         (seq
@@ -33397,16 +33398,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (let* ((fw (heap-read-u64 (+ cm (* fi 8)) 0)) (fn 0))
                 (if (vw-isnt vectorlike fw) 0
                   (if (< fw 4096) 0
-                    (let* ((k (logand (ptr-read-u64 fw (vw-off vectorlike 0)) 63)))
+                    (let* ((k (logand (ptr-read-u64 fw (vw-off vectorlike 0 fw)) 63)))
                       (seq
-                       (setq fn (if (= k 17) fw (if (= k 4) (ptr-read-u64 fw (vw-off vectorlike 24)) 0)))
+                       (setq fn (if (= k 17) fw (if (= k 4) (ptr-read-u64 fw (vw-off symbol 24)) 0)))
                        ;; A builtin's frame may be running its byte-code loop.
-                       (if (if (vw-is vectorlike fn) (if (>= fn 4096) (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 63) 17) 0) 0)
+                       (if (if (vw-is vectorlike fn) (if (>= fn 4096) (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0 fn)) 63) 17) 0) 0)
                            (setq fn (wf_vl_loopfn fw))
                          0)
                        (if (vw-isnt vectorlike fn) 0
                          (if (< fn 4096) 0
-                           (if (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 63) 17) 0
+                           (if (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0 fn)) 63) 17) 0
                              (if (if (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 128) 0) 0
                                    (if (= verify 1) (= (wf_vl_ready2 fn) 0) 1)) 0
                                (if (/= (ptr-read-u64 fn (vw-off vectorlike 24)) (ptr-read-u64 foot 24)) 0
@@ -33418,7 +33419,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((fn (ptr-read-u64 foot 8)))
         (if (vw-isnt vectorlike fn) 0
           (if (< fn 4096) 0
-            (if (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 63) 17) 0
+            (if (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0 fn)) 63) 17) 0
               (if (/= (ptr-read-u64 fn (vw-off vectorlike 24)) (ptr-read-u64 foot 24)) 0
                 (if (/= (ptr-read-u64 fn (vw-off vectorlike 32)) (ptr-read-u64 foot 32)) 0
                   fn)))))))
@@ -33461,7 +33462,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_fill (e fw func)
       (let* ((i 0) (j 0) (k 0) (n 0) (src 0) (kind 2))
         (seq
-         (if (= (logand (ptr-read-u64 fw (vw-off symbol 0)) 63) 4)
+         (if (= (logand (ptr-read-u64 fw (vw-off vectorlike 0 fw)) 63) 4)
              (let* ((nm (heap-read-u64 (vw-addr symbol fw) 8)))
                (seq (setq kind 1)
                     (if (vw-is string nm)
@@ -33485,7 +33486,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_note (fw func)
       (let* ((b (data-addr nl_vmproto_mode)) (tbase (+ b 3171328))
              (idx (logand (shr fw 4) 1023)) (n 0) (e 0) (found 0))
-        (if (if (vw-isnt vectorlike func) 1 (if (< func 4096) 1 (/= (logand (ptr-read-u64 func (vw-off vectorlike 0)) 63) 17))) 0
+        (if (if (vw-isnt vectorlike func) 1 (if (< func 4096) 1 (/= (logand (ptr-read-u64 func (vw-off vectorlike 0 func)) 63) 17))) 0
           (if (/= (logand (ptr-read-u64 func (vw-off vectorlike 0)) 128) 0) (ptr-write-u64 b 1067016 0)
             (seq
              (while (and (< n 16) (= found 0))
@@ -33513,7 +33514,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_prepared_p_w (fn)
       (vw-fixnum-shl (if (vw-is vectorlike fn)
                          (if (< fn 4096) 0
-                           (if (= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 63) 17)
+                           (if (= (logand (ptr-read-u64 fn (vw-off vectorlike 0 fn)) 63) 17)
                                (if (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 128) 0) 1 0) 0))
                        0)))
     (defun wf_bytecode_verify_w (fn)
@@ -33762,24 +33763,24 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                      1
                                                    (vw-isnt vectorlike fw)))
                                                -2
-                                             (let* ((kind (logand (ptr-read-u8 fw (vw-off vectorlike 0)) 63))
+                                             (let* ((kind (logand (ptr-read-u8 fw (vw-off vectorlike 0 fw)) 63))
                                                     (func fw))
                                                (seq
                                                  (if (= kind 4)
                                                      (seq
-                                                      (setq func (ptr-read-u64 fw (vw-off vectorlike 24)))
+                                                      (setq func (ptr-read-u64 fw (vw-off symbol 24)))
                                                       (setq kind (if (if (>= func 4096)
                                                                          (vw-is vectorlike func) 0)
-                                                                     (logand (ptr-read-u8 func (vw-off vectorlike 0)) 63) 0))
+                                                                     (logand (ptr-read-u8 func (vw-off vectorlike 0 func)) 63) 0))
                                                       ;; Check the leaf of a single live alias. The
                                                       ;; ordinary resolver owns longer chains and cycles.
                                                       (if (= kind 4)
                                                           (seq
-                                                           (setq func (ptr-read-u64 func (vw-off vectorlike 24)))
+                                                           (setq func (ptr-read-u64 func (vw-off symbol 24)))
                                                            (setq kind
                                                                  (if (if (>= func 4096)
                                                                          (vw-is vectorlike func) 0)
-                                                                     (logand (ptr-read-u8 func (vw-off vectorlike 0)) 63) 0)))
+                                                                     (logand (ptr-read-u8 func (vw-off vectorlike 0 func)) 63) 0)))
                                                         0))
                                                    0)
                                                  (if (/= kind 17)
@@ -38846,7 +38847,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (if (= box 0)
             (if (if (>= def 4096)
                     (if (vw-is vectorlike def)
-                        (= (logand (ptr-read-u8 def (vw-off vectorlike 0)) 63) 17) 0) 0)
+                        (= (logand (ptr-read-u8 def (vw-off vectorlike 0 def)) 63) 17) 0) 0)
                 (seq (ptr-write-u64 xw 0 def)
                      (m5_fx_funcall_value name 0 def argp argc argc resw env))
               -3)
@@ -39162,7 +39163,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (if (vw-is vectorlike fn) (>= fn 4096) 0)
           ;; Kind 23 with four cache-bearing fields, optionally followed
           ;; by a Lisp primitive's name. Older primitive boxes decline.
-          (if (= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) -257) 1047) (vw-addr vectorlike fn) 0)
+          (if (= (logand (ptr-read-u64 fn (vw-off vectorlike 0 fn)) -257) 1047) (vw-addr vectorlike fn) 0)
         0))
     (defun m5_fx_prepared_hit (box)
       (m5_fx_prepared_hit_kind box 1))
@@ -47083,7 +47084,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_type_of_vec (w tbl)
       (if (= (sar (ptr-read-u64 (vw-addr vectorlike w) 0) 8) 0) (ptr-read-u64 (vw-addr vectorlike tbl) 248)
         (let* ((e (ptr-read-u64 (vw-addr vectorlike w) 8)) (lo (logand e 7)))
-          (if (= lo (vw-tag vectorlike))
+          (if (vw-class-is vectorlike lo e)
               (let* ((i 256) (hit 0))
                 (seq (while (< i 336)
                        (if (= (ptr-read-u64 (+ (vw-addr vectorlike tbl) i) 0) e)
@@ -47128,7 +47129,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (= lo (vw-tag string)) (ptr-read-u64 (vw-addr vectorlike tbl) 8)
                 (if (or (vw-is nil w) (vw-is t w)) (ptr-read-u64 (vw-addr vectorlike tbl) 24)
                   (if (= lo (vw-tag cons)) (bf_type_of_cons w tbl)
-                    (if (= lo (vw-tag vectorlike))
+                    (if (vw-class-is vectorlike lo w)
                         (if (< w 4096) 0
                           (let* ((k (logand (ptr-read-u64 (vw-addr vectorlike w) 0) 63)))
                             (cond
@@ -51370,7 +51371,7 @@ into that constant unconditionally is what broke every aarch64 build."
                            (if (= (sexp-tag obj) 18)
                                (vw-t)
                            (if (= (sexp-tag obj) 7)
-                               (if (= (let* ((carw (nl_cons_car_word obj))) (if (= (logand carw 1) 0) (nl_sp_eq_lit carw 7 31078196194145634 0) 0)) 1)
+                               (if (= (let* ((carw (nl_cons_car_word obj))) (if (vw-is heap carw) (nl_sp_eq_lit carw 7 31078196194145634 0) 0)) 1)
                                    (vw-t) (vw-nil))
                              (if (= (heap-sexp-tag-word (wf_arg_word args 0)) 23)
                                  ;; A Lisp primitive reports as a subr.
@@ -51838,7 +51839,7 @@ into that constant unconditionally is what broke every aarch64 build."
                                    (if (= (nl_val_tag tmw) 0)
                                        (wf_float_time_w 0)
                                      (let* ((b (alloc-bytes (vw-slot) 8))
-                                            (pw (if (= (logand tmw 1) 0) tmw (nl_sci_store_imm tmw b))))
+                                            (pw (if (vw-is heap tmw) tmw (nl_sci_store_imm tmw b))))
                                        (if (= (wf_ft_native_ok pw) 1)
                                            (wf_ft_convert_w pw 0)
                                        (let* ((nb (alloc-bytes 32 1)))
@@ -80892,7 +80893,7 @@ remains the reference. No production hit/fallback counters are emitted."
                     (setq n (+ n 1))))
              (if (and (vw-is nil tail) (<= n 4096)) (vw-fixnum-shl n) 0))))
          ((and (>= value 4096) (vw-is vectorlike value)
-               (= (logand (ptr-read-u8 value (vw-off vectorlike 0)) 63) 8))
+               (= (logand (ptr-read-u8 value (vw-off vectorlike 0 value)) 63) 8))
           (let* ((length (vector-len value)))
             ;; A tagged-vector char-table has 7 or 8 slots; leave those
             ;; lengths to the checked walk, which tells them apart.
@@ -81385,9 +81386,9 @@ remains the reference. No production hit/fallback counters are emitted."
                (rc (nl_directcall_list_values_s args env applyp count fn original outw)))
           (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) (vw-exit) (vw-decline)))))
       (defun wf_bytecode_call_leaf_alias (env mem fi argc alias fw)
-        (let* ((fn (ptr-read-u64 alias (vw-off vectorlike 24)))
+        (let* ((fn (ptr-read-u64 alias (vw-off symbol 24)))
                (hdr (if (and (vw-is vectorlike fn) (>= fn 4096))
-                        (ptr-read-u64 fn (vw-off vectorlike 0)) 0))
+                        (ptr-read-u64 fn (vw-off vectorlike 0 fn)) 0))
                (lo (logand (shr hdr 8) 255)))
           (if (or (/= (logand hdr 63) 20) (= lo 0) (= lo 17) (>= argc 127)
                   (/= (logand (shr hdr 16) 65535) (logior argc (shl argc 8))))

@@ -1478,7 +1478,7 @@
                         (setq count (ptr-read-u64 p 48))
                         (setq cap (ptr-read-u64 p 56))
                         (setq cache (ptr-read-u64 roots 48))
-                        (setq cache (if (= cache (vw-nil)) 0 (+ cache (vw-off vectorlike 8))))
+                        (setq cache (if (= cache (vw-nil)) 0 (+ cache (vw-off vectorlike 8 cache))))
                         ;; The blocks have a single writer only while no other
                         ;; thread runs and typed cells are enabled.
                         (setq fast

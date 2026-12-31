@@ -649,7 +649,7 @@
                             (nelisp_mirror_lookup_entry_owned env sym)))
                       (nelisp_mirror_lookup_entry_owned env sym))))
         (if (or (= entry 0) (vw-is nil entry)) 0
-          (let* ((fn (if (vw-is vectorlike entry) (ptr-read-u64 entry (vw-off vectorlike 24))
+          (let* ((fn (if (vw-is symbol entry) (ptr-read-u64 entry (vw-off symbol 24))
                        (nl_record_slot_word entry 1))))
             (if (vw-is cons fn) fn
               (if (and (vw-is vectorlike fn) (>= fn 4096))
@@ -8100,7 +8100,7 @@
              (expected (nl_vector_slot_word owners (+ index 1))))
         (if (= (nl_val_tag entry) 4)
             (if (vw-is vectorlike entry)
-                (= (ptr-read-u64 entry (vw-off vectorlike 24)) expected) 0)
+                (= (ptr-read-u64 entry (vw-off symbol 24)) expected) 0)
           (if (= (nl_val_tag entry) 12)
               (= (nl_record_slot_word entry 1) expected) 0))))
     (defun nl_buf_opcode_plain_p (sym)
@@ -8128,7 +8128,7 @@
         (if (and (= (nl_buf_opcode_owned owners 2) 1)
                  (= (nl_buf_opcode_plain_p primary) 1)
                  (= (nl_buf_opcode_plain_p ambient) 1))
-            (if (and (= next current) (= (ptr-read-u64 ambient (vw-off vectorlike 16)) next))
+            (if (and (= next current) (= (ptr-read-u64 ambient (vw-off symbol 16)) next))
                 0
               (if (and (vw-is vectorlike next) (= (nl_val_tag next) 12)
                        (>= (nl_record_length next) 20))
@@ -8137,8 +8137,8 @@
                     (if (and (vw-is string name)
                              (= (nl_directcall_hash_get_leaf_w name registry (vw-nil)) next))
                         (seq (wf_dirty_escape)
-                             (ptr-write-u64 primary (vw-off vectorlike 16) next)
-                             (ptr-write-u64 ambient (vw-off vectorlike 16) next) 0)
+                             (ptr-write-u64 primary (vw-off symbol 16) next)
+                             (ptr-write-u64 ambient (vw-off symbol 16) next) 0)
                       1))
                 1))
           1)))

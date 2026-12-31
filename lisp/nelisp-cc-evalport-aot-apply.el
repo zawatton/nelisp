@@ -46,7 +46,7 @@
       ;; arguments. Read the live Subr cell before copying any operands.
       (if (if (< argc 0) 1 (> argc 3)) (vw-decline)
         (let* ((name (nl_word_canon fn)) (cls (logand name 7))
-               (subr (if (= cls (vw-tag vectorlike))
+               (subr (if (vw-class-is vectorlike cls name)
                          (if (< name 4096) name
                            (let* ((kind (logand (ptr-read-u8 (vw-addr vectorlike name) 0) 63)))
                              (if (or (= kind 4) (= kind 16))

@@ -794,7 +794,7 @@
                  (let* ((f (ptr-read-u64 (+ bp (+ 8 (* i 8))) 0)))
                    (if (vw-isnt vectorlike f)
                        (seq (setq hit -1) (setq i -1))
-                     (let* ((hdr (ptr-read-u64 (+ f (vw-off vectorlike 0)) 0)))
+                     (let* ((hdr (ptr-read-u64 (+ f (vw-off vectorlike 0 f)) 0)))
                        (if (/= (logand hdr 63) 12)
                            (seq (setq hit -1) (setq i -1))
                          (seq
@@ -874,7 +874,7 @@
                  (let* ((f (ptr-read-u64 (+ bp (+ 8 (* i 8))) 0)))
                    (if (vw-isnt vectorlike f)
                        (seq (setq hit -1) (setq i -1))
-                     (let* ((hdr (ptr-read-u64 (+ f (vw-off vectorlike 0)) 0)))
+                     (let* ((hdr (ptr-read-u64 (+ f (vw-off vectorlike 0 f)) 0)))
                        (if (/= (logand hdr 63) 12)
                            (seq (setq hit -1) (setq i -1))
                          (seq
