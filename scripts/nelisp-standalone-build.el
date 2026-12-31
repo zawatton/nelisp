@@ -75308,9 +75308,12 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                    (if (= (nl_val_tag cur) 7)
                        (let* ((elt (nl_cons_car_word cur))
                               (isym (nl_let_symbolp elt))
-                              (var (nl_let_binding_symbol
-                                    (if (= isym 1) elt (nl_let_fcar_w elt)))))
-                         (if (= var 0) (seq (nl_env_pop_frame env) 1)
+                              (head (if (= isym 1) elt (nl_let_fcar_w elt)))
+                              ;; An element which is no list has signalled:
+                              ;; the exit word has no tag to read.
+                              (var (if (= head (vw-exit)) head
+                                     (nl_let_binding_symbol head))))
+                         (if (= var (vw-exit)) (seq (nl_env_pop_frame env) 1)
                            (let* ((w (if (= isym 1) (vw-nil) (nl_let_value_w elt env))))
                              (if (= w (vw-exit)) (seq (nl_env_pop_frame env) 1)
                                (if (= (nl_let_bind_one env var w) 0) (seq (nl_env_pop_frame env) 1)
