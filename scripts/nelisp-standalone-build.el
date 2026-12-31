@@ -50695,10 +50695,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (= (sexp-tag name) 17)
                   (let* ((descriptor (nl_record_slot_word name 0)))
                     (if (= (nl_val_tag descriptor) 2)
+                        ;; bytecode.c: a function with &rest reports `many'.
                         (let* ((template (nl_word_payload descriptor)))
                           (nelisp_cons_construct_w
                            (wf_write_int_w 0 (logand template 127))
-                           (wf_write_int_w 0 (/ template 256)) 0))
+                           (if (= (logand template 128) 0)
+                               (wf_write_int_w 0 (/ template 256))
+                             (seq (ptr-write-u64 wbuf 0 2037276013)
+                                  (nl_alloc_symbol_w wbuf 4 0)))
+                           0))
                       name))
                 name)))
         (seq
