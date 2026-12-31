@@ -1,4 +1,4 @@
-;;; nemacs-runtime-process-preload.el --- source-v1 process facades -*- lexical-binding: nil; -*-
+;;; nemacs-runtime-process-preload.el --- source-v1 process facades -*- lexical-binding: t; -*-
 
 ;; Keep this file source-v1 safe: top-level `setq' and `fset' only.
 ;; The standalone reader's runtime-image replay does not reliably install
