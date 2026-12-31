@@ -68,7 +68,8 @@
   (canvas-test "display list" spec
                (emacs-cc-image-1-display-image (list '(raise 1) spec)))
   (canvas-test "display other type" nil
-               (emacs-cc-image-1-display-image '(image :type png :data "x"))))
+               (emacs-cc-image-1-display-image
+                '(image :type postscript :data "x"))))
 
 ;; Row height: ascents and descents add up separately.
 (let ((emacs-redisplay--pixel-cell-width 8)

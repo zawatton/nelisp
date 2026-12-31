@@ -9,7 +9,7 @@
                       (setq tail (cddr tail)))
              (setq valid nil)))
          (and valid (or (memq type '(png jpeg gif tiff xpm svg pbm
-                                        imagemagick postscript))
+                                        webp imagemagick postscript))
                         (and (eq type 'canvas)
                              (emacs-cc-image-1--canvas-parse spec)
                              t))))))
@@ -80,14 +80,210 @@ An entry is a vector [WIDTH HEIGHT OWNER ADDRESS SURFACE].")
                (/ 2147483647 4 (plist-get (cdr spec) :data-height)))
            (cdr spec)))))
 
+;;; Images from files and :data.  GNU image.c decodes them; here the
+;; window system frontend supplies the decoder.
+
+(defvar emacs-cc-image-1-decode-function nil
+  "Function of FILE, TYPE, BACKGROUND, COMPOSITE and MAX-SIZE decoding an image.
+It returns (WIDTH HEIGHT SURFACE), or (error . REASON) where REASON is
+`size' or a string.")
+
+(defvar emacs-cc-image-1-type-function nil
+  "Function of an image type, non-nil when the decoder can load that type.")
+
+(defvar emacs-cc-image-1-background-function nil
+  "Function of no argument returning the frame background.")
+
+(defvar emacs-cc-image-1--images (make-hash-table :test 'equal)
+  "Image cache: (SPEC . BACKGROUND) to [WIDTH HEIGHT OWNER ADDRESS SURFACE USED].
+OWNER is `image' while SURFACE is live.  A failed load has a nil SURFACE.")
+
+(defvar max-image-size 10.0
+  "Maximum size of images, in pixels or as a multiple of the frame size.")
+
+(defvar image-cache-eviction-delay 300
+  "Seconds after which an image not displayed is dropped from the cache.")
+
+(defconst emacs-cc-image-1--file-types '(png jpeg gif tiff xpm svg pbm))
+
+(defun emacs-cc-image-1--file-parse (spec)
+  "Return the plist of file or data image SPEC, or nil when SPEC is not one."
+  (when (and (consp spec) (eq (car spec) 'image))
+    (let ((tail (cdr spec)) (valid t))
+      (while (and tail valid)
+        (if (and (consp tail) (symbolp (car tail)) (consp (cdr tail)))
+            (setq tail (cddr tail))
+          (setq valid nil)))
+      (and valid
+           (memq (plist-get (cdr spec) :type) emacs-cc-image-1--file-types)
+           (let ((file (plist-get (cdr spec) :file))
+                 (data (plist-get (cdr spec) :data)))
+             (if file (and (stringp file) (not data)) (stringp data)))
+           (cdr spec)))))
+
+(defun emacs-cc-image-1--parse (spec)
+  "Return the plist of SPEC when it is an image that can be shown, or nil."
+  (if (eq (plist-get (cdr-safe spec) :type) 'canvas)
+      (emacs-cc-image-1--canvas-parse spec)
+    (and emacs-cc-image-1-decode-function
+         (emacs-cc-image-1--file-parse spec))))
+
+(defun emacs-cc-image-1--find-file (file)
+  "Return the absolute name of image FILE, or nil when it is not readable."
+  (let ((found nil)
+        (names (list (and (not (file-name-absolute-p file))
+                          (boundp 'data-directory) (stringp data-directory)
+                          (expand-file-name
+                           file (expand-file-name "images" data-directory)))
+                     (expand-file-name file))))
+    (while (and names (not found))
+      (when (and (car names) (file-exists-p (car names))
+                 (not (file-directory-p (car names))))
+        (setq found (car names)))
+      (setq names (cdr names)))
+    found))
+
+(defun emacs-cc-image-1--header (file)
+  "Return up to the first 32 bytes of FILE as a unibyte string."
+  (let ((bytes (emacs-cc-image-1--file-bytes file)))
+    (substring bytes 0 (min 32 (length bytes)))))
+
+(defun emacs-cc-image-1--decode (plist background)
+  "Decode the image described by PLIST over BACKGROUND.
+Report a failure in GNU's words and return nil."
+  (let ((type (plist-get plist :type))
+        (file (plist-get plist :file))
+        (data (plist-get plist :data))
+        (path nil) (temporary nil))
+    (unwind-protect
+        (if (and file (not (setq path (emacs-cc-image-1--find-file file))))
+            (progn (message "Cannot find image file `%s'" file) nil)
+          (when data
+            (setq temporary (make-temp-file "nemacs-image")
+                  path temporary)
+            (let ((coding-system-for-write 'no-conversion))
+              (write-region (if (multibyte-string-p data)
+                                (encode-coding-string data 'utf-8)
+                              data)
+                            nil temporary nil 'silent)))
+          (let* ((header (emacs-cc-image-1--header path))
+                 (png (and (>= (length header) 26)
+                           (equal (substring header 1 4) "PNG")))
+                 (result nil))
+            (if (and (eq type 'png) (not png))
+                (progn
+                  (if file
+                      (message "Not a PNG file: `%s'" file)
+                    (message "Not a PNG image: `%s'" (cons 'image plist)))
+                  nil)
+              (setq result
+                    (funcall emacs-cc-image-1-decode-function
+                             path type
+                             (or (plist-get plist :background) background)
+                             ;; A PNG without an alpha channel keeps its
+                             ;; transparent pixels, as a mask.
+                             (not (and png (not (memq (aref header 25)
+                                                      '(4 6)))))
+                             max-image-size))
+              (cond
+               ((not (eq (car result) 'error)) result)
+               (t
+                (cond
+                 ((eq (cdr result) 'size)
+                  (message "Invalid image size (see `max-image-size')"))
+                 ((eq type 'png) (message "PNG error: Read error"))
+                 ((eq type 'jpeg)
+                  (message "Error reading JPEG image `%s': %s"
+                           (or file 'data) (cdr result)))
+                 ((eq type 'gif)
+                  (message "Error reading GIF data: %s" (cdr result)))
+                 (t (message "Error parsing %s image: %s"
+                             (upcase (symbol-name type)) (cdr result))))
+                nil)))))
+      (when temporary
+        (ignore-errors (delete-file temporary))))))
+
+(defun emacs-cc-image-1--drop (predicate)
+  "Release and forget each cached image for which PREDICATE is non-nil.
+PREDICATE is called with the key and the entry."
+  (let ((found nil))
+    (maphash (lambda (key entry)
+               (when (funcall predicate key entry)
+                 (push (cons key entry) found)))
+             emacs-cc-image-1--images)
+    (dolist (pair found)
+      (emacs-cc-image-1--canvas-release (cdr pair))
+      (remhash (car pair) emacs-cc-image-1--images))))
+
+(defun emacs-cc-image-1--evict (now)
+  "Drop images not used for `image-cache-eviction-delay' seconds before NOW."
+  (when (numberp image-cache-eviction-delay)
+    (let ((delay image-cache-eviction-delay)
+          (count (hash-table-count emacs-cc-image-1--images)))
+      (when (> count 40)
+        (setq delay (max 1 (/ (* delay 1600) (* count count)))))
+      (emacs-cc-image-1--drop
+       (lambda (_key entry) (> (- now (aref entry 5)) delay))))))
+
+(defun emacs-cc-image-1-file-entry (spec)
+  "Return the cache entry of file or data image SPEC, loading it if needed."
+  (let ((plist (emacs-cc-image-1--file-parse spec)))
+    (when (and plist emacs-cc-image-1-decode-function)
+      (let* ((background (and emacs-cc-image-1-background-function
+                              (funcall emacs-cc-image-1-background-function)))
+             (entry (gethash (cons spec background) emacs-cc-image-1--images))
+             (now (float-time)))
+        (if entry
+            (aset entry 5 now)
+          (emacs-cc-image-1--evict now)
+          (let ((image (emacs-cc-image-1--decode plist background)))
+            (setq entry (if image
+                            (vector (nth 0 image) (nth 1 image) 'image 0
+                                    (nth 2 image) now)
+                          (vector 0 0 nil 0 nil now)))
+            ;; Callers may change SPEC in place.
+            (puthash (cons (copy-sequence spec) background) entry
+                     emacs-cc-image-1--images)))
+        entry))))
+
+(defun emacs-cc-image-1--dimension (value)
+  (and (natnump value) value))
+
+(defun emacs-cc-image-1--scale-size (size divisor multiplier)
+  (if (= divisor 0) size (ceiling (/ (* size (float multiplier)) divisor))))
+
+(defun emacs-cc-image-1--size (plist width height factor)
+  "Return (W . H) in which to show a WIDTH by HEIGHT image, scaled by FACTOR.
+This is compute_image_size of GNU image.c, without the `em' units."
+  (let* ((w (emacs-cc-image-1--dimension (plist-get plist :width)))
+         (h (emacs-cc-image-1--dimension (plist-get plist :height)))
+         (max-w (and (not w)
+                     (emacs-cc-image-1--dimension
+                      (plist-get plist :max-width))))
+         (max-h (and (not h)
+                     (emacs-cc-image-1--dimension
+                      (plist-get plist :max-height)))))
+    (when w (setq w (emacs-cc-image-1--scale-size w 1 factor)))
+    (when h (setq h (emacs-cc-image-1--scale-size h 1 factor)))
+    (unless (and w h)
+      (cond (w (setq h (emacs-cc-image-1--scale-size w width height)))
+            (h (setq w (emacs-cc-image-1--scale-size h height width)))
+            (t (setq w (emacs-cc-image-1--scale-size width 1 factor)
+                     h (emacs-cc-image-1--scale-size height 1 factor))))
+      (when (and max-w (< max-w w))
+        (setq w max-w
+              h (emacs-cc-image-1--scale-size w width height)))
+      (when (and max-h (< max-h h))
+        (setq h max-h
+              w (emacs-cc-image-1--scale-size h height width))))
+    (cons (max 1 w) (max 1 h))))
+
 (defun emacs-cc-image-1-display-image (display)
-  "Return the canvas image in the `display' property value DISPLAY, or nil."
+  "Return the image to draw in the `display' property value DISPLAY, or nil."
   (cond
    ((not (consp display)) nil)
    ((eq (car display) 'image)
-    (and (eq (plist-get (cdr display) :type) 'canvas)
-         (emacs-cc-image-1--canvas-parse display)
-         display))
+    (and (emacs-cc-image-1--parse display) display))
    ((consp (car display))
     (let (found)
       (while (and (consp display) (not found))
@@ -98,13 +294,15 @@ An entry is a vector [WIDTH HEIGHT OWNER ADDRESS SURFACE].")
       found))))
 
 (defun emacs-cc-image-1-image-metrics (spec font-ascent font-descent cell-width)
-  "Return the pixel geometry of canvas image SPEC, or nil.
+  "Return the pixel geometry of image SPEC, or nil.
 The value is (WIDTH HEIGHT ASCENT HMARGIN VMARGIN IMAGE-WIDTH IMAGE-HEIGHT),
 where WIDTH and HEIGHT include the margins.  FONT-ASCENT and FONT-DESCENT
 place a centered image; CELL-WIDTH drives the automatic scaling factor."
-  (let ((plist (emacs-cc-image-1--canvas-parse spec)))
+  (let ((plist (emacs-cc-image-1--parse spec)))
     (when plist
-      (let* ((scale (plist-get plist :scale))
+      (let* ((canvas (eq (plist-get plist :type) 'canvas))
+             (entry (and (not canvas) (emacs-cc-image-1-file-entry spec)))
+             (scale (plist-get plist :scale))
              (factor
               (cond ((numberp scale) scale)
                     ((eq scale 'default)
@@ -116,8 +314,23 @@ place a centered image; CELL-WIDTH drives the automatic scaling factor."
                              (t 1))))
                     (t 1)))
              (factor (if (> factor 0) factor 1))
-             (width (max 1 (round (* factor (plist-get plist :data-width)))))
-             (height (max 1 (round (* factor (plist-get plist :data-height)))))
+             (size
+              (cond
+               (canvas
+                (cons (max 1 (round (* factor (plist-get plist :data-width))))
+                      (max 1 (round (* factor (plist-get plist :data-height))))))
+               ((aref entry 4)
+                (emacs-cc-image-1--size plist (aref entry 0) (aref entry 1)
+                                        factor))
+               ;; The empty box of an image that did not load.
+               (t (cons (or (emacs-cc-image-1--dimension
+                             (plist-get plist :width))
+                            30)
+                        (or (emacs-cc-image-1--dimension
+                             (plist-get plist :height))
+                            30)))))
+             (width (car size))
+             (height (cdr size))
              (margin (or (plist-get plist :margin) 0))
              (hm (if (consp margin) (car margin) margin))
              (vm (if (consp margin) (cdr margin) margin))
@@ -129,11 +342,13 @@ place a centered image; CELL-WIDTH drives the automatic scaling factor."
               hm vm width height)))))
 
 (defun emacs-cc-image-1--canvas-release (entry)
-  "Free the pixel memory of canvas ENTRY."
+  "Free the pixel memory of canvas or image ENTRY."
   (when (aref entry 2)
     (when emacs-cc-image-1-canvas-release-function
       (funcall emacs-cc-image-1-canvas-release-function entry))
-    (nl-ffi-memory-release (aref entry 2))
+    ;; A decoded image owns its pixels in its Cairo surface.
+    (unless (eq (aref entry 2) 'image)
+      (nl-ffi-memory-release (aref entry 2)))
     (aset entry 2 nil)
     (aset entry 3 0)))
 
@@ -196,28 +411,30 @@ As GNU does, report bad data with a message and do not signal."
         (file-error (message "Cannot open image :file for canvas %s" file)))))))
 
 (defun emacs-cc-image-1-canvas-entry (spec)
-  "Return the canvas entry of image SPEC, creating or resizing it, or nil."
-  (let ((plist (emacs-cc-image-1--canvas-parse spec)))
-    (when plist
-      (let ((entry (gethash spec emacs-cc-image-1--canvases))
-            (width (plist-get plist :data-width))
-            (height (plist-get plist :data-height)))
-        (unless (and entry (aref entry 2)
-                     (= (aref entry 0) width) (= (aref entry 1) height))
-          (if entry
-              (emacs-cc-image-1--canvas-release entry)
-            (emacs-cc-image-1--canvas-sweep)
-            (setq entry (vector 0 0 nil 0 nil))
-            (push entry emacs-cc-image-1--canvas-entries)
-            (puthash spec entry emacs-cc-image-1--canvases))
-          (require 'nl-ffi-memory)
-          (let ((owner (nl-ffi-memory-allocate (* 4 width height))))
-            (aset entry 0 width)
-            (aset entry 1 height)
-            (aset entry 2 owner)
-            (aset entry 3 (nl-ffi-memory-address owner)))
-          (emacs-cc-image-1--canvas-load entry plist))
-        entry))))
+  "Return the pixel entry of image SPEC, creating or resizing it, or nil."
+  (if (not (eq (plist-get (cdr-safe spec) :type) 'canvas))
+      (emacs-cc-image-1-file-entry spec)
+    (let ((plist (emacs-cc-image-1--canvas-parse spec)))
+      (when plist
+        (let ((entry (gethash spec emacs-cc-image-1--canvases))
+              (width (plist-get plist :data-width))
+              (height (plist-get plist :data-height)))
+          (unless (and entry (aref entry 2)
+                       (= (aref entry 0) width) (= (aref entry 1) height))
+            (if entry
+                (emacs-cc-image-1--canvas-release entry)
+              (emacs-cc-image-1--canvas-sweep)
+              (setq entry (vector 0 0 nil 0 nil))
+              (push entry emacs-cc-image-1--canvas-entries)
+              (puthash spec entry emacs-cc-image-1--canvases))
+            (require 'nl-ffi-memory)
+            (let ((owner (nl-ffi-memory-allocate (* 4 width height))))
+              (aset entry 0 width)
+              (aset entry 1 height)
+              (aset entry 2 owner)
+              (aset entry 3 (nl-ffi-memory-address owner)))
+            (emacs-cc-image-1--canvas-load entry plist))
+          entry)))))
 
 (defun emacs-cc-image-1--graphic-p (&optional frame)
   "Return non-nil when FRAME (nil or t for the selected one) is graphic."
@@ -240,7 +457,8 @@ As GNU does, report bad data with a message and do not signal."
     "Refresh canvas IMAGE and update it on screen.
 If RELOAD-DATA is non-nil, reload the :data or :file from the image
 specification before redrawing the canvas."
-    (let ((entry (emacs-cc-image-1-canvas-entry image)))
+    (let ((entry (and (eq (plist-get (cdr-safe image) :type) 'canvas)
+                      (emacs-cc-image-1-canvas-entry image))))
       (unless entry
         (signal 'error '("Not a canvas")))
       (when reload-data
@@ -266,12 +484,23 @@ but the image is still displayed."
       (unless (consp animation-filter)
         (signal 'wrong-type-argument (list 'consp animation-filter))))
     (if (emacs-cc-image-1--graphic-p (and (framep filter) filter))
-        (emacs-cc-image-1--canvas-sweep)
+        (progn
+          (emacs-cc-image-1--canvas-sweep)
+          (emacs-cc-image-1--drop
+           (lambda (key _entry)
+             (or (null filter) (eq filter t) (framep filter)
+                 (equal (plist-get (cdr (car key)) :file) filter)))))
       (when (or (null filter) (eq filter t))
         (emacs-cc-image-1--display-error)))
     nil))
 (unless (fboundp 'image-cache-size)
-  (defun image-cache-size () "Return the size of the image cache." 0))
+  (defun image-cache-size ()
+    "Return the size of the image cache."
+    (let ((size 0))
+      (maphash (lambda (_key entry)
+                 (setq size (+ size (* 4 (aref entry 0) (aref entry 1)))))
+               emacs-cc-image-1--images)
+      size)))
 (unless (fboundp 'image-flush)
   (defun image-flush (spec &optional frame)
     "Flush the image with specification SPEC on frame FRAME.
@@ -285,9 +514,14 @@ FRAME t means refresh the image on all frames."
       (signal 'error '("Invalid image specification")))
     ;; A canvas keeps its pixels when flushed, as in GNU; there is no
     ;; other image cache here.
-    (if (emacs-cc-image-1--graphic-p frame)
-        (emacs-cc-image-1--canvas-sweep)
-      (emacs-cc-image-1--display-error))
+    (if (not (emacs-cc-image-1--graphic-p frame))
+        (emacs-cc-image-1--display-error)
+      (emacs-cc-image-1--canvas-sweep)
+      (unless (eq (plist-get (cdr spec) :type) 'canvas)
+        (emacs-cc-image-1--drop
+         (lambda (key _entry) (equal (car key) spec)))
+        (when emacs-cc-image-1-canvas-changed-function
+          (funcall emacs-cc-image-1-canvas-changed-function spec))))
     nil))
 (unless (fboundp 'image-mask-p)
   (defun image-mask-p (spec &optional frame)
@@ -324,7 +558,7 @@ Calling this function will result in the image being stored in the image
 cache.  If this is not desirable, call image-flush after calling this function."
     (unless (emacs-cc-image-1--valid-spec-p spec)
       (signal 'error '("Invalid image specification")))
-    (unless (and (eq (plist-get (cdr spec) :type) 'canvas)
+    (unless (and (emacs-cc-image-1--parse spec)
                  (emacs-cc-image-1--graphic-p frame))
       (emacs-cc-image-1--display-error))
     (let* ((cell-width (frame-char-width))
@@ -356,8 +590,12 @@ the library file(s) specified by dynamic-library-alist."
     ;; No ImageMagick or Ghostscript backend exists here.  Claiming them
     ;; made treemacs choose `imagemagick' icons and fail in `create-image';
     ;; GNU built without those libraries answers nil as well.
-    (and (or (memq type '(png jpeg gif tiff xpm svg pbm))
-             (and (eq type 'canvas) (emacs-cc-image-1--graphic-p)))
+    (and (if (eq type 'canvas)
+             (emacs-cc-image-1--graphic-p)
+           (and (memq type emacs-cc-image-1--file-types)
+                (or (not (and emacs-cc-image-1-type-function
+                              (emacs-cc-image-1--graphic-p)))
+                    (funcall emacs-cc-image-1-type-function type))))
          t)))
 ;; The vendored image.el predates canvas images; GNU Emacs 32's
 ;; `create-image' gives each of them the mandatory :id.
