@@ -416,7 +416,7 @@ call cache vector (kind 8, symbol in slot 0) or the symbol itself."
                     (if (< lgsym 4096) 0
                       (if (= (logand (ptr-read-u64 (vw-addr symbol lgsym) 0) 63) 4) lgsym 0))
                   0))
-          (lgfn (if (= lgsy 0) 0 (ptr-read-u64 (+ lgsy (vw-off vectorlike 24)) 0))))
+          (lgfn (if (= lgsy 0) 0 (ptr-read-u64 (+ lgsy (vw-off symbol 24)) 0))))
      (if (vw-is vectorlike lgfn)
          (if (< lgfn 4096) 0
            (if (= (logand (ptr-read-u64 (vw-addr vectorlike lgfn) 0) 63) 20)
@@ -467,10 +467,10 @@ partial result leaving the 62-bit range.  -1 never is a fixnum word."
     `(let* ((array-word ,a)
             (index-word ,b)
             (result
-             (if (and (vw-is vectorlike array-word) (>= array-word 4096)
+             (if (and (vw-is vectorlike-only array-word) (>= array-word 4096)
                       (vw-is fixnum index-word)
                       ,(if raw `(nc_raw_subr_p ,(or site 'site)) 1))
-                 (let* ((array-data (vw-addr vectorlike array-word))
+                 (let* ((array-data (vw-addr vectorlike-only array-word))
                         (array-header (ptr-read-u64 array-data 0))
                         (array-kind (logand array-header 63))
                         (array-length (sar array-header 8))
@@ -771,7 +771,7 @@ Answers (STMTS . RESULT-TEMP)."
   '(if (vw-is vectorlike site)
        (let* ((gsym (ptr-read-u64 (+ site (vw-off vectorlike 8)) 0)))
          (if (if (vw-is vectorlike gsym) (>= gsym 4096) 0)
-             (let* ((cell (ptr-read-u64 (+ gsym (vw-off vectorlike 24)) 0)))
+             (let* ((cell (ptr-read-u64 (+ gsym (vw-off symbol 24)) 0)))
                (if (if (= cell (vw-nil)) 0 (= cell (ptr-read-u64 (+ site (vw-off vectorlike 32)) 0)))
                    (let* ((grec (ptr-read-u64 (+ site (vw-off vectorlike 40)) 0)))
                      (if (if (vw-is vectorlike grec) (= (ptr-read-u64 (+ grec (vw-off vectorlike 64)) 0) (vw-nil)) 0)
@@ -850,7 +850,7 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
                         (ptr-read-u64 (+ symbol (vw-off symbol 24)) 0) (vw-nil)))
               (box (if (and (>= cell 4096) (vw-is vectorlike cell))
                        ;; Match m5_fx_prepared_box, including its optional name bit.
-                       (if (= (logand (ptr-read-u64 cell (vw-off vectorlike 0)) -257) 1047) (vw-addr vectorlike cell) 0)
+                       (if (= (logand (ptr-read-u64 cell (vw-off vectorlike 0 cell)) -257) 1047) (vw-addr vectorlike cell) 0)
                      0))
               (rec ,(cl-subst nelisp-cc-fxir-native--legacy-site-rec-form
                               'LEGACY-SITE-RECORD nelisp-cc-fxir-native--site-rec-form)))
@@ -1054,13 +1054,13 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
            (cons
             (list
              (cons t
-                   `(if (and (vw-is vectorlike ,obj) (>= ,obj 4096)
+                   `(if (and (vw-is vectorlike-only ,obj) (>= ,obj 4096)
                              (= ,(nelisp-cc-fxir-native--cv index) 1)
                              ,(nelisp-cc-fxir-native--subr-guard
                                (nelisp-cc-fxir-native--cv site) 143))
                         (setq ,r
-                              (if (= (logand (ptr-read-u8 (vw-addr vectorlike ,obj) 0) 63) 12)
-                                  (let* ((actual (ptr-read-u64 (vw-addr vectorlike ,obj) 8))
+                              (if (= (logand (ptr-read-u8 (vw-addr vectorlike-only ,obj) 0) 63) 12)
+                                  (let* ((actual (ptr-read-u64 (vw-addr vectorlike-only ,obj) 8))
                                          (expected ,(nelisp-cc-fxir-native--cv type)))
                                     ,(nelisp-cc-fxir-native--inline-fast 'eq '(actual expected)))
                                 (vw-nil)))
@@ -1561,7 +1561,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
       (let* ((sym (nc_site_sym site))
              (fn (if (= sym 0) 0 (ptr-read-u64 (vw-addr symbol sym) 24)))
              (cls (logand fn 7))
-             (header (if (and (= cls (vw-tag vectorlike)) (>= fn 4096))
+             (header (if (and (vw-class-is vectorlike cls fn) (>= fn 4096))
                          (ptr-read-u64 (vw-addr vectorlike fn) 0) 0))
              (kind (logand header 63))
              (status
@@ -1572,7 +1572,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                ((= kind 4)
                 ;; Match the VM's one-hop Subr alias. The original symbol
                 ;; names the call in backtraces; other aliases use resolution.
-                (let* ((target (ptr-read-u64 fn (vw-off vectorlike 24))))
+                (let* ((target (ptr-read-u64 fn (vw-off symbol 24))))
                   (if (vw-is cons target)
                       (m5_fx_subr_direct env sym target stk argc argc resw)
                     (m5_fx_call_subr_resolved env sym target stk argc resw))))
@@ -1651,9 +1651,9 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     (defun nc_raw_subr_p (site)
       (let* ((symbol (nc_site_sym site))
              (fn (if (= symbol 0) 0 (ptr-read-u64 (+ symbol (vw-off symbol 24)) 0))))
-        (if (and (vw-is vectorlike fn) (>= fn 4096)
-                 (= (logand (ptr-read-u8 (vw-addr vectorlike fn) 0) 63) 20))
-            (let* ((name (nl_eic_builtin_name (ptr-read-u64 (vw-addr vectorlike fn) 8))))
+        (if (and (vw-is vectorlike-only fn) (>= fn 4096)
+                 (= (logand (ptr-read-u8 (vw-addr vectorlike-only fn) 0) 63) 20))
+            (let* ((name (nl_eic_builtin_name (ptr-read-u64 (vw-addr vectorlike-only fn) 8))))
               (if (= name 0) 0 (= (nl_sym_sid name) (nl_sym_sid symbol))))
           0)))
     ;; Guarded direct subr call: the inline guard at the call site proved the live
@@ -1670,8 +1670,8 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
         (seq (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
              ;; Re-read the header and check arity, debug policy and depth.
              ;; The checked leaves can use the existing rooted arguments.
-             (let* ((hdr (if (vw-is vectorlike fn)
-                             (if (< fn 4096) 0 (ptr-read-u64 (vw-addr vectorlike fn) 0))
+             (let* ((hdr (if (vw-is vectorlike-only fn)
+                             (if (< fn 4096) 0 (ptr-read-u64 (vw-addr vectorlike-only fn) 0))
                            0))
                     (desc (sar hdr 8))
                     (id (- (logand desc 255) 17))
@@ -1701,8 +1701,8 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; took when it was the cell itself (`nc_builtin_call'), with no
     ;; "builtin" name test: the object proves it.
     (defun nc_desc_call (env site sym fn stk argc resw oslot)
-      (let* ((p (shr (ptr-read-u64 (vw-addr vectorlike fn) 0) 33))
-             (legacy (ptr-read-u64 (vw-addr vectorlike fn) 8)))
+      (let* ((p (shr (ptr-read-u64 (vw-addr vectorlike-only fn) 0) 33))
+             (legacy (ptr-read-u64 (vw-addr vectorlike-only fn) 8)))
         (if (= p 0) (nc_builtin_call env site sym legacy stk argc resw oslot 1)
           (let* ((desc (logior (logand p 63) (shl (shr p 6) 8))))
             (if (= (nl_subr_arity_bad desc argc) 1) -5
@@ -1843,18 +1843,18 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                                   (if (< byte 128) (vw-fixnum byte) 0))))
                           0)))))
               0))
-      (if (vw-is vectorlike arr)
+      (if (vw-is vectorlike-only arr)
           (if (< arr 4096) 0
             (if (vw-is fixnum index)
-                (let* ((hdr (ptr-read-u64 (vw-addr vectorlike arr) 0)) (k (logand hdr 63)) (i (vw-fixnum-sar index)))
+                (let* ((hdr (ptr-read-u64 (vw-addr vectorlike-only arr) 0)) (k (logand hdr 63)) (i (vw-fixnum-sar index)))
                   (if (= k 12)
                       (if (if (< i 1) 1 (> i (sar hdr 8))) 0
-                        (heap-read-u64 (vw-addr vectorlike arr) (+ 16 (* (- i 1) 8))))
+                        (heap-read-u64 (vw-addr vectorlike-only arr) (+ 16 (* (- i 1) 8))))
                     (if (= k 8)
                         (if (= (bf_nemacs_char_table_owned_vector_p arr) 1) 0
                           (if (= (sar hdr 8) 7) 0
                             (if (if (< i 0) 1 (>= i (sar hdr 8))) 0
-                              (heap-read-u64 (vw-addr vectorlike arr) (+ 8 (* i 8))))))
+                              (heap-read-u64 (vw-addr vectorlike-only arr) (+ 8 (* i 8))))))
                       0)))
               0))
         ;; Genuine BoolVector is a legacy tag-10 slot, not a vectorlike
@@ -1877,14 +1877,14 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; Baset fast path on a record slot K > 0 or a plain vector element, as
     ;; `wf_bytecode_vector_primitive' installs it; 0 for the generic call.
     (defun nc_aset_fast (arr index value)
-      (if (vw-is vectorlike arr)
+      (if (vw-is vectorlike-only arr)
           (if (< arr 4096) 0
             (if (vw-is fixnum index)
-                (let* ((hdr (ptr-read-u64 (vw-addr vectorlike arr) 0)) (k (logand hdr 63)) (i (vw-fixnum-sar index)))
+                (let* ((hdr (ptr-read-u64 (vw-addr vectorlike-only arr) 0)) (k (logand hdr 63)) (i (vw-fixnum-sar index)))
                   (if (= k 12)
                       (if (if (< i 1) 1 (> i (sar hdr 8))) 0
                         (seq (atomic-fetch-add 268435544 1)
-                             (ptr-write-u64 (+ (vw-addr vectorlike arr) (+ 16 (* (- i 1) 8))) 0
+                             (ptr-write-u64 (+ (vw-addr vectorlike-only arr) (+ 16 (* (- i 1) 8))) 0
                                             (if (vw-is fixnum value) value (nl_word_canon value)))
                              value))
                     (if (= k 8)
@@ -1893,7 +1893,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                             (if (if (< i 0) 1 (>= i (sar hdr 8))) 0
                               (seq (if (= (logand hdr 192) 192)
                                        (wf_dirty) (atomic-fetch-add 268435544 1))
-                                   (ptr-write-u64 (+ (vw-addr vectorlike arr) (+ 8 (* i 8))) 0 value)
+                                   (ptr-write-u64 (+ (vw-addr vectorlike-only arr) (+ 8 (* i 8))) 0 value)
                                    value))))
                       0)))
               0))

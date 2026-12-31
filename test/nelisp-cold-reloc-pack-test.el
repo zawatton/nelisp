@@ -149,5 +149,35 @@
                                      (buffer-string)))))
         (delete-file bad)))))
 
+(ert-deftest nelisp-cold-reloc-pack-moving-word-edge ()
+  (skip-unless (and (eq system-type 'gnu/linux)
+                    (string-match-p "x86_64" system-configuration)
+                    (executable-find "gcc")))
+  (require 'nelisp-standalone-build)
+  (let ((dir (make-temp-file "moving-word-edge-" t))
+        (edge (car (read-from-string
+                    (nelisp-cold-reloc-pack-test--defun
+                     "nl_compact_rw_word_edge")))))
+    (unwind-protect
+        (dolist (profile '(v1 split-absolute))
+          (let* ((nelisp-value-layout-profile profile)
+                 (nelisp-aot-compiler--object-hidden-boundary-symbols nil)
+                 (obj (expand-file-name "edge.o" dir))
+                 (src (expand-file-name "edge.c" dir))
+                 (exe (expand-file-name "edge" dir)))
+            (nelisp-aot-compile-to-object
+             `(seq (defun nl_compact_fwd (base) (if (= base 65536) 131072 0))
+                   ,edge) obj)
+            (with-temp-file src
+              (insert (format "#define SPLIT %d\n" (if (eq profile 'split-absolute) 1 0)))
+              (insert "#include <stdint.h>\n#include <assert.h>\nextern uint64_t nl_compact_rw_word_edge(uint64_t *);\nint main(void) {\n  uint64_t words[] = {0, 1, 3, 7, 65536, 65537, 65538, 65539, 65540, 65541, 65542, 65543, 131078};\n  for (unsigned i = 0; i < sizeof(words)/sizeof(words[0]); ++i) {\n    uint64_t old = words[i], tag = old & 7, want = old;\n    if ((old & ~UINT64_C(7)) == 65536 && ((tag & 1) == 0 || (SPLIT && (tag == 3 || tag == 7))))\n      want = 131072 + tag;\n    assert(nl_compact_rw_word_edge(&words[i]) == old);\n    assert(words[i] == want);\n  }\n  return 0;\n}\n"))
+            (with-temp-buffer
+              (let ((status (call-process "gcc" nil t nil "-O2" "-no-pie"
+                                          src obj "-o" exe)))
+                (unless (= status 0) (message "%s" (buffer-string)))
+                (should (= status 0))))
+            (should (= 0 (call-process exe nil nil nil)))))
+      (delete-directory dir t))))
+
 (provide 'nelisp-cold-reloc-pack-test)
 ;;; nelisp-cold-reloc-pack-test.el ends here
