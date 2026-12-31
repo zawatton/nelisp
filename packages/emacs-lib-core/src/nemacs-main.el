@@ -2693,6 +2693,9 @@ FACES limits the pass when the first visible viewport is being prepared."
 (defun nemacs-main--prepare-xcb-fringe-face ()
   "Publish XCB display properties and realize display-dependent faces."
   (when (eq (nemacs-main-option :frontend) 'xcb)
+    ;; As in a terminal: the image may hold the reader's headless accessors,
+    ;; and `selected-frame' was nil in timers and other plain Lisp.
+    (nemacs-main--adopt-blank-frame)
     ;; Load the launcher-selected frontend, not a same-named library found
     ;; through a path recorded in the reader or runtime image.
     (nemacs-main--add-frontend-directory)
