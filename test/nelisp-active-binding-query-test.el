@@ -2,6 +2,7 @@
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-bytecode-stackset-fast-test)
+(require 'nelisp-test-word-ops)
 (defconst abq--root (file-name-directory (directory-file-name (file-name-directory load-file-name))))
 (defun abq--old ()
   "Read the genuine frozen definition, never a handwritten baseline."

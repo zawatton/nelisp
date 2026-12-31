@@ -3,6 +3,7 @@
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-hashfast-test)
+(require 'nelisp-test-word-ops)
 
 (defun gcmark-hash--find (mode hash stored-hash key other eq-result match-result)
   "Execute the production lookup with a forced one-bucket collision."

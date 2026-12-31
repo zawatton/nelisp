@@ -159,6 +159,70 @@ class WordForms(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertEqual(families(form), [])
 
+    def test_trial_layout_controls(self):
+        self.assertIn("fixnum-decode", families("(if (vw-is fixnum w) (sar w 2) 0)"))
+        self.assertIn("fixnum-decode", families("(if (vw-isnt fixnum w) 0 (sar w 2))"))
+        self.assertIn("fixnum-decode", families("(if (= (logand w 3) 1) (sar w 2) 0)"))
+        self.assertEqual(families("(if (vw-isnt fixnum w) 0 (vw-fixnum-sar w))"), [])
+        self.assertIn("fixnum-decode", families("(sar (nelisp_frame_slot_raw_word f 1) 2)"))
+        self.assertIn("fixnum-decode", families("(seq (ptr-write-u64 p 8 (vw-fixnum-shl n)) (sar (ptr-read-u64 p 8) 2))"))
+        self.assertEqual(families("(sar (ptr-read-u64 p 8) 2)"), [])
+        self.assertIn("word-fixnum-literal", families("(= (nl_cons_car_word w) 5)"))
+        self.assertEqual(families("(= (nl_cons_car_word w) (vw-fixnum-literal 1))"), [])
+        self.assertIn("fixnum-mask", [row[2] for row in TOOL["scan"]("'(defun nl_bit_fixnum_w (a) (logxor a -4))")])
+        self.assertIn("word-immediate", families("(= (logand (nl_cons_car_word w) 1) 1)"))
+        self.assertIn("word-immediate", families("(let ((x (nl_cons_car_word w)) (y (nl_cons_cdr_word w))) (= (logand (logand x y) 1) 1))"))
+        self.assertIn("view-stride", [row[2] for row in TOOL["scan"](
+            "'(defun wf_bytecode_slot (slots i) (+ slots (* i 32)))")])
+        self.assertEqual(families("(sar p 2)"), [])
+        self.assertEqual(families("(= (logand (nl_val_tag w) 1) 1)"), [])
+        self.assertEqual(families("(* p 32)"), [])
+        self.assertEqual(families("(vw-both-immediate p w)"), [])
+
+    def test_vm_fixnum_emitter_control(self):
+        pattern = TOOL["VM_FIXNUM_EMITTER"]
+        self.assertTrue(list(TOOL["plain"]("(vmp-shli 0 2)", "vm-fixnum", pattern)))
+        self.assertTrue(list(TOOL["plain"]("(vmp-testi8 vmp-rcx 3)", "vm-fixnum", pattern)))
+        self.assertFalse(list(TOOL["plain"]("(vmp-shli 0 (nelisp-value-layout-constant :fixnum-shift))", "vm-fixnum", pattern)))
+
+    def test_regexp_context_and_aot_controls(self):
+        for form in ("(let ((rx_syntax_context -3)) 0)", "(= rx_syntax_context -3)"):
+            self.assertIn("rx-context-fixnum", families(form))
+        self.assertNotIn("rx-context-fixnum", families("(= res -3)"))
+        self.assertIn("rx-context-fixnum", [row[2] for row in TOOL["scan"](
+            "'(defun m5_rx_syntax_at (state) (= state -3))")])
+        self.assertIn("fixnum-decode", [row[2] for row in TOOL["scan"](
+            "'(defun wf_aot_switch_sym (fh) (sar (ptr-read-u64 fh 48) 2))")])
+        self.assertEqual(list(TOOL["scan"](
+            "'(defun wf_aot_switch_sym (fh) (sar (ptr-read-u64 fh 0) 8))") ), [])
+        self.assertIn("fixnum-delta", [row[2] for row in TOOL["scan"](
+            "'(defun wf_aot_prof (lc) (+ (ptr-read-u64 lc 64) 4))")])
+        self.assertTrue(list(TOOL["plain"]("(vmp-shri vmp-rdx 10)",
+                                            "vm-fixnum", TOOL["VM_FIXNUM_EMITTER"])))
+
+    def test_buffer_and_cleanup_word_controls(self):
+        for source, family in (
+            ("'(defun nl_buf_leaf_run (resw) (ptr-write-u64 resw 0 5))", "word-fixnum-literal"),
+            ("'(defun nl_gb_modiff (inc) (+ inc 4))", "fixnum-delta"),
+            ("'(defun wf_bytecode_cleanup_kind_p (word) (= word 5))", "word-fixnum-literal"),
+            ("'(defun nl_sb_pop_saved_local (slot) (= (ptr-read-u64 slot 0) 13))", "word-fixnum-literal"),
+        ):
+            self.assertIn(family, [row[2] for row in TOOL["scan"](source)])
+        self.assertNotIn("fixnum-delta", families("(+ inc 4)"))
+        self.assertEqual(families("(ptr-write-u64 resw 0 5)"), [])
+
+    def test_mapcar_cache_word_controls(self):
+        self.assertIn("word-fixnum-literal", [row[2] for row in TOOL["scan"](
+            "'(defun wf_mapcar_cap_setup (x) (if (= x 0) 0 (if (= x 1) 5 0)))")])
+        self.assertIn("word-fixnum-literal", [row[2] for row in TOOL["scan"](
+            "'(defun wf_mapcar_cap_fill (v) (ptr-write-u64 (+ v (vw-off vectorlike 8)) 0 309))")])
+        self.assertEqual(families("(if (= x 1) 5 0)"), [])
+
+    def test_regexp_division_word_control(self):
+        self.assertIn("fixnum-decode-division", [row[2] for row in TOOL["scan"](
+            "'(defun m5_rx_sy (sm b) (/ (- (ptr-read-u64 (+ sm (* b 8)) 0) 1) 4))")])
+        self.assertNotIn("fixnum-decode-division", families("(/ (- n 8) 4)"))
+
     def test_word_dispatch_control(self):
         source = "'(((:lit \"f\") :word . (let ((state 3)) (if (= state 3) 7 (vw-nil)))))"
         rows = [row for row in TOOL["scan"](source) if row[2] == "word-dispatch"]

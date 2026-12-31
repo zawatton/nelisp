@@ -1,5 +1,6 @@
 ;;; nelisp-typed-save-array-query-test.el --- Genuine list/array query -*- lexical-binding: t; -*-
 (require 'nelisp-active-binding-query-test)
+(require 'nelisp-test-word-ops)
 (defun tsa--before ()
   (with-temp-buffer
     (insert-file-contents (expand-file-name "target/typed-save/array-query/builder-before.el" abq--root))

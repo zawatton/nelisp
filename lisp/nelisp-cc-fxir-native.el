@@ -433,16 +433,16 @@ partial result leaving the 62-bit range.  -1 never is a fixnum word."
                 (dolist (v (cdr (reverse vals)))
                   (setq e `(if (vw-is fixnum ,v) ,e 0)))
                 e))
-         (ok `(= (sar (shl ,r 2) 2) ,r))
+         (ok `(= (vw-fixnum-sar (vw-fixnum-scale-shl ,r)) ,r))
          ;; Innermost: tag the final result.
          (acc `(setq ,r (vw-fixnum-shl ,r))))
     (dolist (v (reverse (nthcdr 2 vals)))
-      (setq acc `(seq (setq ,r (,op ,r (sar ,v 2)))
+      (setq acc `(seq (setq ,r (,op ,r (vw-fixnum-sar ,v)))
                       (if ,ok ,acc (setq ,r -1)))))
     ;; ACC now applies the third..last steps; each step checks its result.
     ;; The final tagging is wrapped by the last check; the first step follows.
     `(if ,fix
-         (seq (setq ,r (,op (sar ,(nth 0 vals) 2) (sar ,(nth 1 vals) 2)))
+         (seq (setq ,r (,op (vw-fixnum-sar ,(nth 0 vals)) (vw-fixnum-sar ,(nth 1 vals))))
               (if ,ok ,acc (setq ,r -1)))
        (setq ,r -1))))
 
@@ -474,7 +474,7 @@ partial result leaving the 62-bit range.  -1 never is a fixnum word."
                         (array-header (ptr-read-u64 array-data 0))
                         (array-kind (logand array-header 63))
                         (array-length (sar array-header 8))
-                        (index (sar index-word 2)))
+                        (index (vw-fixnum-sar index-word)))
                    (if (if (= array-kind 12)
                            (and (>= index ,(if write 1 0)) (<= index array-length))
                          (if (= array-kind 8)
@@ -798,7 +798,7 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
          ;; The same stamp and eligibility checks as m5_fx_prepared_hit.
          ;; Only a miss needs the per-object resolver.
          (if (and (= (ptr-read-u64 box 32)
-                     (logior (shl (ptr-read-u64 (data-addr nl_fx_mutation_epoch) 0) 2) 1))
+                     (logior (vw-fixnum-scale-shl (ptr-read-u64 (data-addr nl_fx_mutation_epoch) 0)) (vw-fixnum-literal 0)))
                   (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
                   (> (ptr-read-u64 box 24) 0))
              (ptr-read-u64 box 16)
@@ -997,15 +997,15 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                  ;; Tagged fixnum words order as their values; 1+/1- stay in
                  ;; range below the largest / above the smallest fixnum word.
                  ((or 4 5) `(if ,both
-                                (seq (setq ,r (,(if (= op 4) '+ '-) (sar ,a 2) (sar ,b 2)))
-                                     (if (= (sar (shl ,r 2) 2) ,r) (setq ,r (vw-fixnum-shl ,r))
+                                (seq (setq ,r (,(if (= op 4) '+ '-) (vw-fixnum-sar ,a) (vw-fixnum-sar ,b)))
+                                     (if (= (vw-fixnum-sar (vw-fixnum-scale-shl ,r)) ,r) (setq ,r (vw-fixnum-shl ,r))
                                        (setq ,r -1)))
                               (setq ,r -1)))
                  (6 `(setq ,r (if ,both (if (< ,a ,b) (vw-t) (vw-nil)) -1)))
                  (13 `(setq ,r (if ,both (if (= ,a ,b) (vw-t) (vw-nil)) -1)))
                  (14 `(setq ,r (if ,both (if (> ,a ,b) (vw-t) (vw-nil)) -1)))
-                 (7 `(setq ,r (if (if (vw-is fixnum ,a) (< ,a 9223372036854775805) 0) (+ ,a 4) -1)))
-                 (15 `(setq ,r (if (if (vw-is fixnum ,a) (> ,a -9223372036854775807) 0) (- ,a 4) -1))))))
+                 (7 `(setq ,r (if (if (vw-is fixnum ,a) (< ,a (vw-fixnum-word-max)) 0) (+ ,a (vw-fixnum-delta 1)) -1)))
+                 (15 `(setq ,r (if (if (vw-is fixnum ,a) (> ,a (vw-fixnum-word-min)) 0) (- ,a (vw-fixnum-delta 1)) -1))))))
     (nelisp-cc-fxir-native--frame-forms (length vals))
     (cons (append (car args)
                   (list (cons nil fast)
@@ -1106,7 +1106,7 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                                                                                        (nc_catch_pop env ,node)
                                                                                        (if (> st 0)
                                                                                            (if (= (nc_catch_match ,node) 1)
-                                                                                               (seq (setq nb (nc_unbind_to env nb (sar ,depth 2)))
+                                                                                               (seq (setq nb (nc_unbind_to env nb (vw-fixnum-sar ,depth)))
                                                                                                     (setq ,r (nl_ct_caught_word (nl_exit_val_w) 0))
                                                                                                     (setq st 0))
                                                                                              0)
@@ -1124,7 +1124,7 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
          (dolist (h (reverse hs))
            (setq chain
                  `(if (= (nc_cc_match env ,(nelisp-cc-fxir-native--cv (car h))) 1)
-                      (seq (setq nb (nc_unbind_to env nb (sar ,depth 2)))
+                      (seq (setq nb (nc_unbind_to env nb (vw-fixnum-sar ,depth)))
                            (setq st 0)
                            ,(if var `(setq ,var (m5_fx_exit_condition 0 0)) '(m5_fx_exit_condition 0 0))
                            ,(nelisp-cc-fxir-native--value-block (cdr h) r))
@@ -1151,14 +1151,14 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                                                                                                  (setq ,fl (vw-fixnum-shl (heap-read-u64 268435472 0)))
                                                                                                  (setq ,tg (nl_exit_tag_w))
                                                                                                  (setq ,vl (nl_exit_val_w))
-                                                                                                 (setq nb (nc_unbind_to env nb (sar ,depth 2)))
+                                                                                                 (setq nb (nc_unbind_to env nb (vw-fixnum-sar ,depth)))
                                                                                                  (setq st 0))
                                                                                           (setq ,rc 1))
                                                                                         ,(nelisp-cc-fxir-native--block (car lc))
                                                                                         (if (= st 0)
                                                                                             (if (= ,rc 1) 0
-                                                                                              (seq (nc_exit_put ,tg ,vl (sar ,fl 2))
-                                                                                                   (setq st (sar ,rc 2))))
+                                                                                              (seq (nc_exit_put ,tg ,vl (vw-fixnum-sar ,fl))
+                                                                                                   (setq st (vw-fixnum-sar ,rc))))
                                                                                           0))))
                r))))))
 
@@ -1309,8 +1309,8 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                            (list (cons nil
                                        (if depth
                                            ;; Call only when a binding was made.
-                                           `(if (> nb (sar ,depth 2))
-                                                (setq nb (nc_unbind_to env nb (sar ,depth 2)))
+                                           `(if (> nb (vw-fixnum-sar ,depth))
+                                                (setq nb (nc_unbind_to env nb (vw-fixnum-sar ,depth)))
                                               0)
                                          `(seq (nc_unbind_n env ,nspec)
                                                (setq nb (- nb ,nspec)))))))
@@ -1626,7 +1626,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
               (while (= (nl_val_tag layout) 7)
                 (let* ((entry (nl_cons_car_word layout))
                        (cell (if (vw-is fixnum entry)
-                                 (ptr-read-u64 stk (* (+ 2 (sar entry 2)) 8))
+                                 (ptr-read-u64 stk (* (+ 2 (vw-fixnum-sar entry)) 8))
                                entry)))
                   (seq
                    (ptr-write-u64 slot 0
@@ -1825,7 +1825,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
       (if (vw-is string arr)
           (if (< arr 4096) 0
             (if (vw-is fixnum index)
-                (let* ((hdr (vw-addr string arr)) (i (sar index 2)))
+                (let* ((hdr (vw-addr string arr)) (i (vw-fixnum-sar index)))
                   (if (< i 0) 0
                     (if (< (ptr-read-u64 hdr 8) 0)
                         (if (>= i (logand (ptr-read-u64 hdr 0) 9223372036854775807)) 0
@@ -1846,7 +1846,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
       (if (vw-is vectorlike arr)
           (if (< arr 4096) 0
             (if (vw-is fixnum index)
-                (let* ((hdr (ptr-read-u64 (vw-addr vectorlike arr) 0)) (k (logand hdr 63)) (i (sar index 2)))
+                (let* ((hdr (ptr-read-u64 (vw-addr vectorlike arr) 0)) (k (logand hdr 63)) (i (vw-fixnum-sar index)))
                   (if (= k 12)
                       (if (if (< i 1) 1 (> i (sar hdr 8))) 0
                         (heap-read-u64 (vw-addr vectorlike arr) (+ 16 (* (- i 1) 8))))
@@ -1863,7 +1863,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
             (if (< arr 4096) 0
               (if (vw-is fixnum index)
                   (if (= (ptr-read-u8 arr 0) 10)
-                      (let* ((box (ptr-read-u64 arr 8)) (i (sar index 2)))
+                      (let* ((box (ptr-read-u64 arr 8)) (i (vw-fixnum-sar index)))
                         (if (if (< box 4096) 1 (vw-isnt view box)) 0
                           (if (if (< i 0) 1 (>= i (ptr-read-u64 box 0))) 0
                             (let* ((data (ptr-read-u64 box 8)))
@@ -1880,7 +1880,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
       (if (vw-is vectorlike arr)
           (if (< arr 4096) 0
             (if (vw-is fixnum index)
-                (let* ((hdr (ptr-read-u64 (vw-addr vectorlike arr) 0)) (k (logand hdr 63)) (i (sar index 2)))
+                (let* ((hdr (ptr-read-u64 (vw-addr vectorlike arr) 0)) (k (logand hdr 63)) (i (vw-fixnum-sar index)))
                   (if (= k 12)
                       (if (if (< i 1) 1 (> i (sar hdr 8))) 0
                         (seq (atomic-fetch-add 268435544 1)
@@ -1950,7 +1950,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                        0)
                     (if (/= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)
                         (let* ((v (ptr-read-u64 (vw-addr vectorlike sym) 16)))
-                          (if (= (logand v 1) 1) (vw-t)
+                          (if (vw-is immediate v) (vw-t)
                             (if (= (wf_bytecode_w_unbound_p env v) 1)
                                 (if (= (bf_keyword_raw sym) 1) 0 (vw-nil))
                               (vw-t))))
@@ -1961,15 +1961,15 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; Bmult on two fixnum words: operands inside 32 bits (`nl_eic_prim_arith'
     ;; id 17), a product inside the fixnum range.
     (defun nc_mul_fast (a b)
-      (let* ((x (sar a 2)) (y (sar b 2)))
+      (let* ((x (vw-fixnum-sar a)) (y (vw-fixnum-sar b)))
         (if (if (= (sar (shl x 33) 33) x) (= (sar (shl y 33) 33) y) 0)
             (let* ((p (* x y)))
-              (if (= (sar (shl p 2) 2) p) (vw-fixnum-shl p) 0))
+              (if (= (vw-fixnum-sar (vw-fixnum-scale-shl p)) p) (vw-fixnum-shl p) 0))
           0)))
     ;; Brem on two fixnum words, divisor not 0: GNU's truncating remainder
     ;; (`m5_fx_primitive_run' -17).
     (defun nc_rem_fast (a b)
-      (let* ((x (sar a 2)) (y (sar b 2)))
+      (let* ((x (vw-fixnum-sar a)) (y (vw-fixnum-sar b)))
         (vw-fixnum-shl (- x (* (/ x y) y)))))
     ;; Bequal: `wf_eqd', the public equal's decision (`bf_equal_dispatch_w');
     ;; 2 (records, char-tables, positioned symbols, cycles, deep nesting) goes
@@ -1984,7 +1984,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
         (seq
          (while (if (= res 0) (vw-is cons cur) 0)
            (let* ((e (ptr-read-u64 (vw-addr cons cur) 0)))
-             (if (if (= e x) 1 (if (= (logand (logand e x) 1) 1) 0 (wf_bytecode_w_eqw e x)))
+             (if (if (= e x) 1 (if (vw-both-immediate e x) 0 (wf_bytecode_w_eqw e x)))
                  (setq res cur)
                (seq (setq cur (ptr-read-u64 (vw-addr cons cur) 8))
                     (setq n (+ n 1))
@@ -1997,7 +1997,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; up (the wrong-type error) goes out.
     (defun nc_nthcdr_fast (nw l mode)
       (if (vw-is fixnum nw)
-          (let* ((i (sar nw 2)) (cur l))
+          (let* ((i (vw-fixnum-sar nw)) (cur l))
             (if (if (< i 0) 1 (> i 65536)) 0
               (seq
                (while (if (> i 0) (vw-is cons cur) 0)

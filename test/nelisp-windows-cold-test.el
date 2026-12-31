@@ -437,6 +437,8 @@ Feed the header through the actual writer/read loops and both loader entries."
             ;; would only show up as stale values below.
             (cl-letf (((symbol-function 'nelisp--fx-active-p) #'ignore)
                       ((symbol-function 'nelisp--fx-trace-file) #'ignore)
+                      ;; Covered by nelisp-tree-relocation-test.
+                      ((symbol-function 'nelisp--relocate-tree) #'ignore)
                       ;; On a Windows host `getenv' falls back to the OS
                       ;; environment, where Emacs itself sets TMPDIR at
                       ;; startup; read only the refreshed environment.

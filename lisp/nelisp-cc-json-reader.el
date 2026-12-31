@@ -268,8 +268,7 @@
               (if (= (nl_name_is_t data n) 1) (vw-t)
                 (let* ((old (bf_intern_find_w data n)))
                   (if (/= old (vw-nil)) old
-                    (let* ((word (nl_alloc_symbol_named_w data n (wf_word_view text) 0)))
-                      (if (= word 0) 0 (nl_symobj_of word)))))))
+                    (nl_alloc_symbol_named_w data n (wf_word_view text) 0)))))
           ;; GNU intern_c_multibyte respects the current obarray but does
           ;; not perform the reader's symbol-shorthand translation.
           (let* ((ob (wf_intern_default_obarray env)))
@@ -316,7 +315,7 @@
 
     (defun nl_json_read_cache_match (p entry start n)
       (let* ((data (ptr-read-u64 p 64))
-             (a (+ data (sar (ptr-read-u64 entry 0) 2)))
+             (a (+ data (vw-fixnum-sar (ptr-read-u64 entry 0))))
              (b (+ data start))
              (i 0) (ok 1))
         (seq
@@ -355,7 +354,7 @@
                          (* (logand (+ (shr (* word 2654435761) 24) n) 63) 40))))
           (if (if (= (ptr-read-u64 entry 8) (vw-fixnum-shl n))
                   (if (<= n 8)
-                      (= (logand (ptr-read-u64 data (sar (ptr-read-u64 entry 0) 2)) mask)
+                      (= (logand (ptr-read-u64 data (vw-fixnum-sar (ptr-read-u64 entry 0))) mask)
                          word)
                     (= (nl_json_read_cache_match p entry start n) 1))
                 0)
@@ -1199,18 +1198,18 @@
         (seq
          (while (< i n)
            (let* ((key (ptr-read-u64 slots (* i 8)))
-                  (hash (sar (ptr-read-u64 slots (* (+ i 1) 8)) 2))
+                  (hash (vw-fixnum-sar (ptr-read-u64 slots (* (+ i 1) 8))))
                   (value (ptr-read-u64 slots (* (+ i 2) 8)))
                   (bucket (* 8 (nl_ht_hash_index hash buckets)))
                   (head (ptr-read-u64 (+ index (vw-off vectorlike 8)) bucket))
-                  (j (sar head 2))
+                  (j (vw-fixnum-sar head))
                   (found -1))
              (seq
               (while (and (>= j 0) (< found 0))
-                (if (and (= hash (sar (ptr-read-u64 hashes (* 8 j)) 2))
+                (if (and (= hash (vw-fixnum-sar (ptr-read-u64 hashes (* 8 j))))
                          (= (nl_ht_key_match key (ptr-read-u64 pairs (* 16 j)) 0) 1))
                     (setq found j)
-                  (setq j (sar (ptr-read-u64 next (* 8 j)) 2))))
+                  (setq j (vw-fixnum-sar (ptr-read-u64 next (* 8 j))))))
               (if (< found 0)
                   (seq (nl_val_clone_into key (+ pairs (* used 16)))
                        (nl_val_clone_into value (+ pairs (+ 8 (* used 16))))
@@ -1285,13 +1284,13 @@
            (seq
             (setq w (ptr-read-u64 from 8))
             ;; `nl_ht_hash_index' of a hash code from its tagged word.
-            (setq at (+ index (+ 8 (* 8 (shr (* (logand (* (shr w 2) 2654435769) 4294967295) buckets) 32)))))
+            (setq at (+ index (+ 8 (* 8 (shr (* (logand (* (vw-fixnum-shr w) 2654435769) 4294967295) buckets) 32)))))
             (setq head (ptr-read-u64 at 0))
-            (setq j (sar head 2))
+            (setq j (vw-fixnum-sar head))
             (while (>= j 0)
               (if (= (ptr-read-u64 hashes (+ 8 (* 8 j))) w)
                   (seq (setq bad 1) (setq j -1))
-                (setq j (sar (ptr-read-u64 next (+ 8 (* 8 j))) 2))))
+                (setq j (vw-fixnum-sar (ptr-read-u64 next (+ 8 (* 8 j)))))))
             (ptr-write-u64 to 0 (ptr-read-u64 from 0))
             (ptr-write-u64 to 8 (ptr-read-u64 from 16))
             (setq from (+ from 24))
@@ -1518,12 +1517,12 @@
                          ;; are equal to those of its row, and a colon follows.
                          (if (= entry (vw-nil)) 0
                            (seq
-                            (setq entry (+ cache (sar entry 2)))
-                            (setq n (sar (ptr-read-u64 entry 8) 2))
+                            (setq entry (+ cache (vw-fixnum-sar entry)))
+                            (setq n (vw-fixnum-sar (ptr-read-u64 entry 8)))
                             (setq word (+ data start))
                             (if (> (+ start (+ n 8)) lim) 0
                               (seq
-                               (setq d (+ data (sar (ptr-read-u64 entry 0) 2)))
+                               (setq d (+ data (vw-fixnum-sar (ptr-read-u64 entry 0))))
                                (if (< n 8)
                                    (setq i (shl (logxor (ptr-read-u64 d 0) (ptr-read-u64 word 0))
                                                 (* 8 (- 7 n))))
@@ -1588,7 +1587,7 @@
                                          (setq same (if (= (ptr-read-u64 entry 8) (vw-fixnum-shl n)) 1 0))
                                          (if (= same 1)
                                              (seq
-                                              (setq d (+ data (sar (ptr-read-u64 entry 0) 2)))
+                                              (setq d (+ data (vw-fixnum-sar (ptr-read-u64 entry 0))))
                                               (setq i 0)
                                               (if (<= n 8)
                                                   (if (= (logand (ptr-read-u64 d 0)
@@ -2024,10 +2023,10 @@
                  (h (nl_gb_ok record))
                  (pend (ptr-read-u64 record 104))
                  (narrow (ptr-read-u64 record 72))
-                 (length (sar (ptr-read-u64 record 120) 2))
-                 (from (if (vw-is nil pend) (sar (ptr-read-u64 record 112) 2)
-                         (- (sar pend 2) 1)))
-                 (to (if (vw-is nil narrow) length (- (sar narrow 2) 1))))
+                 (length (vw-fixnum-sar (ptr-read-u64 record 120)))
+                 (from (if (vw-is nil pend) (vw-fixnum-sar (ptr-read-u64 record 112))
+                         (- (vw-fixnum-sar pend) 1)))
+                 (to (if (vw-is nil narrow) length (- (vw-fixnum-sar narrow) 1))))
             (if (or (= h 0) (and (vw-isnt nil pend) (vw-isnt fixnum pend))
                     (and (vw-isnt nil narrow) (vw-isnt fixnum narrow))
                     (< from 0) (< to from) (> to length))
@@ -2035,9 +2034,9 @@
               (let* ((data (ptr-read-u64 h 24))
                      (beg (nl_gb_c2b record data from))
                      (end (nl_gb_c2b record data to))
-                     (gap (sar (ptr-read-u64 record 144) 2))
+                     (gap (vw-fixnum-sar (ptr-read-u64 record 144)))
                      (skip (- (logand (ptr-read-u64 h 0) 9223372036854775807)
-                              (sar (ptr-read-u64 record 152) 2)))
+                              (vw-fixnum-sar (ptr-read-u64 record 152))))
                      (after (<= gap beg)))
                 (seq
                  (ptr-write-u64 p 8 (- end beg))

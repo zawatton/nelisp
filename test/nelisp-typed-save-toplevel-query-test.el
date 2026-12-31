@@ -2,6 +2,7 @@
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-bytecode-stackset-fast-test)
+(require 'nelisp-test-word-ops)
 (defconst tsq--root (file-name-directory (directory-file-name (file-name-directory load-file-name))))
 (defun tsq--extern (tree)
   (if (atom tree) tree

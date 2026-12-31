@@ -6,6 +6,7 @@
 
 (require 'nelisp-directcall-alloc-test)
 (require 'nelisp-bytecode-stackset-fast-test)
+(require 'nelisp-test-word-ops)
 
 (defvar npx--names nil)
 (defvar npx--tables nil)

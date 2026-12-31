@@ -38,9 +38,13 @@
     (status :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
             :view 0 :cons 2 :string 4 :vectorlike 6 :symbol 6 :float 0
             :exit 11 :decline 15 :runtime t :immediate-bit t)
+    ;; Keep heap classes and literals fixed; increase the fixnum payload shift.
+    (fx3 :nil 3 :t 7 :fixnum-mask 7 :fixnum-tag 1 :fixnum-shift 3
+         :view 0 :cons 2 :string 4 :vectorlike 6 :symbol 6 :float 0
+         :exit 0 :decline 2 :runtime t :immediate-bit t)
     (swap-wide :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
                :view 0 :cons 6 :string 4 :vectorlike 2 :symbol 2 :float 0
-               :exit 0 :decline 2 :runtime t :immediate-bit nil)
+               :exit 0 :decline 2 :runtime t :immediate-bit nil :null-guard vectorlike)
     (doc252 :nil 0 :t 48 :fixnum-mask 3 :fixnum-tag 2 :fixnum-shift 2
             :view nil :cons 3 :string 4 :vectorlike 5 :symbol 0 :float 7
             :exit 1 :decline 9 :runtime nil :immediate-bit nil))
@@ -61,7 +65,7 @@ These numbers do not change when a WORD class changes.")
 (defvar nelisp-value-layout-profile
   (let ((switch (getenv "NELISP_VALUE_LAYOUT_SCRATCH")))
     (cond ((or (null switch) (equal switch "")) 'v1)
-          ((member switch '("swap" "swap-sv" "swap-nt" "status" "swap-wide" "doc252")) (intern switch))
+          ((member switch '("swap" "swap-sv" "swap-nt" "status" "swap-wide" "fx3" "doc252")) (intern switch))
           (t (error "Unknown NELISP_VALUE_LAYOUT_SCRATCH: %s" switch))))
   "Build-time selection, default v1.  doc252 is for isolated generators only;
 swap and swap-wide build a complete runtime for measurements.
@@ -152,7 +156,7 @@ The caller owns type validation and nil/error handling."
       ;; Keep the v1 expression's branch order and instruction shape.
       `(if ,(nelisp-value-layout-word-test :view word)
            ,(nelisp-value-layout-slot-tag word)
-         (if (= (logand ,word 1) 1)
+         (if ,(nelisp-value-layout--test '= 'immediate word)
              (if ,(nelisp-value-layout-word-test :fixnum word) ,(nelisp-value-layout-kind 'int)
                (if ,(nelisp-value-layout-word-test :nil word)
                    ,(nelisp-value-layout-kind 'nil) ,(nelisp-value-layout-kind 't)))
@@ -242,6 +246,11 @@ The caller owns type validation and nil/error handling."
   (pcase form
     (`(vw-is ,class ,word) (nelisp-value-layout--test '= class word))
     (`(vw-isnt ,class ,word) (nelisp-value-layout--test '/= class word))
+    (`(vw-both-immediate ,left ,right)
+     (if (nelisp-value-layout-constant :immediate-bit)
+         `(= (logand (logand ,left ,right) 1) 1)
+       `(if ,(nelisp-value-layout--test '= 'immediate left)
+            ,(nelisp-value-layout--test '= 'immediate right) 0)))
     (`(vw-tag ,class) (nelisp-value-layout-constant (nelisp-value-layout--class-key class)))
     (`(vw-bits ,word) `(logand ,word 6))
     (`(vw-addr ,class ,word)
@@ -256,6 +265,33 @@ The caller owns type validation and nil/error handling."
                    (nelisp-value-layout-constant (nelisp-value-layout--class-key from)))))
     (`(vw-off ,class ,(and field (pred integerp)))
      (- field (nelisp-value-layout-constant (nelisp-value-layout--class-key class))))
+    (`(vw-fixnum-width) (- 64 (nelisp-value-layout-constant :fixnum-shift)))
+    (`(vw-fixnum-width -1) (- (nelisp-value-layout-constant :fixnum-shift) 64))
+    (`(vw-fixnum-shift ,(and extra (pred integerp)))
+     (+ extra (nelisp-value-layout-constant :fixnum-shift)))
+    (`(vw-fixnum-shr ,word)
+     `(shr ,word ,(nelisp-value-layout-constant :fixnum-shift)))
+    ;; Preserve signed division code shape for existing WORD-map readers.
+    (`(vw-fixnum-div ,word)
+     `(/ (- ,word ,(nelisp-value-layout-constant :fixnum-tag))
+         ,(ash 1 (nelisp-value-layout-constant :fixnum-shift))))
+    (`(vw-fixnum-delta ,(and number (pred integerp)))
+     (ash number (nelisp-value-layout-constant :fixnum-shift)))
+    (`(vw-fixnum-literal ,(and number (pred integerp)))
+     (+ (ash number (nelisp-value-layout-constant :fixnum-shift))
+        (nelisp-value-layout-constant :fixnum-tag)))
+    (`(vw-fixnum-word-min)
+     (+ (- (ash 1 63)) (nelisp-value-layout-constant :fixnum-tag)))
+    (`(vw-fixnum-word-max)
+     (+ (- (ash 1 63) (ash 1 (nelisp-value-layout-constant :fixnum-shift)))
+        (nelisp-value-layout-constant :fixnum-tag)))
+    (`(vw-fixnum-min) (- (ash 1 (- 63 (nelisp-value-layout-constant :fixnum-shift)))))
+    (`(vw-fixnum-max) (1- (ash 1 (- 63 (nelisp-value-layout-constant :fixnum-shift)))))
+    (`(vw-fixnum-limit) (ash 1 (- 63 (nelisp-value-layout-constant :fixnum-shift))))
+    (`(vw-fixnum-scale-shl ,number)
+     `(shl ,number ,(nelisp-value-layout-constant :fixnum-shift)))
+    (`(vw-fixnum-sar ,word)
+     `(sar ,word ,(nelisp-value-layout-constant :fixnum-shift)))
     (`(vw-fixnum ,number) (nelisp-value-layout-fixnum number))
     ;; The same WORD with a shift: the emitted instruction differs.
     (`(vw-fixnum-shl ,number)
@@ -273,7 +309,9 @@ The caller owns type validation and nil/error handling."
     (_ (error "Malformed value-word form: %S" form))))
 
 (defconst nelisp-value-layout-forms
-  '(vw-is vw-isnt vw-tag vw-bits vw-addr vw-ref vw-retag vw-off vw-fixnum vw-fixnum-shl
+  '(vw-is vw-isnt vw-both-immediate vw-tag vw-bits vw-addr vw-ref vw-retag vw-off vw-fixnum vw-fixnum-shl vw-fixnum-sar
+    vw-fixnum-min vw-fixnum-max vw-fixnum-limit vw-fixnum-scale-shl
+    vw-fixnum-literal vw-fixnum-word-min vw-fixnum-word-max vw-fixnum-delta vw-fixnum-shift vw-fixnum-shr vw-fixnum-div vw-fixnum-width
     vw-slot vw-nil vw-t vw-exit vw-decline vw-tiny vw-pin-small vw-null-page)
   "Heads of the value-word forms.")
 

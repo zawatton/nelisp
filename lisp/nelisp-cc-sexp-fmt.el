@@ -166,40 +166,40 @@
       ;; cdr.cdr = sexp-payload-ptr(cdr) + 32
       (if (and (= (sexp-tag s) 7)
                (= (sexp-tag (sexp-payload-ptr s)) 4)
-               (= (sexp-tag (+ (sexp-payload-ptr s) 32)) 7)
+               (= (sexp-tag (+ (sexp-payload-ptr s) (vw-slot))) 7)
                (= (sexp-tag (+ (sexp-payload-ptr
-                                (+ (sexp-payload-ptr s) 32)) 32)) 0))
+                                (+ (sexp-payload-ptr s) (vw-slot))) (vw-slot))) 0))
           ;; Match symbol name and write prefix
           (if (symbol-name-eq (sexp-payload-ptr s) "quote")
               (and (mut-str-push-byte buf 39)  ; '
                    (nl_fmt_sexp_dispatch
-                    (sexp-payload-ptr (+ (sexp-payload-ptr s) 32))
+                    (sexp-payload-ptr (+ (sexp-payload-ptr s) (vw-slot)))
                     buf)
                    1)
             (if (symbol-name-eq (sexp-payload-ptr s) "`")
                 (and (mut-str-push-byte buf 96)  ; `
                      (nl_fmt_sexp_dispatch
-                      (sexp-payload-ptr (+ (sexp-payload-ptr s) 32))
+                      (sexp-payload-ptr (+ (sexp-payload-ptr s) (vw-slot)))
                       buf)
                      1)
               (if (symbol-name-eq (sexp-payload-ptr s) ",")
                   (and (mut-str-push-byte buf 44)  ; ,
                        (nl_fmt_sexp_dispatch
-                        (sexp-payload-ptr (+ (sexp-payload-ptr s) 32))
+                        (sexp-payload-ptr (+ (sexp-payload-ptr s) (vw-slot)))
                         buf)
                        1)
                 (if (symbol-name-eq (sexp-payload-ptr s) ",@")
                     (and (mut-str-push-byte buf 44)  ; ,
                          (mut-str-push-byte buf 64)  ; @
                          (nl_fmt_sexp_dispatch
-                          (sexp-payload-ptr (+ (sexp-payload-ptr s) 32))
+                          (sexp-payload-ptr (+ (sexp-payload-ptr s) (vw-slot)))
                           buf)
                          1)
                   (if (symbol-name-eq (sexp-payload-ptr s) "function")
                       (and (mut-str-push-byte buf 35)  ; #
                            (mut-str-push-byte buf 39)  ; '
                            (nl_fmt_sexp_dispatch
-                            (sexp-payload-ptr (+ (sexp-payload-ptr s) 32))
+                            (sexp-payload-ptr (+ (sexp-payload-ptr s) (vw-slot)))
                             buf)
                            1)
                     0)))))
@@ -217,7 +217,7 @@
           ;; Cons: write space (unless first), write car, recurse on cdr
           (and (if (= is-first 1) 1 (mut-str-push-byte buf 32))  ; space
                (nl_fmt_sexp_dispatch (sexp-payload-ptr s) buf)
-               (nl_fmt_sexp_write_list_body (+ (sexp-payload-ptr s) 32) buf 0))
+               (nl_fmt_sexp_write_list_body (+ (sexp-payload-ptr s) (vw-slot)) buf 0))
         (if (= (sexp-tag s) 0)
             0  ; Nil: proper list end
           ;; Dotted pair: " . " other
