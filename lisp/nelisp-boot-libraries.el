@@ -26,17 +26,23 @@ GNU cl-lib.el is the implementation; a bundle copy of the name (the nelisp-emacs
 foundation shim) must not answer `(require \'cl-lib)'.  The bundled cl-extra
 defers Help setup.  An explicit path still loads that file.")
 
+(defvar nelisp-boot-library--require-path-only nil)
 (defun nelisp-boot-library-entry (file)
   "Return FILE's bundled provider when no ordinary source resolves.
 Authoritative providers (see `nelisp-boot-library-authoritative') answer a bare
 name even when `load-path' has a file of that name."
   (let ((entry (nelisp-boot-library-known-entry file))
         (name (if (symbolp file) (symbol-name file) file)))
-    (when (and entry (not (file-readable-p name))
+    (when (and entry
+               (or nelisp-boot-library--require-path-only
+                   (not (file-readable-p name)))
                (or (and (not (file-name-directory name))
                         (member name nelisp-boot-library-authoritative))
                    (not (and (not (file-name-directory name))
-                             (locate-file name load-path '("" ".el"))))))
+                             (locate-file name load-path
+                                          (if nelisp-boot-library--require-path-only
+                                              '(".el" ".elc")
+                                            '("" ".el")))))))
       entry)))
 
 (defvar nelisp-boot-library-gnu-preloaded

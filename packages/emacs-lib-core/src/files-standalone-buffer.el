@@ -2646,34 +2646,11 @@ not a symlink / on error / when the reader provides no
   "Dynamically bound cache for resolved absolute truename prefixes.")
 
 (defun files--truename-walk (path depth)
-  "Resolve symbolic links in absolute PATH component by component.
-DEPTH guards against symlink loops; relative link targets resolve against
-the directory built so far."
-  (if (> depth 100)
-      path
-    (let ((true ""))
-      (dolist (comp (split-string path "/" t))
-        (let* ((cand (concat true "/" comp))
-               (cached (and files--truename-prefix-cache
-                            (gethash cand files--truename-prefix-cache))))
-          (setq true
-                (if cached
-                    cached
-                  (let* ((link (files--readlink cand))
-                         (resolved
-                          (if link
-                              (files--truename-walk
-                               (files--expand-file-name
-                                (if (and (> (length link) 0)
-                                         (eq (aref link 0) ?/))
-                                    link
-                                  (concat true "/" link)))
-                               (1+ depth))
-                            cand)))
-                    (when files--truename-prefix-cache
-                      (puthash cand resolved files--truename-prefix-cache))
-                    resolved)))))
-      (if (= (length true) 0) "/" true))))
+  "Resolve symbolic links in absolute PATH, sharing the core prelude walker."
+  (if (fboundp 'nelisp--file-truename-walk)
+      (nelisp--file-truename-walk path (list (- 100 depth))
+                                 files--truename-prefix-cache)
+    (funcall files--native-file-truename path)))
 
 ;; Public entry point for other ownership groups (IO uses it).
 (defalias 'files-standalone-truename-walk #'files--truename-walk
@@ -2682,14 +2659,8 @@ Public name for `files--truename-walk'.")
 
 (when (files--install-fallback-function-p 'file-truename)
   (defun file-truename (filename &optional counter prev-dirs)
-    "Return the canonical name of FILENAME, resolving all symbolic links via
-readlink(2), component by component (interior links included).  COUNTER and
-PREV-DIRS are accepted for call compatibility and ignored.  `..' is only
-collapsed as far as the reader's `expand-file-name' does."
-    (if (and files--native-file-truename
-             (not files--standalone-runtime-p))
-        (funcall files--native-file-truename filename counter prev-dirs)
-      (files--truename-walk (files--expand-file-name filename) 0))))
+    "Return the canonical name of FILENAME, resolving all symbolic links."
+    (funcall files--native-file-truename filename counter prev-dirs)))
 
 (defvar files--truename-handler-snapshot nil
   "Last validated handler snapshot and its first-component proof.")

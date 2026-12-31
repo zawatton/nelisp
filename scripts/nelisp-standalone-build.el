@@ -47842,22 +47842,23 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; unconditional: "a//b" and "a/b" name the same file here.
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun bf_require_candidate_w (feature dir _pad)
-      (seq
-      (let* ((dptr (nl_bi_strptr dir))
-             (dlen (nl_bi_strlen dir))
+      (let* ((nil-dir (= (sexp-tag dir) 0))
+             (dlen (if nil-dir 0 (nl_bi_strlen dir)))
+             (prefix (if nil-dir 0 (+ dlen 1)))
              (nptr (nl_bi_strptr feature))
              (nlen (nl_bi_strlen feature))
-             (total (+ (+ dlen 1) (+ nlen 3)))
+             (total (+ prefix (+ nlen 3)))
              (buf (alloc-bytes total 1)))
         (seq
-         (bf_rq_copy dptr buf 0 0 dlen)
-         (ptr-write-u8 buf dlen 47)                    ; "/"
-         (bf_rq_copy nptr buf (+ dlen 1) 0 nlen)
-         (ptr-write-u8 buf (+ (+ dlen 1) nlen) 46)     ; "."
-         (ptr-write-u8 buf (+ (+ dlen 2) nlen) 101)    ; "e"
-         (ptr-write-u8 buf (+ (+ dlen 3) nlen) 108)    ; "l"
-         (nl_alloc_str_w buf total 0)))
-        ))
+         (if nil-dir 0
+           (seq
+            (bf_rq_copy (nl_bi_strptr dir) buf 0 0 dlen)
+            (ptr-write-u8 buf dlen 47)))
+         (bf_rq_copy nptr buf prefix 0 nlen)
+         (ptr-write-u8 buf (+ prefix nlen) 46)
+         (ptr-write-u8 buf (+ (+ prefix nlen) 1) 101)
+         (ptr-write-u8 buf (+ (+ prefix nlen) 2) 108)
+         (nl_alloc_str_w buf total 0))))
     (defun bf_require_candidate (feature dir out)
       (nl_abi_word_to_rc (bf_require_candidate_w feature dir 0) out))
     ;; Walk `load-path' and leave the first readable candidate in OUT.
@@ -47937,10 +47938,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          1)))
     (defun bf_require_file_readable_p (file)
       (let* ((cpath (nl_bi_make_cpath file))
-             (fd (nl_os_open_read cpath)))
-        (if (< fd 0)
+             (buf (frame-alloc-or-heap 144))
+             (status (nl_os_stat_path cpath buf)))
+        (if (or (< status 0)
+                (/= (logand (heap-read-u64 buf 24) 61440) 32768))
             0
-          (seq (nl_os_close_handle fd) 1))))
+          (let* ((fd (nl_os_open_read cpath)))
+            (if (< fd 0) 0
+              (seq (nl_os_close_handle fd) 1))))))
     (defun bf_require_load_file (file env out)
       (let* ((nil-slot (alloc-bytes (vw-slot) 8))
              (load-args (alloc-bytes (vw-slot) 8)))
@@ -47952,95 +47957,82 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_require_load_file_w (file env _pad)
   ;; FILE is the canonical argument/path WORD, including a nil argument.
   (bf_load_w (nelisp_cons_construct_w file (vw-nil) 0) env 0))
-    (defun bf_require_after_load (rc feature noerror env out)
+    (defun bf_require_after_load (rc feature _noerror env out)
       (if (= rc 0)
           (let* ((features (alloc-bytes (vw-slot) 8)))
             (seq
              (bf_features_get env features)
              (if (= (bf_feature_member_p feature features) 1)
                  (seq (wf_copy32 out feature) 0)
-               (if (= noerror 1)
-                   (seq (ptr-write-u64 268435472 0 0) (wf_write_nil out) 0)
-                 (bf_require_file_missing feature)))))
-        (if (= noerror 1)
-            (seq (ptr-write-u64 268435472 0 0) (wf_write_nil out) 0)
-          1)))
+               (let* ((args (alloc-bytes (vw-slot) 8))
+                      (nil-slot (alloc-bytes (vw-slot) 8)))
+                 (seq
+                  (wf_write_nil nil-slot)
+                  (nelisp_cons_construct feature nil-slot args)
+                  (bf_error args out))))))
+        1))
     ;; Doc 215: the producer returns its canonical WORD directly.
-    (defun bf_require_after_load_w (loaded feature noerror env _pad)
-  (if (/= loaded (vw-exit))
-      (if (= (bf_feature_member_p (wf_word_view feature)
-                                (wf_word_view (bf_features_get_w env 0))) 1)
-          feature
-        (if (= noerror 1)
-            (seq (ptr-write-u64 268435472 0 0) (vw-nil))
-          (seq (bf_require_file_missing (wf_word_view feature)) (vw-exit))))
-    (if (= noerror 1)
-        (seq (ptr-write-u64 268435472 0 0) (vw-nil)) (vw-exit))))
-    (defun bf_require (args env out)
+    (defun bf_require_after_load_w (loaded feature _noerror env _pad)
+  (if (= loaded (vw-exit))
+      (vw-exit)
+    (if (= (bf_feature_member_p (wf_word_view feature)
+                              (wf_word_view (bf_features_get_w env 0))) 1)
+        feature
+      (bf_error_w (nelisp_cons_construct_w feature (vw-nil) 0) 0))))
+    (defun bf_require_resolve_w (file explicit env)
+      (let* ((dirs (alloc-bytes (vw-slot) 8)))
+        (if (= (bf_load_abs_p file) 1)
+            (let* ((nil-slot (alloc-bytes (vw-slot) 8))
+                   (cand (alloc-bytes (vw-slot) 8)))
+              (seq
+               (wf_write_nil nil-slot)
+               (bf_require_candidate file nil-slot cand)
+               (if (= (bf_require_file_readable_p cand) 1) cand
+                 (if (and (= explicit 1) (= (bf_require_file_readable_p file) 1))
+                     file
+                   (vw-nil)))))
+          (seq
+           (bf_load_path_get env dirs)
+           (if (= explicit 1)
+               (bf_load_search_w file dirs 0)
+             (bf_require_search_w file dirs 0))))))
+
+(defun bf_require (args env out)
       (let* ((feature (wf_arg_ptr args 0))
              (features (alloc-bytes (vw-slot) 8))
              (noerror (bf_require_noerror_p args))
-             (file (if (= (bf_require_arg_present_p args 1) 1)
-                       (let* ((candidate (wf_arg_ptr args 1)))
-                         (if (= (sexp-tag candidate) 0) feature candidate))
-                     feature)))
+             (candidate (if (= (bf_require_arg_present_p args 1) 1)
+                            (wf_arg_ptr args 1) feature))
+             (explicit (if (and (= (bf_require_arg_present_p args 1) 1)
+                                (/= (sexp-tag candidate) 0)) 1 0))
+             (file (if (= explicit 1) candidate feature)))
         (seq
-         ;; GNU Frequire records (require . FEATURE) even when it is loaded.
          (bf_lh_note env feature 3255381746650998126 124680521214060)
          (bf_features_get env features)
          (if (= (bf_feature_member_p feature features) 1)
              (seq (wf_copy32 out feature) 0)
-           ;; `bf_load' is the standalone reader's only source loader.  It
-           ;; treats an unreadable path as empty input, so probe first to keep
-           ;; require from converting a missing dependency into false success.
-           (if (= (bf_require_file_readable_p file) 1)
-               (bf_require_after_load (bf_require_load_file file env out) feature noerror env out)
-             ;; The literal name did not name a readable file.  Search
-             ;; `load-path' before giving up -- but only when the caller named
-             ;; no FILENAME, since the candidates are built from the FEATURE
-             ;; and would silently answer a different question than the one an
-             ;; explicit path asked.  Anything that resolved before still
-             ;; resolves the same way: this runs only where the old code was
-             ;; already on its way to `file-missing'.
-             (let* ((dirs (alloc-bytes (vw-slot) 8))
-                    (found (alloc-bytes (vw-slot) 8)))
-               (seq
-                (bf_load_path_get env dirs)
-                (if (= (bf_require_arg_present_p args 1) 1)
-                    (if (= noerror 1)
-                        (seq (wf_write_nil out) 0)
-                      (bf_require_file_missing file))
-                  (if (= (bf_require_search feature dirs found) 1)
-                      (bf_require_after_load
-                       (bf_require_load_file found env out) feature noerror env out)
-                    (if (= noerror 1)
-                        (seq (wf_write_nil out) 0)
-                      (bf_require_file_missing feature)))))))))))
+           (let* ((found (bf_require_resolve_w file explicit env)))
+             (if (/= found (vw-nil))
+                 (bf_require_after_load (bf_require_load_file found env out) feature noerror env out)
+               (if (= noerror 1) (seq (wf_write_nil out) 0)
+                 (bf_require_file_missing file))))))))
     ;; Doc 215: the producer returns its canonical WORD directly.
     (defun bf_require_w (args env _pad)
   (let* ((feature (wf_arg_word args 0))
          (noerror (bf_require_noerror_p args))
-         (explicit (bf_require_arg_present_p args 1))
-         (candidate (if (= explicit 1) (wf_arg_word args 1) (vw-nil)))
-         (file (if (= (nl_word_tag64 candidate) 0) feature candidate)))
+         (candidate (if (= (bf_require_arg_present_p args 1) 1)
+                        (wf_arg_word args 1) (vw-nil)))
+         (explicit (if (= (nl_word_tag64 candidate) 0) 0 1))
+         (file (if (= explicit 1) candidate feature)))
     (if (= (bf_feature_member_p (wf_word_view feature)
                               (wf_word_view (bf_features_get_w env 0))) 1)
         feature
-      (if (= (bf_require_file_readable_p (wf_word_view file)) 1)
-          (bf_require_after_load_w (bf_require_load_file_w file env 0)
-                                  feature noerror env 0)
-        (if (= explicit 1)
-            (if (= noerror 1) (vw-nil)
-              (seq (bf_require_file_missing (wf_word_view file)) (vw-exit)))
-          (let* ((dirs (alloc-bytes (vw-slot) 8)))
-            (seq
-             (bf_load_path_get env dirs)
-             (let* ((found (bf_require_search_w (wf_word_view feature) dirs 0)))
-               (if (/= found (vw-nil))
-                   (bf_require_after_load_w (bf_require_load_file_w found env 0)
-                                           feature noerror env 0)
-                 (if (= noerror 1) (vw-nil)
-                   (seq (bf_require_file_missing (wf_word_view feature)) (vw-exit))))))))))))
+      (let* ((found (bf_require_resolve_w (wf_word_view file) explicit env)))
+        (if (/= found (vw-nil))
+            (bf_require_after_load_w (bf_require_load_file_w found env 0)
+                                    feature noerror env 0)
+          (if (= noerror 1) (vw-nil)
+            (seq (bf_require_file_missing (wf_word_view file)) (vw-exit))))))))
     (defun bf_set_dynamic_value (env sym val)
       (if (or (= (sexp-tag sym) 0) (= (sexp-tag sym) 1))
           (bf_setting_constant sym)
@@ -49260,19 +49252,19 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; shape but always appends ".el".
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun bf_load_candidate_plain_w (name dir _pad)
-      (seq
-      (let* ((dptr (nl_bi_strptr dir))
-             (dlen (nl_bi_strlen dir))
-             (nptr (nl_bi_strptr name))
-             (nlen (nl_bi_strlen name))
-             (total (+ (+ dlen 1) nlen))
-             (buf (alloc-bytes total 1)))
-        (seq
-         (bf_rq_copy dptr buf 0 0 dlen)
-         (ptr-write-u8 buf dlen 47)
-         (bf_rq_copy nptr buf (+ dlen 1) 0 nlen)
-         (nl_alloc_str_w buf total 0)))
-        ))
+      (if (= (sexp-tag dir) 0)
+          (nl_alloc_str_w (nl_bi_strptr name) (nl_bi_strlen name) 0)
+        (let* ((dptr (nl_bi_strptr dir))
+               (dlen (nl_bi_strlen dir))
+               (nptr (nl_bi_strptr name))
+               (nlen (nl_bi_strlen name))
+               (total (+ (+ dlen 1) nlen))
+               (buf (alloc-bytes total 1)))
+          (seq
+           (bf_rq_copy dptr buf 0 0 dlen)
+           (ptr-write-u8 buf dlen 47)
+           (bf_rq_copy nptr buf (+ dlen 1) 0 nlen)
+           (nl_alloc_str_w buf total 0)))))
     (defun bf_load_candidate_plain (name dir out)
       (nl_abi_word_to_rc (bf_load_candidate_plain_w name dir 0) out))
     ;; Walk `load-path', trying DIR/NAME.el then DIR/NAME, and leave the first
@@ -62077,6 +62069,21 @@ never on the build host.  Keep the original Lisp factory as the reference."
                        nelisp-standalone--repo-root))
     (buffer-string)))
 
+(defun nelisp-standalone--require-runtime-src ()
+  "Get the shared Lisp require implementation for the standalone loader."
+  (with-temp-buffer
+    (insert-file-contents
+     (expand-file-name "lisp/nelisp-stdlib-misc.el" nelisp-standalone--repo-root))
+    (goto-char (point-min))
+    (unless (re-search-forward "^(defun require " nil t)
+      (error "Missing shared require implementation"))
+    (goto-char (match-beginning 0))
+    (let ((definition (read (current-buffer))))
+      (concat "\n(defvar nelisp-boot-library--require-path-only nil)\n"
+              (prin1-to-string
+               (list 'fset '(quote require) (cons 'lambda (cddr definition))))
+              "\n"))))
+
 (defun nelisp-standalone--after-load-runtime-src ()
   "Return standalone bridges that preserve GNU after-load callback context."
   (let ((core-bytecode (nelisp-standalone--core-bytecode-src)))
@@ -62153,24 +62160,10 @@ never on the build host.  Keep the original Lisp factory as the reference."
    ;; loading it as ordinary interpreted source, which is real Emacs
    ;; Lisp and works, but is not immune to a later `fset' of a public
    ;; builtin such as `1+' the way GNU's own byte-compiled `1+'/`1-'
-   ;; opcodes are.  `require' in lisp/nelisp-stdlib-misc.el already
-   ;; expresses the fix -- go through `load' -- so mirror it here,
-   ;; verbatim but for the target, so it recurses into the `load' just
-   ;; installed above (and so the baked-bytecode path) for every core
-   ;; module `require'd after this point, not only the ones already
-   ;; `provide'd when this wrapper runs.\n"
-   "(fset 'require (lambda (feature &optional filename noerror)\n"
-   "  (if (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg)) (nelisp--lh-req feature))\n"
-   "  (if (featurep feature)\n"
-   "      feature\n"
-   "    (progn\n"
-   "      (load (or filename (symbol-name feature)) noerror)\n"
-   "      (if (featurep feature)\n"
-   "          feature\n"
-   "        (if noerror\n"
-   "            nil\n"
-   "          (signal 'error (list (format \"Required feature `%s' was not provided\"\n"
-   "                                       feature)))))))))\n"
+   ;; opcodes are. Use the same Lisp definition as the ordinary runtime so
+   ;; both resolve dependencies through the byte-code-aware load above.
+   ";; Resolve require through load-path and the byte-code-aware loader.\n"
+   (nelisp-standalone--require-runtime-src)
    ;; A core module can already be loaded -- as plain interpreted source,
    ;; via its own `require' chain -- by the time this wrapper's `load'
    ;; redefinition above takes effect: a CLI --load (or a --load'ed file's
