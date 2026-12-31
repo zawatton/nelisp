@@ -10406,21 +10406,36 @@
     ;; word compare of the `eq' opcode.
     ;; One plist: 1 when the interval matches, 0 when not, -1 to decline.
     (defun nl_tp_seek_plist (pl prop value diff cat)
-      (let* ((tail pl) (steps 0) (st 0) (actual (vw-nil)))
+      ;; PLAIN: PROP and CATEGORY are symbol objects (kind 4).  Such a key and another one are
+      ;; eq only as the same word, which needs no call.
+      (let* ((tail pl) (steps 0) (st 0) (actual (vw-nil))
+             (plain (if (vw-is symbol prop)
+                        (if (vw-is symbol cat)
+                            (if (= (logand (ptr-read-u8 (vw-addr symbol prop) 0) 63) 4)
+                                (if (= (logand (ptr-read-u8 (vw-addr symbol cat) 0) 63) 4) 1 0)
+                              0)
+                          0)
+                      0)))
         (seq
          (while (if (= st 0) (= (nl_val_tag tail) 7) 0)
-           (let* ((k (nl_cons_car_word tail)) (dc (nl_cons_cdr_word tail)))
-             (if (= (wf_bytecode_w_eqw k prop) 1)
+           (let* ((k (nl_cons_car_word tail)) (dc (nl_cons_cdr_word tail))
+                  (other (if (= plain 0) 0
+                           (if (= k prop) 0
+                             (if (= k cat) 0
+                               (if (vw-is symbol k)
+                                   (if (= (logand (ptr-read-u8 (vw-addr symbol k) 0) 63) 4) 1 0)
+                                 0))))))
+             (if (= (if (= other 1) 0 (wf_bytecode_w_eqw k prop)) 1)
                  (seq (setq st 1)
                       (if (= (nl_val_tag dc) 7) (setq actual (nl_cons_car_word dc))
                         (if (= (nl_val_tag dc) 0) (setq actual (vw-nil)) (setq st 2))))
-               (if (= (wf_bytecode_w_eqw k cat) 1) (setq st 2)
+               (if (= (if (= other 1) 0 (wf_bytecode_w_eqw k cat)) 1) (setq st 2)
                  (if (> steps 4000) (setq st 2)
                    (if (= (nl_val_tag dc) 7)
                        (seq (setq steps (+ steps 1)) (setq tail (nl_cons_cdr_word dc)))
                      (if (= (nl_val_tag dc) 0) (setq tail (vw-nil)) (setq st 2))))))))
          (if (= st 2) -1
-           (let* ((same (wf_bytecode_w_eqw actual value)))
+           (let* ((same (if (= actual value) 1 (wf_bytecode_w_eqw actual value))))
              (if (= diff 0) same (- 1 same)))))))
     (defun nl_tp_seek_run (stk sp resw)
       (let* ((root (heap-read-u64 stk (* (- sp 7) 8)))
