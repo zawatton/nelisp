@@ -650,12 +650,12 @@ STANDALONE_ULIMIT = $(if $(filter windows%,$(STANDALONE_GATE_TARGET)),:,ulimit -
 STANDALONE_SMOKE_TIMEOUT = $(if $(filter windows%,$(STANDALONE_GATE_TARGET)),180,30)
 standalone-eval:
 	NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-build
 
 standalone-eval-test:
 	NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-test
 
 # macOS Mach-O acceptance (CI macos runner): emit arm64 MH_EXECUTE x2 +
@@ -680,7 +680,7 @@ macho-acceptance-test: macos-shell-lint macho-acceptance-emit
 
 standalone-eval-clean:
 	$(EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-clean
 
 # Reader path (Doc 137 M1): text -> AOT reader -> eval, ZERO Rust.
@@ -694,7 +694,7 @@ standalone-eval-clean:
 standalone-reader:
 	$(NELISP_BASH) tools/nelisp-standalone-reader-build.sh --target '$(STANDALONE_GATE_TARGET)' -- \
 	  $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-build-reader
 
 # A sample of comparison rows and the thread checks on the Linux AArch64
@@ -714,7 +714,7 @@ arm64-qemu-sample:
 standalone-reader-status:
 	$(NELISP_BASH) tools/nelisp-standalone-reader-build.sh --status --target '$(STANDALONE_GATE_TARGET)' -- \
 	  $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-build-reader
 
 # Hermetic test of the stamp tool above (fake tree, fake build command).
@@ -1846,7 +1846,7 @@ standalone-reader-smokes:
 # GATE-COUNT line, not just the exit code.
 standalone-reader-test:
 	NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-reader-test
 
 # Run against an already built reader; no implicit native rebuild.
@@ -3832,7 +3832,7 @@ standalone-reader-ffi-smoke:
 	@mkdir -p target
 ifeq ($(STANDALONE_GATE_TARGET),windows-x86_64)
 	@$(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-build-reader
 else
 	@# Linux-only branch: the env-passed mode variable never crosses an MSYS boundary.
@@ -4167,7 +4167,7 @@ standalone-reader-tls-smoke-windows:
 	  echo "[tls-smoke D2] SKIP: no egress to 1.1.1.1:443"; exit 0; \
 	fi; \
 	NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-build-reader; \
 	printf '%s\n' '(let* ((fd (nelisp-socket-connect "1.1.1.1" 443)) (ctx (nelisp-tls-connect fd "one.one.one.one")) (req "GET / HTTP/1.1\r\nHost: one.one.one.one\r\nConnection: close\r\n\r\n") (sent (nelisp-tls-send ctx req)) (resp (nelisp-tls-recv ctx 512)) (st (if (>= (length resp) 4) (unibyte-string (aref resp 0) (aref resp 1) (aref resp 2) (aref resp 3)) "?")) (proto (nelisp-tls-protocol ctx))) (nelisp-tls-close ctx) (nelisp-socket-close fd) (list 0 proto sent st))' > target/standalone-reader-tls-smoke.el; \
 	out="$$(timeout $(STANDALONE_SMOKE_TIMEOUT) $(STANDALONE_BIN) --load target/standalone-reader-tls-smoke.el 2>/dev/null)"; \
@@ -4949,7 +4949,7 @@ aot-differential: standalone-reader
 # test.
 standalone-reader-repl-smoke:
 	$(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-reader-repl-test
 
 # Fast focused loop for the reader-completeness / missing-file-unification /
@@ -4958,7 +4958,7 @@ standalone-reader-repl-smoke:
 # smoke used by the full reader test.
 standalone-reader-malformed-input-smoke:
 	$(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-reader-malformed-input-test
 
 # Fast focused loop for Doc 180 Phase 1 (form-located errors): the
@@ -4967,7 +4967,7 @@ standalone-reader-malformed-input-smoke:
 # then runs only the against-the-bug smoke used by the full reader test.
 standalone-reader-form-location-smoke:
 	$(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-reader-form-location-test
 
 # Fast focused loop for Doc 180 Phase 2 item 1 (the gc-context frame stack's
@@ -4976,7 +4976,7 @@ standalone-reader-form-location-smoke:
 # reader test.
 standalone-reader-frame-stack-pop-desync-smoke:
 	$(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-reader-frame-stack-pop-desync-test
 
 # Fast focused loop for Doc 180 Phase 2 item 3 (the bounded backtrace on an
@@ -4985,7 +4985,7 @@ standalone-reader-frame-stack-pop-desync-smoke:
 # test.
 standalone-reader-bounded-backtrace-smoke:
 	$(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-reader-bounded-backtrace-test
 # Fast focused loop for the socket primitives (Doc 184 follow-on) and Task A's
 # nelisp-unsupported-primitive fix.  Builds/relinks target/nelisp with the
@@ -4993,7 +4993,7 @@ standalone-reader-bounded-backtrace-smoke:
 # catchable-error negatives used by the full reader test.
 standalone-reader-socket-smoke:
 	$(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-reader-socket-test
 
 # Fast focused loop for the Doc 194 IPv6 phase (P7): AF_INET6 sockaddr_in6
@@ -5008,7 +5008,7 @@ standalone-reader-socket-smoke:
 # smokes further down this file use).
 standalone-reader-ipv6-socket-smoke:
 	$(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-reader-ipv6-socket-test
 
 # Prelude-load breadth test (Wave-1 (A)+(B)).  Builds the reader binary, then
@@ -5020,13 +5020,13 @@ standalone-reader-ipv6-socket-smoke:
 #   target/nelisp /tmp/prog.el   # exit = last form's value
 standalone-reader-prelude-test:
 	NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-reader-prelude-test
 
 .PHONY: standalone-reader-func-arity-test
 standalone-reader-func-arity-test:
 	NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive (getenv "NELISP_BUILD_BACKTRACE"))' \
 	  -l nelisp-standalone-build -f nelisp-standalone-reader-func-arity-test
 
 # Zero-Rust standalone reader distribution.  Builds a short `bin/nelisp`
