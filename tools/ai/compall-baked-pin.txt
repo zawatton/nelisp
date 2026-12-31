@@ -1117,3 +1117,4 @@ nelisp-process-adapter--dispatch-output
 nelisp-value-layout--known-string-data
 nelisp-value-layout--split-object-classes-p
 nelisp-value-layout-word-test
+nelisp-value-layout-word-address
