@@ -3256,7 +3256,11 @@ DESIGNATOR says whether the first argument of NAME designates a process."
               (let ((count (length args)))
                 (when (or (< count (car arity))
                           (and (integerp (cdr arity)) (> count (cdr arity))))
-                  (signal 'wrong-number-of-arguments (list name count))))
+                  (signal 'wrong-number-of-arguments
+                          (list (if (memq name '(process-live-p process-get process-put))
+                                    arity  ; Lisp functions in GNU
+                                  name)
+                                count))))
               (nelisp-net--dispatch name designator next args)))
       (put name 'nelisp-net--wrapper (symbol-function name)))))
 
