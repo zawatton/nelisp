@@ -264,7 +264,7 @@ Only the emitted DSL is selected by the generator profile.")
 (ert-deftest nelisp-value-layout/source-passes-see-lowered-forms ()
   (let ((load-path (cons (expand-file-name "scripts") load-path))
         (max-lisp-eval-depth 100000))
-    (load "nelisp-standalone-build" nil t))
+    (require 'nelisp-standalone-build))
   (should (equal (nelisp-cc-fxir-native--closed-scalar-helpers) '(nc_mul_fast)))
   (should (assq 'data-blob
                 (nelisp-standalone--fx-dense-dispatch nelisp-standalone--applyfn-m5-helpers)))

@@ -244,6 +244,11 @@ def folded(group, evidence):
 def scan(text):
     """Yield (start, end, family, replacement or None, form, defun)."""
     for row in candidates(text):
+        # These are bits of the packed relocation varint, independent of the
+        # active WORD layout. Do not exempt masks on any other operand.
+        if (row[2] == "mask" and row[5] in ("nl_cold_reloc_unpack", "nl_cold_reloc_rebase")
+                and " ".join(row[4].split()) == "(logand val 7)"):
+            continue
         # The x86-64 MOVABS stub's immediate starts two bytes into machine code.
         # CODEPAGE is a raw executable-memory address, not a tagged object.
         if (row[2] == "off" and " ".join(row[4].split()) ==

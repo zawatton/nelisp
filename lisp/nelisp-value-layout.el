@@ -71,6 +71,13 @@ These numbers do not change when a WORD class changes.")
 swap and swap-wide build a complete runtime for measurements.
 Bind this before generating source, not after a source constant was loaded.")
 
+(defun nelisp-value-layout-image-number ()
+  "Return the stable image header number for the selected WORD layout."
+  (pcase nelisp-value-layout-profile
+    ('v1 1) ('swap 2) ('swap-sv 3) ('swap-nt 4)
+    ('status 5) ('fx3 6) ('swap-wide 7) ('doc252 8)
+    (_ (error "No image layout number for %S" nelisp-value-layout-profile))))
+
 (defun nelisp-value-layout-constant (key)
   "Return the selected WORD profile's KEY, including a deliberately nil view."
   (let ((profile (assq nelisp-value-layout-profile nelisp-value-layout--profiles)))
@@ -252,7 +259,8 @@ The caller owns type validation and nil/error handling."
        `(if ,(nelisp-value-layout--test '= 'immediate left)
             ,(nelisp-value-layout--test '= 'immediate right) 0)))
     (`(vw-tag ,class) (nelisp-value-layout-constant (nelisp-value-layout--class-key class)))
-    (`(vw-bits ,word) `(logand ,word 6))
+    (`(vw-bits ,word)
+     `(logand ,word ,(if (nelisp-value-layout-constant :immediate-bit) 6 7)))
     (`(vw-addr ,class ,word)
      `(- ,word ,(nelisp-value-layout-constant (nelisp-value-layout--class-key class))))
     (`(vw-ref ,class ,address)

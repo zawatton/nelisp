@@ -61,7 +61,7 @@ def census(path):
         handles.append(f)
         raw = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
         magic, size, intern, count, *roots = struct.unpack_from("<8Q", raw)
-        if magic != 1179407692 or 64 + count * 8 + size + intern not in (len(raw), len(raw) - 48):
+        if magic not in (1179407692, (1 << 32) | 1179407692) or 64 + count * 8 + size + intern not in (len(raw), len(raw) - 48):
             raise ValueError("invalid flat image envelope")
         relfields = {struct.unpack_from("<Q", raw, 64 + i * 8)[0] for i in range(count)}
         intern_range = (size, size + intern)

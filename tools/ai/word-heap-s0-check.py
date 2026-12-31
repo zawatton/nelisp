@@ -217,7 +217,7 @@ def controls(r):
         data += struct.pack("<4Q", 32, 3, 3, 0)
         data += struct.pack("<5Q", 40, 7, origin + payload, 0, 0)
     fixture = out / "ambiguous-cons.flat"
-    fixture.write_bytes(struct.pack("<8Q", 1179407692, len(data), 0, 0, 0, 0, 0, origin) + data)
+    fixture.write_bytes(struct.pack("<8Q", (1 << 32) | 1179407692, len(data), 0, 0, 0, 0, 0, origin) + data)
     ambiguity = census.census(fixture)
     translations = ambiguity["fossil_cons"]["translations"]
     need(len(translations) >= 2 and translations[0]["adjacent_pairs"] == translations[1]["adjacent_pairs"]

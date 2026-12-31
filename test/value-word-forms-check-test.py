@@ -280,6 +280,13 @@ class WordForms(unittest.TestCase):
                 self.assertEqual(rows[0][3], raw)
                 self.assertEqual(list(TOOL["scan"](TOOL["rewrite"](source)[0])), [])
 
+    def test_packed_relocation_class_is_not_a_word_mask(self):
+        for name in ("nl_cold_reloc_unpack", "nl_cold_reloc_rebase"):
+            source = f"(defconst unit '(seq (defun {name} (val w) (logand val 7))))"
+            self.assertEqual(list(TOOL["scan"](source)), [])
+            self.assertIn("mask", [r[2] for r in TOOL["scan"](source.replace("val 7", "w 7"))])
+        self.assertIn("mask", families("(logand val 7)"))
+
     def test_file_byte_scan_position_is_not_a_reference(self):
         source = "(defconst unit '(seq (defun bf_scan_file_bytes_w (pos) (+ pos 6))))"
         self.assertEqual(TOOL["rewrite"](source)[0], source)

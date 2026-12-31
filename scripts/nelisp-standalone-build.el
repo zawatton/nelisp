@@ -21692,7 +21692,7 @@ list groups retain the original leaves/default exactly."
          (bf_arena_mr_chunks (heap-read-u64 268436160 0) cout cout)
          (ptr-write-u64 cout 0 0)
          (setq tlen (heap-read-u64 cin 0))
-         (ptr-write-u64 hdr 0 1179407692)        ; magic "FLAT"
+         (ptr-write-u64 hdr 0 ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32)))        ; magic "FLAT"
          (ptr-write-u64 hdr 8 slen) (ptr-write-u64 hdr 16 isz) (ptr-write-u64 hdr 24 tlen)
          (ptr-write-u64 hdr 32 (nl_img_off gbox sstart slen ib ie))
          (ptr-write-u64 hdr 40 (nl_img_off fbox sstart slen ib ie))
@@ -21752,15 +21752,15 @@ list groups retain the original leaves/default exactly."
               (setq i (+ i 1)))))
          0)))
         ;; Doc 241 S3.1: version-4 packed relocation section.  On disk:
-    ;;   u64 sentinel 1380732980 ("RLP4"), u64 RSZ (stream bytes),
+    ;;   u64 sentinel 1380732981 ("RLP5"), u64 RSZ (stream bytes),
     ;;   RSZ bytes: the entries sorted by field offset, each as an LEB128
-    ;;   varint of ((WORD - PREVWORD) << 2) | (PTAG >> 1), where WORD = field
+    ;;   varint of ((WORD - PREVWORD) << 3) | PTAG, where WORD = field
     ;;   offset / 8 and PREVWORD starts at 0.  Header TLEN stays the entry count.
     ;; Relocation is order-independent (each entry reads and rewrites only its
     ;; own distinct field), so the walk order is not stored.  Encoder: a byte
-    ;; map (one byte per content word: 0 = no entry, 1 + PTAG/2 otherwise) in an
+    ;; map (one byte per content word: 0 = no entry, 1 + PTAG otherwise) in an
     ;; off-arena scratch mmap gives a counting sort without a comparison sort.
-    ;; Returns the bytes written (16 + RSZ), or 0 on any bad entry (bad tag,
+    ;; Returns the bytes written (16 + RSZ), or 0 on any bad entry (bad offset,
     ;; unaligned or out-of-range offset, duplicate offset), count mismatch,
     ;; scratch failure or short write.
     (defun nl_cold_reloc_pack_write (fd tbl tlen ctotal)
@@ -21781,18 +21781,17 @@ list groups retain the original leaves/default exactly."
                     (tg (logand e 7))
                     (f (- e tg)))
                (nl_seq2
-                (if (and (/= tg 0) (/= tg (vw-tag cons)) (/= tg (vw-tag string)) (/= tg (vw-tag vectorlike))) (setq ok 0)
-                  (if (< f 0) (setq ok 0)
+                (if (< f 0) (setq ok 0)
                     (if (> (+ f 8) ctotal) (setq ok 0)
                       (if (/= (heap-read-u8 base (/ f 8)) 0) (setq ok 0)
-                        (ptr-write-u8 base (/ f 8) (+ 1 (/ tg 2)))))))
+                        (ptr-write-u8 base (/ f 8) (+ 1 tg)))))
                 (setq i (+ i 1)))))
            (setq i 0)
            (while (and (= ok 1) (< i nw))
              (let ((v (heap-read-u8 base i)))
                (nl_seq2
                 (if (= v 0) 0
-                  (let ((val (+ (* (- i prev) 4) (- v 1))))
+                  (let ((val (+ (* (- i prev) 8) (- v 1))))
                     (seq (setq n (+ n 1))
                          (setq prev i)
                          (while (>= val 128)
@@ -21804,7 +21803,7 @@ list groups retain the original leaves/default exactly."
                 (setq i (+ i 1)))))
            (if (= n tlen) 0 (setq ok 0))
            (if (= ok 1)
-               (seq (ptr-write-u64 sh 0 1380732980)
+               (seq (ptr-write-u64 sh 0 1380732981)
                     (ptr-write-u64 sh 8 rsz)
                     (setq w1 (nl_fa_write_all fd sh 16 0))
                     (setq w2 (nl_fa_write_all fd out rsz 0))
@@ -21895,7 +21894,7 @@ list groups retain the original leaves/default exactly."
            ;; NELISP_COLD_IMAGE_FORMAT=dense.
            (ptr-write-u64 trl 8 (if (= dense 1) 2 ,(if (nelisp-standalone--cold-mapped-p) nelisp-standalone--cold-mapped-version 4)))
            ;; header is fully built from pre-swizzle reads (slen=total, tlen patched after)
-           (ptr-write-u64 hdr 0 1179407692)
+           (ptr-write-u64 hdr 0 ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32)))
            (ptr-write-u64 hdr 16 isz)
            (ptr-write-u64 hdr 32 goff) (ptr-write-u64 hdr 40 foff) (ptr-write-u64 hdr 48 uoff)
            ,@(if (nelisp-standalone--cold-mapped-p)
@@ -22127,7 +22126,7 @@ list groups retain the original leaves/default exactly."
               (wf_cons_int wf nil-slot s3)
               (wf_cons_int nblk s3 s2)
               (wf_cons_int tlen s2 s1)
-              (wf_cons_int_w (if (= magic 1179407692) 1 0) s1 0)))))))
+              (wf_cons_int_w (if (= magic ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32))) 1 0) s1 0)))))))
     (defun bf_arena_load_image_from_file (args out)
       (nl_abi_word_to_rc (bf_arena_load_image_from_file_w args 0) out))
     ;; flat-arena boot-wiring (3): the boot-load INSTALL mechanism.  This is the
@@ -22183,7 +22182,7 @@ list groups retain the original leaves/default exactly."
                                   (wf_cons_int gbt nil-slot s3)
                                   (wf_cons_int rin s3 s2)
                                   (wf_cons_int rtag s2 s1)
-                                  (wf_cons_int (if (= (heap-read-u64 hdr 0) 1179407692) 1 0) s1 out)
+                                  (wf_cons_int (if (= (heap-read-u64 hdr 0) ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32))) 1 0) s1 out)
                                   0))))))
                         )))
           (if (= abi_rc 0) out (nl_abi_fail abi_rc 0)))))
@@ -22251,7 +22250,7 @@ list groups retain the original leaves/default exactly."
               (wf_cons_int badp nil-slot s3)
               (wf_cons_int nblk s3 s2)
               (wf_cons_int wf s2 s1)
-              (wf_cons_int_w (if (= (heap-read-u64 hdr 0) 1179407692) 1 0) s1 0)))))))
+              (wf_cons_int_w (if (= (heap-read-u64 hdr 0) ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32))) 1 0) s1 0)))))))
     ;; Doc 156 increment 2 (concept-proof): value-survival.  Loads IMAGE into
     ;; scratch (chunk-0 c0 + interned ir), applies the split relocation (same as
     ;; bf_arena_load_split_verify), rebuilds the globals Record root (tag 12,
@@ -22340,7 +22339,7 @@ list groups retain the original leaves/default exactly."
         (while (< k len)
           (nl_seq2
            (let ((vw (nl_fa_norm_word (+ data_ptr (* k 8)))))
-             (if (vw-is immediate vw) 0
+             (if (or (= vw 0) (vw-is immediate vw)) 0
                (nl_seq2 (nl_fa_word_field (+ data_ptr (* k 8)) vw ds span dest cin cout dir)
                         (if (vw-is cons vw)
                             (nl_fa_cons vw ds span dest cin cout dir)
@@ -22363,13 +22362,13 @@ list groups retain the original leaves/default exactly."
             (if (= (nl_gc_mark_cons_payload box) 0) 0
               (let* ((cw (nl_fa_norm_word box)) (dw (nl_fa_norm_word (+ box 8))))
                 (seq
-                 (if (vw-is immediate cw) 0
+                 (if (or (= cw 0) (vw-is immediate cw)) 0
                    (nl_seq2 (nl_fa_word_field box cw ds span dest cin cout dir)
                             (if (vw-is cons cw)
                                 (nl_fa_cons cw ds span dest cin cout dir)
                               (if (= (if (vw-is vectorlike cw) (nl_gc_mark_vbox (vw-addr vectorlike cw)) (nl_gc_mark_block cw)) 0) 0
                                 (nl_fa_slot cw ds span dest cin cout dir)))))
-                 (if (vw-is immediate dw) 0
+                 (if (or (= dw 0) (vw-is immediate dw)) 0
                    (seq
                     (nl_fa_word_field (+ box 8) dw ds span dest cin cout dir)
                     (if (vw-is cons dw)
@@ -22493,7 +22492,7 @@ list groups retain the original leaves/default exactly."
                  (mirror_data (+ mirror_box 16)))
             (if (= (nl_gc_in_arena mirror_box) 0) 0
               (let* ((ht_word (heap-read-u64 mirror_data 0)))
-                (if (vw-is immediate ht_word) 0
+                (if (or (= ht_word 0) (vw-is immediate ht_word)) 0
                   (if (and (= (nl_gc_in_arena
                                (if (vw-is vectorlike ht_word) (vw-addr vectorlike ht_word) ht_word)) 1)
                            (= (nl_val_tag ht_word) 12))
@@ -22501,7 +22500,7 @@ list groups retain the original leaves/default exactly."
                              (buckets_addr (+ ht_box 24))
                              (buckets_word (heap-read-u64 buckets_addr 0)))
                         (if (= (nl_gc_in_arena ht_box) 0) 0
-                          (if (vw-is immediate buckets_word) 0
+                          (if (or (= buckets_word 0) (vw-is immediate buckets_word)) 0
                             (seq
                              (nl_fa_word_field buckets_addr buckets_word ds span dest cin cout dir)
                              (if (= (nl_gc_mark_block
@@ -22579,7 +22578,7 @@ list groups retain the original leaves/default exactly."
                  (while (< k n)
                    (nl_seq2
                     (let ((vw (nl_fa_norm_word (+ p (+ 32 (* k 8))))))
-                      (if (vw-is immediate vw) 0
+                      (if (or (= vw 0) (vw-is immediate vw)) 0
                         (nl_seq2 (nl_fa_word_field (+ p (+ 32 (* k 8))) vw ds span dest cin cout dir)
                                  (if (vw-is cons vw)
                                      (nl_fa_cons vw ds span dest cin cout dir)
@@ -70573,18 +70572,26 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                    'buf "\": not a dump file\n")
                 (nl_cold_diag buf ,(length "\": not a dump file\n"))))
          (nl_os_exit_process 1))))
-    (defun nl_cold_diag_bad_header ()
+    (defun nl_cold_diag_bad_header (magic)
       (let* ((buf ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                         '(+ (data-addr nl_win_cold_io) 32)
                       '(alloc-bytes 128 1))))
-        (seq
+        (if (and (= (logand magic 4294967295) 1179407692)
+                 (/= magic ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32))))
+            (seq
+             ,@(nelisp-standalone--byte-write-forms
+                'buf "nelisp: cold-load rejected (value layout mismatch)\n")
+             (nl_cold_diag buf ,(length (encode-coding-string
+                                       "nelisp: cold-load rejected (value layout mismatch)\n"
+                                       'utf-8 t))))
+          (seq
          ,@(nelisp-standalone--byte-write-forms
             'buf "nelisp: cold-load rejected (invalid header)\n")
          (nl_cold_diag
           buf
           ,(length (encode-coding-string
                     "nelisp: cold-load rejected (invalid header)\n"
-                    'utf-8 t))))))
+                    'utf-8 t)))))))
     (defun nl_cold_diag_bad_reloc ()
       (let* ((buf ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                         '(+ (data-addr nl_win_cold_io) 32)
@@ -70609,7 +70616,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
     ;; unconditional `(nl_fa_read_all fd ib isz 0)' write past the end of
     ;; that mapping.
     (defun nl_cold_header_invalid_p (magic slen isz tlen)
-      (if (/= magic 1179407692) 1
+      (if (/= magic ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32))) 1
         (if (or (< slen 0) (> slen 8589934592)) 1
           (if (or (< isz 0) (> isz ,(nelisp-intern-layout :occupancy))) 1
             (if (/= (logand isz 7) 0) 1
@@ -70633,30 +70640,25 @@ Keep this source-only boundary usable by Windows preflight and host controls."
            (seq (setq ok (and (let* ((entry (heap-read-u64 (+ tbl (* i 8)) 0))
                          (ptag (logand entry 7))
                          (f (- entry ptag)))
-                    (if (or (and (/= ptag 0) (/= ptag 2) (/= ptag 4) (/= ptag 6))
-                            (< f 0) (> (+ f 8) slen)) 0 1))
+                    (if (or (< f 0) (> (+ f 8) slen)) 0 1))
                               (let* ((entry (heap-read-u64 (+ tbl (* (+ i 1) 8)) 0))
                          (ptag (logand entry 7))
                          (f (- entry ptag)))
-                    (if (or (and (/= ptag 0) (/= ptag 2) (/= ptag 4) (/= ptag 6))
-                            (< f 0) (> (+ f 8) slen)) 0 1))
+                    (if (or (< f 0) (> (+ f 8) slen)) 0 1))
                               (let* ((entry (heap-read-u64 (+ tbl (* (+ i 2) 8)) 0))
                          (ptag (logand entry 7))
                          (f (- entry ptag)))
-                    (if (or (and (/= ptag 0) (/= ptag 2) (/= ptag 4) (/= ptag 6))
-                            (< f 0) (> (+ f 8) slen)) 0 1))
+                    (if (or (< f 0) (> (+ f 8) slen)) 0 1))
                               (let* ((entry (heap-read-u64 (+ tbl (* (+ i 3) 8)) 0))
                          (ptag (logand entry 7))
                          (f (- entry ptag)))
-                    (if (or (and (/= ptag 0) (/= ptag 2) (/= ptag 4) (/= ptag 6))
-                            (< f 0) (> (+ f 8) slen)) 0 1))))
+                    (if (or (< f 0) (> (+ f 8) slen)) 0 1))))
                 (setq i (+ i 4))))
          (while (and (= ok 1) (< i tlen))
            (seq (setq ok (let* ((entry (heap-read-u64 (+ tbl (* i 8)) 0))
                          (ptag (logand entry 7))
                          (f (- entry ptag)))
-                    (if (or (and (/= ptag 0) (/= ptag 2) (/= ptag 4) (/= ptag 6))
-                            (< f 0) (> (+ f 8) slen)) 0 1)))
+                    (if (or (< f 0) (> (+ f 8) slen)) 0 1)))
                 (setq i (+ i 1))))
          ok)))
     ;; Apply the relocation table to the freshly-loaded chunk-0 region (at DS):
@@ -70709,7 +70711,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
     ;; a short stream).
     (defun nl_cold_reloc_read (fd tbl tlen)
       (if (< (nl_fa_read_all fd tbl 16 0) 16) 0
-        (if (/= (ptr-read-u64 tbl 0) 1380732980) 0
+        (if (/= (ptr-read-u64 tbl 0) 1380732981) 0
           (let ((rsz (ptr-read-u64 tbl 8)))
             (if (or (< rsz 0) (> rsz (* tlen 8))) 2
               (if (= (nl_fa_read_all fd (+ tbl 16) rsz 0) rsz) 1 2))))))
@@ -70749,8 +70751,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                               (setq val (+ val (* (logand b 127) sh)))
                               (setq sh (* sh 128)))))))
               (if (= ok 1)
-                  (let* ((ptag (shl (logand val 3) 1))
-                         (wd (+ w (shr val 2)))
+                  (let* ((ptag (logand val 7))
+                         (wd (+ w (shr val 3)))
                          (f (shl wd 3)))
                     (if (> (+ f 8) slen) (seq (setq ok 0) (setq i tlen))
                       (let* ((faddr (+ ds f))
@@ -71116,7 +71118,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                      (magic (ptr-read-u64 p 0)) (len (ptr-read-u64 p 8)))
                 (seq
                  (nl_cold_zero p 16)
-                 (if (and (= got 16) (= magic 1380732980) (>= len 0)
+                 (if (and (= got 16) (= magic 1380732981) (>= len 0)
                           (<= len (* tlen 8)) (> start 0)
                           (= (nl_cold_slots_follow_p (+ start (+ 16 len)) slots-off) 1))
                      1 2)))))
@@ -71172,8 +71174,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                               (setq val (+ val (* (logand b 127) sh)))
                               (setq sh (* sh 128)))))))
               (if (= ok 1)
-                  (let* ((ptag (shl (logand val 3) 1))
-                         (wd (+ w (shr val 2)))
+                  (let* ((ptag (logand val 7))
+                         (wd (+ w (shr val 3)))
                          (f (shl wd 3)))
                     (if (> (+ f 8) slen) (seq (setq ok 0) (setq i tlen))
                       (let* ((faddr (+ ds f))
@@ -71259,7 +71261,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                           ;; the fallback normal boot sees a clean table.
                           (nl_cold_zero ib0 128)
                           (if (= (nl_cold_header_invalid_p magic slen isz tlen) 1)
-                              (nl_cold_diag_bad_header)
+                              (nl_cold_diag_bad_header magic)
                             (nl_cold_diag_bad_intern))
                           -1)
                    (let* (;; required chunk-0 bytes: control block + coalesced
@@ -71477,7 +71479,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                (let* ((magic (heap-read-u64 hdr 0))
                       (slen (heap-read-u64 hdr 8))
                       (goff (heap-read-u64 hdr 32)))
-                 (if (or (/= magic 1179407692)
+                 (if (or (/= magic ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32)))
                          (< goff 0)
                          (> (+ goff 8) slen))
                      0

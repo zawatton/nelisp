@@ -95,7 +95,7 @@ def image(path):
     def u(off):
         return struct.unpack_from('<Q', data, off)[0]
     version = {0x35425553: 5, 0x36425553: 6}.get(u(64))
-    if u(0) != 1179407692 or version is None or u(88) != 5120:
+    if u(0) & 0xffffffff != 1179407692 or version is None or u(88) != 5120:
         raise ValueError('requires a Linux v5 or v6 image')
     total, intern, count = u(8), u(16), u(24)
     end = 5120 + total
@@ -103,7 +103,11 @@ def image(path):
         raise ValueError('missing sparse intern section')
     trailer = end + 16 + 24 * u(end + 8) + intern - min(intern, 16777216)
     reloc = trailer + 48
-    if u(trailer) != 1195655758 or u(trailer + 8) != version or u(reloc) != 1380732980:
+    # A legacy evidence dump has no layout number and a two-bit stream.
+    # This decoder only inspects saved bytes; the runtime rejects that header.
+    bits = 2 if u(0) >> 32 == 0 else 3
+    expected = 1380732980 if bits == 2 else 1380732981
+    if u(trailer) != 1195655758 or u(trailer + 8) != version or u(reloc) != expected:
         raise ValueError('invalid trailer/relocations')
     reloc_end = reloc + 16 + u(reloc + 8)
     if version == 6:
@@ -125,11 +129,12 @@ def image(path):
             if shift >= 35:
                 raise ValueError('oversized relocation varint')
         else:
-            prev += value // 4
+            prev += value >> bits
             off = prev * 8
             if off + 8 > total or pointers[prev]:
                 raise ValueError('invalid relocation offset')
-            pointers[prev] = value % 4 + 1
+            tag = (value & ((1 << bits) - 1)) << (1 if bits == 2 else 0)
+            pointers[prev] = tag + 1
             nreloc += 1
             value = shift = 0
     if shift or nreloc != count:
@@ -155,7 +160,7 @@ def blocks(data, pointers):
         for word in range(off // 8, (off + size) // 8):
             kind = pointers[word]
             if kind:
-                struct.pack_into('<Q', block, word * 8 - off, (kind - 1) * 2)
+                struct.pack_into('<Q', block, word * 8 - off, kind - 1)
         yield hashlib.sha256(block).digest(), off, size, block
         off += size
 

@@ -118,6 +118,25 @@ PY
 expect_fatal t2 "$bad_magic" 'cold-load rejected (invalid header)'
 echo "PASS t2: bad-magic explicit cold image rejected, fatal exit 1"
 
+# The upper half of the FLAT magic word identifies the WORD layout.
+foreign_layout="$work/foreign-layout.bin"
+python3 - "$binary.cold" "$foreign_layout" <<'PY2'
+import struct, sys
+try:
+    with open(sys.argv[1], "rb") as f:
+        header = bytearray(f.read(128))
+except FileNotFoundError:
+    header = bytearray(128)
+    struct.pack_into("<Q", header, 0, (1 << 32) | 1179407692)
+magic, = struct.unpack_from("<Q", header)
+struct.pack_into("<Q", header, 0, magic ^ (2 << 32))
+with open(sys.argv[2], "wb") as f:
+    f.write(header)
+PY2
+expect_fatal t2layout "$foreign_layout" 'cold-load rejected (value layout mismatch)'
+echo "PASS t2layout: foreign WORD layout rejected, fatal exit 1"
+
+
 # Test 2b: an explicit --cold-load-from of a truncated real image is
 # rejected after the loader has grown chunk 0; still fatal, exit 1.
 if [[ -f "$binary.cold" ]]; then
@@ -164,7 +183,7 @@ import struct, sys
 with open(sys.argv[1], "wb") as f:
     # magic OK (1179407692 = "FLAT"), slen far past the validated 8 GiB
     # ceiling (nl_cold_header_invalid_p in scripts/nelisp-standalone-build.el).
-    f.write(struct.pack("<8Q", 1179407692, 1 << 40, 0, 0, 0, 0, 0, 0))
+    f.write(struct.pack("<8Q", ((1 << 32) | 1179407692), 1 << 40, 0, 0, 0, 0, 0, 0))
 PY
 
 expect_fatal t3 "$bad_slen" 'cold-load rejected (invalid header)'
@@ -180,7 +199,7 @@ bad_reloc="$work/bad-reloc.bin"
 python3 - "$bad_reloc" <<'PY'
 import struct, sys
 # magic OK, slen=64 (in bounds), isz=0, tlen=1 (one reloc entry), rest 0.
-hdr = struct.pack("<8Q", 1179407692, 64, 0, 1, 0, 0, 0, 0)
+hdr = struct.pack("<8Q", ((1 << 32) | 1179407692), 64, 0, 1, 0, 0, 0, 0)
 # one relocation-table entry: offset 1000, far outside the 64-byte region.
 tbl = struct.pack("<Q", 1000)
 region = b"\x00" * 64
@@ -201,7 +220,7 @@ echo "PASS t4: out-of-range relocation-table entry rejected with diagnostic, fat
 no_trailer="$work/no-trailer.bin"
 python3 - "$no_trailer" <<'PY'
 import struct, sys
-hdr = struct.pack("<8Q", 1179407692, 64, 0, 0, 0, 0, 0, 0)
+hdr = struct.pack("<8Q", ((1 << 32) | 1179407692), 64, 0, 0, 0, 0, 0, 0)
 with open(sys.argv[1], "wb") as f:
     f.write(hdr + b"\x00" * 64)
 PY
