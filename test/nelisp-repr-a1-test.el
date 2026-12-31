@@ -12,6 +12,14 @@
 
 (require 'ert)
 
+(defun nelisp-repr-a1-test--known-string-names ()
+  "Spell the known-string readers of the value layout as the plain ones."
+  (dolist (n '(("vw-known-string-data" . "str-data-ptr")
+               ("vw-known-string-byte-at" . "str-byte-at")))
+    (goto-char (point-min))
+    (while (search-forward (car n) nil t) (replace-match (cdr n) t t)))
+  (goto-char (point-min)))
+
 (defconst nelisp-repr-a1-test--dir
   (file-name-directory (or load-file-name buffer-file-name default-directory)))
 
@@ -34,6 +42,7 @@
   "Return the text of defun NAME in FILE (exactly one definition)."
   (with-temp-buffer
     (insert-file-contents file)
+    (nelisp-repr-a1-test--known-string-names)
     (let ((re (format "^    (defun %s[ \n]" (regexp-quote name))) (texts nil))
       (goto-char (point-min))
       (while (re-search-forward re nil t)
@@ -89,6 +98,7 @@
                       (cons nelisp-repr-a1-test--search-kernel 2)))
     (with-temp-buffer
       (insert-file-contents (car spec))
+      (nelisp-repr-a1-test--known-string-names)
       (let ((n 0))
         (while (re-search-forward "(m5_strmatch_at " nil t) (setq n (1+ n)))
         ;; the defun head has no leading paren.
