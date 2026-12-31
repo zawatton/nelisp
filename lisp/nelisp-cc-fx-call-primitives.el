@@ -4683,9 +4683,21 @@
          (if (/= (nl_la_value env 6) (vw-nil)) 0
            (if (= fold 0) 1 (nl_la_fold_ok_lisp env (nl_la_value env 3)))))))
     ;; (STRING SEPARATORS KEEP-EMPTY TRIM FOLD LINES): the pieces, or t.
+    (defun nl_fx_view_strw (w)
+      ;; The String WORD behind a legacy view (tag 5 or 14) which has one,
+      ;; else W itself (nil stays nil).  Unlike `nl_gb_strw' this never
+      ;; materialises a symbol's name: that allocates, and the caller holds
+      ;; no root, so such a view declines as before.
+      (if (vw-isnt view w) w
+        (if (< w 4096) w
+          (let* ((tg (heap-read-u8 w 0)))
+            (if (or (= tg 5) (= tg 14))
+                (let* ((v (nl_string_from_view w)))
+                  (if (= v 0) w v))
+              w)))))
     (defun nl_split_w (args env)
-      (let* ((w (wf_arg_word args 0)) (sw (wf_arg_word args 1))
-             (tw (wf_arg_word args 3))
+      (let* ((w (wf_arg_word args 0)) (sw (nl_fx_view_strw (wf_arg_word args 1)))
+             (tw (nl_fx_view_strw (wf_arg_word args 3)))
              (fold (if (= (wf_arg_word args 4) (vw-nil)) 0 1))
              (lines (if (= (wf_arg_word args 5) (vw-nil)) 0 1)))
         (if (if (= (nl_ssp_plain_string_p w) 0) 1
@@ -4727,7 +4739,7 @@
     ;; measures, one copies; a unibyte string is scanned for high bytes only
     ;; when the result mixes both kinds.
     (defun nl_join_w (args env)
-      (let* ((list (wf_arg_word args 0)) (sw (wf_arg_word args 1))
+      (let* ((list (wf_arg_word args 0)) (sw (nl_fx_view_strw (wf_arg_word args 1)))
              (cur list) (ok 1) (count 0) (bytes 0) (chars 0) (multi 0) (uni 0)
              (slen 0) (sdata 0))
         (seq
@@ -7293,7 +7305,9 @@
       (if (vw-is string subject)
           (logand (heap-read-u64 (vw-addr string subject) 0) 9223372036854775807)
         (if (= (m5_unibyte_tag_p (nl_val_tag subject)) 1) (m5_strlen subject)
-          (nl_string_char_count (nl_bi_strptr subject) (m5_strlen subject)))))
+          ;; A by-value Str has no count in itself.  SCHARS remembers it (cleared
+          ;; by GC and by mutation), so a search loop does not recount the text.
+          (nl_str_charlen_c subject))))
     (defun nl_rxsm_leaf (regexp subject start inhibit predicate env)
       (cond
        ((= (nl_sym_direct_env_p env) 0) 0)

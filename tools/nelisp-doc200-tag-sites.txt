@@ -12,6 +12,7 @@
 # r196: libraries, macOS terminal, Doc 252 step 2: 1 stale dropped, 2 added as pending.
 # Reader finds its own tree when shipped: 10 stale dropped, 0 added as pending.
 # r200: command-line repairs, early eq answer, trial layout 9: 3 stale dropped, 4 added as pending.
+# r201: direct calls of safe builtins from native code, string views as separators: 0 stale dropped, 2 added as pending.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--aot-direct-tag-predicate-form	tag-const-ref	0	walked	Read this ABI constant consumer and added tag-14/tag-15 constants to its exported or emitted string-tag set.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--aot-direct-tag-predicate-form	tag-const-ref	1	walked	Read this ABI constant consumer and added tag-14/tag-15 constants to its exported or emitted string-tag set.
 lisp/nelisp-aot-compiler.el	nelisp-aot-compiler--collect-strings	unresolved-numeric	0	n-a	This compares AOT compiler IR/grammar-op tag 5/6 (call/cell-make), not a Sexp tag.
@@ -636,3 +637,5 @@ lisp/nelisp-value-layout.el	nelisp-value-layout--lower-form	unresolved-numeric	0
 scripts/nelisp-standalone-build.el	m5_prin1_at	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	m5_prin1_at	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	wf_bytecode_w_eq_stringbox	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+lisp/nelisp-cc-fx-call-primitives.el	nl_fx_view_strw	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+scripts/nelisp-standalone-build.el	nl_native_limple_leaf	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.

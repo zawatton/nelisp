@@ -1,3 +1,4 @@
+# r201 (+17): leaf calls of native code (aref, aset, float arithmetic) write their result slot themselves
 # Unsafe-surface baseline (tools/nl-check-inventory.el, Doc 170 sec 4.3).
 # The count is calls to a `nl-safe-unsafe-primitives' name made outside an
 # `nl-unsafe' block, across lisp/ and scripts/.  Raise it only in the commit
@@ -418,7 +419,7 @@
 # 2026-12-30 (lib3): 9127 -> 9167, object handles in the runtime library (+9) and its resource wrappers (+31).
 # r200: +30, the compact class tests of the trial value layout and the split eq helpers, all inside the runtime units that already read object headers.
 # r200: +4, the native loader looks at the first four bytes of a file for ";ELC".
-unsafe-call 9201
+unsafe-call 9218
 # 8719 -> 8970: merge of cloud/wasm3-s (wasm1-3).  lisp/nelisp-wasm-lisp.el
 # and lisp/nelisp-wasm-lisp-gc.el are code generators (Doc 192 sec 8): the
 # calls are the text of the runtime they compile into a wasm module and reach
