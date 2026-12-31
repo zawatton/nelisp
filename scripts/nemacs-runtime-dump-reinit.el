@@ -22,7 +22,7 @@
 (defvar nemacs-runtime-dump-reinit--tree-variables
   '(data-directory doc-directory charset-map-path image-load-path
     widget-image-directory tutorial-directory
-    nelisp-standalone--backquote-file)
+    nelisp-standalone--backquote-file exec-directory)
   "Variables whose values hold paths into the tree the image was baked in.")
 
 (defun nemacs-runtime-dump-reinit--relocate (value old new)
