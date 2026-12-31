@@ -1112,3 +1112,5 @@ emacs-redisplay--font-ascent
 emacs-redisplay--image-glyph
 emacs-redisplay--image-metrics
 emacs-redisplay--image-shown-p
+set-window-buffer
+nelisp-process-adapter--dispatch-output

@@ -399,3 +399,6 @@ nelisp-gui-pango--image-type-p	New: GUI package function, loaded from its byte-c
 nelisp-gui-pango--max-image-p	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
 nelisp-gui-pango--pixbuf	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
 nelisp-gui-pango--release-canvas-surface	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp--cli-load	New: runs once per command-line file, at start; it reads the file and calls load.
+nelisp--file-truename-walk	New: runs in a plain start before the byte code of files.el is there; the image has GNU's own file-truename.
+emacs-process-coding--utf-8-tail	Moved: now nelisp-coding-utf8-tail in src/nelisp-coding.el, native there.
