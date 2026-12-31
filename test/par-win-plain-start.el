@@ -37,4 +37,14 @@
                       (and (eq system-type 'windows-nt) "1"))))
   (terpri))
 
+;; The primitive below `call-process' without a redirection vector, as nelix
+;; calls it.  GNU has no such function.
+(let ((program (if (eq system-type 'windows-nt) "cmd.exe" "/bin/sh"))
+      (switch (if (eq system-type 'windows-nt) "/c" "-c")))
+  (prin1 (list 'direct
+               (or (not (fboundp 'nelisp-process-call-process))
+                   (equal 3 (funcall 'nelisp-process-call-process program
+                                     nil nil nil switch "exit 3")))))
+  (terpri))
+
 ;;; par-win-plain-start.el ends here

@@ -55952,8 +55952,10 @@ those async names unsupported."
              (let* ((cmdline (nl_win_cmdline_valloc
                               (nl_win_utf8_wcs_dup
                                (nl_win_build_cmdline program_sx arglst))))
-                    (cwd (if (= (nl_bi_process_string_sx_p cwd_sx) 1)
-                             (nl_win_utf8_wcs_dup (nl_bi_make_cpath cwd_sx)) 0))
+                    ;; 0 without a redirection vector: a direct call.
+                    (cwd (if (= cwd_sx 0) 0
+                           (if (= (nl_bi_process_string_sx_p cwd_sx) 1)
+                               (nl_win_utf8_wcs_dup (nl_bi_make_cpath cwd_sx)) 0)))
                     (si (nl_win_valloc 104))
                     (pi (nl_win_valloc 24))
                     (created 0))
@@ -75306,9 +75308,12 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                    (if (= (nl_val_tag cur) 7)
                        (let* ((elt (nl_cons_car_word cur))
                               (isym (nl_let_symbolp elt))
-                              (var (nl_let_binding_symbol
-                                    (if (= isym 1) elt (nl_let_fcar_w elt)))))
-                         (if (= var 0) (seq (nl_env_pop_frame env) 1)
+                              (head (if (= isym 1) elt (nl_let_fcar_w elt)))
+                              ;; An element which is no list has signalled:
+                              ;; the exit word has no tag to read.
+                              (var (if (= head (vw-exit)) head
+                                     (nl_let_binding_symbol head))))
+                         (if (= var (vw-exit)) (seq (nl_env_pop_frame env) 1)
                            (let* ((w (if (= isym 1) (vw-nil) (nl_let_value_w elt env))))
                              (if (= w (vw-exit)) (seq (nl_env_pop_frame env) 1)
                                (if (= (nl_let_bind_one env var w) 0) (seq (nl_env_pop_frame env) 1)
