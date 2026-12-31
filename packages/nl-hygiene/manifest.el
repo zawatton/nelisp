@@ -1,2 +1,2 @@
 (:name "nl-hygiene"
- :requires ("nl-prelude" "nl-ns"))
+ :requires ("nl-ns" "nl-prelude"))

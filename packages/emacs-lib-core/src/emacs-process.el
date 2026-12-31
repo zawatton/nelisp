@@ -477,7 +477,7 @@ ENCODE, if non-nil, turns each program argument into the bytes the child gets."
       (when (and (fboundp 'nelisp-process-buffer-p)
                  (nelisp-process-buffer-p stderr))
         (process-put process :stderr-channel stderr)
-        (process-put stderr :owner process)))
+        (nelisp-process-buffer-metadata-put stderr :owner process)))
     process))
 
 (defun emacs-process--native-adaptive-note-read (process byte-count)
@@ -1973,6 +1973,14 @@ Return nil for none, t for both, or the side that gets a pipe instead
       (dolist (process (emacs-process--event-process-list))
         (unless (memq process processes)
           (push process processes)))
+      ;; A plain start owns asynchronous children and Lisp pipe channels in
+      ;; the adapter registries until the editor process provider is loaded.
+      (when (boundp 'nelisp-process-adapter--live)
+        (dolist (process nelisp-process-adapter--live)
+          (unless (memq process processes) (push process processes))))
+      (when (boundp 'nelisp-process-buffer--channels)
+        (dolist (process nelisp-process-buffer--channels)
+          (unless (memq process processes) (push process processes))))
       (nreverse processes)))))
 
 (defun emacs-process-process-status (process)
@@ -2520,15 +2528,27 @@ unchanged.  Otherwise build a `call-process' invocation manually."
 
 (defun emacs-process-process-plist (process)
   "Return PROCESS's property list."
-  (if (emacs-process--process-object-p process)
-      (emacs-process--native-metadata process :plist)
-    (emacs-process--delegate 'process-plist (list process))))
+  (cond
+   ((and (fboundp 'nelisp-process-buffer-p) (nelisp-process-buffer-p process))
+    (nelisp-process-buffer-user-plist process))
+   ((emacs-process--process-object-p process)
+    (emacs-process--native-metadata process :plist))
+   ((processp process) (emacs-process--delegate 'process-plist (list process)))
+   (t (signal 'wrong-type-argument (list 'processp process)))))
 
 (defun emacs-process-set-process-plist (process plist)
   "Set PROCESS's property list to PLIST and return PLIST."
-  (if (emacs-process--process-object-p process)
-      (progn (emacs-process--native-set-metadata process :plist plist) plist)
-    (emacs-process--delegate 'set-process-plist (list process plist))))
+  (unless (listp plist)
+    (signal 'wrong-type-argument (list 'listp plist)))
+  (cond
+   ((and (fboundp 'nelisp-process-buffer-p) (nelisp-process-buffer-p process))
+    (nelisp-process-buffer-set-user-plist process plist))
+   ((emacs-process--process-object-p process)
+    (emacs-process--native-set-metadata process :plist plist)
+    plist)
+   ((processp process)
+    (emacs-process--delegate 'set-process-plist (list process plist)))
+   (t (signal 'wrong-type-argument (list 'processp process)))))
 
 (defun emacs-process-process-query-on-exit-flag (process)
   "Return PROCESS's query-on-exit flag (default t)."

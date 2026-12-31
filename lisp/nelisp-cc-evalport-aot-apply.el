@@ -50,7 +50,7 @@
                          (if (< name 4096) name
                            (let* ((kind (logand (ptr-read-u8 (vw-addr vectorlike name) 0) 63)))
                              (if (or (= kind 4) (= kind 16))
-                                 (ptr-read-u64 (vw-addr vectorlike name) 24)
+                                 (ptr-read-u64 (vw-addr symbol name) 24)
                                name)))
                        (if (if (= cls 0) (> name 4096) 0)
                            (let* ((tag (ptr-read-u8 name 0)))

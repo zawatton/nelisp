@@ -3646,6 +3646,9 @@ constant of an algorithm (2^35 in `m5_mod32') silently changes on that target."
   (with-temp-buffer
     (insert-file-contents
      (locate-library "nelisp-standalone-build.el"))
+    ;; Lisp syntax: in the default table `;' starts no comment, so one quote
+    ;; character in a comment turns strings and code around for the rest.
+    (set-syntax-table emacs-lisp-mode-syntax-table)
     (dolist (target '(macos-aarch64 windows-x86_64))
       (let ((base (nelisp-standalone--target-arena-base target)))
         (goto-char (point-min))

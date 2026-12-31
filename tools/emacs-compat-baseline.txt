@@ -202,7 +202,9 @@
 # (elisp--font-lock-flush-elisp-buffers, macroexp--all-forms, macroexp-macroexpand).  Six carry GNU's behaviour where the
 # standalone's earlier definition differed: abort-recursive-edit, fetch-bytecode, hack-local-variable-regexp,
 # lisp-interaction-mode, save-window-excursion, substitute-command-keys.
-shared-shadowing 755
+# 755 -> 757 (r199): the process functions which a plain start takes from the package on demand (signal-process, process-plist,
+# set-process-plist, process-list, process-coding-system) are aliases which replace earlier prelude shortcuts, so no fboundp guard.
+shared-shadowing 757
 # 270 -> 269 on 2026-11-05 (cl-gnu P3): the native prelude `pcase' is deleted.
 
 # 269 -> 270 on 2026-11-02: `signal' in scripts/nelisp-stdlib-prelude.el.

@@ -1,0 +1,13 @@
+"/target/child/file"
+"/target/missing"
+"/target/child/missing"
+"/target/child/file"
+"/missing"
+"/dev/null"
+error
+t
+t
+nil
+nil
+nil
+nil

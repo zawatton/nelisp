@@ -15,3 +15,4 @@
 (buffer 0 t)
 (missing file-missing)
 (env "1" t)
+(direct t)

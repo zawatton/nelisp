@@ -75,7 +75,8 @@
                       :name "separate" :buffer out :stderr err
                       :command '("sh" "-c" "printf out; printf 'diagnostic 日本語\\n' >&2")
                       :sentinel (lambda (&rest _) (setq delivered t))))
-          (setq spool (process-get proc :stderr-spool))
+          (setq spool (nelisp-process-buffer-metadata-get proc :stderr-spool))
+          (should (stringp spool))
           (let ((deadline (+ (float-time) 5)))
             (while (and (not delivered) (< (float-time) deadline))
               (accept-process-output proc 0.01)))

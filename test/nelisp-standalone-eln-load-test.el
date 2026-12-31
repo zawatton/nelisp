@@ -27,7 +27,9 @@
     (with-temp-buffer
       (insert (cl-letf (((symbol-function 'nelisp-standalone--core-bytecode-src)
                          (lambda ()
-                           "(defvar nelisp--core-bytecode-source-map nil)\n")))
+                           "(defvar nelisp--core-bytecode-source-map nil)\n"))
+                        ((symbol-function 'nelisp-standalone--require-runtime-src)
+                         (lambda () "")))
                 (nelisp-standalone--after-load-runtime-src)))
       (goto-char (point-min))
       (condition-case nil

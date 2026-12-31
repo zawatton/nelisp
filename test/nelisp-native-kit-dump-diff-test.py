@@ -20,11 +20,11 @@ def fixture():
     data = bytearray(5120 + 32 + 16 + 48 + 16)
     def put(off, value):
         struct.pack_into('<Q', data, off, value)
-    for off, value in [(0, 1179407692), (8, 32), (64, 0x35425553),
+    for off, value in [(0, (1 << 32) | 1179407692), (8, 32), (64, 0x35425553),
                        (72, 0x200000000000), (80, 0x200040000000), (88, 5120),
                        (5120, 32), (5128, 21754191157611598), (5136, 8), (5144, 8),
                        (5152, 1397773107), (5168, 1195655758), (5176, 5),
-                       (5216, 1380732980)]:
+                       (5216, 1380732981)]:
         put(off, value)
     return data
 
@@ -36,6 +36,19 @@ class Controls(unittest.TestCase):
         self.a, self.b = [Path(self.tmp.name) / n for n in ('a', 'b')]
         self.a.write_bytes(fixture())
         self.b.write_bytes(fixture())
+
+    def test_legacy_dump_is_readable_for_comparison(self):
+        data = bytearray(fixture())
+        struct.pack_into('<Q', data, 0, 1179407692)
+        struct.pack_into('<Q', data, 5216, 1380732980)
+        self.a.write_bytes(data)
+        image, sections, pointers, count = accept.diff.image(self.a)
+        try:
+            self.assertEqual(len(sections), 5)
+            self.assertEqual(count, 0)
+            self.assertEqual(list(pointers), [0] * 4)
+        finally:
+            image.close()
 
     def test_identity_and_digest(self):
         r = accept.diff.compare(self.a, self.b)

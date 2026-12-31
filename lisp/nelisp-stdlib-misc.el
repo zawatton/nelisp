@@ -383,8 +383,7 @@ streams fall back to stdout."
 (defun file-directory-p (path)
   (eq (nelisp--syscall-stat path) 'directory))
 
-(defun file-regular-p (path)
-  (eq (nelisp--syscall-stat path) 'file))
+;; file-regular-p is supplied by the core prelude.
 
 ;; Rust-min batch 7d (2026-05-07, Doc 50 stage 2): `expand-file-name'
 ;; and `file-truename' migrated from Rust to elisp.  expand-file-name
@@ -465,17 +464,7 @@ streams fall back to stdout."
 ;; measured against Emacs 30.1: a trailing ~, and a trailing .~N~ where N
 ;; is digits.  Nothing else: "a~b.txt" and "foo.txt.~1~x" are left alone.
 
-(defun file-truename (path &optional counter _prev-dirs)
-    ;; Two predicates, by what the argument is: a SYMBOL (nil included) gets
-    ;; `arrayp', anything else `stringp'.  Measured across nil / 1 / a
-    ;; symbol / a vector / a float -- guessing one name gets three of the
-    ;; five wrong.
-    (unless (stringp path)
-      (signal 'wrong-type-argument
-              (list (if (symbolp path) 'arrayp 'stringp) path)))
-    ;; COUNTER is a symlink-depth list in Emacs, and it names `listp'.
-    (unless (listp counter) (signal 'wrong-type-argument (list 'listp counter)))
-    (expand-file-name path))
+;; file-truename is supplied by the core prelude.
 
 ;; Rust-min batch 7c (2026-05-07, Doc 50 stage 2): `directory-files'
 ;; migrated from Rust to elisp on top of the new readdir syscall
@@ -735,28 +724,42 @@ already there.  Returns FEATURE."
   "Return t if FEATURE (a symbol) has been provided, else nil."
   (if (memq feature features) t nil))
 
+(defvar nelisp-boot-library--require-path-only nil)
+
 (defun require (feature &optional filename noerror)
-  "If FEATURE is not already provided, `load' FILENAME (or the symbol-name
-of FEATURE if FILENAME is nil) and verify the load did `provide' it.
-Returns FEATURE on success, nil on failure when NOERROR is non-nil,
-or signals otherwise.  Replaces the deleted Rust `bi_require'."
-  ;; GNU Frequire records (require . FEATURE) in load-history even when
-  ;; FEATURE is already provided.
-  (if (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
-      (nelisp--lh-req feature))
-  (if (featurep feature)
+  "Load FEATURE via load-path and verify that it was provided."
+  (unless (symbolp feature)
+    (signal 'wrong-type-argument (list 'symbolp feature)))
+  (when (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
+    (nelisp--lh-req feature))
+  (if (memq feature features)
       feature
-    ;; Do not manufacture a successful `provide' merely because this early
-    ;; bootstrap environment has not bound `load-path' yet.  `load' preserves
-    ;; its file-missing condition here, which is the useful dependency error.
-    (progn
-      (load (or filename (symbol-name feature)) noerror)
-      (if (featurep feature)
-          feature
-        (if noerror
-            nil
-          (signal 'error (list (format "Required feature `%s' was not provided"
-                                       feature))))))))
+    (let* ((name (or filename (symbol-name feature)))
+           ;; The plain reader loads its vendored sources through the baked
+           ;; byte-code-aware loader. Prefer that source to incidental GNU .elc.
+           (suffixes (if filename '(".el" ".elc" "") '(".el" ".elc")))
+           (dirs (if (file-name-absolute-p name) (list nil) load-path))
+           (path nil))
+      (while (and dirs (not path))
+        (let ((base (expand-file-name name (or (car dirs) default-directory))))
+          (dolist (suffix suffixes)
+            (let ((candidate (concat base suffix)))
+              (when (and (not path) (file-regular-p candidate))
+                (setq path candidate)))))
+        (setq dirs (cdr dirs)))
+      (when (cond
+             ((and (not filename) (fboundp 'nelisp-boot-library-entry)
+                   (let ((nelisp-boot-library--require-path-only t))
+                     (nelisp-boot-library-entry name)))
+              (let ((nelisp-boot-library--require-path-only t))
+                (load name nil t)))
+             (path (load path nil t t))
+             (noerror nil)
+             (t (signal 'file-missing
+                        (list "Cannot open load file" "No such file or directory" name))))
+        (if (memq feature features)
+            feature
+          (error "Loading file %s failed to provide feature `%s'" (or path name) feature))))))
 
 ;; Doc segI (vendor-emacs-lisp), Phase 2: mirror of the same block in
 ;; scripts/nelisp-stdlib-prelude.el.  This is the load-time plumbing the

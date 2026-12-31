@@ -36,7 +36,6 @@ file-modes|scripts/nelisp-stdlib-prelude.el|_flag|FLAG ignored: symlinks are alw
 file-name-sans-versions|scripts/nelisp-stdlib-prelude.el|_keep-backup-version|KEEP-BACKUP-VERSION ignored: backup version suffixes (.~N~) are always stripped
 file-remote-p|lisp/nelisp-stdlib-misc.el|_connected _filename _identification|IDENTIFICATION and CONNECTED (and FILENAME) ignored: there is no Tramp, so every file is local and the answer is always nil
 file-remote-p|scripts/nelisp-stdlib-prelude.el|_connected _filename _identification|IDENTIFICATION and CONNECTED (and FILENAME) ignored: there is no Tramp, so every file is local and the answer is always nil
-file-truename|lisp/nelisp-stdlib-misc.el|_prev-dirs|the same; byte-identical to the prelude copy
 function-alias-p|scripts/nelisp-stdlib-prelude.el|_noerror|NOERROR ignored: Emacs 30 made it obsolete and it never changed the result; the alias chain is returned either way
 getenv|scripts/nelisp-stdlib-prelude.el|_frame|FRAME ignored: there are no frames, so no frame-local environment parameter exists to consult; the answer always comes from the global process-environment
 help-split-fundoc|scripts/nelisp-stdlib-prelude.el|_def|not yet reviewed

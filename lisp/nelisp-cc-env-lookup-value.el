@@ -84,9 +84,9 @@
       ;; switches on sym->u.s.redirect: an alias holds its target (a symbol)
       ;; in the value cell, a LOCALIZED variable its redirect vector (8).
       (if (if (= (nl_so_p rec) 1) (if (= k 4) 1 (= k 5)) 0)
-          (let* ((r (logand (sar (heap-read-u64 (vw-addr vectorlike rec) 0) 8) 3)))
+          (let* ((r (logand (sar (heap-read-u64 (vw-addr symbol rec) 0) 8) 3)))
             (if (= k 4)
-                (if (= r 1) (nl_val_tag (heap-read-u64 (vw-addr vectorlike rec) 16)) 0)
+                (if (= r 1) (nl_val_tag (heap-read-u64 (vw-addr symbol rec) 16)) 0)
               (if (= r 2) 8 0)))
         (let* ((w (nl_ent_w rec k)))
           (if (vw-is nil w) 0
@@ -100,7 +100,7 @@
       ;; A symbol object is an alias exactly when its redirect says so
       ;; (VARALIAS, data.c:1619), and then its target is a symbol.
       (if (= (nl_so_p entry-ptr) 1)
-          (if (= (logand (sar (heap-read-u64 (vw-addr vectorlike entry-ptr) 0) 8) 3) 1) 0 3)
+          (if (= (logand (sar (heap-read-u64 (vw-addr symbol entry-ptr) 0) 8) 3) 1) 0 3)
         (if (= (nl_ent_p entry-ptr) 0)
             1
           (if (<= (nl_ent_n entry-ptr) 4)

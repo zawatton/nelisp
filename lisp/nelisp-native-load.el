@@ -779,7 +779,7 @@ so a new switch cannot be forgotten.")
   (nelisp-aot-compiler-buffer-leaves)
   (nelisp-aot-compiler-buffer-leaves-inline))
  :compiler-sha256
- "ab1c9a5f28e862a2cae804ae74ae4e7212183d44997c28c20cf0d2c26c88eccf")
+ "6997fe07edff6b6f69c2695c53933f4a09d8125e66b8c64416aa278569cc1abd")
   "Codegen settings and source hash that a compilerless loader enforces.
 Generated from the default session of `nelisp-aot-compiler'.  A host test fails
 when this drifts from the compiler (regenerate with

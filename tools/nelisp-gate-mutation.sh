@@ -934,7 +934,7 @@ printf '%s\n' "$rows" | LC_ALL=C awk -F'|' -v table=tools/gate-mutations.txt -v 
 # committed weights, for tools/ci-mutation-plan.sh.  Nothing is injected.
 if [ -n "${NELISP_GATE_MUTATION_PLAN:-}" ]; then
   require_positive_int NELISP_GATE_MUTATION_PLAN "$NELISP_GATE_MUTATION_PLAN"
-  for plan_n in 1 2 3 4 6 8 10 12 16; do
+  for plan_n in 1 2 3 4 6 8 10 12 16 20; do
     plan_load=$(printf '%s\n' "$rows" | LC_ALL=C awk -F'|' -v table=tools/gate-mutations.txt \
       -v wfile=tools/gate-mutation-weights.txt -v n="$plan_n" -v mode=loads \
       -f "$(cd "$(dirname "$0")" && pwd)/gate-mutation-shard.awk" | LC_ALL=C sort -k2,2n | tail -1 | cut -f2)

@@ -439,6 +439,54 @@ The review of 2026-12-30 establishes the following order.
    together. The review estimates no further instruction or byte savings from
    the atomic switch itself.
 
+** r199 step 5 investigation
+
+For Linux x86-64, select =0x40000000= as the static symbol base for class 0.
+The permanent symbol prefix needs an exclusive process-lifetime mapping at
+that address, with nil and t at offsets 0 and 48. In an isolated native
+probe, =MAP_FIXED_NOREPLACE= reserved a page there and reading field 24 of
+symbol displacement 96 returned 42. GCC emitted
+=48 8b 87 18 00 00 40= (=mov 0x40000018(%rdi),%rax=), so the base
+and field fit one positive signed 32-bit displacement. The r198 ELF LOAD
+segments end below this address and the cold arena prefers 32 TiB.
+Reservation in the runtime, the permanent prefix, and the arm64 and
+Win64 addressing sequences still require implementation and verification.
+
+The current mixed WORD domain prevents a class-0 trial with unrestricted
+address allocation. A second isolated mapping probe placed an aligned
+view at =0x100000000= and a symbol at =0x140000000=. Their respective
+absolute and base-relative WORDs were identical. The typed block allocator
+currently obtains kernel-selected groups, and the compatibility view is
+also class 0. A precise classifier requires disjoint address ranges or
+retirement of the view WORD class. The conservative scan must consider both
+candidates before its current small-word and address-range guards, validate
+symbol ownership with =nl_live_symbol_holding=, and retain both owners when
+both are live. The existing =nl_stackmap_classify= rejects words below
+65536 and above or equal to 2^47, and =nl_gc_conserv_word= tests the
+unadjusted word against its ownership maps.
+
+An independent trial using distinct absolute reference tags also requires
+the image work. Enumerating six reference classes with the v1 bit-zero
+immediate test gives zero assignments. With an exact immediate test and
+the v1 fixnum encoding there are 120 assignments with the view held at
+0, and with fx3 there are 720. None can round-trip through the current
+four-class packed relocations. The writer encodes =delta*4+tag/2= and
+both readers reconstruct =(val&3)<<1=; every odd tag loses its low bit.
+Even the unpacked table validator only admits 0, 2, 4 and 6. Bypassing
+the cold image on the r198 executable was tested on two formerly
+cold-dependent rows: =par-alloc-gc-words= had a vector budget mismatch
+and =par-regexp-class-word-entry= exited 1 with =args-out-of-range=.
+The two-row alternative passed 0/2.
+
+The source census found 1700 rows containing vectorlike value forms
+in 590 definitions (1856 occurrences), including 694 address forms,
+479 constant field offsets, 405 tests, 137 reference constructors,
+114 negative tests and 21 tag forms. Separating the generic object
+accesses from the class-specific ones, introducing the disjoint domain
+for class 0 and coordinating the trial's image representation require
+a larger change. Step 5 stopped at this investigation; no runtime class
+or image format has changed.
+
 * State at r194 (lane/val2)
 
 The r188d branch has been re-landed on =849fa9e59= without merging it.

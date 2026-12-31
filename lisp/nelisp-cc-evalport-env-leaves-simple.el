@@ -58,7 +58,7 @@
         (seq
          ;; Probe only the newest lexical frame. A miss or any declaration,
          ;; legacy shape, or pair-backed Cell retains the full lookup below.
-         (if (vw-is vectorlike name_ptr)
+         (if (vw-is symbol name_ptr)
              (let* ((rec (ptr-read-u64 env 40))
                     (depth (vw-fixnum-sar (ptr-read-u64 rec 24)))
                     (backing (ptr-read-u64 rec 16)))
@@ -91,7 +91,7 @@
                                                                            (ptr-read-u64 v (vw-off vectorlike 8)) -1)
                                                                      v))
                                                                -1))))))
-                                              (if (vw-is vectorlike key) 0 (seq (setq st 2) (setq cur (vw-nil))))))
+                                              (if (vw-is symbol key) 0 (seq (setq st 2) (setq cur (vw-nil))))))
                                         0))))
                                  ;; interp2: the newest frame ended properly with no
                                  ;; binding of NAME and is no scope boundary (slot 2 of a
@@ -129,8 +129,8 @@
           (if (if (vw-tiny w) 0
                 (let* ((tag (logand w 7)))
                   (if (= tag 0) 1
-                    (if (= tag (vw-tag vectorlike))
-                        (= (logand (ptr-read-u64 (vw-addr vectorlike w) 0) 63) 16) 0))))
+                    (if (= tag (vw-tag symbol))
+                        (= (logand (ptr-read-u64 (vw-addr symbol w) 0) 63) 16) 0))))
               (if (= (extern-call nl_uninterned_symbol_equal w (+ env 64)) 1) 2 0)
             0))))
     ;; W is the looked-up value WORD (or 0 / 2 from the lookup); answers 2
@@ -141,8 +141,8 @@
       (if (if (vw-tiny w) 0
             (let* ((tag (logand w 7)))
               (if (= tag 0) 1
-                (if (= tag (vw-tag vectorlike))
-                    (= (logand (ptr-read-u64 (vw-addr vectorlike w) 0) 63) 16) 0))))
+                (if (= tag (vw-tag symbol))
+                    (= (logand (ptr-read-u64 (vw-addr symbol w) 0) 63) 16) 0))))
           (if (= (extern-call nl_uninterned_symbol_equal w (+ env 64)) 1) (vw-decline) w)
         w))
     ;; An entry can exist solely for its function cell.  Its value is still

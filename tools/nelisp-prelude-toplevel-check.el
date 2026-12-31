@@ -42,6 +42,8 @@
     ;; -syntax-table/-abbrev-table plus the mode's own `defun' -- same
     ;; shape as `cl-defstruct' above, a definition rather than a call.
     define-derived-mode
+    ;; r199: a definition loaded on demand.
+    autoload
     ;; defines one alias per call (a `defalias' macro in the prelude)
     nelisp--define-primitive-alias
     ;; the prelude installs some names by calling its own registrars

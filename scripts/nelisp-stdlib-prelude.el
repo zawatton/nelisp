@@ -314,19 +314,46 @@ OBJECT can be a string or an external documentation reference."
 ;; which is the honest half of what Emacs does (recorded in
 ;; tools/partial-accepted.txt).
 (unless (fboundp 'file-truename)
-  (defun file-truename (path &optional counter prev-dirs)
-    ;; Two predicates, by what the argument is: a SYMBOL (nil included) gets
-    ;; `arrayp', anything else `stringp'.  Measured across nil / 1 / a
-    ;; symbol / a vector / a float -- guessing one name gets three of the
-    ;; five wrong.
+  (defun nelisp--file-truename-walk (path counter &optional cache)
+    "Resolve absolute PATH component by component, consuming COUNTER for links."
+    (let ((true "")
+          (drive (and (eq system-type 'windows-nt)
+                      (> (length path) 1) (= (aref path 1) ?:))))
+      (when drive
+        (setq true (substring path 0 2) path (substring path 2)))
+      (dolist (comp (split-string path "/" t))
+        (cond
+         ((equal comp "."))
+         ((equal comp "..")
+          (unless (or (equal true "") (and drive (= (length true) 2)))
+            (setq true (directory-file-name (file-name-directory true)))
+            (when (equal true "/") (setq true ""))))
+         (t
+          (let* ((cand (concat true "/" comp))
+                 (cached (and cache (gethash cand cache))))
+            (setq true
+                  (or cached
+                      (let ((link (nelisp--syscall-readlink cand)))
+                        (if link
+                            (progn
+                              (setcar counter (1- (car counter)))
+                              (when (<= (car counter) 0)
+                                (error "Apparent cycle of symbolic links for %s" cand))
+                              (nelisp--file-truename-walk
+                               (if (file-name-absolute-p link) link
+                                 (concat true "/" link))
+                               counter cache))
+                          cand))))
+            (when (equal true "/") (setq true ""))
+            (when cache (puthash cand true cache))))))
+      (if (or (equal true "") (and drive (= (length true) 2)))
+          (concat true "/")
+        true)))
+
+(defun file-truename (path &optional counter prev-dirs)
     (unless (stringp path)
       (signal 'wrong-type-argument
               (list (if (symbolp path) 'arrayp 'stringp) path)))
-    ;; COUNTER is a symlink-depth list in Emacs, and it names `listp'.
-    ;; COUNTER is a CONS whose car counts the links left to chase -- Emacs
-    ;; defaults it to (list 100).  So a non-cons names `listp', a cons with a
-    ;; non-number car names `number-or-marker-p' about the CAR, and a car at
-    ;; or below zero is the cycle report.
     (when counter
       (unless (consp counter)
         (signal 'wrong-type-argument (list 'listp counter)))
@@ -334,15 +361,34 @@ OBJECT can be a string or an external documentation reference."
         (signal 'wrong-type-argument
                 (list 'number-or-marker-p (car counter))))
       (when (<= (car counter) 0)
-        (signal 'error (list (format "Apparent cycle of symbolic links for %s"
-                                     path)))))
-    ;; PREV-DIRS is a list of (DIR . TRUENAME) pairs, and the walk asks each
-    ;; entry for its car -- so a non-list entry names itself, not the list.
+        (signal 'error (list (format "Apparent cycle of symbolic links for %s" path)))))
     (unless (listp prev-dirs)
       (signal 'wrong-type-argument (list 'listp prev-dirs)))
     (dolist (e prev-dirs)
       (unless (listp e) (signal 'wrong-type-argument (list 'listp e))))
-    (expand-file-name path)))
+    ;; The Windows readlink shim returns ENOSYS. Retain its path expander.
+    (if (or (eq system-type 'windows-nt)
+            (not (fboundp 'nelisp--syscall-readlink))
+            (not (fboundp 'file-name-absolute-p)))
+        (expand-file-name path)
+      (let* ((absolute
+              (cond
+               ((and (> (length path) 0) (= (aref path 0) ?~))
+                (let ((slash (string-match "/" path)))
+                  (if slash
+                      (concat (directory-file-name (expand-file-name (substring path 0 slash)))
+                              (substring path slash))
+                    (expand-file-name path))))
+               ((file-name-absolute-p path) path)
+               (t (concat (file-name-as-directory default-directory) path))))
+             (true (nelisp--file-truename-walk
+                    absolute (or counter (list 100))
+                    (and (boundp 'files--truename-prefix-cache)
+                         (symbol-value 'files--truename-prefix-cache)))))
+        (if (and (> (length absolute) 0)
+                 (= (aref absolute (1- (length absolute))) ?/))
+            (file-name-as-directory true)
+          true)))))
 (unless (fboundp 'buffer-file-name)
   (defun buffer-file-name (&optional buffer)
     (when buffer (signal 'wrong-type-argument (list 'bufferp buffer)))
@@ -22656,11 +22702,11 @@ the file is not regular or this system has no positioned read here."
 ;; (checked: not implemented on this runtime, `fboundp' nil).
 (unless (fboundp 'set-process-query-on-exit-flag)
   (defun set-process-query-on-exit-flag (process flag)
-    (process-put process 'nelisp--query-on-exit (if flag 'yes 'no))
+    (nelisp-process-buffer-metadata-put process 'nelisp--query-on-exit (if flag 'yes 'no))
     flag))
 (unless (fboundp 'process-query-on-exit-flag)
   (defun process-query-on-exit-flag (process)
-    (not (eq (process-get process 'nelisp--query-on-exit) 'no))))
+    (not (eq (nelisp-process-buffer-metadata-get process 'nelisp--query-on-exit) 'no))))
 ;; feat/standalone-agent-segC-prelude item 4: `process-buffer'/`set-
 ;; process-buffer' were `void-function' (also reported on Windows).
 ;; `make-process' (below) accepted a `:buffer' keyword in its PLIST but
@@ -22674,10 +22720,10 @@ the file is not regular or this system has no positioned read here."
 ;; nil; `set-process-buffer' returns BUFFER (not the process).
 (unless (fboundp 'process-buffer)
   (defun process-buffer (process)
-    (process-get process :buffer)))
+    (nelisp-process-buffer-metadata-get process :buffer)))
 (unless (fboundp 'set-process-buffer)
   (defun set-process-buffer (process buffer)
-    (process-put process :buffer buffer)
+    (nelisp-process-buffer-metadata-put process :buffer buffer)
     buffer))
 ;; `void-function' on the ~80-file census (1 hit,
 ;; ../nelisp-agent/lisp/nl-agent-client.el:362: `(set-process-coding-
@@ -22780,15 +22826,15 @@ remote, otherwise search locally."
           (let ((proc (apply #'nelisp-process-start
                              (let ((prefix (nelisp--env-spawn-prefix)))
                                (if prefix (append prefix resolved) resolved)))))
-            (process-put proc :name name)
-            (process-put proc :sentinel sentinel)
-            (process-put proc :stderr stderr-buffer)
-            (process-put proc :buffer buffer)
+            (nelisp-process-buffer-metadata-put proc :name name)
+            (nelisp-process-buffer-metadata-put proc :sentinel sentinel)
+            (nelisp-process-buffer-metadata-put proc :stderr stderr-buffer)
+            (nelisp-process-buffer-metadata-put proc :buffer buffer)
             (setq nelisp--pending-processes
                   (cons proc nelisp--pending-processes))
             proc)
         (let ((proc (vector 'process name 'run -1 nil sentinel "")))
-          (process-put proc :buffer buffer)
+          (nelisp-process-buffer-metadata-put proc :buffer buffer)
           (setq nelisp--pending-processes
                 (cons proc nelisp--pending-processes))
           proc)))))
@@ -22930,7 +22976,7 @@ The WebAssembly host sets NELISP_NO_PROCESSES."
         (when (and (vectorp proc) (> (length proc) 0) (eq (aref proc 0) 'process))
           (aset proc 2 'exit)
           (aset proc 3 0))
-        (let ((sentinel (process-get proc :sentinel)))
+        (let ((sentinel (nelisp-process-buffer-metadata-get proc :sentinel)))
           (when sentinel
             (funcall sentinel proc "finished\n")))))
     t))
@@ -23719,6 +23765,34 @@ When ANY is non-nil, only a usable pathname is needed, not search order."
              (backtrace-frame 0 'comp-ensure-native-compiler))
     (signal 'native-compiler-error '("Cannot find linker program ld")))
   (eq nelisp-comp--available t))
+
+;; Use the same package owners in a plain start and in an editor image.
+;; These functions are loaded on demand, after the bootstrap is complete.
+(autoload 'documentation "emacs-cc-census-other-w301")
+(autoload 'define-abbrev-table "abbrev")
+(autoload 'process-type "emacs-cc-process-2")
+(autoload 'sleep-for "emacs-cc-census-display-w302")
+;; ERT's batch failure reporter pretty-prints and indents the condition.
+(autoload 'indent-rigidly "indent")
+(autoload 'indent-according-to-mode "indent")
+(autoload 'syntax-propertize "syntax")
+(autoload 'indent-to "files-standalone-buffer")
+(defvar overriding-terminal-local-map nil)
+(defvar overriding-local-map nil)
+(defvar select-safe-coding-system-function nil)
+(autoload 'emacs-process-signal-process "emacs-process")
+(autoload 'emacs-process-posix--available-p "emacs-process-posix-signals")
+(defalias 'signal-process 'emacs-process-signal-process)
+(autoload 'emacs-process-set-process-plist "emacs-process")
+(defalias 'set-process-plist 'emacs-process-set-process-plist)
+(autoload 'emacs-process-process-name "emacs-process")
+(defalias 'process-name 'emacs-process-process-name)
+(autoload 'emacs-process-process-plist "emacs-process")
+(defalias 'process-plist 'emacs-process-process-plist)
+(autoload 'emacs-process-process-list "emacs-process")
+(defalias 'process-list 'emacs-process-process-list)
+(autoload 'emacs-process-coding-get "emacs-process-coding")
+(defalias 'process-coding-system 'emacs-process-coding-get)
 
 (unless (fboundp 'native-comp-available-p)
   (defun native-comp-available-p ()
@@ -27843,6 +27917,14 @@ A bare \"NAME\" entry yields (NAME), an unset marker."
             (setq out (cons cell out))))))
     out))
 
+(defun nelisp--env-display-fallback (init)
+  "Return the DISPLAY of a child when `process-environment' has no entry for it.
+As in GNU Emacs: the display of the selected frame, else the value in INIT,
+the alist of the environment this process started with."
+  (let ((display (and (fboundp 'frame-parameter)
+                      (frame-parameter nil 'display))))
+    (if (stringp display) display (cdr (assoc "DISPLAY" init)))))
+
 (defun nelisp--env-spawn-prefix ()
   "Return an `env' command prefix carrying `process-environment' to a child.
 The native spawn primitives hand the child the OS environment this process
@@ -27856,18 +27938,25 @@ nil when they agree or `env' is unavailable."
       (when envprog
         (let ((cur (nelisp--env-effective process-environment))
               (init (nelisp--env-effective nelisp--initial-environment))
+              (unset nil)
               (args nil))
+          (unless (assoc "DISPLAY" cur)
+            (let ((display (nelisp--env-display-fallback init)))
+              (when display
+                (setq cur (cons (cons "DISPLAY" display) cur)))))
           (dolist (c cur)
             (let ((i (assoc (car c) init)))
               (if (cdr c)
                   (unless (and i (equal (cdr i) (cdr c)))
                     (setq args (cons (concat (car c) "=" (cdr c)) args)))
                 (when (and i (cdr i))
-                  (setq args (cons (car c) (cons "-u" args)))))))
+                  (setq unset (cons "-u" (cons (car c) unset)))))))
           (dolist (i init)
             (when (and (cdr i) (not (assoc (car i) cur)))
-              (setq args (cons (car i) (cons "-u" args)))))
-          (and args (cons envprog (nreverse args))))))))
+              (setq unset (cons "-u" (cons (car i) unset)))))
+          ;; `env' takes the first NAME=VALUE as the end of its options.
+          (and (or unset args)
+               (cons envprog (nconc unset (nreverse args)))))))))
 
 ;; The build records absolute paths of its own checkout.  A reader that is
 ;; shipped elsewhere (an unpacked package, any directory) finds that tree
@@ -27897,7 +27986,8 @@ It lets a program keep its place while its Lisp tree is somewhere else."
 
 (defun nelisp--locate-tree-root ()
   "Return the root of the Lisp tree this reader should use."
-  (if (file-directory-p (concat nelisp--build-tree-root "lisp"))
+  (if (and (not (eq system-type 'windows-nt))
+           (file-directory-p (concat nelisp--build-tree-root "lisp")))
       nelisp--build-tree-root
     (let* ((exe (and (not (eq system-type 'windows-nt))
                      (file-symlink-p "/proc/self/exe")))
@@ -28060,6 +28150,11 @@ start (Doc 243).  Keep the formulas in sync with the defvars of
 (unless (boundp 'command-line-args-left)
   (defvar command-line-args-left nil))
 
+(defun nelisp--cli-load (name)
+  "Load NAME as a command-line operand, preferring an existing local file."
+  (let ((file (expand-file-name name)))
+    (load (if (file-exists-p file) file name) nil t)))
+
 (defun nelisp--cli-rest ()
   "Process what is left of `command-line-args-left', as `command-line-1' does.
 The command line calls this from its first file name argument on."
@@ -28069,9 +28164,7 @@ The command line calls this from its first file name argument on."
         (cond
          ((and options (equal arg "--")) (setq options nil))
          ((and options (member arg '("-l" "--load")) command-line-args-left)
-          (let* ((name (pop command-line-args-left))
-                 (file (expand-file-name name)))
-            (load (if (file-exists-p file) file name) nil t)))
+          (nelisp--cli-load (pop command-line-args-left)))
          ((and options (member arg '("-f" "--funcall")) command-line-args-left)
           (funcall (intern (pop command-line-args-left))))
          ((and options (member arg '("--eval" "--execute"))
@@ -28171,7 +28264,12 @@ of /proc/self/stat.  Separated from `nelisp--temp-name-process-token\\=' so
 `emacs-pid\\=' can answer the real number without inheriting that function's
 clock fallback, which is a uniqueness token rather than a process id and must
 never be reported as one."
-  (let ((pid (if (or (eq system-type 'darwin)
+  (let ((pid (if (eq system-type 'windows-nt)
+                 (progn
+                   (require 'nelisp-native-windows)
+                   (require 'emacs-process-windows)
+                   (emacs-process-windows-pid))
+               (if (or (eq system-type 'darwin)
                      (and (eq system-type 'gnu/linux)
                           (string-prefix-p "x86_64" system-configuration)))
                  ;; getpid in the Linux x86-64 vocabulary (darwin translates it).
@@ -28180,7 +28278,7 @@ never be reported as one."
                (let ((stat (and (fboundp 'nelisp--syscall-read-file)
                                 (nelisp--syscall-read-file "/proc/self/stat"))))
                  (and (stringp stat) (> (length stat) 0)
-                      (string-to-number stat))))))
+                      (string-to-number stat)))))))
     (and (integerp pid) (> pid 0) pid)))
 
 (unless (fboundp 'emacs-pid)
@@ -28191,8 +28289,8 @@ A real number matters beyond curiosity: an external harness that wants to
 read this process's own /proc entries -- its smaps, its RSS -- needs to
 know which process it is.  The stub this replaces always answered 0, and a
 memory-audit driver that trusted it reported pid 0 for every sample, so the
-harness measured nothing at all.  0 is still the answer where /proc is
-absent; it is documented as \"unknown\", not as a process id."
+harness measured nothing at all.  0 denotes an unknown process id on
+platforms where the runtime cannot determine it."
     (or (nelisp--process-id) 0)))
 
 ;; Mirrors GNU Emacs 31.1 src/process.c:Fnum_processors, which delegates to
@@ -28459,7 +28557,10 @@ processors not available."
     (eq (nelisp--syscall-stat filename) 'directory)))
 (unless (fboundp 'file-regular-p)
   (defun file-regular-p (filename)
-    (eq (nelisp--syscall-stat filename) 'file)))
+    (let ((mode (nelisp--syscall-stat-field (expand-file-name filename) 24)))
+      (if (= mode -38)
+          (eq (nelisp--syscall-stat filename) 'file)
+        (and (>= mode 0) (= (logand mode #o170000) #o100000))))))
 ;; feat/standalone-agent-loadpath: `void-function' on 1 of the ~80
 ;; nelisp-agent host-only test files' load closures
 ;; (../nelisp-agent/lisp/nl-agent-improvement-config.el, called at its own
@@ -33683,6 +33784,12 @@ START and END select the text.  BINARY requests a unibyte digest."
                       (or (< (length text) 16384)
                           (null (nelisp--hash-program 'md5))))
                  (nelisp--md5-hex text))
+                ;; SHA-1 has a portable Lisp implementation.  Keep the
+                ;; existing fast helper path when the executable exists.
+                ((and (eq algorithm 'sha1)
+                      (not (nelisp--hash-program algorithm)))
+                 (require 'nelisp-secure-hash)
+                 (nelisp-hash-sha1 text))
                 ;; No helper program (Windows): GnuTLS, when it can be used.
                 ((not (nelisp--hash-program algorithm))
                  (nelisp--hash-without-helper algorithm text))
@@ -34984,15 +35091,15 @@ See also `with-temp-file' and `with-output-to-string'."
             ((eq key t) (list :name (aref process 1)))
             (t nil)))
      ((nelisp--network-process-p process)
-      (cond ((null key) (list (process-get process :host)
-                             (process-get process :service)))
+      (cond ((null key) (list (nelisp-process-buffer-metadata-get process :host)
+                             (nelisp-process-buffer-metadata-get process :service)))
             ((eq key t)
              (let ((props (aref process 4)) out)
                (while props
                  (setq out (cons (cdar props) (cons (caar props) out))
                        props (cdr props)))
                (nreverse out)))
-            (t (process-get process key))))
+            (t (nelisp-process-buffer-metadata-get process key))))
      (t t))))
 
 (defvar nelisp--cc03-last-backward-regexp nil

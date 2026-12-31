@@ -1019,9 +1019,9 @@ function cell a Subr whose descriptor id byte is LO and the preconditions of
 `wf_bytecode_call_leaf' hold (debug policy clear, evaluation depth below the
 leaf limit), else 0.  BODY runs only then and must yield a nonzero result word.
 FW and ENV are free in BODY."
-  `(if (vw-is vectorlike fw)
-       (if (= (logand (ptr-read-u8 fw (vw-off vectorlike 0)) 63) 4)
-           (let* ((cell (ptr-read-u64 fw (vw-off vectorlike 24))))
+  `(if (vw-is symbol fw)
+       (if (= (logand (ptr-read-u8 fw (vw-off symbol 0)) 63) 4)
+           (let* ((cell (ptr-read-u64 fw (vw-off symbol 24))))
              (if (vw-is vectorlike cell)
                  (if (< cell 4096) 0
                    (let* ((hdr (ptr-read-u64 (vw-addr vectorlike cell) 0)))
@@ -1087,8 +1087,8 @@ live function cell of the head and the epoch-validated guards of
           ;; other than `macro' and `autoload' (the two cars macroexpand-1 acts on).
           ;; Any other representation, or a state not valid for this compaction epoch
           ;; (so the captured words may be absent), declines with 0.
-          (if (vw-is vectorlike car)
-              (if (= (logand (ptr-read-u8 car (vw-off vectorlike 0)) 63) 4)
+          (if (vw-is symbol car)
+              (if (= (logand (ptr-read-u8 car (vw-off symbol 0)) 63) 4)
                   (if (= (ptr-read-u64 ,st 24) (+ (ptr-read-u64 (data-addr nl_mxcache_epoch) 0) 1))
                       (let* ((aw (ptr-read-u64 ,st 192)) (cd1 ,(funcall cd :m1)))
                         (if (= aw 0) 0
@@ -1106,9 +1106,9 @@ live function cell of the head and the epoch-validated guards of
           ;; object that is neither a symbol (alias, unbound marker) nor a macro or
           ;; autoload cons: a Subr, byte-code function, or a cons-celled closure whose
           ;; car is not `macro'/`autoload' (see `wf_aot_plain_car').
-          (if (vw-is vectorlike h)
-              (if (= (logand (ptr-read-u8 h (vw-off vectorlike 0)) 63) 4)
-                  (let* ((c (ptr-read-u64 h (vw-off vectorlike 24))))
+          (if (vw-is symbol h)
+              (if (= (logand (ptr-read-u8 h (vw-off symbol 0)) 63) 4)
+                  (let* ((c (ptr-read-u64 h (vw-off symbol 24))))
                     (if (< c 4096) 0
                       (if (vw-is vectorlike c)
                           (let* ((k (logand (ptr-read-u8 c (vw-off vectorlike 0)) 63)))
@@ -1121,9 +1121,9 @@ live function cell of the head and the epoch-validated guards of
             0))
        `(defun wf_aot_subr_is (fw lo)
           ;; 1 when FW's live function cell is a Subr whose descriptor id byte is LO.
-          (if (vw-is vectorlike fw)
-              (if (= (logand (ptr-read-u8 fw (vw-off vectorlike 0)) 63) 4)
-                  (let* ((cell (ptr-read-u64 fw (vw-off vectorlike 24))))
+          (if (vw-is symbol fw)
+              (if (= (logand (ptr-read-u8 fw (vw-off symbol 0)) 63) 4)
+                  (let* ((cell (ptr-read-u64 fw (vw-off symbol 24))))
                     (if (vw-is vectorlike cell)
                         (if (< cell 4096) 0
                           (let* ((hdr (ptr-read-u64 (vw-addr vectorlike cell) 0)))
@@ -1148,9 +1148,9 @@ live function cell of the head and the epoch-validated guards of
                                   (let* ((aw (ptr-read-u64 ,st 184))
                                          (adl (ptr-read-u64 cd1 ,(* 8 (plist-get l :m1-adl)))))
                                     (if (= aw 0) 0
-                                      (if (vw-is vectorlike adl)
-                                          (if (= (logand (ptr-read-u8 adl (vw-off vectorlike 0)) 63) 4)
-                                              (if (= (ptr-read-u64 adl (vw-off vectorlike 24)) aw)
+                                      (if (vw-is symbol adl)
+                                          (if (= (logand (ptr-read-u8 adl (vw-off symbol 0)) 63) 4)
+                                              (if (= (ptr-read-u64 adl (vw-off symbol 24)) aw)
                                                   (seq (ptr-write-u64 ,st ,slot ep) 1)
                                                 0)
                                             0)
@@ -1178,8 +1178,8 @@ live function cell of the head and the epoch-validated guards of
           ;; (function-get F PROP) with AUTOLOAD nil, for an interned symbol F: the
           ;; plist value when non-nil, nil when F's function cell is a plain object
           ;; (the alias loop ends at once), else 0 (decline, nothing done).
-          (if (vw-is vectorlike f)
-              (if (= (logand (ptr-read-u8 f (vw-off vectorlike 0)) 63) 4)
+          (if (vw-is symbol f)
+              (if (= (logand (ptr-read-u8 f (vw-off symbol 0)) 63) 4)
                   (let* ((r (wf_bytecode_w_get_fast f prop)))
                     (if (= r 0) 0
                       (if (/= r (vw-nil)) r
@@ -1218,8 +1218,8 @@ See `wf_aot_swp' and `wf_aot_fb'."
         111
         '(if (vw-is immediate a)
              (if (vw-is fixnum a) 0 (vw-nil))
-           (if (vw-is vectorlike a)
-               (if (if (= (logand (ptr-read-u8 a (vw-off vectorlike 0)) 63) 4) 1 (= (logand (ptr-read-u8 a (vw-off vectorlike 0)) 63) 16))
+           (if (vw-is symbol a)
+               (if (if (= (logand (ptr-read-u8 a (vw-off symbol 0)) 63) 4) 1 (= (logand (ptr-read-u8 a (vw-off symbol 0)) 63) 16))
                    (let* ((v (nelisp_env_lookup_function_w (+ env 0) (+ env 64) a 0)))
                      (if (= v (vw-exit)) (vw-exit)
                        (if (= v (vw-decline)) (vw-nil) (if (= (nl_word_tag64 v) 0) (vw-nil) (vw-t)))))
@@ -1285,15 +1285,15 @@ See `wf_aot_swp' and `wf_aot_fb'."
                               ;; non-symbol-object names, uninterned, alias/buffer-local/forwarded/
                               ;; trapped cells, watcher mode, workers, root-pin capture, keywords and
                               ;; legacy view values.  The matching unbind is `wf_bytecode_w_lean_store'.
-                              (if (vw-isnt vectorlike name) 0
+                              (if (vw-isnt symbol name) 0
                                 (if (vw-is view valw) 0
-                                  (let* ((hdr (ptr-read-u64 (vw-addr vectorlike name) 0)))
+                                  (let* ((hdr (ptr-read-u64 (vw-addr symbol name) 0)))
                                     (if (/= (logand hdr 3903) 4) 0
                                       (if (/= (logand (ptr-read-u64 env 112) 1048576) 0) 0
                                         (if (/= (ptr-read-u64 env 168) 0) 0
                                           (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0
                                             (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 0
-                                              (if (= (let* ((nm (ptr-read-u64 (vw-addr vectorlike name) 8)))
+                                              (if (= (let* ((nm (ptr-read-u64 (vw-addr symbol name) 8)))
                                                        (if (vw-is string nm)
                                                            (let* ((sb (vw-addr string nm)) (n0 (ptr-read-u64 sb 8))
                                                                   (n (if (< n0 0)
@@ -1304,12 +1304,12 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                                          (bf_keyword_raw name)))
                                                      1)
                                                   0
-                                                (let* ((saved0 (ptr-read-u64 (vw-addr vectorlike name) 16))
+                                                (let* ((saved0 (ptr-read-u64 (vw-addr symbol name) 16))
                                                        (saved (if (vw-is view saved0) (nl_word_canon saved0) saved0)))
                                                   (if (= saved 0) 0
                                                     (seq
                                                      (if (vw-is heap valw) (wf_dirty) 0)
-                                                     (ptr-write-u64 (vw-addr vectorlike name) 16 valw)
+                                                     (ptr-write-u64 (vw-addr symbol name) 16 valw)
                                                      saved)))))))))))))
                             (defun wf_aot_find_in (v func)
                               ;; No VM arm.  1 + the installed id of FUNC in table vector V, else 0
@@ -1376,9 +1376,9 @@ See `wf_aot_swp' and `wf_aot_fb'."
                               ;; (a constant callee symbol word) currently has as its function cell
                               ;; exactly the installed object cached at state+OFF, so redefinition or
                               ;; advice of the callee falls back to the generic call.
-                              (if (vw-is vectorlike fw)
-                                  (if (= (logand (ptr-read-u8 fw (vw-off vectorlike 0)) 63) 4)
-                                      (let* ((slot (ptr-read-u64 fw (vw-off vectorlike 24))))
+                              (if (vw-is symbol fw)
+                                  (if (= (logand (ptr-read-u8 fw (vw-off symbol 0)) 63) 4)
+                                      (let* ((slot (ptr-read-u64 fw (vw-off symbol 24))))
                                         (if (= slot 0) 0
                                           (if (= (ptr-read-u64 (data-addr nl_aot_state) 24)
                                                  (+ (ptr-read-u64 (data-addr nl_mxcache_epoch) 0) 1))
@@ -1392,9 +1392,9 @@ See `wf_aot_swp' and `wf_aot_fb'."
                               ;; original autoload-do-load object captured at state+184 (state valid),
                               ;; and A is not a cons whose car is the symbol `autoload' (state+192).
                               ;; Declines (0) on anything else, including an unusual cons shape.
-                              (if (vw-is vectorlike fw)
-                                  (if (= (logand (ptr-read-u8 fw (vw-off vectorlike 0)) 63) 4)
-                                      (let* ((slot (ptr-read-u64 fw (vw-off vectorlike 24))))
+                              (if (vw-is symbol fw)
+                                  (if (= (logand (ptr-read-u8 fw (vw-off symbol 0)) 63) 4)
+                                      (let* ((slot (ptr-read-u64 fw (vw-off symbol 24))))
                                         (if (= slot 0) 0
                                           (if (= slot (ptr-read-u64 (data-addr nl_aot_state) 184))
                                               (if (= (ptr-read-u64 (data-addr nl_aot_state) 24)
@@ -1477,9 +1477,9 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                          ;; Cheap pre-filter: a symbol whose function slot is a cons or a
                                          ;; non-closure object (subr, macro, interpreted function) is declined
                                          ;; without the environment lookup.
-                                         (skip (if (vw-isnt vectorlike fw) 0
-                                                 (if (/= (logand (ptr-read-u8 fw (vw-off vectorlike 0)) 63) 4) 0
-                                                   (let* ((slot (ptr-read-u64 fw (vw-off vectorlike 24))))
+                                         (skip (if (vw-isnt symbol fw) 0
+                                                 (if (/= (logand (ptr-read-u8 fw (vw-off symbol 0)) 63) 4) 0
+                                                   (let* ((slot (ptr-read-u64 fw (vw-off symbol 24))))
                                                      (if (vw-is cons slot) 1
                                                        (if (vw-is vectorlike slot)
                                                            (if (< slot 4096) 0
@@ -1569,7 +1569,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
                             (defun wf_aot_symfn (env sa)
                               ;; The VM fast loop's symbol-function arm (raw 75): the function word, or 0
                               ;; (decline, nothing done).
-                              (if (vw-is vectorlike sa)
+                              (if (vw-is symbol sa)
                                   (if (/= (wf_bytecode_w_symobj_p sa) 0)
                                       (let* ((fv (nelisp_env_lookup_function_w (+ env 0) (+ env 64) sa 0)))
                                         (if (= fv (vw-exit)) (vw-exit)
@@ -1599,7 +1599,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
                               ;; probe as `wf_bytecode_switch_find' with every check fused and no
                               ;; nested calls except the symbol hash; -4 when any precondition fails
                               ;; (the caller then takes the general path), else the arm's answer.
-                              (if (if (vw-is vectorlike a) (= (logand (ptr-read-u64 (vw-addr vectorlike a) 0) 63) 4) 0)
+                              (if (if (vw-is symbol a) (= (logand (ptr-read-u64 (vw-addr symbol a) 0) 63) 4) 0)
                                   (if (if (vw-is vectorlike b) (= (logand (ptr-read-u64 (vw-addr vectorlike b) 0) 63) 22) 0)
                                       (let* ((fm (ptr-read-u64 (vw-addr vectorlike b) 8)))
                                         (if (vw-is vectorlike fm)

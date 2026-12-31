@@ -701,11 +701,24 @@ called directly."
   (when (and (current-buffer) (nelisp-buffer-p (current-buffer)))
     (emacs-buffer-builtins--share-text (current-buffer))))
 
+(defun emacs-buffer-builtins--leave-windows (buffer)
+  "Show another buffer in the windows of BUFFER where window.el is not loaded.
+The X11 image starts without it; a window left with a dead buffer ended the
+session at the next paint."
+  ;; `window-list' would create the first windows during the start.
+  (when (and (bound-and-true-p emacs-window--root)
+             (fboundp 'other-buffer) (fboundp 'set-window-buffer))
+    (dolist (window (emacs-window--leaves-of emacs-window--root))
+      (when (eq (emacs-window-window-buffer window) buffer)
+        (set-window-buffer window (other-buffer buffer))))))
+
 (defun emacs-buffer-builtins--kill-one (orig buffer)
   "Remove BUFFER from the window state and then kill it with ORIG."
   ;; GNU kill-buffer replaces and unrecords the buffer while it is live.
-  (when (and (featurep 'window) (buffer-live-p buffer))
-    (replace-buffer-in-windows buffer))
+  (when (buffer-live-p buffer)
+    (if (featurep 'window)
+        (replace-buffer-in-windows buffer)
+      (emacs-buffer-builtins--leave-windows buffer)))
   (prog1 (funcall orig buffer)
     (when (and (not (buffer-live-p buffer))
                (fboundp 'files--forget-buffer-state))

@@ -244,6 +244,11 @@ def folded(group, evidence):
 def scan(text):
     """Yield (start, end, family, replacement or None, form, defun)."""
     for row in candidates(text):
+        # These are bits of the packed relocation varint, independent of the
+        # active WORD layout. Do not exempt masks on any other operand.
+        if (row[2] == "mask" and row[5] in ("nl_cold_reloc_unpack", "nl_cold_reloc_rebase")
+                and " ".join(row[4].split()) == "(logand val 7)"):
+            continue
         # The x86-64 MOVABS stub's immediate starts two bytes into machine code.
         # CODEPAGE is a raw executable-memory address, not a tagged object.
         if (row[2] == "off" and " ".join(row[4].split()) ==
@@ -1517,6 +1522,29 @@ def rewrite(text):
             text = text[:start] + new + text[end:]
 
 
+def class_spelling_counts(text):
+    """Count named reference classes, including both ends of a retag."""
+    counts = Counter()
+    for form in parse(text):
+        if not form:
+            continue
+        operator = atom(form[0])
+        if operator in ("vw-is", "vw-isnt", "vw-tag", "vw-addr", "vw-ref", "vw-off"):
+            operands = form[1:2]
+        elif operator == "vw-retag":
+            operands = form[1:3]
+        elif operator in ("nelisp-value-layout-constant", "nelisp-value-layout-word-test",
+                          "nelisp-value-layout-word-address", "nelisp-value-layout-reference-word"):
+            operands = form[1:2]
+        else:
+            continue
+        for operand in operands:
+            name = atom(operand)
+            if name and name.lstrip(":") in ("vectorlike", "symbol", "float"):
+                counts[name.lstrip(":")] += 1
+    return counts
+
+
 def main():
     if len(sys.argv) < 2 or sys.argv[1] not in ("list", "counts", "rewrite", "check"):
         raise SystemExit(__doc__)
@@ -1527,8 +1555,11 @@ def main():
     if mode != "rewrite" and not chosen:
         names += others()
     counts = Counter()
+    classes = Counter()
     for name in names:
         text = (ROOT / name).read_text()
+        if mode == "check":
+            classes.update(class_spelling_counts(text))
         if mode == "rewrite":
             new, total = rewrite(text)
             if new != text:
@@ -1557,6 +1588,8 @@ def main():
         for (name, family), n in grown:
             print(f"{name}: {family}: {n} direct uses, {saved[name, family]} allowed; "
                   "use a vw- form (tools/value-layout/word-forms.py)")
+        print("VALUE-WORD-CLASSES " + " ".join(f"{name}={classes[name]}"
+                                               for name in ("vectorlike", "symbol", "float")))
         print(f"VALUE-WORD-FORMS files={len(names)} direct={sum(counts.values())} "
               f"grown={len(grown)} {'FAIL' if grown else 'PASS'}")
         return bool(grown)

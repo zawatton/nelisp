@@ -388,3 +388,20 @@ nelisp--tree-path	r198: runs once at start, only when the program was moved away
 nelisp--tree-prefix-p	r198: runs once at start, only when the program was moved away from its build tree
 nelisp--tree-sidecar	r198: runs once at start, only when the program was moved away from its build tree
 nelisp--getenv-entry-fold	r198: getenv on Windows only
+nelisp-gui-pango--cairo-image	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--canvas-changed	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--c-bytes	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--composite-image	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--decode-image	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--gdk	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--image-background	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--image-type-p	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--max-image-p	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--pixbuf	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--release-canvas-surface	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp--cli-load	New: runs once per command-line file, at start; it reads the file and calls load.
+nelisp--file-truename-walk	New: runs in a plain start before the byte code of files.el is there; the image has GNU's own file-truename.
+emacs-process-coding--utf-8-tail	Moved: now nelisp-coding-utf8-tail in src/nelisp-coding.el, native there.
+emacs-cc-pipe-process-1--user-plist-p	Removed: nelisp-process-buffer-set-user-plist replaces it.
+nelisp-process-adapter--insert-output	Its caller is native now. The function only tests for the FFI and calls nelisp-process-buffer-insert; one insertion costs 302,500 instructions against 322,200 in r198.
+nelisp--env-display-fallback	New: runs only when a program is started while process-environment has no DISPLAY entry; one frame-parameter call.

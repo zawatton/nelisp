@@ -8311,17 +8311,17 @@ it shares with cons and symbol blocks.")
           ;; Doc 226 D9: a symbol object's name is its name string at +8, a
           ;; legacy view or (strings line) a String WORD.
           (if (if direct (if (= kind 4) 1 (= kind 16)) 0)
-              (let* ((nm (heap-read-u64 (vw-addr vectorlike w) 8)))
+              (let* ((nm (heap-read-u64 (vw-addr symbol w) 8)))
                 (if (vw-is string nm) (nl_word_data nm)
                   (if (vw-is view nm) (heap-read-u64 nm 16) 0)))
             (heap-read-u64 w 16))))))))
     (defun nl_word_length (w)
       (if (vw-is string w) (nl_string_nbytes (vw-addr string w))
         (if (vw-is view w) (heap-read-u64 w 24)
-          (if (vw-is vectorlike w)
-              (let* ((k (logand (heap-read-u64 (vw-addr vectorlike w) 0) 63)))
+          (if (vw-is symbol w)
+              (let* ((k (logand (heap-read-u64 (vw-addr symbol w) 0) 63)))
                 (if (if (= k 4) 1 (= k 16))
-                    (let* ((nm (heap-read-u64 (vw-addr vectorlike w) 8)))
+                    (let* ((nm (heap-read-u64 (vw-addr symbol w) 8)))
                       (if (vw-is string nm) (nl_string_nbytes (vw-addr string nm))
                         (if (vw-is view nm) (heap-read-u64 nm 24) 0)))
                   0))
@@ -8364,9 +8364,9 @@ it shares with cons and symbol blocks.")
     ;; Doc 226 D9: the string a string accessor reads -- a symbol object's name
     ;; string, anything else itself.
     (defun nl_str_target (sx)
-      (if (vw-is vectorlike sx)
-          (let* ((k (logand (heap-read-u64 (vw-addr vectorlike sx) 0) 63)))
-            (if (if (= k 4) 1 (= k 16)) (heap-read-u64 (vw-addr vectorlike sx) 8) sx))
+      (if (vw-is symbol sx)
+          (let* ((k (logand (heap-read-u64 (vw-addr symbol sx) 0) 63)))
+            (if (if (= k 4) 1 (= k 16)) (heap-read-u64 (vw-addr symbol sx) 8) sx))
         sx))
     (defun nl_word_canon (w)
       (if (vw-is view w)
@@ -8383,7 +8383,7 @@ it shares with cons and symbol blocks.")
                     w)
                 ;; Doc 226 D9: an uninterned symbol's view stores its object.
                 (if (if (= (heap-read-u8 w 0) 16) (> (heap-read-u64 w 8) 65535) 0)
-                    (vw-ref vectorlike (heap-read-u64 w 8))
+                    (vw-ref symbol (heap-read-u64 w 8))
                   ;; Stage 3.2: so does an interned symbol's, once it has one.
                   (if (= (heap-read-u8 w 0) 4) (nl_symview_canon w) w))))))
         w))
@@ -8420,9 +8420,9 @@ it shares with cons and symbol blocks.")
     ;; general inliner) plus one out-of-line slow path, so the F1 prelink
     ;; closure gains two functions and its callers one call edge each.
     (defun nl_so_p (w)
-      (if (vw-is vectorlike w)
+      (if (vw-is symbol w)
           ;; a vectorlike header (W - 6 is never a String WORD's address): a physical read
-          (let* ((k (logand (ptr-read-u64 (vw-addr vectorlike w) 0) 63)))
+          (let* ((k (logand (ptr-read-u64 (vw-addr symbol w) 0) 63)))
             (if (= k 4) 1 (if (= k 16) 1 0)))
         0))
     (defun nl_ent_p (w)
@@ -8449,7 +8449,7 @@ it shares with cons and symbol blocks.")
                     (if (= k 0) (let* ((r (logand (sar h 8) 3))) (or (= r 0) (= r 3)))
                       (< k 3))
                   0)
-                (heap-read-u64 (+ (vw-addr vectorlike w) (+ 16 (* k 8))) 0)
+                (heap-read-u64 (+ (vw-addr symbol w) (+ 16 (* k 8))) 0)
               (nl_ent_w_slow w k)))
         (nl_ent_w_slow w k)))
     (defun nl_ent_w_slow (w k)
@@ -8487,7 +8487,7 @@ it shares with cons and symbol blocks.")
         0))
     (defun nl_fx_guard_symbol_p (symbol)
       (and (= (nl_so_p symbol) 1)
-           (/= (logand (ptr-read-u64 (vw-addr vectorlike symbol) 0) 524288) 0)))
+           (/= (logand (ptr-read-u64 (vw-addr symbol symbol) 0) 524288) 0)))
     (defun nl_function_cell_epoch_bump ()
       (seq (ptr-write-u64 (data-addr nl_function_epoch) 0
                          (+ (heap-read-u64 (data-addr nl_function_epoch) 0) 1))
@@ -8515,7 +8515,7 @@ it shares with cons and symbol blocks.")
             (if (if (if (= kind 4) 1 (= kind 16))
                     (if (= k 0) (= (logand (sar h 8) 131) 0) (< k 3))
                   0)
-                (seq (nl_val_clone_into val (+ (vw-addr vectorlike w) (+ 16 (* k 8)))) 1)
+                (seq (nl_val_clone_into val (+ (vw-addr symbol w) (+ 16 (* k 8)))) 1)
               (nl_ent_set_slow w k val)))
         (nl_ent_set_slow w k val)))
     ;; The slow store converts a FORWARDED value as GNU store_symval_forwarding
@@ -8528,7 +8528,7 @@ it shares with cons and symbol blocks.")
       (let* ((so (nl_so_p w))
              (fwd (if (= k 0)
                       (if (= so 1)
-                          (let* ((h (heap-read-u64 (vw-addr vectorlike w) 0)))
+                          (let* ((h (heap-read-u64 (vw-addr symbol w) 0)))
                             (if (= (logand (sar h 8) 3) 3) (logand (sar h 16) 3) 0))
                         (if (< (sar (heap-read-u64 (nl_word_payload w) 0) 8) 9) 0
                           (let* ((d (nl_record_slot_word w 7)))
@@ -8718,18 +8718,18 @@ it shares with cons and symbol blocks.")
                                  1 0))
                          0)
                        (let* ((own (nl_sym_name_string nw)))
-                         (if (= own 0) 0 (seq (ptr-write-u64 b 8 own) (vw-ref vectorlike b))))
-                     (vw-ref vectorlike b))))))))
+                         (if (= own 0) 0 (seq (ptr-write-u64 b 8 own) (vw-ref symbol b))))
+                     (vw-ref symbol b))))))))
     ;; A legacy 32-byte view of a symbol object, for the Sexp-slot ABI: the
     ;; tag, the object's backing address as its identity (the payload), and
     ;; the name's bytes.  Storing the view canonicalizes it back to the
     ;; object's WORD (`nl_val_clone_into').
     (defun nl_sym_view_into (w dst)
-      (let* ((meta (if (= (logand (heap-read-u64 (vw-addr vectorlike w) 0) 63) 4) (heap-read-u64 (vw-addr vectorlike w) 40) 0))
+      (let* ((meta (if (= (logand (heap-read-u64 (vw-addr symbol w) 0) 63) 4) (heap-read-u64 (vw-addr symbol w) 40) 0))
              (n (nl_word_length w)))
         (if (= meta 0)
-            (seq (ptr-write-u64 dst 0 (logand (heap-read-u64 (vw-addr vectorlike w) 0) 63))
-                 (ptr-write-u64 dst 8 (vw-addr vectorlike w))
+            (seq (ptr-write-u64 dst 0 (logand (heap-read-u64 (vw-addr symbol w) 0) 63))
+                 (ptr-write-u64 dst 8 (vw-addr symbol w))
                  (ptr-write-u64 dst 16 (nl_word_data w))
                  (ptr-write-u64 dst 24 n)
                  dst)
@@ -8754,9 +8754,9 @@ it shares with cons and symbol blocks.")
       (if (= a b) 1
         ;; Distinct object words cannot be the same symbol. Only a mixed
         ;; object/view pair needs to resolve the view's canonical identity.
-        (if (= (logxor (logand a 7) (logand b 7)) (vw-tag vectorlike))
+        (if (= (logxor (logand a 7) (logand b 7)) (vw-tag symbol))
             (let* ((view (if (vw-is view a) a b))
-                   (obj (if (vw-is vectorlike a) (vw-addr vectorlike a) (vw-addr vectorlike b))))
+                   (obj (if (vw-is symbol a) (vw-addr symbol a) (vw-addr symbol b))))
               (if (if (vw-is view view)
                       (if (= (logand (heap-read-u8 obj 0) 63) 4)
                           (= (heap-read-u8 view 0) 4) 0)
@@ -8782,10 +8782,10 @@ it shares with cons and symbol blocks.")
                         (if (= vb (heap-read-u64 (+ base (+ (* (logand m ,(nelisp-intern-layout :mask)) ,(nelisp-intern-layout :slot-bytes)) 8)) 0)) 1 0)
                       (let* ((mp (nl_symcells_mirror))
                              (e (if (= mp 0) 1 (nl_symcell_entry mp view))))
-                        (if (> e 1) (if (= e (vw-ref vectorlike obj)) 1 0)
+                        (if (> e 1) (if (= e (vw-ref symbol obj)) 1 0)
                           (if (= e 0) 0
-                            (let* ((n (nl_word_length (vw-ref vectorlike obj))) (i 0) (same 1)
-                                   (p (nl_word_data (vw-ref vectorlike obj))) (q (heap-read-u64 view 16)))
+                            (let* ((n (nl_word_length (vw-ref symbol obj))) (i 0) (same 1)
+                                   (p (nl_word_data (vw-ref symbol obj))) (q (heap-read-u64 view 16)))
                               (if (/= n (heap-read-u64 view 24)) 0
                                 (seq (while (if (= same 1) (< i n) 0)
                                        (seq (if (= (heap-read-u8 p i) (heap-read-u8 q i)) 0 (setq same 0))
@@ -8884,7 +8884,7 @@ it shares with cons and symbol blocks.")
             ;; object is complete already.  A canonical one fills what a
             ;; lazily made object lacks.
             (seq (if (if (> buf (+ base ,(nelisp-intern-layout :first-name))) (< buf (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0)) 0)
-                     (seq (if (= (heap-read-u64 (vw-addr vectorlike e) 8) (vw-nil))
+                     (seq (if (= (heap-read-u64 (vw-addr symbol e) 8) (vw-nil))
                               (let* ((nm (nl_symname_word buf n)))
                                 ;; The object's persistent state is written
                                 ;; here: keep the top-level boundary from
@@ -8894,10 +8894,10 @@ it shares with cons and symbol blocks.")
                                      ;; side table's, so every `symbol-name'
                                      ;; answer is `eq' (GNU's u.s.name).
                                      (if (= nm 0) 0
-                                       (ptr-write-u64 (vw-addr vectorlike e) 8 nm))))
+                                       (ptr-write-u64 (vw-addr symbol e) 8 nm))))
                             0)
-                          (if (= (heap-read-u64 (vw-addr vectorlike e) 40) 0)
-                              (ptr-write-u64 (vw-addr vectorlike e) 40 (nl_symobj_meta_h buf (nl_intern_hash buf 0 n 2166136261)))
+                          (if (= (heap-read-u64 (vw-addr symbol e) 40) 0)
+                              (ptr-write-u64 (vw-addr symbol e) 40 (nl_symobj_meta_h buf (nl_intern_hash buf 0 n 2166136261)))
                             0))
                    0)
                  e)
@@ -8925,9 +8925,9 @@ it shares with cons and symbol blocks.")
                          (let* ((nm (nl_symname_word buf n)))
                            (if (= nm 0) 0
                              (seq (ptr-write-u64 b 8 nm)
-                                  (nl_symobj_link mp nm (vw-ref vectorlike b) h)
-                                  (nl_symobj_cell_store mp buf n (vw-ref vectorlike b))
-                                  (vw-ref vectorlike b)))))))))))))))
+                                  (nl_symobj_link mp nm (vw-ref symbol b) h)
+                                  (nl_symobj_cell_store mp buf n (vw-ref symbol b))
+                                  (vw-ref symbol b)))))))))))))))
     (defun nl_symobj_for_view (view)
       (let* ((mp (nl_symcells_mirror)))
         (if (= mp 0) 0
@@ -8969,7 +8969,7 @@ it shares with cons and symbol blocks.")
         (if (= mp 0) 0
           (let* ((e (nl_symcell_entry mp view)))
             (if (<= e 1) 0
-              (if (= (heap-read-u64 (vw-addr vectorlike e) 8) (vw-nil)) 0
+              (if (= (heap-read-u64 (vw-addr symbol e) 8) (vw-nil)) 0
                 (let* ((u (heap-read-u64 268436336 0)))
                   (if (= u 0) e
                     (if (= (heap-read-u64 view 16) (heap-read-u64 u 16)) 0 e)))))))))
@@ -12231,7 +12231,7 @@ that are no slots (rbx and its padding)."
                                 0))))))))))))))
     (defun nl_gc_mark_slot (sp)
       (if (vw-is string sp) (nl_gc_mark_word sp)
-      (if (vw-is vectorlike sp) (if (or (= (logand (heap-read-u64 (vw-addr vectorlike sp) 0) 63) 4) (= (logand (heap-read-u64 (vw-addr vectorlike sp) 0) 63) 16)) (nl_gc_mark_symbol (vw-addr vectorlike sp)) (nl_gc_mark_vectorlike (vw-addr vectorlike sp)))
+      (if (vw-is vectorlike sp) (if (or (= (logand (heap-read-u64 (vw-addr vectorlike sp) 0) 63) 4) (= (logand (heap-read-u64 (vw-addr vectorlike sp) 0) 63) 16)) (nl_gc_mark_symbol (vw-addr symbol sp)) (nl_gc_mark_vectorlike (vw-addr vectorlike sp)))
         (if (vw-is cons sp) (nl_gc_mark_cons sp)
           (nl_gc_mark_legacy_slot sp)))))
     ;; Free one dead block (header at HDR): set FREE sentinel, link the
@@ -12805,7 +12805,7 @@ that are no slots (rbx and its padding)."
                     (ptr-write-u64 box 8
                                    (f64-bits (f64-div (i64-to-f64 total)
                                                       (i64-to-f64 1000000000))))
-                    (nl_ent_set cell 0 (vw-ref vectorlike box)))))))))))
+                    (nl_ent_set cell 0 (vw-ref float box)))))))))))
 
     ;; Diagnostic switches 30/31 retain the allocation-debt and growth
     ;; experiment from Doc 201. Boot before the Lisp cells are ready also
@@ -12922,7 +12922,7 @@ that are no slots (rbx and its padding)."
        ;; that no longer holds a fixnum is left alone.
        (let* ((gobj (heap-read-u64 (data-addr nl_gc_done_cell) 0)))
          (if (= gobj 0) 0
-           (let* ((gcell (+ (vw-addr vectorlike gobj) 16)) (gw (heap-read-u64 gcell 0)))
+           (let* ((gcell (+ (vw-addr symbol gobj) 16)) (gw (heap-read-u64 gcell 0)))
              (if (vw-is fixnum gw) (ptr-write-u64 gcell 0 (+ gw (vw-fixnum-delta 1))) 0))))
        (nl_gc_debt_rearm_for (heap-read-u64 (data-addr nl_gc_stats) 16))
        (nl_gc_time_finish)))
@@ -15289,7 +15289,7 @@ that are no slots (rbx and its padding)."
          (if (= (heap-read-u64 cache 16) epoch)
              (while (< i 7)
                (seq (setq word (if (= i 2) 0 (heap-read-u64 cache (* i 8))))
-                    (if (vw-is vectorlike word) (nl_gc_mark_word word) 0)
+                    (if (vw-is symbol word) (nl_gc_mark_word word) 0)
                     (setq i (+ i 1))))
            0)
          ;; The block also holds raw counters and epochs, whose low bits can look
@@ -15303,7 +15303,7 @@ that are no slots (rbx and its padding)."
                                   (and (> i 69)
                                        (/= i 75) (/= i 78) (/= i 79) (/= i 83)))
                               0 (heap-read-u64 cache (* i 8))))
-                    (if (vw-is vectorlike word) (nl_gc_mark_word word) 0)
+                    (if (vw-is symbol word) (nl_gc_mark_word word) 0)
                     (setq i (+ i 1))))
            0)
          0)))
@@ -15323,7 +15323,7 @@ that are no slots (rbx and its padding)."
             (if (= (nl_typed_find base) 2)
                 (let ((c (nl_live_symbol_holding base)))
                   (if (= c 0) 0 (nl_gc_mark_symbol c)))
-              (if (= (nl_gc_in_arena base) 1) (nl_gc_mark_word (vw-ref vectorlike base)) 0))
+              (if (= (nl_gc_in_arena base) 1) (nl_gc_mark_word (vw-ref symbol base)) 0))
           0)))
     ;; Mode-split mid-form collector.  mode 0 = conservative scan allowed,
     ;; mode 1 = precise-only.  NL_GC_IN_PROGRESS (ctx+24) is a reentrancy guard.
@@ -17315,11 +17315,11 @@ static id is in that range, a range test where the chain compared names.")
   "Inline form: the static id of the interned symbol WORD/view W, else 0."
   `(let* ((nl_sw ,w))
      (if (vw-is immediate nl_sw) 0
-       (if (vw-is vectorlike nl_sw)
+       (if (vw-is symbol nl_sw)
            ;; Doc 226 D9 stage 3.2: an interned symbol's object keeps the
            ;; static id of its name at +40 (an uninterned one has none).
-           (if (= (logand (heap-read-u64 (vw-addr vectorlike nl_sw) 0) 63) 4)
-               (logand (sar (heap-read-u64 (vw-addr vectorlike nl_sw) 40) ,(nelisp-intern-layout :slot-bits)) 4095)
+           (if (= (logand (heap-read-u64 (vw-addr symbol nl_sw) 0) 63) 4)
+               (logand (sar (heap-read-u64 (vw-addr symbol nl_sw) 40) ,(nelisp-intern-layout :slot-bits)) 4095)
              0)
        (if (/= (heap-read-u8 nl_sw 0) 4) 0
          (let* ((nl_sb (heap-read-u64 nl_sw 16)))
@@ -18541,7 +18541,7 @@ list groups retain the original leaves/default exactly."
               (seq
                (setq fx (vw-fixnum i))
                (ptr-write-u64 c 0 16)
-               (ptr-write-u64 slots (* i 8) (vw-ref vectorlike c))
+               (ptr-write-u64 slots (* i 8) (vw-ref symbol c))
                (setq b (alloc-bytes (vw-slot) 8))
                (wf_write_nil b)
                (ptr-write-u64 c 8 b)
@@ -18554,8 +18554,8 @@ list groups retain the original leaves/default exactly."
             (setq i (+ i 1))))
          (if (= ok 1) vec (vw-nil)))))
     (defun nl_symbol_selftest_cell_ok (sw i)
-      (let* ((fx (vw-fixnum i)) (c (vw-addr vectorlike sw)))
-        (if (vw-isnt vectorlike sw) 0
+      (let* ((fx (vw-fixnum i)) (c (vw-addr symbol sw)))
+        (if (vw-isnt symbol sw) 0
           (if (/= (heap-read-u64 c 0) 16) 0
             (if (/= (nl_val_tag (heap-read-u64 c 8)) 7) 0
               (if (/= (heap-read-u64 (nl_word_payload (heap-read-u64 c 8)) 0) fx) 0
@@ -18592,10 +18592,10 @@ list groups retain the original leaves/default exactly."
     ;; 682 and 48 are the block's cells and a cell's bytes.
     (defun nl_symview_selftest (sw off)
       (let* ((st (data-addr nl_typed_alloc))
-             (c (vw-addr vectorlike sw))
+             (c (vw-addr symbol sw))
              (idx (heap-read-u64 st 408))
              (target (if (< off 0) (+ (heap-read-u64 st 400) (* idx 48)) (+ c off))))
-        (if (if (vw-isnt vectorlike sw) 1
+        (if (if (vw-isnt symbol sw) 1
               (if (/= (nl_typed_find c) 2) 1
                 (if (> off 47) 1
                   (if (< off -1) 1
@@ -18662,10 +18662,10 @@ list groups retain the original leaves/default exactly."
     ;; value -- a String WORD (decision item A), nil for an object not yet named, a legacy
     ;; view pointer if one is ever stored -- and nil when SYM is not a symbol object.
     (defun nl_symname_cell_word (w)
-      (if (vw-is vectorlike w)
-          (let* ((k (logand (heap-read-u64 (vw-addr vectorlike w) 0) 63)))
-            (if (= k 4) (heap-read-u64 (vw-addr vectorlike w) 8)
-              (if (= k 16) (heap-read-u64 (vw-addr vectorlike w) 8) (vw-nil))))
+      (if (vw-is symbol w)
+          (let* ((k (logand (heap-read-u64 (vw-addr symbol w) 0) 63)))
+            (if (= k 4) (heap-read-u64 (vw-addr symbol w) 8)
+              (if (= k 16) (heap-read-u64 (vw-addr symbol w) 8) (vw-nil))))
         (vw-nil)))
     ;; (nelisp--debug-switch 55): the live symbol_block cells counted by the class of their
     ;; name cell, as (STRING-WORD LEGACY NIL OTHER LIVE): a String WORD, a legacy view or box
@@ -18707,14 +18707,14 @@ list groups retain the original leaves/default exactly."
     (defun nl_symobj_state (sym)
       (let* ((mp (nl_symcells_mirror)))
         (if (= mp 0) 0
-          (let* ((e (if (vw-is vectorlike sym) sym
+          (let* ((e (if (vw-is symbol sym) sym
                       (if (vw-is view sym)
                           (if (< sym 4096) 0
                             (if (= (heap-read-u8 sym 0) 4) (nl_symcell_entry mp sym) 0))
                         0))))
             (if (<= e 1) 0
-              (if (/= (logand (heap-read-u64 (vw-addr vectorlike e) 0) 63) 4) 3
-                (let* ((nm (heap-read-u64 (vw-addr vectorlike e) 8)))
+              (if (/= (logand (heap-read-u64 (vw-addr symbol e) 0) 63) 4) 3
+                (let* ((nm (heap-read-u64 (vw-addr symbol e) 8)))
                   (if (vw-is string nm) 1
                     (if (vw-is view nm) (if (< nm 4096) 2 1) 2)))))))))
     ;; (nelisp--debug-switch 43): Doc 223 conservative-scan regression.  A
@@ -18760,10 +18760,10 @@ list groups retain the original leaves/default exactly."
          0)))
     (defun nl_float_selftest_hold (f _pad)
       (seq (nl_gc_collect_from_recorded_roots 0)
-           (if (= (heap-read-u64 (vw-addr vectorlike f) 8) 4611686018427387904) 1 0)))
+           (if (= (heap-read-u64 (vw-addr float f) 8) 4611686018427387904) 1 0)))
     (defun nl_float_selftest_w (_pad)
       (let* ((f (nl_float_object 4611686018427387904))
-             (typed (if (= (nl_typed_find (vw-addr vectorlike f)) 3) 1 0)))
+             (typed (if (= (nl_typed_find (vw-addr float f)) 3) 1 0)))
         (nelisp_cons_construct_w
          (vw-fixnum (nl_float_selftest_hold f 0))
          (nelisp_cons_construct_w (vw-fixnum typed) (vw-nil) 0)
@@ -21692,7 +21692,7 @@ list groups retain the original leaves/default exactly."
          (bf_arena_mr_chunks (heap-read-u64 268436160 0) cout cout)
          (ptr-write-u64 cout 0 0)
          (setq tlen (heap-read-u64 cin 0))
-         (ptr-write-u64 hdr 0 1179407692)        ; magic "FLAT"
+         (ptr-write-u64 hdr 0 ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32)))        ; magic "FLAT"
          (ptr-write-u64 hdr 8 slen) (ptr-write-u64 hdr 16 isz) (ptr-write-u64 hdr 24 tlen)
          (ptr-write-u64 hdr 32 (nl_img_off gbox sstart slen ib ie))
          (ptr-write-u64 hdr 40 (nl_img_off fbox sstart slen ib ie))
@@ -21752,15 +21752,15 @@ list groups retain the original leaves/default exactly."
               (setq i (+ i 1)))))
          0)))
         ;; Doc 241 S3.1: version-4 packed relocation section.  On disk:
-    ;;   u64 sentinel 1380732980 ("RLP4"), u64 RSZ (stream bytes),
+    ;;   u64 sentinel 1380732981 ("RLP5"), u64 RSZ (stream bytes),
     ;;   RSZ bytes: the entries sorted by field offset, each as an LEB128
-    ;;   varint of ((WORD - PREVWORD) << 2) | (PTAG >> 1), where WORD = field
+    ;;   varint of ((WORD - PREVWORD) << 3) | PTAG, where WORD = field
     ;;   offset / 8 and PREVWORD starts at 0.  Header TLEN stays the entry count.
     ;; Relocation is order-independent (each entry reads and rewrites only its
     ;; own distinct field), so the walk order is not stored.  Encoder: a byte
-    ;; map (one byte per content word: 0 = no entry, 1 + PTAG/2 otherwise) in an
+    ;; map (one byte per content word: 0 = no entry, 1 + PTAG otherwise) in an
     ;; off-arena scratch mmap gives a counting sort without a comparison sort.
-    ;; Returns the bytes written (16 + RSZ), or 0 on any bad entry (bad tag,
+    ;; Returns the bytes written (16 + RSZ), or 0 on any bad entry (bad offset,
     ;; unaligned or out-of-range offset, duplicate offset), count mismatch,
     ;; scratch failure or short write.
     (defun nl_cold_reloc_pack_write (fd tbl tlen ctotal)
@@ -21781,18 +21781,17 @@ list groups retain the original leaves/default exactly."
                     (tg (logand e 7))
                     (f (- e tg)))
                (nl_seq2
-                (if (and (/= tg 0) (/= tg (vw-tag cons)) (/= tg (vw-tag string)) (/= tg (vw-tag vectorlike))) (setq ok 0)
-                  (if (< f 0) (setq ok 0)
+                (if (< f 0) (setq ok 0)
                     (if (> (+ f 8) ctotal) (setq ok 0)
                       (if (/= (heap-read-u8 base (/ f 8)) 0) (setq ok 0)
-                        (ptr-write-u8 base (/ f 8) (+ 1 (/ tg 2)))))))
+                        (ptr-write-u8 base (/ f 8) (+ 1 tg)))))
                 (setq i (+ i 1)))))
            (setq i 0)
            (while (and (= ok 1) (< i nw))
              (let ((v (heap-read-u8 base i)))
                (nl_seq2
                 (if (= v 0) 0
-                  (let ((val (+ (* (- i prev) 4) (- v 1))))
+                  (let ((val (+ (* (- i prev) 8) (- v 1))))
                     (seq (setq n (+ n 1))
                          (setq prev i)
                          (while (>= val 128)
@@ -21804,7 +21803,7 @@ list groups retain the original leaves/default exactly."
                 (setq i (+ i 1)))))
            (if (= n tlen) 0 (setq ok 0))
            (if (= ok 1)
-               (seq (ptr-write-u64 sh 0 1380732980)
+               (seq (ptr-write-u64 sh 0 1380732981)
                     (ptr-write-u64 sh 8 rsz)
                     (setq w1 (nl_fa_write_all fd sh 16 0))
                     (setq w2 (nl_fa_write_all fd out rsz 0))
@@ -21895,7 +21894,7 @@ list groups retain the original leaves/default exactly."
            ;; NELISP_COLD_IMAGE_FORMAT=dense.
            (ptr-write-u64 trl 8 (if (= dense 1) 2 ,(if (nelisp-standalone--cold-mapped-p) nelisp-standalone--cold-mapped-version 4)))
            ;; header is fully built from pre-swizzle reads (slen=total, tlen patched after)
-           (ptr-write-u64 hdr 0 1179407692)
+           (ptr-write-u64 hdr 0 ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32)))
            (ptr-write-u64 hdr 16 isz)
            (ptr-write-u64 hdr 32 goff) (ptr-write-u64 hdr 40 foff) (ptr-write-u64 hdr 48 uoff)
            ,@(if (nelisp-standalone--cold-mapped-p)
@@ -22127,7 +22126,7 @@ list groups retain the original leaves/default exactly."
               (wf_cons_int wf nil-slot s3)
               (wf_cons_int nblk s3 s2)
               (wf_cons_int tlen s2 s1)
-              (wf_cons_int_w (if (= magic 1179407692) 1 0) s1 0)))))))
+              (wf_cons_int_w (if (= magic ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32))) 1 0) s1 0)))))))
     (defun bf_arena_load_image_from_file (args out)
       (nl_abi_word_to_rc (bf_arena_load_image_from_file_w args 0) out))
     ;; flat-arena boot-wiring (3): the boot-load INSTALL mechanism.  This is the
@@ -22183,7 +22182,7 @@ list groups retain the original leaves/default exactly."
                                   (wf_cons_int gbt nil-slot s3)
                                   (wf_cons_int rin s3 s2)
                                   (wf_cons_int rtag s2 s1)
-                                  (wf_cons_int (if (= (heap-read-u64 hdr 0) 1179407692) 1 0) s1 out)
+                                  (wf_cons_int (if (= (heap-read-u64 hdr 0) ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32))) 1 0) s1 out)
                                   0))))))
                         )))
           (if (= abi_rc 0) out (nl_abi_fail abi_rc 0)))))
@@ -22251,7 +22250,7 @@ list groups retain the original leaves/default exactly."
               (wf_cons_int badp nil-slot s3)
               (wf_cons_int nblk s3 s2)
               (wf_cons_int wf s2 s1)
-              (wf_cons_int_w (if (= (heap-read-u64 hdr 0) 1179407692) 1 0) s1 0)))))))
+              (wf_cons_int_w (if (= (heap-read-u64 hdr 0) ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32))) 1 0) s1 0)))))))
     ;; Doc 156 increment 2 (concept-proof): value-survival.  Loads IMAGE into
     ;; scratch (chunk-0 c0 + interned ir), applies the split relocation (same as
     ;; bf_arena_load_split_verify), rebuilds the globals Record root (tag 12,
@@ -22340,7 +22339,7 @@ list groups retain the original leaves/default exactly."
         (while (< k len)
           (nl_seq2
            (let ((vw (nl_fa_norm_word (+ data_ptr (* k 8)))))
-             (if (vw-is immediate vw) 0
+             (if (or (= vw 0) (vw-is immediate vw)) 0
                (nl_seq2 (nl_fa_word_field (+ data_ptr (* k 8)) vw ds span dest cin cout dir)
                         (if (vw-is cons vw)
                             (nl_fa_cons vw ds span dest cin cout dir)
@@ -22363,13 +22362,13 @@ list groups retain the original leaves/default exactly."
             (if (= (nl_gc_mark_cons_payload box) 0) 0
               (let* ((cw (nl_fa_norm_word box)) (dw (nl_fa_norm_word (+ box 8))))
                 (seq
-                 (if (vw-is immediate cw) 0
+                 (if (or (= cw 0) (vw-is immediate cw)) 0
                    (nl_seq2 (nl_fa_word_field box cw ds span dest cin cout dir)
                             (if (vw-is cons cw)
                                 (nl_fa_cons cw ds span dest cin cout dir)
                               (if (= (if (vw-is vectorlike cw) (nl_gc_mark_vbox (vw-addr vectorlike cw)) (nl_gc_mark_block cw)) 0) 0
                                 (nl_fa_slot cw ds span dest cin cout dir)))))
-                 (if (vw-is immediate dw) 0
+                 (if (or (= dw 0) (vw-is immediate dw)) 0
                    (seq
                     (nl_fa_word_field (+ box 8) dw ds span dest cin cout dir)
                     (if (vw-is cons dw)
@@ -22493,7 +22492,7 @@ list groups retain the original leaves/default exactly."
                  (mirror_data (+ mirror_box 16)))
             (if (= (nl_gc_in_arena mirror_box) 0) 0
               (let* ((ht_word (heap-read-u64 mirror_data 0)))
-                (if (vw-is immediate ht_word) 0
+                (if (or (= ht_word 0) (vw-is immediate ht_word)) 0
                   (if (and (= (nl_gc_in_arena
                                (if (vw-is vectorlike ht_word) (vw-addr vectorlike ht_word) ht_word)) 1)
                            (= (nl_val_tag ht_word) 12))
@@ -22501,7 +22500,7 @@ list groups retain the original leaves/default exactly."
                              (buckets_addr (+ ht_box 24))
                              (buckets_word (heap-read-u64 buckets_addr 0)))
                         (if (= (nl_gc_in_arena ht_box) 0) 0
-                          (if (vw-is immediate buckets_word) 0
+                          (if (or (= buckets_word 0) (vw-is immediate buckets_word)) 0
                             (seq
                              (nl_fa_word_field buckets_addr buckets_word ds span dest cin cout dir)
                              (if (= (nl_gc_mark_block
@@ -22579,7 +22578,7 @@ list groups retain the original leaves/default exactly."
                  (while (< k n)
                    (nl_seq2
                     (let ((vw (nl_fa_norm_word (+ p (+ 32 (* k 8))))))
-                      (if (vw-is immediate vw) 0
+                      (if (or (= vw 0) (vw-is immediate vw)) 0
                         (nl_seq2 (nl_fa_word_field (+ p (+ 32 (* k 8))) vw ds span dest cin cout dir)
                                  (if (vw-is cons vw)
                                      (nl_fa_cons vw ds span dest cin cout dir)
@@ -23726,8 +23725,8 @@ eval applyfn.")
       ;; keeps it in bits 32-63 of +40 (`nl_symobj_meta_h'), and a canonical
       ;; view reads it from the word before its name's cell index
       ;; (`nl_intern_insert'), without looking up the cell or the object.
-      (if (vw-is vectorlike p)
-          (let ((meta (heap-read-u64 (vw-addr vectorlike p) 40)))
+      (if (vw-is symbol p)
+          (let ((meta (heap-read-u64 (vw-addr symbol p) 40)))
             (if (= meta 0) (nl_ht_symbol_name_hash p)
               (logand (sar meta 32) 1073741823)))
         (let* ((base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0))
@@ -24265,9 +24264,9 @@ eval applyfn.")
                              ;; Two different symbol objects cannot be equal
                              ;; in a built-in test. Views and positioned
                              ;; symbols still need the full comparison.
-                             ((and (vw-is vectorlike key) (vw-is vectorlike other)
-                                   (= (logand (ptr-read-u8 key (vw-off vectorlike 0)) 63) 4)
-                                   (= (logand (ptr-read-u8 other (vw-off vectorlike 0)) 63) 4))
+                             ((and (vw-is symbol key) (vw-is symbol other)
+                                   (= (logand (ptr-read-u8 key (vw-off symbol 0)) 63) 4)
+                                   (= (logand (ptr-read-u8 other (vw-off symbol 0)) 63) 4))
                               (setq r 0))
                              ((= (bf_eq2 key other) 1) (setq r 1))
                              ((and (= hash (vw-fixnum-sar (ptr-read-u64 hb (* 8 i))))
@@ -25497,10 +25496,10 @@ eval applyfn.")
              (cell (if (if (= raw target) 1 (= sym 0)) raw
                      ;; Most aliases (including string=) have just one
                      ;; link. Read that live cell before walking the chain.
-                     (if (if (vw-is vectorlike raw)
+                     (if (if (vw-is symbol raw)
                              (if (>= raw 4096)
-                                 (= (logand (ptr-read-u64 (vw-addr vectorlike raw) 0) 63) 4) 0) 0)
-                         (ptr-read-u64 (vw-addr vectorlike raw) 24)
+                                 (= (logand (ptr-read-u64 (vw-addr symbol raw) 0) 63) 4) 0) 0)
+                         (ptr-read-u64 (vw-addr symbol raw) 24)
                        raw)))
              (id (- kind 1017))
              ;; The common car callback already has a read-only entry. Do
@@ -26239,9 +26238,9 @@ eval applyfn.")
       ;; argument-array entry: the live function cell is read for each element,
       ;; the value goes to ROOTS+24.  0 done, 1 signalled, 2 not handled.
       (let* ((fw (ptr-read-u64 roots 0)))
-        (if (vw-isnt vectorlike fw) 2
-          (if (/= (logand (ptr-read-u64 fw (vw-off vectorlike 0)) 63) 4) 2
-            (let* ((func (ptr-read-u64 fw (vw-off vectorlike 24))))
+        (if (vw-isnt symbol fw) 2
+          (if (/= (logand (ptr-read-u64 fw (vw-off symbol 0)) 63) 4) 2
+            (let* ((func (ptr-read-u64 fw (vw-off symbol 24))))
               (if (or (vw-isnt vectorlike func) (< func 4096)) 2
                 (if (/= (logand (ptr-read-u64 func (vw-off vectorlike 0)) 63) 20) 2
                   (if (= (nl_sb_worker_p env) 1) 2
@@ -26361,13 +26360,13 @@ eval applyfn.")
       (let* ((elt (wf_arg_word args 0)) (l (wf_arg_word args 1)))
         (if (= l (vw-nil)) (vw-nil)
           (if (= (wf_proper_p l) 1)
-              (let* ((head l) (prev 0) (tail l) (sym (if (vw-is vectorlike elt) 1 0)))
+              (let* ((head l) (prev 0) (tail l) (sym (if (vw-is symbol elt) 1 0)))
                 (seq
                  (while (vw-is cons tail)
                    (let* ((next (ptr-read-u64 (vw-addr cons tail) 8)) (item (ptr-read-u64 (vw-addr cons tail) 0)))
                      (seq
                       (if (if (= elt item) 1
-                            (if (if (= sym 1) (vw-is vectorlike item) 0) 0
+                            (if (if (= sym 1) (vw-is symbol item) 0) 0
                               (= (bf_eq2 elt item) 1)))
                           (if (= prev 0) (setq head next)
                             (seq (wf_dirty_escape) (ptr-write-u64 (vw-addr cons prev) 8 next)))
@@ -29183,8 +29182,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                     (pb (if (vw-is vectorlike pairs) (+ pairs (vw-off vectorlike 8)) (+ (nl_word_payload pairs) 8)))
                     (ib (if (vw-is vectorlike index) (+ index (vw-off vectorlike 8)) (+ (nl_word_payload index) 8)))
                     (hb 0) (nb 0)
-                    (hash (if (if (vw-is vectorlike key)
-                                  (= (logand (ptr-read-u64 (vw-addr vectorlike key) 0) 63) 4)
+                    (hash (if (if (vw-is symbol key)
+                                  (= (logand (ptr-read-u64 (vw-addr symbol key) 0) 63) 4)
                                 0)
                               (logand (nl_ht_symbol_hash key) 1073741823)
                             (nl_ht_hash key mode)))
@@ -29731,8 +29730,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         0))
     (defun wf_bytecode_error_conditions_w (env symbol)
       (let* ((conditions
-              (if (if (vw-is vectorlike symbol) (= (wf_bytecode_w_symobj_p symbol) 1) 0)
-                  (wf_bytecode_condition_property (ptr-read-u64 (vw-addr vectorlike symbol) 32)
+              (if (if (vw-is symbol symbol) (= (wf_bytecode_w_symobj_p symbol) 1) 0)
+                  (wf_bytecode_condition_property (ptr-read-u64 (vw-addr symbol symbol) 32)
                                                   (nl_sid_error_conditions) 2) 0)))
         (if (= conditions 0) (wf_bytecode_get_word env symbol 'error-conditions 0) conditions)))
     (defun wf_bytecode_condition_matches (env symbol spec)
@@ -30029,13 +30028,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; Qand_rest; a parameter name is rarely either), else 1 (compare names).
       ;; A legacy symbol view (low bits 0, tag byte 4) keeps its name buffer at
       ;; +16 and the length at +24, as `nl_symbol_word_eq' reads it.
-      (if (vw-isnt vectorlike sym)
+      (if (vw-isnt symbol sym)
           (if (if (vw-is view sym) (= (ptr-read-u8 sym 0) 4) 0)
               (if (< (ptr-read-u64 sym 24) 1) 0
                 (if (= (ptr-read-u8 (ptr-read-u64 sym 16) 0) 38) 1 0))
             1)
         (if (= (wf_bytecode_w_symobj_p sym) 0) 1
-          (let* ((nm (ptr-read-u64 (vw-addr vectorlike sym) 8)))
+          (let* ((nm (ptr-read-u64 (vw-addr symbol sym) 8)))
             (if (vw-isnt string nm) 1
               (let* ((sb (vw-addr string nm)) (n0 (ptr-read-u64 sb 8))
                      (n (if (< n0 0) (logand (ptr-read-u64 sb 0) 9223372036854775807) n0)))
@@ -30495,13 +30494,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (wf_bytecode_w_eqv a b)))))
     (defun wf_bytecode_w_symobj_p (w)
       ;; vmfast: 1 when W (low bits 6, a vectorlike WORD) is a symbol object, `nl_so_p'.
-      (let* ((k (logand (ptr-read-u64 (vw-addr vectorlike w) 0) 63)))
+      (let* ((k (logand (ptr-read-u64 (vw-addr symbol w) 0) 63)))
         (if (= k 4) 1 (if (= k 16) 1 0))))
     (defun wf_bytecode_w_canon_p (w)
       ;; vmfast: 1 when `eq' on W is word identity against any other canonical
       ;; word: an immediate, or a symbol object.
       (if (vw-is immediate w) 1
-        (if (vw-is vectorlike w) (wf_bytecode_w_symobj_p w) 0)))
+        (if (vw-is symbol w) (wf_bytecode_w_symobj_p w) 0)))
     (defun wf_bytecode_w_memq_fast (a l)
       ;; vmfast: GNU Bmemq -> Fmemq (fns.c): walk the conses comparing with EQ.
       ;; Covers a canonical A (`wf_bytecode_w_canon_p') over a proper chain of
@@ -30566,8 +30565,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (setq r (if (vw-is nil p) (vw-nil) 1))))
            (if (= r 1) 0 r)))))
     (defun wf_bytecode_w_get_fast (symbol key)
-      (if (if (vw-is vectorlike symbol) (= (wf_bytecode_w_symobj_p symbol) 1) 0)
-          (let* ((plist (ptr-read-u64 (vw-addr vectorlike symbol) 32)))
+      (if (if (vw-is symbol symbol) (= (wf_bytecode_w_symobj_p symbol) 1) 0)
+          (let* ((plist (ptr-read-u64 (vw-addr symbol symbol) 32)))
             (wf_bytecode_w_plist_get_fast (if (= plist 0) (vw-nil) plist) key))
         0))
     (defun wf_bytecode_w_nth_fast (n l)
@@ -30610,11 +30609,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; object whose name is not "closure", or any non-symbol.  Symbol views,
       ;; positioned symbols and unusual names answer 1 (the caller declines).
       (if (vw-is immediate c) 0
-        (if (vw-is vectorlike c)
-            (let* ((k (logand (ptr-read-u64 (vw-addr vectorlike c) 0) 63)))
+        (if (vw-is symbol c)
+            (let* ((k (logand (ptr-read-u64 (vw-addr symbol c) 0) 63)))
               (if (= k 19) 1
                 (if (if (= k 4) 0 (/= k 16)) 0
-                  (let* ((nm (ptr-read-u64 (vw-addr vectorlike c) 8)))
+                  (let* ((nm (ptr-read-u64 (vw-addr symbol c) 8)))
                     (if (vw-isnt string nm) 1
                       (let* ((sb (vw-addr string nm)) (n0 (ptr-read-u64 sb 8))
                              (n (if (< n0 0) (logand (ptr-read-u64 sb 0) 9223372036854775807) n0)))
@@ -30731,8 +30730,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         ;; The marker is an uninterned symbol. Direct object WORDs have
         ;; their kind in the header; other direct WORD classes cannot be it.
         ;; Only aligned legacy views need the general semantic classifier.
-        (if (vw-is vectorlike w)
-            (if (= (logand (ptr-read-u8 (vw-addr vectorlike w) 0) 63) 16)
+        (if (vw-is symbol w)
+            (if (= (logand (ptr-read-u8 (vw-addr symbol w) 0) 63) 16)
                 (nl_uninterned_symbol_equal w (+ env 64)) 0)
           (if (vw-is view w)
               ;; Tiny opaque WORDs cannot be the heap-backed Qunbound marker.
@@ -30762,8 +30761,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         ;; a successful global read needs no localized temporary or second test.
         (if (= (if (= g 3)
                    ;; GNU's selected-buffer localized cache, main thread only.
-                   (if (vw-isnt vectorlike name) 2
-                     (if (/= (logand (ptr-read-u64 (vw-addr vectorlike name) 0) 831) 516) 2
+                   (if (vw-isnt symbol name) 2
+                     (if (/= (logand (ptr-read-u64 (vw-addr symbol name) 0) 831) 516) 2
                        (if (/= (ptr-read-u64 env 168) 0) 2
                          (if (= (nl_sym_direct_env_p env) 0) 2
                            (let* ((rc (wf_bytecode_w_local_read_s env name dst)))
@@ -31431,12 +31430,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; A cons is the default-value record of `wf_vl_bind_default': (BUFFER . SYMBOL).
       (if (vw-is cons sym)
           (let* ((name (ptr-read-u64 sym (vw-off cons 8))))
-            (if (= (logand (ptr-read-u64 name (vw-off vectorlike 0)) 3903) 516)
-                (ptr-write-u64 (ptr-read-u64 name (vw-off vectorlike 16)) (vw-off vectorlike 16) saved)
+            (if (= (logand (ptr-read-u64 name (vw-off symbol 0)) 3903) 516)
+                (ptr-write-u64 (ptr-read-u64 name (vw-off symbol 16)) (vw-off vectorlike 16) saved)
               (nl_ent_set name 0 saved)))
-      (if (vw-is vectorlike sym)
-          (if (= (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 33536) 0)
-              (ptr-write-u64 (vw-addr vectorlike sym) 16 saved)
+      (if (vw-is symbol sym)
+          (if (= (logand (ptr-read-u64 (vw-addr symbol sym) 0) 33536) 0)
+              (ptr-write-u64 (vw-addr symbol sym) 16 saved)
             (nl_ent_set sym 0 saved))
         (seq (nl_fx_note_binding_write (nl_word_canon sym))
              (ptr-write-u64 (+ (nl_word_payload sym) 16) 0 saved)))))
@@ -31491,21 +31490,21 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; done: non-symbol-object names, uninterned, alias/buffer-local/
       ;; forwarded/trapped cells, watcher mode, workers, root-pin capture,
       ;; keywords and legacy view values.
-      (if (vw-isnt vectorlike name) 1
+      (if (vw-isnt symbol name) 1
         (if (vw-is view valw) 1
-          (let* ((hdr (ptr-read-u64 (vw-addr vectorlike name) 0)))
+          (let* ((hdr (ptr-read-u64 (vw-addr symbol name) 0)))
             (if (/= (logand hdr 36671) 4) 1
               (if 0 1
                 (if (/= (ptr-read-u64 env 168) 0) 1
                   (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
                     (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
-                      (if (= (let* ((nm (heap-read-u64 (vw-addr vectorlike name) 8)))
+                      (if (= (let* ((nm (heap-read-u64 (vw-addr symbol name) 8)))
                                (if (vw-is string nm)
                                    (let* ((sb (vw-addr string nm)) (n0 (heap-read-u64 sb 8))
                                           (n (if (< n0 0) (logand (heap-read-u64 sb 0) 9223372036854775807) n0)))
                                      (if (< n 1) 0 (if (= (heap-read-u8 (heap-read-u64 sb 24) 0) 58) 1 0)))
                                  (bf_keyword_raw name))) 1) 1
-                        (let* ((saved0 (ptr-read-u64 (vw-addr vectorlike name) 16))
+                        (let* ((saved0 (ptr-read-u64 (vw-addr symbol name) 16))
                                (saved (if (vw-is view saved0) (nl_word_canon saved0) saved0)))
                           (if (= saved 0) 1
                             (let* ((cnt (vw-fixnum-sar (ptr-read-u64 aux 96))))
@@ -31526,7 +31525,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                   (ptr-write-u64 slot 8 saved)
                                   (ptr-write-u64 aux 96 (vw-fixnum-shl (+ cnt 1)))
                                   (if (vw-is heap valw) (wf_dirty_escape) 0)
-                                  (ptr-write-u64 (vw-addr vectorlike name) 16 valw)
+                                  (ptr-write-u64 (vw-addr symbol name) 16 valw)
                                   0))))))))))))))))
     (defun wf_bytecode_w_lean_event_p (event)
       (let* ((carw (nl_cons_car_word event)))
@@ -32079,10 +32078,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                            (if direct (vw-addr vectorlike rv) (nl_word_payload rv))
                          0))
                  (cs (ptr-read-u64 (+ base 8) 0)))
-            (if (or (vw-isnt vectorlike cs)
-                    (/= (logand (ptr-read-u64 (vw-addr vectorlike cs) 0) 831) 4))
+            (if (or (vw-isnt symbol cs)
+                    (/= (logand (ptr-read-u64 (vw-addr symbol cs) 0) 831) 4))
                 0
-              (let* ((buffer (ptr-read-u64 (vw-addr vectorlike cs) 16)))
+              (let* ((buffer (ptr-read-u64 (vw-addr symbol cs) 16)))
                 (if (if (= buffer 0) 1 (wf_bytecode_w_unbound_p env buffer))
                     0
                   (let* ((locals (ptr-read-u64 (+ base 16) 0))
@@ -32111,53 +32110,53 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; Main-thread read of SYMBOL_LOCALIZED; preserve default vs decline and
     ;; return the unbound marker unchanged for the caller to refuse.
     (defun wf_bytecode_w_local_read (env obj)
-      (if (vw-isnt vectorlike obj) 0
-        (let* ((h (ptr-read-u64 (vw-addr vectorlike obj) 0)))
+      (if (vw-isnt symbol obj) 0
+        (let* ((h (ptr-read-u64 (vw-addr symbol obj) 0)))
           (if (or (/= (logand h 63) 4) (/= (logand (sar h 8) 3) 2)) 0
-            (let* ((blv (ptr-read-u64 (vw-addr vectorlike obj) 16)))
+            (let* ((blv (ptr-read-u64 (vw-addr symbol obj) 16)))
               (if (vw-isnt vectorlike blv) 0
                 (let* ((rv (ptr-read-u64 blv (vw-off vectorlike 8))) (dflt (ptr-read-u64 blv (vw-off vectorlike 16)))
                        (cell (wf_bytecode_w_local_cell env rv)))
                   (if (= cell -1) dflt
                     (if (= cell 0) 0
-                      (if (vw-isnt vectorlike cell) 0
-                        (if (/= (logand (ptr-read-u64 (vw-addr vectorlike cell) 0) 831) 4) 0
-                          (ptr-read-u64 (vw-addr vectorlike cell) 16))))))))))))
+                      (if (vw-isnt symbol cell) 0
+                        (if (/= (logand (ptr-read-u64 (vw-addr symbol cell) 0) 831) 4) 0
+                          (ptr-read-u64 (vw-addr symbol cell) 16))))))))))))
     ;; Same cached cell selection as the WORD API; 0 publishes OUTW and
     ;; 2 declines. In particular a localized nil/zero is not a cache miss.
     (defun wf_bytecode_w_local_read_s (env obj outw)
-      (if (vw-isnt vectorlike obj) 2
-        (let* ((h (ptr-read-u64 (vw-addr vectorlike obj) 0)))
+      (if (vw-isnt symbol obj) 2
+        (let* ((h (ptr-read-u64 (vw-addr symbol obj) 0)))
           (if (or (/= (logand h 63) 4) (/= (logand (sar h 8) 3) 2)) 2
-            (let* ((blv (ptr-read-u64 (vw-addr vectorlike obj) 16)))
+            (let* ((blv (ptr-read-u64 (vw-addr symbol obj) 16)))
               (if (vw-isnt vectorlike blv) 2
                 (let* ((rv (ptr-read-u64 blv (vw-off vectorlike 8))) (dflt (ptr-read-u64 blv (vw-off vectorlike 16)))
                        (cell (wf_bytecode_w_local_cell env rv)))
                   (if (= cell -1) (seq (ptr-write-u64 outw 0 dflt) 0)
                     (if (= cell 0) 2
-                      (if (vw-isnt vectorlike cell) 2
-                        (if (/= (logand (ptr-read-u64 (vw-addr vectorlike cell) 0) 831) 4) 2
-                          (seq (ptr-write-u64 outw 0 (ptr-read-u64 (vw-addr vectorlike cell) 16)) 0))))))))))))
+                      (if (vw-isnt symbol cell) 2
+                        (if (/= (logand (ptr-read-u64 (vw-addr symbol cell) 0) 831) 4) 2
+                          (seq (ptr-write-u64 outw 0 (ptr-read-u64 (vw-addr symbol cell) 16)) 0))))))))))))
     ;; varaccess: preserve all write guards; only the selected plain cell
     ;; receives the store and non-immediate dirty-escape barrier.
     (defun wf_bytecode_w_local_set (env obj val)
-      (if (vw-is vectorlike obj)
+      (if (vw-is symbol obj)
         (if (vw-is view val) 1
-        (let* ((h (ptr-read-u64 (vw-addr vectorlike obj) 0)))
+        (let* ((h (ptr-read-u64 (vw-addr symbol obj) 0)))
           (if (/= (logand h 3903) 516) 1
             (if (/= (ptr-read-u64 env 168) 0) 1
               (if 0 1
               (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
                 (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
-                  (let* ((blv (ptr-read-u64 (vw-addr vectorlike obj) 16)))
+                  (let* ((blv (ptr-read-u64 (vw-addr symbol obj) 16)))
                     (if (vw-isnt vectorlike blv) 1
                       (let* ((rv (ptr-read-u64 blv (vw-off vectorlike 8)))
                              (cell (wf_bytecode_w_local_cell env rv)))
                         (if (or (= cell 0) (= cell -1)) 1
-                          (if (vw-isnt vectorlike cell) 1
-                            (if (/= (logand (ptr-read-u64 (vw-addr vectorlike cell) 0) 3903) 4) 1
+                          (if (vw-isnt symbol cell) 1
+                            (if (/= (logand (ptr-read-u64 (vw-addr symbol cell) 0) 3903) 4) 1
                               (seq (if (vw-is heap val) (wf_dirty_escape) 0)
-                                   (ptr-write-u64 (vw-addr vectorlike cell) 16 val)
+                                   (ptr-write-u64 (vw-addr symbol cell) 16 val)
                                    0))))))))))))))
         1))
     ;; bcverify1: check one byte-code object once (design D1).  Returns 0 when the object passes,
@@ -32440,14 +32439,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; before any effect, exactly as the present loop's arms do, or completes (0).
     ;; varset of a plain special (no keyword, constant, watcher, alias, localized or forwarded cell).
     (defun wf_vl_varset (env word target)
-      (if (vw-isnt vectorlike word) 1
+      (if (vw-isnt symbol word) 1
         (if (vw-is view target) 1
-          (let* ((hdr (ptr-read-u64 (vw-addr vectorlike word) 0)))
+          (let* ((hdr (ptr-read-u64 (vw-addr symbol word) 0)))
             (if (if (= (logand hdr 36671) 4) 0 (/= (logand hdr 36671) 516)) 1
               (if (/= (ptr-read-u64 env 168) 0) 1
                 (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
                   (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
-                    (if (= (let* ((nm (ptr-read-u64 (vw-addr vectorlike word) 8)))
+                    (if (= (let* ((nm (ptr-read-u64 (vw-addr symbol word) 8)))
                              (if (vw-is string nm)
                                  (let* ((sb (vw-addr string nm)) (n0 (ptr-read-u64 sb 8))
                                         (n (if (< n0 0) (logand (ptr-read-u64 sb 0) 9223372036854775807) n0)))
@@ -32458,7 +32457,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (if (= (logand hdr 3903) 516)
                           (wf_bytecode_w_local_set env word target)
                         (seq (if (vw-is heap target) (wf_dirty_escape) 0)
-                             (ptr-write-u64 (vw-addr vectorlike word) 16 target)
+                             (ptr-write-u64 (vw-addr symbol word) 16 target)
                              0)))))))))))
     ;; varbind on the running frame's own specpdl block (the present loop's lean binder).
     (defun wf_vl_varbind (env foot name value)
@@ -32476,13 +32475,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; tells `nl_sb_aux_default_bound_here' where `setq' must not make a local binding while the `let' lasts
     ;; (let_shadows_buffer_binding_p).  0 bound; 1 when the general binder has to decide, nothing done.
     (defun wf_vl_bind_default (env name value aux)
-      (if (if (vw-isnt vectorlike name) 1 (vw-is view value)) 1
-        (if (/= (logand (ptr-read-u64 name (vw-off vectorlike 0)) 3903) 516) 1
+      (if (if (vw-isnt symbol name) 1 (vw-is view value)) 1
+        (if (/= (logand (ptr-read-u64 name (vw-off symbol 0)) 3903) 516) 1
           (if (if (/= (ptr-read-u64 env 168) 0) 1
                 (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
                   (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)))
               1
-            (let* ((blv (ptr-read-u64 name (vw-off vectorlike 16))) (cnt (vw-fixnum-sar (ptr-read-u64 aux 96)))
+            (let* ((blv (ptr-read-u64 name (vw-off symbol 16))) (cnt (vw-fixnum-sar (ptr-read-u64 aux 96)))
                    (hdr (if (vw-is vectorlike blv) (ptr-read-u64 blv (vw-off vectorlike 0)) 0)))
               (if (if (/= (logand hdr 63) 8) 1 (if (< (sar hdr 8) 2) 1 (>= cnt 24))) 1
                 (let* ((rv (ptr-read-u64 blv (vw-off vectorlike 8))) (saved (ptr-read-u64 blv (vw-off vectorlike 16)))
@@ -32502,17 +32501,17 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; and restores that cell, whatever the current buffer is then.  Answers the private cell of the
     ;; current buffer for an unwatched localized NAME, else NAME (the binder checks it as before).
     (defun wf_vl_bind_cell (env name)
-      (if (vw-isnt vectorlike name) name
-        (if (/= (logand (ptr-read-u64 name (vw-off vectorlike 0)) 3903) 516) name
+      (if (vw-isnt symbol name) name
+        (if (/= (logand (ptr-read-u64 name (vw-off symbol 0)) 3903) 516) name
           (if (if (/= (ptr-read-u64 env 168) 0) 1
                 (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
               name
-            (let* ((blv (ptr-read-u64 name (vw-off vectorlike 16))))
+            (let* ((blv (ptr-read-u64 name (vw-off symbol 16))))
               (if (vw-isnt vectorlike blv) name
                 (let* ((cell (wf_bytecode_w_local_cell env (ptr-read-u64 blv (vw-off vectorlike 8)))))
-                  (if (vw-isnt vectorlike cell) name
+                  (if (vw-isnt symbol cell) name
                     (if (< cell 4096) name
-                      (if (= (logand (ptr-read-u64 cell (vw-off vectorlike 0)) 3903) 4) cell name))))))))))
+                      (if (= (logand (ptr-read-u64 cell (vw-off symbol 0)) 3903) 4) cell name))))))))))
     ;; unbind of N events of the frame's own block; an inline cleanup stays with the present loop.
     (defun wf_vl_unbind (env foot b)
       (let* ((ref (ptr-read-u64 foot 40)))
@@ -32685,11 +32684,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (or (and (>= id 153) (<= id 162)) (and (>= id 238) (<= id 242))))))
                 (< argc (logand (shr hdr 16) 255))
                 (if (= max 127) 0 (> argc max))
-                (vw-isnt vectorlike fw))
+                (vw-isnt symbol fw))
             2
           (let* ((legacy (ptr-read-u64 func (vw-off vectorlike 8)))
                  (tail (if (vw-is cons legacy) (ptr-read-u64 legacy (vw-off cons 8)) 0)))
-            (if (or (vw-isnt cons tail) (/= (logand (ptr-read-u64 fw (vw-off vectorlike 0)) 63) 4)
+            (if (or (vw-isnt cons tail) (/= (logand (ptr-read-u64 fw (vw-off symbol 0)) 63) 4)
                     (= (ptr-read-u64 (data-addr nl_prof_state) 8) env))
                 2
               (let* ((out (+ mem (* fi 8))) (args (+ out 8))
@@ -33362,10 +33361,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (setq i (+ i 2)))))
          loop)))
     (defun wf_vl_loopfn (fw)
-      (if (if (vw-isnt vectorlike fw) 1 (< fw 4096)) 0
+      (if (if (vw-isnt symbol fw) 1 (< fw 4096)) 0
         (let* ((slot (+ (data-addr nl_vmproto_mode) 5888))
                (sym (ptr-read-u64 slot 0))
-               (f (if (= (logand (ptr-read-u64 fw (vw-off vectorlike 0)) 63) 4) (ptr-read-u64 fw (vw-off vectorlike 24)) fw)))
+               (f (if (= (logand (ptr-read-u64 fw (vw-off symbol 0)) 63) 4) (ptr-read-u64 fw (vw-off symbol 24)) fw)))
           (seq
            (if (= sym 0)
                (let* ((name (alloc-bytes 16 1)) (cell (alloc-bytes (vw-slot) 8)))
@@ -33375,7 +33374,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (setq sym (nl_word_canon cell))
                       (ptr-write-u64 slot 0 sym)))
              0)
-           (let* ((vec (if (vw-is vectorlike sym) (ptr-read-u64 sym (vw-off vectorlike 24)) 0)))
+           (let* ((vec (if (vw-is symbol sym) (ptr-read-u64 sym (vw-off symbol 24)) 0)))
              (if (/= (nl_la_vector_p vec) 1) 0
                (wf_vl_loop_at vec f (nl_vector_length vec))))))))
     ;; The loop for a call of FW whose second argument is A2: the `maphash' loop
@@ -33384,7 +33383,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let ((fn (wf_vl_loopfn fw)))
         (if (= fn 0) 0
           (let* ((sym (ptr-read-u64 (+ (data-addr nl_vmproto_mode) 5888) 0))
-                 (vec (ptr-read-u64 sym (vw-off vectorlike 24)))
+                 (vec (ptr-read-u64 sym (vw-off symbol 24)))
                  (mh (if (> (nl_vector_length vec) 5) (= fn (nl_vector_slot_word vec 5)) 0)))
             (if (vw-is cons a2)
                 (if (= mh 1) 0 fn)
@@ -33462,8 +33461,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_fill (e fw func)
       (let* ((i 0) (j 0) (k 0) (n 0) (src 0) (kind 2))
         (seq
-         (if (= (logand (ptr-read-u64 fw (vw-off vectorlike 0)) 63) 4)
-             (let* ((nm (heap-read-u64 (vw-addr vectorlike fw) 8)))
+         (if (= (logand (ptr-read-u64 fw (vw-off symbol 0)) 63) 4)
+             (let* ((nm (heap-read-u64 (vw-addr symbol fw) 8)))
                (seq (setq kind 1)
                     (if (vw-is string nm)
                         (let* ((sb (vw-addr string nm)) (n0 (heap-read-u64 sb 8)))
@@ -38645,10 +38644,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun m5_fx_leaf_header (cache)
       (let* ((sym (if (vw-is vectorlike cache)
                       (if (< cache 4096) 0 (ptr-read-u64 (vw-addr vectorlike cache) 8)) 0))
-             (fn (if (if (vw-is vectorlike sym)
-                         (if (< sym 4096) 0 (= (logand (ptr-read-u8 (vw-addr vectorlike sym) 0) 63) 4))
+             (fn (if (if (vw-is symbol sym)
+                         (if (< sym 4096) 0 (= (logand (ptr-read-u8 (vw-addr symbol sym) 0) 63) 4))
                        0)
-                     (ptr-read-u64 (vw-addr vectorlike sym) 24) 0))
+                     (ptr-read-u64 (vw-addr symbol sym) 24) 0))
              (header (if (vw-is vectorlike fn)
                          (if (< fn 4096) 0 (ptr-read-u64 (vw-addr vectorlike fn) 0)) 0)))
         (if (= (logand header 63) 20) header 0)))
@@ -38718,8 +38717,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; `m5_fx_intrinsic_slow' polls once before its call.  -1: not handled
     ;; (the operands' words are untouched), the generic call runs.
     (defun m5_fx_float_p (w)
-      (if (vw-is vectorlike w)
-          (if (< w 4096) 0 (if (= (logand (heap-read-u8 (vw-addr vectorlike w) 0) 63) 3) 1 0))
+      (if (vw-is float w)
+          (if (< w 4096) 0 (if (= (logand (heap-read-u8 (vw-addr float w) 0) 63) 3) 1 0))
         0))
     (defun m5_fx_f64_operand_bits (w f)
       (if (= f 1) (nl_float_bits w) (f64-bits (i64-to-f64 (vw-fixnum-sar w)))))
@@ -39295,8 +39294,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (let* ((symbol (nl_word_canon (nl_vector_slot_word guard i))))
              (seq
               (if (= (nl_so_p symbol) 0) (setq ok 0)
-                (if (= (logand (ptr-read-u64 (vw-addr vectorlike symbol) 0) 524288) 0)
-                    (nl_so_flags_set (vw-addr vectorlike symbol) 524288 524288) 0))
+                (if (= (logand (ptr-read-u64 (vw-addr symbol symbol) 0) 524288) 0)
+                    (nl_so_flags_set (vw-addr symbol symbol) 524288 524288) 0))
               (setq i (+ i 1)))))
          ok)))
     (defun m5_fx_watch_pair (pair)
@@ -39340,8 +39339,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; the owner here so lookups on workers never write its symbol flags.
       (let* ((owner (nl_fx_tbl_entry)))
         (if (and (= (nl_so_p owner) 1)
-                 (= (logand (ptr-read-u64 (vw-addr vectorlike owner) 0) 32768) 0))
-            (nl_so_flags_set (vw-addr vectorlike owner) 32768 32768)
+                 (= (logand (ptr-read-u64 (vw-addr symbol owner) 0) 32768) 0))
+            (nl_so_flags_set (vw-addr symbol owner) 32768 32768)
           0)))
     (defun m5_fx_prepared_rec (box env)
       (let* ((hit (m5_fx_prepared_hit box)))
@@ -39444,8 +39443,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (seq
            (while (vw-is cons w)
              (let* ((e (ptr-read-u64 (vw-addr cons w) 0)))
-               (setq w (if (if (vw-is vectorlike e)
-                              (= (logand (ptr-read-u8 (vw-addr vectorlike e) 0) 63) 4)
+               (setq w (if (if (vw-is symbol e)
+                              (= (logand (ptr-read-u8 (vw-addr symbol e) 0) 63) 4)
                             (if (vw-is t e) 1
                               (if (vw-is view e)
                                   (or (= (nl_val_tag e) 1) (= (heap-sexp-tag-word e) 4))
@@ -41896,9 +41895,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                (nl_vector_slot_word cells idx) 0))))
             ;; A complete symbol needs neither a view nor a second probe.
             ;; Object creation can recheck the table after allocating.
-            (if (if (vw-is vectorlike object)
-                    (if (= (logand (ptr-read-u8 (vw-addr vectorlike object) 0) 63) 4)
-                        (/= (ptr-read-u64 (vw-addr vectorlike object) 8) (vw-nil)) 0)
+            (if (if (vw-is symbol object)
+                    (if (= (logand (ptr-read-u8 (vw-addr symbol object) 0) 63) 4)
+                        (/= (ptr-read-u64 (vw-addr symbol object) 8) (vw-nil)) 0)
                   0)
                 object
               (nl_symobj_of (nl_intern_lookup_w bytes len 0)))))))
@@ -42032,7 +42031,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (if (>= index (sar (ptr-read-u64 cells 0) 8)) 0
                         (ptr-read-u64 cells (+ 8 (* index 8))))))))))
         (if (if (<= symbol 1) 0
-              (if (vw-is vectorlike symbol) (/= (ptr-read-u64 (vw-addr vectorlike symbol) 8) (vw-nil)) 0))
+              (if (vw-is symbol symbol) (/= (ptr-read-u64 (vw-addr symbol symbol) 8) (vw-nil)) 0))
             symbol
           (let* ((view (heap-read-u64 roots 72)))
             (seq
@@ -42312,8 +42311,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (ptr-write-u64 entry 0 (+ generation answer)) 0)
                   answer))))))))
     (defun wf_obarray_empty_command_cell_p (symbol)
-      (if (vw-isnt vectorlike symbol) 0
-        (let* ((cell (ptr-read-u64 (vw-addr vectorlike symbol) 24)))
+      (if (vw-isnt symbol symbol) 0
+        (let* ((cell (ptr-read-u64 (vw-addr symbol symbol) 24)))
           (or (= cell 0) (= cell 2) (= cell (vw-nil))))))
     ;; A definitive commandp result needs no Lisp call. OClosures and
     ;; unsupported cells go through the ordinary completion predicate.
@@ -42600,7 +42599,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_obarray_command_rejected_p (slot symbol roots env)
       ;; A missing cell has no interactive declaration. For other cells,
       ;; only a definite nil skips the bytecode predicate.
-      (if (vw-isnt vectorlike symbol) 0
+      (if (vw-isnt symbol symbol) 0
         (if (= (wf_obarray_empty_command_cell_p symbol) 1) 1
           (let* ((fun (bf_commandp_resolve_w symbol env))
                  (known (bf_commandp_common_w fun 3)))
@@ -42888,7 +42887,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                      ;; WORD for a symbol made by make-symbol, which has no sidecar
                      ;; entry (the multibyte flag of an ASCII name lives in that
                      ;; String, not in the bytes).
-                     (own (if (vw-is vectorlike a) (heap-read-u64 (vw-addr vectorlike a) 8) 0)))
+                     (own (if (vw-is symbol a) (heap-read-u64 (vw-addr symbol a) 8) 0)))
                 ;; Read the existing canonical SYMBOL_NAME. Reader-created ASCII
                 ;; names need no sidecar or view for a non-identity conversion.
                 ;; Other misses belong to the cold symbol-name layer.
@@ -43271,11 +43270,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; symbol stores its live value in the same slot as a plain special.
     (defun bf_pf_default_cell_p (settings slot expected)
       (let* ((sym (ptr-read-u64 settings slot)))
-        (if (vw-is vectorlike sym)
-            (let* ((header (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 17215)))
+        (if (vw-is symbol sym)
+            (let* ((header (logand (ptr-read-u64 (vw-addr symbol sym) 0) 17215)))
               (if (if (= header 16388) 1
                     (if (= slot 88) (= header 17156) 0))
-                  (= (ptr-read-u64 (vw-addr vectorlike sym) 16) expected) 0))
+                  (= (ptr-read-u64 (vw-addr symbol sym) 16) expected) 0))
           0)))
     (defun bf_pf_defaults_p (settings env)
       (if (if (= (logior (ptr-read-u64 env 168)
@@ -43304,9 +43303,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; value.  Declining lets each Lisp caller pick the right one.
     (defun bf_pf_local_differs_p (env settings slot)
       (let* ((sym (ptr-read-u64 settings slot)))
-        (if (vw-isnt vectorlike sym) 0
-          (if (/= (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 831) 516) 0
-            (let* ((blv (ptr-read-u64 (vw-addr vectorlike sym) 16)))
+        (if (vw-isnt symbol sym) 0
+          (if (/= (logand (ptr-read-u64 (vw-addr symbol sym) 0) 831) 516) 0
+            (let* ((blv (ptr-read-u64 (vw-addr symbol sym) 16)))
               (if (vw-isnt vectorlike blv) 1
                 (if (= (bf_pf_setting_w env settings slot) (ptr-read-u64 blv (vw-off vectorlike 16))) 0 1)))))))
     (defun bf_pf_locals_differ_p (env settings)
@@ -44196,8 +44195,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (= bit 0) 0
                 (seq (setq c (if (< i size) (ptr-read-u64 src (* i 8)) 0))
                      (if (or (vw-is nil c) (vw-is fixnum c)) 0
-                       (if (vw-is vectorlike c)
-                           (if (= (logand (ptr-read-u64 c (vw-off vectorlike 0)) 63) 4) 0 (setq bit 0))
+                       (if (vw-is symbol c)
+                           (if (= (logand (ptr-read-u64 c (vw-off symbol 0)) 63) 4) 0 (setq bit 0))
                          (setq bit 0)))))
               (extern-call nl_val_clone_into w (+ vec (+ 8 (* i 8))))
               (if (= base 0) (setq captures (nl_cons_cdr_word captures)) 0)
@@ -45897,7 +45896,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun nl_lct_node_typed_p (node env)
       (let* ((tw (nl_record_type_word node)))
         (if (= (nl_so_p tw) 1)
-            (if (= (logand (heap-read-u64 (vw-addr vectorlike tw) 0) 63) 16)
+            (if (= (logand (heap-read-u64 (vw-addr symbol tw) 0) 63) 16)
                 (if (= tw (nl_lct_brand_word env)) 1
                   ;; Miss: the cached word may be stale (rebound brand, reloaded image) or the
                   ;; tag a decoy; re-resolve once and compare against the fresh word.
@@ -46125,7 +46124,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; symbol re-signals a cons object or raises `error' with the given data.
       (seq
        (if (= data 0) (setq data (vw-nil)) 0)
-       (if (if (vw-is vectorlike symbol)
+       (if (if (vw-is symbol symbol)
                (if (> symbol 4096) (= (wf_bytecode_w_symobj_p symbol) 1) 0) 0)
            (bf_signal_checked_w symbol data env)
          (seq
@@ -46857,12 +46856,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; function cell. Typed symbols own the cell at +24. For symbol views
     ;; and the immediate symbol t, use the mirror's raw lookup.
     (defun bf_function_cell_w (sym env)
-      (let* ((w (if (vw-is vectorlike sym)
-                    (ptr-read-u64 (vw-addr vectorlike sym) 24)
+      (let* ((w (if (vw-is symbol sym)
+                    (ptr-read-u64 (vw-addr symbol sym) 24)
                   (nelisp_env_lookup_function_raw_w env (+ env 64) (wf_word_view sym) 0))))
         (if (= w 0) (vw-nil)
           (if (= w 2) (vw-nil)
-            (if (if (vw-is vectorlike w) (= (logand (ptr-read-u8 (vw-addr vectorlike w) 0) 63) 16)
+            (if (if (vw-is symbol w) (= (logand (ptr-read-u8 (vw-addr symbol w) 0) 63) 16)
                   (if (vw-is view w) (= (ptr-read-u8 w 0) 16) 0))
                 ;; Both representations are known uninterned symbols here.
                 ;; Compare the marker directly instead of classifying again.
@@ -46926,8 +46925,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (let* ((symbol original) (tag (nl_val_tag symbol)) (answer (vw-nil)))
               (seq
                (while (and (= answer (vw-nil)) (or (= tag 4) (= tag 16)))
-                 (if (vw-isnt vectorlike symbol) (setq answer 0)
-                   (let* ((plist (ptr-read-u64 (vw-addr vectorlike symbol) 32)))
+                 (if (vw-isnt symbol symbol) (setq answer 0)
+                   (let* ((plist (ptr-read-u64 (vw-addr symbol symbol) 32)))
                      (if (or (= plist 0) (= plist (vw-nil))
                              (= (wf_bytecode_w_plist_get_fast plist property) (vw-nil)))
                          (seq (setq symbol (bf_function_cell_w symbol env))
@@ -47038,11 +47037,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         obj
                       (bf_type_of_refetch env)))))
         (if (= sym 0) 0
-          (if (/= (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 831) 4) 0
+          (if (/= (logand (ptr-read-u64 (vw-addr symbol sym) 0) 831) 4) 0
             (if (/= (ptr-read-u64 env 168) 0) 0
               (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0
                 (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 0
-                  (let* ((g (ptr-read-u64 (vw-addr vectorlike sym) 16)))
+                  (let* ((g (ptr-read-u64 (vw-addr symbol sym) 16)))
                     (if (vw-is vectorlike g)
                         (if (> g 4096)
                             (if (= (logand (ptr-read-u64 (vw-addr vectorlike g) 0) 63) 8)
@@ -47095,9 +47094,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (= e 7546191245) 0 (ptr-read-u64 (vw-addr vectorlike tbl) 248)))))))
     ;; The answer for a record from its type slot TW (canonical word).
     (defun bf_type_of_rec (tw tbl)
-      (if (vw-isnt vectorlike tw) 0
+      (if (vw-isnt symbol tw) 0
                                   (if (< tw 4096) 0
-                                    (if (/= (logand (ptr-read-u64 (vw-addr vectorlike tw) 0) 63) 4) 0
+                                    (if (/= (logand (ptr-read-u64 (vw-addr symbol tw) 0) 63) 4) 0
                                       (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 80)) 0 (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 88)) (ptr-read-u64 (vw-addr vectorlike tbl) 96) (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 104)) (ptr-read-u64 (vw-addr vectorlike tbl) 112) (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 120)) (ptr-read-u64 (vw-addr vectorlike tbl) 128) (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 136)) (ptr-read-u64 (vw-addr vectorlike tbl) 144) (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 152)) (ptr-read-u64 (vw-addr vectorlike tbl) 160) (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 168)) (ptr-read-u64 (vw-addr vectorlike tbl) 176) (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 184)) (ptr-read-u64 (vw-addr vectorlike tbl) 192) (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 200)) (ptr-read-u64 (vw-addr vectorlike tbl) 208) tw)))))))))))))
     ;; Views, floats, bignums and every kind with no fast test above.
     (defun bf_type_of_slow_w (a0 tbl)
@@ -47309,7 +47308,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  ;; Header bit 18: every watcher ignores a nil written with `set'
                  ;; (ON 2, from `emacs-parity-misc--watcher-flag').
                  (if (= (nl_so_p obj) 1)
-                     (nl_so_flags_set (vw-addr vectorlike obj) 262144 (if (= on 2) 262144 0)) 0)
+                     (nl_so_flags_set (vw-addr symbol obj) 262144 (if (= on 2) 262144 0)) 0)
                  1)))))
     (defun bf_fx_special_bump (env)
       ;; Alias removal invalidates name resolution as well as the guard.
@@ -47340,13 +47339,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; before the bit existed (short records) keep the registry lookup.
     (defun bf_declared_special_p (mirror name)
       (if (= (nl_so_p name) 1)
-          (if (= (logand (heap-read-u64 (vw-addr vectorlike name) 0) 16384) 0) 0 1)
+          (if (= (logand (heap-read-u64 (vw-addr symbol name) 0) 16384) 0) 0 1)
         (bf_declared_special_slow_p mirror name)))
     (defun bf_declared_special_slow_p (mirror name)
       (let* ((obj (nelisp_mirror_lookup_entry_owned mirror name)))
         (if (= obj 0) 0
           (if (= (nl_so_p obj) 1)
-              (if (= (logand (heap-read-u64 (vw-addr vectorlike obj) 0) 16384) 0) 0 1)
+              (if (= (logand (heap-read-u64 (vw-addr symbol obj) 0) 16384) 0) 0 1)
             (if (< (nl_ent_n obj) 9)
                 (let* ((table (bf_special_registry mirror 0)))
                   (if (= table 0) 0
@@ -47493,8 +47492,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        ;; Untrapped LOCALIZED symbol, main thread: read the
                        ;; selected buffer's cell as the VM's varref does.
                        (rc (if (= rc0 0) 0
-                             (if (vw-isnt vectorlike sym) rc0
-                               (if (/= (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 831) 516) rc0
+                             (if (vw-isnt symbol sym) rc0
+                               (if (/= (logand (ptr-read-u64 (vw-addr symbol sym) 0) 831) 516) rc0
                                  (if (/= (ptr-read-u64 env 168) 0) rc0
                                    (if (= (nl_sym_direct_env_p env) 0) rc0
                                      (if (= (wf_bytecode_w_local_read_s env sym slot) 0) 0 rc0))))))))
@@ -47514,13 +47513,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; cell as the VM's varref does, so boundp/symbol-value of an
       ;; automatically buffer-local variable need no argv call. The plain
       ;; read stays inline in the callers so plain symbols pay no extra call.
-      (if (vw-isnt vectorlike sym) rc
-        (if (/= (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 831) 516) rc
+      (if (vw-isnt symbol sym) rc
+        (if (/= (logand (ptr-read-u64 (vw-addr symbol sym) 0) 831) 516) rc
           (if (/= (ptr-read-u64 env 168) 0) rc
             (wf_bytecode_w_local_read_s env sym slot)))))
     (defun bf_boundp_fast_w (sym env)
       (if (or (vw-is nil sym) (vw-is t sym)) (vw-t)
-        (if (if (vw-is vectorlike sym) (= (wf_bytecode_w_symobj_p sym) 0) 1) 0
+        (if (if (vw-is symbol sym) (= (wf_bytecode_w_symobj_p sym) 0) 1) 0
           (if (= (nl_sym_direct_env_p env) 0) 0
             (let* ((slot (frame-alloc-or-heap 8 :word))
                    (rc (nl_ent_plain_value_s sym slot)))
@@ -47530,7 +47529,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (vw-t))))))))
     (defun bf_symbol_value_fast_w (sym env)
       (if (or (vw-is nil sym) (vw-is t sym)) sym
-        (if (if (vw-is vectorlike sym) (= (wf_bytecode_w_symobj_p sym) 0) 1) 0
+        (if (if (vw-is symbol sym) (= (wf_bytecode_w_symobj_p sym) 0) 1) 0
           (if (= (nl_sym_direct_env_p env) 0) 0
             (let* ((slot (frame-alloc-or-heap 8 :word))
                    (rc (nl_ent_plain_value_s sym slot)))
@@ -47842,22 +47841,23 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; unconditional: "a//b" and "a/b" name the same file here.
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun bf_require_candidate_w (feature dir _pad)
-      (seq
-      (let* ((dptr (nl_bi_strptr dir))
-             (dlen (nl_bi_strlen dir))
+      (let* ((nil-dir (= (sexp-tag dir) 0))
+             (dlen (if nil-dir 0 (nl_bi_strlen dir)))
+             (prefix (if nil-dir 0 (+ dlen 1)))
              (nptr (nl_bi_strptr feature))
              (nlen (nl_bi_strlen feature))
-             (total (+ (+ dlen 1) (+ nlen 3)))
+             (total (+ prefix (+ nlen 3)))
              (buf (alloc-bytes total 1)))
         (seq
-         (bf_rq_copy dptr buf 0 0 dlen)
-         (ptr-write-u8 buf dlen 47)                    ; "/"
-         (bf_rq_copy nptr buf (+ dlen 1) 0 nlen)
-         (ptr-write-u8 buf (+ (+ dlen 1) nlen) 46)     ; "."
-         (ptr-write-u8 buf (+ (+ dlen 2) nlen) 101)    ; "e"
-         (ptr-write-u8 buf (+ (+ dlen 3) nlen) 108)    ; "l"
-         (nl_alloc_str_w buf total 0)))
-        ))
+         (if nil-dir 0
+           (seq
+            (bf_rq_copy (nl_bi_strptr dir) buf 0 0 dlen)
+            (ptr-write-u8 buf dlen 47)))
+         (bf_rq_copy nptr buf prefix 0 nlen)
+         (ptr-write-u8 buf (+ prefix nlen) 46)
+         (ptr-write-u8 buf (+ (+ prefix nlen) 1) 101)
+         (ptr-write-u8 buf (+ (+ prefix nlen) 2) 108)
+         (nl_alloc_str_w buf total 0))))
     (defun bf_require_candidate (feature dir out)
       (nl_abi_word_to_rc (bf_require_candidate_w feature dir 0) out))
     ;; Walk `load-path' and leave the first readable candidate in OUT.
@@ -47937,10 +47937,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          1)))
     (defun bf_require_file_readable_p (file)
       (let* ((cpath (nl_bi_make_cpath file))
-             (fd (nl_os_open_read cpath)))
-        (if (< fd 0)
+             (buf (frame-alloc-or-heap 144))
+             (status (nl_os_stat_path cpath buf)))
+        (if (or (< status 0)
+                (/= (logand (heap-read-u64 buf 24) 61440) 32768))
             0
-          (seq (nl_os_close_handle fd) 1))))
+          (let* ((fd (nl_os_open_read cpath)))
+            (if (< fd 0) 0
+              (seq (nl_os_close_handle fd) 1))))))
     (defun bf_require_load_file (file env out)
       (let* ((nil-slot (alloc-bytes (vw-slot) 8))
              (load-args (alloc-bytes (vw-slot) 8)))
@@ -47952,95 +47956,82 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_require_load_file_w (file env _pad)
   ;; FILE is the canonical argument/path WORD, including a nil argument.
   (bf_load_w (nelisp_cons_construct_w file (vw-nil) 0) env 0))
-    (defun bf_require_after_load (rc feature noerror env out)
+    (defun bf_require_after_load (rc feature _noerror env out)
       (if (= rc 0)
           (let* ((features (alloc-bytes (vw-slot) 8)))
             (seq
              (bf_features_get env features)
              (if (= (bf_feature_member_p feature features) 1)
                  (seq (wf_copy32 out feature) 0)
-               (if (= noerror 1)
-                   (seq (ptr-write-u64 268435472 0 0) (wf_write_nil out) 0)
-                 (bf_require_file_missing feature)))))
-        (if (= noerror 1)
-            (seq (ptr-write-u64 268435472 0 0) (wf_write_nil out) 0)
-          1)))
+               (let* ((args (alloc-bytes (vw-slot) 8))
+                      (nil-slot (alloc-bytes (vw-slot) 8)))
+                 (seq
+                  (wf_write_nil nil-slot)
+                  (nelisp_cons_construct feature nil-slot args)
+                  (bf_error args out))))))
+        1))
     ;; Doc 215: the producer returns its canonical WORD directly.
-    (defun bf_require_after_load_w (loaded feature noerror env _pad)
-  (if (/= loaded (vw-exit))
-      (if (= (bf_feature_member_p (wf_word_view feature)
-                                (wf_word_view (bf_features_get_w env 0))) 1)
-          feature
-        (if (= noerror 1)
-            (seq (ptr-write-u64 268435472 0 0) (vw-nil))
-          (seq (bf_require_file_missing (wf_word_view feature)) (vw-exit))))
-    (if (= noerror 1)
-        (seq (ptr-write-u64 268435472 0 0) (vw-nil)) (vw-exit))))
-    (defun bf_require (args env out)
+    (defun bf_require_after_load_w (loaded feature _noerror env _pad)
+  (if (= loaded (vw-exit))
+      (vw-exit)
+    (if (= (bf_feature_member_p (wf_word_view feature)
+                              (wf_word_view (bf_features_get_w env 0))) 1)
+        feature
+      (bf_error_w (nelisp_cons_construct_w feature (vw-nil) 0) 0))))
+    (defun bf_require_resolve_w (file explicit env)
+      (let* ((dirs (alloc-bytes (vw-slot) 8)))
+        (if (= (bf_load_abs_p file) 1)
+            (let* ((nil-slot (alloc-bytes (vw-slot) 8))
+                   (cand (alloc-bytes (vw-slot) 8)))
+              (seq
+               (wf_write_nil nil-slot)
+               (bf_require_candidate file nil-slot cand)
+               (if (= (bf_require_file_readable_p cand) 1) cand
+                 (if (and (= explicit 1) (= (bf_require_file_readable_p file) 1))
+                     file
+                   (vw-nil)))))
+          (seq
+           (bf_load_path_get env dirs)
+           (if (= explicit 1)
+               (bf_load_search_w file dirs 0)
+             (bf_require_search_w file dirs 0))))))
+
+(defun bf_require (args env out)
       (let* ((feature (wf_arg_ptr args 0))
              (features (alloc-bytes (vw-slot) 8))
              (noerror (bf_require_noerror_p args))
-             (file (if (= (bf_require_arg_present_p args 1) 1)
-                       (let* ((candidate (wf_arg_ptr args 1)))
-                         (if (= (sexp-tag candidate) 0) feature candidate))
-                     feature)))
+             (candidate (if (= (bf_require_arg_present_p args 1) 1)
+                            (wf_arg_ptr args 1) feature))
+             (explicit (if (and (= (bf_require_arg_present_p args 1) 1)
+                                (/= (sexp-tag candidate) 0)) 1 0))
+             (file (if (= explicit 1) candidate feature)))
         (seq
-         ;; GNU Frequire records (require . FEATURE) even when it is loaded.
          (bf_lh_note env feature 3255381746650998126 124680521214060)
          (bf_features_get env features)
          (if (= (bf_feature_member_p feature features) 1)
              (seq (wf_copy32 out feature) 0)
-           ;; `bf_load' is the standalone reader's only source loader.  It
-           ;; treats an unreadable path as empty input, so probe first to keep
-           ;; require from converting a missing dependency into false success.
-           (if (= (bf_require_file_readable_p file) 1)
-               (bf_require_after_load (bf_require_load_file file env out) feature noerror env out)
-             ;; The literal name did not name a readable file.  Search
-             ;; `load-path' before giving up -- but only when the caller named
-             ;; no FILENAME, since the candidates are built from the FEATURE
-             ;; and would silently answer a different question than the one an
-             ;; explicit path asked.  Anything that resolved before still
-             ;; resolves the same way: this runs only where the old code was
-             ;; already on its way to `file-missing'.
-             (let* ((dirs (alloc-bytes (vw-slot) 8))
-                    (found (alloc-bytes (vw-slot) 8)))
-               (seq
-                (bf_load_path_get env dirs)
-                (if (= (bf_require_arg_present_p args 1) 1)
-                    (if (= noerror 1)
-                        (seq (wf_write_nil out) 0)
-                      (bf_require_file_missing file))
-                  (if (= (bf_require_search feature dirs found) 1)
-                      (bf_require_after_load
-                       (bf_require_load_file found env out) feature noerror env out)
-                    (if (= noerror 1)
-                        (seq (wf_write_nil out) 0)
-                      (bf_require_file_missing feature)))))))))))
+           (let* ((found (bf_require_resolve_w file explicit env)))
+             (if (/= found (vw-nil))
+                 (bf_require_after_load (bf_require_load_file found env out) feature noerror env out)
+               (if (= noerror 1) (seq (wf_write_nil out) 0)
+                 (bf_require_file_missing file))))))))
     ;; Doc 215: the producer returns its canonical WORD directly.
     (defun bf_require_w (args env _pad)
   (let* ((feature (wf_arg_word args 0))
          (noerror (bf_require_noerror_p args))
-         (explicit (bf_require_arg_present_p args 1))
-         (candidate (if (= explicit 1) (wf_arg_word args 1) (vw-nil)))
-         (file (if (= (nl_word_tag64 candidate) 0) feature candidate)))
+         (candidate (if (= (bf_require_arg_present_p args 1) 1)
+                        (wf_arg_word args 1) (vw-nil)))
+         (explicit (if (= (nl_word_tag64 candidate) 0) 0 1))
+         (file (if (= explicit 1) candidate feature)))
     (if (= (bf_feature_member_p (wf_word_view feature)
                               (wf_word_view (bf_features_get_w env 0))) 1)
         feature
-      (if (= (bf_require_file_readable_p (wf_word_view file)) 1)
-          (bf_require_after_load_w (bf_require_load_file_w file env 0)
-                                  feature noerror env 0)
-        (if (= explicit 1)
-            (if (= noerror 1) (vw-nil)
-              (seq (bf_require_file_missing (wf_word_view file)) (vw-exit)))
-          (let* ((dirs (alloc-bytes (vw-slot) 8)))
-            (seq
-             (bf_load_path_get env dirs)
-             (let* ((found (bf_require_search_w (wf_word_view feature) dirs 0)))
-               (if (/= found (vw-nil))
-                   (bf_require_after_load_w (bf_require_load_file_w found env 0)
-                                           feature noerror env 0)
-                 (if (= noerror 1) (vw-nil)
-                   (seq (bf_require_file_missing (wf_word_view feature)) (vw-exit))))))))))))
+      (let* ((found (bf_require_resolve_w (wf_word_view file) explicit env)))
+        (if (/= found (vw-nil))
+            (bf_require_after_load_w (bf_require_load_file_w found env 0)
+                                    feature noerror env 0)
+          (if (= noerror 1) (vw-nil)
+            (seq (bf_require_file_missing (wf_word_view file)) (vw-exit))))))))
     (defun bf_set_dynamic_value (env sym val)
       (if (or (= (sexp-tag sym) 0) (= (sexp-tag sym) 1))
           (bf_setting_constant sym)
@@ -48300,7 +48291,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; GNU reads sym->u.s.redirect (lisp.h:771); a symbol object keeps it in
       ;; bits 8-9 of its flags word, in the 0 1 2 3 order of this answer.
       (if (= (nl_so_p obj) 1)
-          (logand (sar (ptr-read-u64 (vw-addr vectorlike obj) 0) 8) 3)
+          (logand (sar (ptr-read-u64 (vw-addr symbol obj) 0) 8) 3)
         (if (< (nl_ent_n obj) 9) 4
           (let ((a (nelisp_env_alias_slot_candidate obj 0)))
             (if (= a 0) 1
@@ -48331,11 +48322,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (bf_dynamic_lookup_s env sym outw)
         ,(if (member (getenv "NELISP_SYMCELL_DISABLE") '("read" "all"))
              '(nl_sym_find_value_general_s env sym outw)
-           '(if (if (vw-is vectorlike sym)
-                    (let* ((plain (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 831)))
+           '(if (if (vw-is symbol sym)
+                    (let* ((plain (logand (ptr-read-u64 (vw-addr symbol sym) 0) 831)))
                       (if (= plain 4) 1 (= plain 16)))
                   0)
-                (let* ((w (ptr-read-u64 sym (vw-off vectorlike 16))))
+                (let* ((w (ptr-read-u64 sym (vw-off symbol 16))))
                   (if (if (vw-is view w)
                           (if (> w 4095)
                               (if (= (ptr-read-u8 w 0) 16)
@@ -48398,11 +48389,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; (see `nl_sym_set_trapped').  PLAINVAL and TRAPPED_WRITE only.  Answers 0
       ;; after the store, 1 for the notifying path.  VAL is never ENV+64 here: that
       ;; is the unbound marker of `makunbound'.
-      (if (if (vw-is vectorlike sym) (if (= val (+ env 64)) 0 (= (nl_val_tag val) 0)) 0)
-          (let* ((bits (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 298815)))
+      (if (if (vw-is symbol sym) (if (= val (+ env 64)) 0 (= (nl_val_tag val) 0)) 0)
+          (let* ((bits (logand (ptr-read-u64 (vw-addr symbol sym) 0) 298815)))
             (if (if (or (= bits 264196) (= bits 264208))
                     (= (nl_sym_direct_env_p env) 1) 0)
-                (seq (ptr-write-u64 sym (vw-off vectorlike 16) (vw-nil)) 0)
+                (seq (ptr-write-u64 sym (vw-off symbol 16) (vw-nil)) 0)
               1))
         1))
     (defun nl_sym_set_w (env sym val)
@@ -48411,19 +48402,19 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; is on; every other symbol keeps the in-line store.
       (if (or (= (nl_sym_direct_env_p env) 0)
               (and (/= (logand (heap-read-u64 (+ env 112) 0) 1048576) 0)
-                   (if (vw-is vectorlike sym)
-                       (/= (logand (sar (ptr-read-u64 (vw-addr vectorlike sym) 0) 10) 3) 0)
+                   (if (vw-is symbol sym)
+                       (/= (logand (sar (ptr-read-u64 (vw-addr symbol sym) 0) 10) 3) 0)
                      1)))
           (nl_sym_set_nil_quiet_w env sym val)
         ,(if (member (getenv "NELISP_SYMCELL_DISABLE") '("write" "all"))
              '(nl_sym_set_general_w env sym val)
-           '(if (if (vw-is vectorlike sym)
-                    (let* ((plain (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 36671)))
+           '(if (if (vw-is symbol sym)
+                    (let* ((plain (logand (ptr-read-u64 (vw-addr symbol sym) 0) 36671)))
                       (if (= plain 4) 1 (= plain 16)))
                   0)
                 (seq (if (vw-is view val)
-                         (nl_val_clone_into val (+ sym (vw-off vectorlike 16)))
-                       (ptr-write-u64 sym (vw-off vectorlike 16) val))
+                         (nl_val_clone_into val (+ sym (vw-off symbol 16)))
+                       (ptr-write-u64 sym (vw-off symbol 16) val))
                      ;; Publish before advancing the persistent-store epoch.
                      (if (vw-is heap val) (wf_dirty_escape) 0)
                      0)
@@ -48435,7 +48426,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          (while (= result -1)
            (if (= obj 0) (setq result 1)
              (if (if (= (nl_so_p obj) 1)
-                     (= (logand (sar (ptr-read-u64 (vw-addr vectorlike obj) 0) 10) 3) 1)
+                     (= (logand (sar (ptr-read-u64 (vw-addr symbol obj) 0) 10) 3) 1)
                    (= (nl_val_tag (nl_ent_w obj 3)) 1))
                  (setq result 1)
                (let ((r (nl_sym_redirect obj)))
@@ -48473,7 +48464,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; name as `nl_word_data'/`nl_word_length' do (a String WORD at +8, or a
     ;; legacy view), without their dispatch.
     (defun nl_sym_object_keyword_p (sym)
-      (let* ((nm (heap-read-u64 (vw-addr vectorlike sym) 8)))
+      (let* ((nm (heap-read-u64 (vw-addr symbol sym) 8)))
         (if (vw-is string nm)
             (if (< (nl_string_nbytes (vw-addr string nm)) 1) 0
               (if (= (heap-read-u8 (heap-read-u64 (vw-addr string nm) 24) 0) 58) 1 0))
@@ -48482,8 +48473,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (if (= (heap-read-u8 (heap-read-u64 nm 16) 0) 58) 1 0))
             1))))
     (defun nl_sym_set_plain_w (env sym val)
-      (if (vw-is vectorlike sym)
-          (let* ((h (heap-read-u64 (vw-addr vectorlike sym) 0)) (kind (logand h 63)))
+      (if (vw-is symbol sym)
+          (let* ((h (heap-read-u64 (vw-addr symbol sym) 0)) (kind (logand h 63)))
             (if (and (or (= kind 4) (= kind 16))
                      (= (logand (sar h 8) 15) 0)
                      (= (nl_sym_direct_env_p env) 1)
@@ -49260,19 +49251,19 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; shape but always appends ".el".
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun bf_load_candidate_plain_w (name dir _pad)
-      (seq
-      (let* ((dptr (nl_bi_strptr dir))
-             (dlen (nl_bi_strlen dir))
-             (nptr (nl_bi_strptr name))
-             (nlen (nl_bi_strlen name))
-             (total (+ (+ dlen 1) nlen))
-             (buf (alloc-bytes total 1)))
-        (seq
-         (bf_rq_copy dptr buf 0 0 dlen)
-         (ptr-write-u8 buf dlen 47)
-         (bf_rq_copy nptr buf (+ dlen 1) 0 nlen)
-         (nl_alloc_str_w buf total 0)))
-        ))
+      (if (= (sexp-tag dir) 0)
+          (nl_alloc_str_w (nl_bi_strptr name) (nl_bi_strlen name) 0)
+        (let* ((dptr (nl_bi_strptr dir))
+               (dlen (nl_bi_strlen dir))
+               (nptr (nl_bi_strptr name))
+               (nlen (nl_bi_strlen name))
+               (total (+ (+ dlen 1) nlen))
+               (buf (alloc-bytes total 1)))
+          (seq
+           (bf_rq_copy dptr buf 0 0 dlen)
+           (ptr-write-u8 buf dlen 47)
+           (bf_rq_copy nptr buf (+ dlen 1) 0 nlen)
+           (nl_alloc_str_w buf total 0)))))
     (defun bf_load_candidate_plain (name dir out)
       (nl_abi_word_to_rc (bf_load_candidate_plain_w name dir 0) out))
     ;; Walk `load-path', trying DIR/NAME.el then DIR/NAME, and leave the first
@@ -50292,7 +50283,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (vw-is fixnum p) (logand (vw-fixnum-sar p) 1073741823)
       (if (vw-is nil p) 0
       (if (vw-is t p) 1
-      (if (if (vw-is vectorlike p) (= (logand (ptr-read-u64 (vw-addr vectorlike p) 0) 63) 4) 0)
+      (if (if (vw-is symbol p) (= (logand (ptr-read-u64 (vw-addr symbol p) 0) 63) 4) 0)
           (logand (nl_ht_symbol_hash p) 1073741823)
       (let* ((tg (nl_word_tag64 p)))
         (logand
@@ -53047,7 +53038,7 @@ set, which lacks the reader-only `nl_os_write_stderr')."
            ;; route runs (keyed by the static id, no name dispatch).  2, nothing
            ;; done: an evaluator entry or `throw'.
            `(defun nl_subr_list_entry_w (_pad legacy args env name argc)
-              (let* ((sid (if (if (vw-is vectorlike name) 1 (vw-is view name))
+              (let* ((sid (if (if (vw-is symbol name) 1 (vw-is view name))
                               (nl_sym_sid name) 0)))
                 (if (if (<= sid 18) 1 (= sid ,(nelisp-standalone--sid "throw"))) 2
                   (let* ((tail (vw-nil)) (i argc)
@@ -53803,9 +53794,9 @@ never has one."
             (if (/= name 0)
                 ;; The cell's Subr object (the legacy list's wrapper), when the
                 ;; definition still is the list that object wraps.
-                (let* ((cell (if (if (vw-is vectorlike name) (>= name 4096) 0)
-                                 (if (= (logand (ptr-read-u64 (vw-addr vectorlike name) 0) 63) 4)
-                                     (ptr-read-u64 (vw-addr vectorlike name) 24) 0)
+                (let* ((cell (if (if (vw-is symbol name) (>= name 4096) 0)
+                                 (if (= (logand (ptr-read-u64 (vw-addr symbol name) 0) 63) 4)
+                                     (ptr-read-u64 (vw-addr symbol name) 24) 0)
                                0)))
                   (if (if (vw-is vectorlike cell)
                           (if (< cell 4096) 0
@@ -54031,9 +54022,9 @@ never has one."
       ;; that `m5_fx_call_subr_any' runs on argument words: an argument-array
       ;; word (+16) or an interpreter primitive descriptor (header bits 33+).
       (defun m5_fx_apply_word_subr (fw)
-        (if (if (vw-is vectorlike fw) (>= fw 4096) 0)
-            (if (= (logand (ptr-read-u64 (vw-addr vectorlike fw) 0) 63) 4)
-                (let* ((cell (ptr-read-u64 (vw-addr vectorlike fw) 24)))
+        (if (if (vw-is symbol fw) (>= fw 4096) 0)
+            (if (= (logand (ptr-read-u64 (vw-addr symbol fw) 0) 63) 4)
+                (let* ((cell (ptr-read-u64 (vw-addr symbol fw) 24)))
                   (if (if (vw-is vectorlike cell) (>= cell 4096) 0)
                       (let* ((hdr (ptr-read-u64 (vw-addr vectorlike cell) 0)))
                         (if (= (logand hdr 63) 20)
@@ -54104,9 +54095,9 @@ never has one."
       ;; 8-15), no argument-array word (+16), no interpreter descriptor (bits 33+):
       ;; only the list route can run it, so `m5_fx_apply_run' declines at once.
       (defun m5_fx_apply_no_word_subr (fw)
-        (if (if (vw-is vectorlike fw) (>= fw 4096) 0)
-            (if (= (logand (ptr-read-u64 (vw-addr vectorlike fw) 0) 63) 4)
-                (let* ((cell (ptr-read-u64 (vw-addr vectorlike fw) 24)))
+        (if (if (vw-is symbol fw) (>= fw 4096) 0)
+            (if (= (logand (ptr-read-u64 (vw-addr symbol fw) 0) 63) 4)
+                (let* ((cell (ptr-read-u64 (vw-addr symbol fw) 24)))
                   (if (if (vw-is vectorlike cell) (>= cell 4096) 0)
                       (let* ((hdr (ptr-read-u64 (vw-addr vectorlike cell) 0)))
                         (if (= (logand hdr 63) 20)
@@ -54207,7 +54198,7 @@ RESOLVED uses the operand base and arity validation from its caller."
               (if (= (m5_fx_word_cons_p fn 0) 0) 0
                 (let* ((head (nl_cons_car_word fn)) (tail (nl_cons_cdr_word fn)))
                   (if (vw-is immediate head) 0
-                    (if (= (let* ((sid (if (vw-is vectorlike head) (nl_sym_sid head) 0)))
+                    (if (= (let* ((sid (if (vw-is symbol head) (nl_sym_sid head) 0)))
                              (if (= sid 0) (sexp-name-eq head "builtin")
                                (if (= sid ,(nelisp-standalone--sid "builtin")) 1 0)))
                            0)
@@ -55952,8 +55943,10 @@ those async names unsupported."
              (let* ((cmdline (nl_win_cmdline_valloc
                               (nl_win_utf8_wcs_dup
                                (nl_win_build_cmdline program_sx arglst))))
-                    (cwd (if (= (nl_bi_process_string_sx_p cwd_sx) 1)
-                             (nl_win_utf8_wcs_dup (nl_bi_make_cpath cwd_sx)) 0))
+                    ;; 0 without a redirection vector: a direct call.
+                    (cwd (if (= cwd_sx 0) 0
+                           (if (= (nl_bi_process_string_sx_p cwd_sx) 1)
+                               (nl_win_utf8_wcs_dup (nl_bi_make_cpath cwd_sx)) 0)))
                     (si (nl_win_valloc 104))
                     (pi (nl_win_valloc 24))
                     (created 0))
@@ -57469,11 +57462,11 @@ from the patched combiner-cons (see `nelisp-standalone--patch-combiner-cons').")
         (seq
          (sexp-write-symbol-lit view "risky-local-variable")
          (let* ((key (nl_symobj_of view)))
-           (if (and (vw-is vectorlike key)
-                    (= (logand (ptr-read-u64 (vw-addr vectorlike key) 0) 63) 4))
-               (let* ((meta (ptr-read-u64 (vw-addr vectorlike key) 40)))
+           (if (and (vw-is symbol key)
+                    (= (logand (ptr-read-u64 (vw-addr symbol key) 0) 63) 4))
+               (let* ((meta (ptr-read-u64 (vw-addr symbol key) 40)))
                  (if (= (logand (shr meta ,(nelisp-intern-layout :slot-bits)) 4095) 0)
-                     (ptr-write-u64 (vw-addr vectorlike key) 40
+                     (ptr-write-u64 (vw-addr symbol key) 40
                                     (logior meta ,(ash (nelisp-standalone--sid "risky-local-variable") 20)))
                    0))
              0)
@@ -62075,6 +62068,21 @@ never on the build host.  Keep the original Lisp factory as the reference."
                        nelisp-standalone--repo-root))
     (buffer-string)))
 
+(defun nelisp-standalone--require-runtime-src ()
+  "Get the shared Lisp require implementation for the standalone loader."
+  (with-temp-buffer
+    (insert-file-contents
+     (expand-file-name "lisp/nelisp-stdlib-misc.el" nelisp-standalone--repo-root))
+    (goto-char (point-min))
+    (unless (re-search-forward "^(defun require " nil t)
+      (error "Missing shared require implementation"))
+    (goto-char (match-beginning 0))
+    (let ((definition (read (current-buffer))))
+      (concat "\n(defvar nelisp-boot-library--require-path-only nil)\n"
+              (prin1-to-string
+               (list 'fset '(quote require) (cons 'lambda (cddr definition))))
+              "\n"))))
+
 (defun nelisp-standalone--after-load-runtime-src ()
   "Return standalone bridges that preserve GNU after-load callback context."
   (let ((core-bytecode (nelisp-standalone--core-bytecode-src)))
@@ -62151,24 +62159,10 @@ never on the build host.  Keep the original Lisp factory as the reference."
    ;; loading it as ordinary interpreted source, which is real Emacs
    ;; Lisp and works, but is not immune to a later `fset' of a public
    ;; builtin such as `1+' the way GNU's own byte-compiled `1+'/`1-'
-   ;; opcodes are.  `require' in lisp/nelisp-stdlib-misc.el already
-   ;; expresses the fix -- go through `load' -- so mirror it here,
-   ;; verbatim but for the target, so it recurses into the `load' just
-   ;; installed above (and so the baked-bytecode path) for every core
-   ;; module `require'd after this point, not only the ones already
-   ;; `provide'd when this wrapper runs.\n"
-   "(fset 'require (lambda (feature &optional filename noerror)\n"
-   "  (if (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg)) (nelisp--lh-req feature))\n"
-   "  (if (featurep feature)\n"
-   "      feature\n"
-   "    (progn\n"
-   "      (load (or filename (symbol-name feature)) noerror)\n"
-   "      (if (featurep feature)\n"
-   "          feature\n"
-   "        (if noerror\n"
-   "            nil\n"
-   "          (signal 'error (list (format \"Required feature `%s' was not provided\"\n"
-   "                                       feature)))))))))\n"
+   ;; opcodes are. Use the same Lisp definition as the ordinary runtime so
+   ;; both resolve dependencies through the byte-code-aware load above.
+   ";; Resolve require through load-path and the byte-code-aware loader.\n"
+   (nelisp-standalone--require-runtime-src)
    ;; A core module can already be loaded -- as plain interpreted source,
    ;; via its own `require' chain -- by the time this wrapper's `load'
    ;; redefinition above takes effect: a CLI --load (or a --load'ed file's
@@ -70578,18 +70572,26 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                    'buf "\": not a dump file\n")
                 (nl_cold_diag buf ,(length "\": not a dump file\n"))))
          (nl_os_exit_process 1))))
-    (defun nl_cold_diag_bad_header ()
+    (defun nl_cold_diag_bad_header (magic)
       (let* ((buf ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                         '(+ (data-addr nl_win_cold_io) 32)
                       '(alloc-bytes 128 1))))
-        (seq
+        (if (and (= (logand magic 4294967295) 1179407692)
+                 (/= magic ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32))))
+            (seq
+             ,@(nelisp-standalone--byte-write-forms
+                'buf "nelisp: cold-load rejected (value layout mismatch)\n")
+             (nl_cold_diag buf ,(length (encode-coding-string
+                                       "nelisp: cold-load rejected (value layout mismatch)\n"
+                                       'utf-8 t))))
+          (seq
          ,@(nelisp-standalone--byte-write-forms
             'buf "nelisp: cold-load rejected (invalid header)\n")
          (nl_cold_diag
           buf
           ,(length (encode-coding-string
                     "nelisp: cold-load rejected (invalid header)\n"
-                    'utf-8 t))))))
+                    'utf-8 t)))))))
     (defun nl_cold_diag_bad_reloc ()
       (let* ((buf ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                         '(+ (data-addr nl_win_cold_io) 32)
@@ -70614,7 +70616,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
     ;; unconditional `(nl_fa_read_all fd ib isz 0)' write past the end of
     ;; that mapping.
     (defun nl_cold_header_invalid_p (magic slen isz tlen)
-      (if (/= magic 1179407692) 1
+      (if (/= magic ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32))) 1
         (if (or (< slen 0) (> slen 8589934592)) 1
           (if (or (< isz 0) (> isz ,(nelisp-intern-layout :occupancy))) 1
             (if (/= (logand isz 7) 0) 1
@@ -70638,30 +70640,25 @@ Keep this source-only boundary usable by Windows preflight and host controls."
            (seq (setq ok (and (let* ((entry (heap-read-u64 (+ tbl (* i 8)) 0))
                          (ptag (logand entry 7))
                          (f (- entry ptag)))
-                    (if (or (and (/= ptag 0) (/= ptag 2) (/= ptag 4) (/= ptag 6))
-                            (< f 0) (> (+ f 8) slen)) 0 1))
+                    (if (or (< f 0) (> (+ f 8) slen)) 0 1))
                               (let* ((entry (heap-read-u64 (+ tbl (* (+ i 1) 8)) 0))
                          (ptag (logand entry 7))
                          (f (- entry ptag)))
-                    (if (or (and (/= ptag 0) (/= ptag 2) (/= ptag 4) (/= ptag 6))
-                            (< f 0) (> (+ f 8) slen)) 0 1))
+                    (if (or (< f 0) (> (+ f 8) slen)) 0 1))
                               (let* ((entry (heap-read-u64 (+ tbl (* (+ i 2) 8)) 0))
                          (ptag (logand entry 7))
                          (f (- entry ptag)))
-                    (if (or (and (/= ptag 0) (/= ptag 2) (/= ptag 4) (/= ptag 6))
-                            (< f 0) (> (+ f 8) slen)) 0 1))
+                    (if (or (< f 0) (> (+ f 8) slen)) 0 1))
                               (let* ((entry (heap-read-u64 (+ tbl (* (+ i 3) 8)) 0))
                          (ptag (logand entry 7))
                          (f (- entry ptag)))
-                    (if (or (and (/= ptag 0) (/= ptag 2) (/= ptag 4) (/= ptag 6))
-                            (< f 0) (> (+ f 8) slen)) 0 1))))
+                    (if (or (< f 0) (> (+ f 8) slen)) 0 1))))
                 (setq i (+ i 4))))
          (while (and (= ok 1) (< i tlen))
            (seq (setq ok (let* ((entry (heap-read-u64 (+ tbl (* i 8)) 0))
                          (ptag (logand entry 7))
                          (f (- entry ptag)))
-                    (if (or (and (/= ptag 0) (/= ptag 2) (/= ptag 4) (/= ptag 6))
-                            (< f 0) (> (+ f 8) slen)) 0 1)))
+                    (if (or (< f 0) (> (+ f 8) slen)) 0 1)))
                 (setq i (+ i 1))))
          ok)))
     ;; Apply the relocation table to the freshly-loaded chunk-0 region (at DS):
@@ -70714,7 +70711,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
     ;; a short stream).
     (defun nl_cold_reloc_read (fd tbl tlen)
       (if (< (nl_fa_read_all fd tbl 16 0) 16) 0
-        (if (/= (ptr-read-u64 tbl 0) 1380732980) 0
+        (if (/= (ptr-read-u64 tbl 0) 1380732981) 0
           (let ((rsz (ptr-read-u64 tbl 8)))
             (if (or (< rsz 0) (> rsz (* tlen 8))) 2
               (if (= (nl_fa_read_all fd (+ tbl 16) rsz 0) rsz) 1 2))))))
@@ -70754,8 +70751,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                               (setq val (+ val (* (logand b 127) sh)))
                               (setq sh (* sh 128)))))))
               (if (= ok 1)
-                  (let* ((ptag (shl (logand val 3) 1))
-                         (wd (+ w (shr val 2)))
+                  (let* ((ptag (logand val 7))
+                         (wd (+ w (shr val 3)))
                          (f (shl wd 3)))
                     (if (> (+ f 8) slen) (seq (setq ok 0) (setq i tlen))
                       (let* ((faddr (+ ds f))
@@ -71121,7 +71118,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                      (magic (ptr-read-u64 p 0)) (len (ptr-read-u64 p 8)))
                 (seq
                  (nl_cold_zero p 16)
-                 (if (and (= got 16) (= magic 1380732980) (>= len 0)
+                 (if (and (= got 16) (= magic 1380732981) (>= len 0)
                           (<= len (* tlen 8)) (> start 0)
                           (= (nl_cold_slots_follow_p (+ start (+ 16 len)) slots-off) 1))
                      1 2)))))
@@ -71177,8 +71174,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                               (setq val (+ val (* (logand b 127) sh)))
                               (setq sh (* sh 128)))))))
               (if (= ok 1)
-                  (let* ((ptag (shl (logand val 3) 1))
-                         (wd (+ w (shr val 2)))
+                  (let* ((ptag (logand val 7))
+                         (wd (+ w (shr val 3)))
                          (f (shl wd 3)))
                     (if (> (+ f 8) slen) (seq (setq ok 0) (setq i tlen))
                       (let* ((faddr (+ ds f))
@@ -71264,7 +71261,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                           ;; the fallback normal boot sees a clean table.
                           (nl_cold_zero ib0 128)
                           (if (= (nl_cold_header_invalid_p magic slen isz tlen) 1)
-                              (nl_cold_diag_bad_header)
+                              (nl_cold_diag_bad_header magic)
                             (nl_cold_diag_bad_intern))
                           -1)
                    (let* (;; required chunk-0 bytes: control block + coalesced
@@ -71482,7 +71479,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                (let* ((magic (heap-read-u64 hdr 0))
                       (slen (heap-read-u64 hdr 8))
                       (goff (heap-read-u64 hdr 32)))
-                 (if (or (/= magic 1179407692)
+                 (if (or (/= magic ,(+ 1179407692 (ash (nelisp-value-layout-image-number) 32)))
                          (< goff 0)
                          (> (+ goff 8) slen))
                      0
@@ -72704,6 +72701,8 @@ correctly."
     ,(nelisp-standalone--copy-lit-defun 'nl_cli_funcall_prefix
                                         "(funcall (intern ")
     ,(nelisp-standalone--copy-lit-defun 'nl_cli_funcall_suffix "))")
+    ,(nelisp-standalone--copy-lit-defun 'nl_cli_load_prefix "(nelisp--cli-load ")
+    ,(nelisp-standalone--copy-lit-defun 'nl_cli_load_suffix ")")
     ,(nelisp-standalone--copy-lit-defun 'nl_cli_rest_source
                                         "(nelisp--cli-rest)")
     ;; `command-line-args': measured against host Emacs 31.1, the C
@@ -72812,12 +72811,19 @@ correctly."
              (n (nl_os_read_file_cpath
                  file_ptr fbuf ,nelisp-standalone--reader-read-cap)))
         (if (< n 0)
-            (let* ((path-str (alloc-bytes (vw-slot) 8)))
+            (let* ((path-str (alloc-bytes (vw-slot) 8))
+                   (off1 (nl_cli_load_prefix fbuf 0)))
               (seq
                (nl_alloc_str file_ptr (nl_cstr_len file_ptr) path-str)
-               (bf_require_file_missing path-str)
-               (nl_eval_source_report_error 0 0 0 0 0)
-               (- (heap-read-u64 268435464 0) 1)))
+               (let* ((off2 (nl_cli_put_string_value fbuf off1 path-str 1))
+                      (off3 (nl_cli_load_suffix fbuf off2)))
+                 (nl_alloc_str fbuf off3 src))
+               (nl_eval_source_all src cursor result pool out ctx builtin_sym 4
+                                   file_ptr (nl_cstr_len file_ptr))
+               (if (= (heap-read-u64 268435464 0) 0)
+                   (nl_cli_action_loop sp0 argc (+ i 2) dd_value fbuf src cursor
+                                       result pool out ctx builtin_sym clal_sym)
+                 (- (heap-read-u64 268435464 0) 1))))
           (if (= (nl_cli_read_cap_hit_p n) 1)
               (let* ((path-str (alloc-bytes (vw-slot) 8)))
                 (seq
@@ -74593,14 +74599,14 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
       ;; stay on the authoritative Lisp path. No callback occurs here.
       (seq
        (setq sym (nl_word_canon sym))
-       (if (if (vw-is vectorlike sym) (>= sym 4096) 0)
-          (let* ((bits (logand (ptr-read-u64 sym (vw-off vectorlike 0)) 36671)))
+       (if (if (vw-is symbol sym) (>= sym 4096) 0)
+          (let* ((bits (logand (ptr-read-u64 sym (vw-off symbol 0)) 36671)))
             ;; 516/528: an untrapped LOCALIZED public symbol (e.g.
             ;; case-fold-search). GNU notifies trapped variables only.
             ;; Such a symbol is the public one; a private cell is plain.
             (if (or (= bits 516) (= bits 528)) 1
             (if (or (= bits 4) (= bits 16))
-                (let* ((plist (ptr-read-u64 sym (vw-off vectorlike 32))) (public 0) (n 0))
+                (let* ((plist (ptr-read-u64 sym (vw-off symbol 32))) (public 0) (n 0))
                   (seq
                    (while (and (= public 0) (< n 64) (vw-is cons plist))
                      (let* ((key (ptr-read-u64 plist (vw-off cons 0)))
@@ -74614,8 +74620,8 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                          (setq plist 0)))
                      (setq n (+ n 1)))
                    (if (/= public 0)
-                       (if (if (vw-is vectorlike public) (>= public 4096) 0)
-                           (let* ((logical (logand (ptr-read-u64 public (vw-off vectorlike 0)) 36671)))
+                       (if (if (vw-is symbol public) (>= public 4096) 0)
+                           (let* ((logical (logand (ptr-read-u64 public (vw-off symbol 0)) 36671)))
                              ;; LOCALIZED is the expected public redirect;
                              ;; aliases and every trapped flag still decline.
                              (if (or (= logical 4) (= logical 16)
@@ -75168,8 +75174,8 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                          (if (= tag 16) 1
                            (if (and (= tag 19) (= (nl_positioned_flag 0) 1)) 1 0)))))) out)
           (push '(defun nl_let_nowrite_p (env var)
-                   (if (vw-is vectorlike var)
-                       (if (= (logand (sar (ptr-read-u64 (vw-addr vectorlike var) 0) 10) 3) 1) 1 0)
+                   (if (vw-is symbol var)
+                       (if (= (logand (sar (ptr-read-u64 (vw-addr symbol var) 0) 10) 3) 1) 1 0)
                      (nelisp_mirror_is_constant env var))) out)
           (push '(defun nl_let_constant_p (env var value)
                    (if (< (nl_val_tag var) 2) 1
@@ -75306,9 +75312,12 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                    (if (= (nl_val_tag cur) 7)
                        (let* ((elt (nl_cons_car_word cur))
                               (isym (nl_let_symbolp elt))
-                              (var (nl_let_binding_symbol
-                                    (if (= isym 1) elt (nl_let_fcar_w elt)))))
-                         (if (= var 0) (seq (nl_env_pop_frame env) 1)
+                              (head (if (= isym 1) elt (nl_let_fcar_w elt)))
+                              ;; An element which is no list has signalled:
+                              ;; the exit word has no tag to read.
+                              (var (if (= head (vw-exit)) head
+                                     (nl_let_binding_symbol head))))
+                         (if (= var (vw-exit)) (seq (nl_env_pop_frame env) 1)
                            (let* ((w (if (= isym 1) (vw-nil) (nl_let_value_w elt env))))
                              (if (= w (vw-exit)) (seq (nl_env_pop_frame env) 1)
                                (if (= (nl_let_bind_one env var w) 0) (seq (nl_env_pop_frame env) 1)
@@ -76513,7 +76522,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
     (if (if (= buf 0) 0
           (if (> buf (+ base ,(nelisp-intern-layout :first-name))) (< buf (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0)) 0))
         (nl_intern_remove buf (heap-read-u64 s 24))
-      (let* ((obj (if (vw-is vectorlike s) s (nl_symview_object s))))
+      (let* ((obj (if (vw-is symbol s) s (nl_symview_object s))))
         (if (= obj 0) 0
           (let* ((n (nl_word_length obj))
                  (cb (nl_intern_canonical_buf (nl_word_data obj) n))
@@ -77261,7 +77270,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
   (let* ((name (+ bank (* (logand indexes 255) 32)))
          (symbol (if (= (ptr-read-u8 name 0) 4) (nl_symview_object name) 0)))
     (if (or (= symbol 0)
-            (/= (logand (ptr-read-u64 (vw-addr vectorlike symbol) 0) 36671) 4)
+            (/= (logand (ptr-read-u64 (vw-addr symbol symbol) 0) 36671) 4)
             (/= argc 2)
             (/= (logand (ptr-read-u64 env 112) 2097152) 0)
             (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
@@ -79327,14 +79336,14 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                     (if (and (vw-is vectorlike item) (= (nl_val_tag item) 8) (= (vector-len item) 3))
                         (let* ((name (nl_vector_slot_word item 0))
                                (saved (nl_vector_slot_word item 1)))
-                          (if (and (vw-is vectorlike name) (vw-isnt view saved)
+                          (if (and (vw-is symbol name) (vw-isnt view saved)
                                    (= (logand (heap-read-u64 env 112) 1048576) 0)
                                    (= (heap-read-u64 env 168) 0)
                                    (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0)
                                    (/= (heap-read-u64 (data-addr nl_root_pin_control) 48) 2))
-                              (let* ((flags (logand (ptr-read-u64 (vw-addr vectorlike name) 0) 3903)))
+                              (let* ((flags (logand (ptr-read-u64 (vw-addr symbol name) 0) 3903)))
                                 (if (or (= flags 516) (= flags 528))
-                                    (let* ((localized (ptr-read-u64 (vw-addr vectorlike name) 16)))
+                                    (let* ((localized (ptr-read-u64 (vw-addr symbol name) 16)))
                                       (if (and (vw-is vectorlike localized) (= (nl_val_tag localized) 8)
                                                (>= (vector-len localized) 2))
                                           (seq
@@ -80492,7 +80501,7 @@ remains the reference. No production hit/fallback counters are emitted."
               (let* ((original-sid
                       (if (= original fn) 0
                         (if (< original 4096) 0
-                          (if (or (vw-is view original) (vw-is vectorlike original))
+                          (if (or (vw-is view original) (vw-is symbol original))
                               (nl_sym_sid original) 0))))
                      (original-desc (if (= original-sid 0) 0
                                       (let ((name-sid original-sid)) ,sid-lookup))))
@@ -80507,7 +80516,7 @@ remains the reference. No production hit/fallback counters are emitted."
                             ;; no other word is read through.  A static id proves a
                             ;; symbol, so only an id-less name needs the tag test.
                             (if (if (< name 4096) 1
-                                  (if (vw-is view name) 0 (vw-isnt vectorlike name)))
+                                  (if (vw-is view name) 0 (vw-isnt symbol name)))
                                 0
                               (let* ((name-sid (if (= original name) original-sid (nl_sym_sid name)))
                                      (desc (if (= name-sid 0)
@@ -80528,7 +80537,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                       (if (or (= original name) (= original fn)
                                               (if (= name-sid 0) 0
                                                 (if (< original 4096) 0
-                                                  (if (if (vw-is vectorlike original) 1
+                                                  (if (if (vw-is symbol original) 1
                                                         (vw-is view original))
                                                       (= original-sid name-sid) 0))))
                                           ,decode-id
@@ -80607,7 +80616,7 @@ remains the reference. No production hit/fallback counters are emitted."
         (if (if (vw-is vectorlike fw) (>= fw 4096) (vw-is cons fw))
             (let* ((kind (if (vw-is vectorlike fw)
                              (logand (ptr-read-u8 (vw-addr vectorlike fw) 0) 63) 0))
-                   (fn (if (= kind 4) (ptr-read-u64 (vw-addr vectorlike fw) 24) fw))
+                   (fn (if (= kind 4) (ptr-read-u64 (vw-addr symbol fw) 24) fw))
                    (hdr (if (if (vw-is vectorlike fn) (>= fn 4096) 0)
                             (ptr-read-u64 (vw-addr vectorlike fn) 0) 0))
                    (out (+ mem (* fi 8))) (base (+ out 8))
@@ -81408,7 +81417,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; route owns every error, redefinition, advice and backtrace.
         (if (vw-isnt vectorlike fw) 2
           (let* ((kind (logand (ptr-read-u64 (vw-addr vectorlike fw) 0) 63))
-                 (cell (if (= kind 4) (ptr-read-u64 fw (vw-off vectorlike 24))
+                 (cell (if (= kind 4) (ptr-read-u64 fw (vw-off symbol 24))
                          (if (= kind 20) fw 0))))
             (if (vw-isnt vectorlike cell) 2
               (if (< cell 4096) 2
@@ -81798,7 +81807,7 @@ two flag bits 20 and 21."
       ;; same list with 13108 in its view's data word (`nl_n3_special_object'): it is
       ;; not a builtin to call on evaluated arguments.
       (defun nl_eic_builtin_name (fn)
-        (if (vw-is vectorlike fn) 0
+        (if (vw-is symbol fn) 0
           ;; The usual cell is a direct cons whose car is the symbol `builtin' (a legacy
           ;; view or the object): read in line, -1 for any other shape (a legacy cons
           ;; view, a special-form subr), which the general test below decides.
@@ -81955,8 +81964,8 @@ two flag bits 20 and 21."
           (seq
            (while (if (= ok 1) (vw-is cons cur) 0)
              (let* ((name (ptr-read-u64 (vw-addr cons cur) 0)))
-               (if (vw-is vectorlike name)
-                   (if (let* ((k (logand (ptr-read-u64 (vw-addr vectorlike name) 0) 63))) (if (= k 4) 1 (= k 16)))
+               (if (vw-is symbol name)
+                   (if (let* ((k (logand (ptr-read-u64 (vw-addr symbol name) 0) 63))) (if (= k 4) 1 (= k 16)))
                        (let* ((sid (nl_sym_sid name)))
                          (if (if (= sid ,sid-opt) 1 (= sid ,sid-rest))
                              (setq ok 0)
@@ -82444,7 +82453,7 @@ two flag bits 20 and 21."
           (if (if (= (logand (ptr-read-u64 (+ env 112) 0) ,(nelisp-standalone--special-gate-mask "setq")) 0)
                   (if (vw-is cons rest)
                       (if (= (ptr-read-u64 rest (vw-off cons 8)) (vw-nil))
-                          (vw-is vectorlike (ptr-read-u64 (vw-addr cons tail_ptr) 0))
+                          (vw-is symbol (ptr-read-u64 (vw-addr cons tail_ptr) 0))
                         0)
                     0)
                 0)
@@ -82466,8 +82475,8 @@ two flag bits 20 and 21."
              (if (or (= (logand (ptr-read-u64 (+ env 112) 0) 1048576) 0)
                      ;; A lexical hit for an ordinary, untrapped symbol
                      ;; cannot notify a watcher on some other variable.
-                     (and (vw-is vectorlike sym)
-                          (= (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 20224) 0)))
+                     (and (vw-is symbol sym)
+                          (= (logand (ptr-read-u64 (vw-addr symbol sym) 0) 20224) 0)))
                  (let* ((rec (ptr-read-u64 env 40))
                         (depth (vw-fixnum-sar (ptr-read-u64 rec 24)))
                         (backing (ptr-read-u64 rec 16)))
@@ -82639,13 +82648,13 @@ two flag bits 20 and 21."
            (while (if (>= n 0) (vw-is cons cur) 0)
              (let* ((elt (ptr-read-u64 (vw-addr cons cur) 0)))
                (seq
-                (if (vw-is vectorlike elt)
-                    (let* ((k (logand (ptr-read-u64 (vw-addr vectorlike elt) 0) 63)))
+                (if (vw-is symbol elt)
+                    (let* ((k (logand (ptr-read-u64 (vw-addr symbol elt) 0) 63)))
                       (if (if (= k 4) 1 (= k 16)) (setq n (+ n 1)) (setq n -1)))
                   (if (vw-is cons elt)
                       (let* ((sym (ptr-read-u64 (vw-addr cons elt) 0)) (d (ptr-read-u64 elt (vw-off cons 8))))
-                        (if (vw-is vectorlike sym)
-                            (let* ((k (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 63)))
+                        (if (vw-is symbol sym)
+                            (let* ((k (logand (ptr-read-u64 (vw-addr symbol sym) 0) 63)))
                               (if (if (= k 4) 1 (= k 16))
                                   (if (vw-is cons d)
                                       (if (= (ptr-read-u64 d (vw-off cons 8)) (vw-nil)) (setq n (+ n 1)) (setq n -1))
@@ -82767,8 +82776,8 @@ two flag bits 20 and 21."
       ;; Whether the symbol object VAR is an ordinary variable: redirect (bits 8-9),
       ;; trapped_write (10-11) and declared_special (14) clear, and no keyword.
       (defun nl_eic_let_plain_p (var)
-        (if (vw-is vectorlike var)
-            (let* ((kind (logand (ptr-read-u64 (vw-addr vectorlike var) 0) 20287)))
+        (if (vw-is symbol var)
+            (let* ((kind (logand (ptr-read-u64 (vw-addr symbol var) 0) 20287)))
               (if (or (= kind 4) (= kind 16))
                   (if (= (nl_sym_object_keyword_p var) 1) 0 1)
                 0))
@@ -82830,8 +82839,8 @@ two flag bits 20 and 21."
       ;; local declaration in the scope.
       (defun nl_eic_let_hybrid_ok (env var)
         (if (= (logand (ptr-read-u64 (+ env 112) 0) 3145728) 0)
-            (if (vw-is vectorlike var)
-                (if (let* ((k (logand (ptr-read-u64 (vw-addr vectorlike var) 0) 63))) (if (= k 4) 1 (= k 16)))
+            (if (vw-is symbol var)
+                (if (let* ((k (logand (ptr-read-u64 (vw-addr symbol var) 0) 63))) (if (= k 4) 1 (= k 16)))
                     (if (= (nl_eic_let_plain_p var) 1) (nl_eic_let_scope_clean env 0) 0)
                   0)
               0)

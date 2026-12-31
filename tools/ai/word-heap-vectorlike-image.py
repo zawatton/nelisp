@@ -63,7 +63,7 @@ def trailer(path):
         header = stream.read(64)
         need(len(header) == 64, "Truncated flat image header")
         magic, span, intern, count, *_ = struct.unpack("<8Q", header)
-        need(magic == 1179407692, "Wrong flat image magic")
+        need(magic in (1179407692, (1 << 32) | 1179407692), "Wrong flat image magic")
         need(span > 0 and intern <= 67108864 and count > 0, "Invalid image sizes")
         need(64 + count * 8 + span + intern + 48 == Path(path).stat().st_size,
              "Image regions/trailer do not cover the exact file")
