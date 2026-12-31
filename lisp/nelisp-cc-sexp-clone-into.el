@@ -188,7 +188,7 @@
                (ptr-write-u64 dst_ptr 16 0)
                (ptr-write-u64 dst_ptr 24 0)
                dst_ptr))
-         ((= class (vw-tag vectorlike))
+         ((vw-class-is vectorlike class src)
           (let* ((base (vw-addr vectorlike src))
                  (kind (logand (heap-read-u8 base 0) 63)))
             (if (or (= kind 4) (= kind 16)) (nl_sym_view_into src dst_ptr)

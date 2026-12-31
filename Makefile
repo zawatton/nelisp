@@ -4336,7 +4336,7 @@ standalone-reader-process-adapter-smoke: standalone-reader
 	netproc_out="$$($(STANDALONE_BIN) --load target/standalone-reader-process-adapter-smoke-netproc.el)"; \
 	repeat_out="$$($(STANDALONE_BIN) --load target/standalone-reader-process-adapter-smoke-repeat.el)"; \
 	if [ "$$filter_out" = '("first-" "second")' ] && \
-	   [ "$$sentinel_out" = "$$(printf '(\042finished\n\042 \042exited abnormally with code 7\n\042 \042terminated\n\042)')" ] && \
+	   [ "$$sentinel_out" = "$$(printf '(\042finished\n\042 \042exited abnormally with code 7\n\042 \042killed\n\042)')" ] && \
 	   [ "$$narrow_out" = "(nil (run open listen connect stop))" ] && \
 	   [ "$$netproc_out" = "wrong-type-argument" ] && \
 	   [ "$$repeat_out" = "t" ]; then \

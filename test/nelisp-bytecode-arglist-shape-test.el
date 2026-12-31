@@ -126,7 +126,8 @@
 
 (ert-deftest swa-amp-kind-classifies-markers ()
   (eval (swa--host (swa--definition 'wf_bytecode_amp_kind)) t)
-  (cl-letf (((symbol-function 'wf_bytecode_amp_name_p) #'swa--model-name-p)
+  (cl-letf (((symbol-function 'wf_bytecode_w_tag) (lambda (_w) 4)) ; interned
+            ((symbol-function 'wf_bytecode_amp_name_p) #'swa--model-name-p)
             ((symbol-function 'symbol-name-eq)
              (lambda (sym str) (if (equal (symbol-name sym) str) 1 0))))
     (should (= (wf_bytecode_amp_kind '&optional) 1))

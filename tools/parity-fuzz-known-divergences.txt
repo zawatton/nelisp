@@ -265,7 +265,6 @@ describe-buffer-bindings
 describe-buffer-case-table
 describe-key
 describe-prefix-bindings
-describe-vector
 destroy-fringe-bitmap
 detect-coding-region
 detect-coding-string
@@ -306,7 +305,6 @@ display-startup-screen
 display-time-mode
 do-auto-save
 documentation
-documentation-property
 downcase-region
 downcase-word
 dump-emacs-portable
@@ -535,7 +533,6 @@ fringe-bitmap-p
 fringe-bitmaps-at-pos
 full-calc
 funcall-interactively
-funcall-with-delayed-message
 function-documentation
 function-equal
 gap-position
@@ -614,7 +611,6 @@ image-size
 image-transforms-p
 imagep
 indent-tabs-mode
-indent-to
 inhibit-local-variables-p
 inhibit-message
 init-image-library
@@ -817,7 +813,6 @@ old-selected-window
 one-window-p
 open-dribble-file
 open-font
-open-network-stream
 open-termscript
 org-agenda
 org-agenda-list
@@ -867,23 +862,19 @@ previous-window
 primitive-undo
 print--preprocess
 process-attributes
-process-coding-system
 process-command
 process-datagram-address
 process-file
 process-id
 process-inherit-coding-system-flag
 process-lines-ignore-status
-process-list
 process-mark
 process-name
-process-plist
 process-running-child-p
 process-send-eof
 process-send-region
 process-thread
 process-tty-name
-process-type
 profiler-cpu-log
 profiler-cpu-running-p
 profiler-cpu-start

@@ -375,6 +375,14 @@ specialized defun (which has none).")
        ;; Immediate-ness of the list WORD: nil (3) is immediate, a cons never.
        ((and (eq head 'logand) (eq (car types) 'cur) (equal (cdr args) '(1)))
         (cons 'val `(if ,(nelisp-argframe--lw-more (car args)) 0 1)))
+       ;; Where immediates are not one bit, the same test is spelled as the
+       ;; exact fixnum, nil and t comparisons: the low two bits are 2 for a
+       ;; cons and 3 for nil, and the list WORD is never t (7).
+       ((and (eq head 'logand) (eq (car types) 'cur) (equal (cdr args) '(3)))
+        (cons 'val `(if ,(nelisp-argframe--lw-more (car args)) 2 3)))
+       ((and (memq head '(= /=)) (= (length args) 2)
+             (eq (car types) 'cur) (equal (cadr args) 7) (eq (cadr types) 'val))
+        (cons 'val (if (eq head '=) 0 1)))
        ((and (eq (car types) 'cur) (null (cdr args)) (memq head '(nl_cons_cdr_word nl_cons_cdr_ptr)))
         ;; Unclamped: every reader below tests the index against ARGC, so an
         ;; index past the end reads as the end of the list.

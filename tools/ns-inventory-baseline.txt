@@ -1229,7 +1229,8 @@ ns-prefix-violation 2499
 # r195 with the WebAssembly lane: 3828 -> 3865 (its emitter uses private helpers of the compiler).
 # r199: +8, the buffer bridge walks emacs-window--root and process-list reads the adapter registries.
 # r199: canvas and PNG drawing uses private names of the redisplay and image files.
-ns-private-escape 3875
+# r200: the compiler and the argument-frame lowering use two private helpers of nelisp-value-layout.el (trial layout 9).
+ns-private-escape 3877
 # 3809 -> 3844: merge of cloud/wasm3-s.  The wasm emitter and build driver
 # call the private unit builders of the standalone build instead of copying
 # them, and the wasm front end names the private helpers of its own prelude.
@@ -2735,7 +2736,7 @@ pinned-collision ns-collision-divergent	save-some-buffers	packages/emacs-lib-cor
 pinned-collision ns-collision-divergent	scan-sexps	packages/emacs-lib-core/src/emacs-edit-builtins.el scripts/nelisp-stdlib-prelude.el	d5bb5c7e18a0
 pinned-collision ns-collision-divergent	script-representative-chars	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/fontset.el	471ec7466c96
 pinned-collision ns-collision-divergent	set-frame-parameter	packages/emacs-lib-core/src/emacs-frame-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	22ec5c16ebbe
-pinned-collision ns-collision-divergent	set-process-buffer	lisp/nelisp-process-buffer.el packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	077864a66b6b
+pinned-collision ns-collision-divergent	set-process-buffer	lisp/nelisp-process-buffer.el packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	88108035b697
 pinned-collision ns-collision-divergent	set-process-filter	packages/emacs-lib-core/src/emacs-process-builtins.el packages/nelisp-process-adapter/src/nelisp-process-adapter.el	2d43f34320a9
 pinned-collision ns-collision-divergent	set-process-sentinel	packages/emacs-lib-core/src/emacs-process-builtins.el packages/nelisp-process-adapter/src/nelisp-process-adapter.el	0583488ff9b0
 pinned-collision ns-collision-divergent	set-visited-file-name	packages/emacs-lib-core/src/emacs-fileio-builtins.el packages/emacs-lib-core/src/emacs-files-gnu.el	5fbfaba5785b

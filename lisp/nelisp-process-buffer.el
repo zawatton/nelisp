@@ -314,6 +314,8 @@ NAME is the owning process name; GNU calls a stderr buffer's channel
     (nelisp-process-kind--call
      'set-process-buffer (list process buffer)
      (lambda (process buffer)
+       (unless (processp process)
+         (signal 'wrong-type-argument (list 'processp process)))
        (let ((buffer (if (stringp buffer) (get-buffer-create buffer) buffer)))
          (unless (or (null buffer) (bufferp buffer))
            (signal 'wrong-type-argument (list 'bufferp buffer)))

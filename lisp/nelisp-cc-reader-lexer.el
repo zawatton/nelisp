@@ -190,7 +190,7 @@
         0))
 
     (defun nelisp_reader_skip_comment (str-ptr cursor n)
-      (nelisp_reader_skip_comment_p (str-data-ptr str-ptr) cursor n))
+      (nelisp_reader_skip_comment_p (vw-known-string-data str-ptr) cursor n))
 
     (defun nelisp_reader_skip_comment_p (dp cursor n)
       ;; Comment runs to LF (10) or EOF.
@@ -201,7 +201,7 @@
           (nelisp_reader_skip_comment_p dp (+ cursor 1) n))))
 
     (defun nelisp_reader_skip_ws (str-ptr cursor n)
-      (nelisp_reader_skip_ws_p (str-data-ptr str-ptr) cursor n))
+      (nelisp_reader_skip_ws_p (vw-known-string-data str-ptr) cursor n))
 
     (defun nelisp_reader_skip_ws_p (dp cursor n)
       (if (>= cursor n)
@@ -258,7 +258,7 @@
     ;; ===========================================================
 
     (defun nelisp_reader_scan_atom (str-ptr cursor n scratch)
-      (nelisp_reader_scan_atom_p (str-data-ptr str-ptr) cursor n scratch))
+      (nelisp_reader_scan_atom_p (vw-known-string-data str-ptr) cursor n scratch))
 
     (defun nelisp_reader_scan_atom_p (dp cursor n scratch)
       (if (>= cursor n)
@@ -275,7 +275,7 @@
              (nelisp_reader_scan_atom_p dp (+ cursor 1) n scratch))))))
 
     (defun nelisp_reader_scan_atom_escape (str-ptr cursor n scratch)
-      (nelisp_reader_scan_atom_escape_p (str-data-ptr str-ptr) cursor n scratch))
+      (nelisp_reader_scan_atom_escape_p (vw-known-string-data str-ptr) cursor n scratch))
 
     (defun nelisp_reader_scan_atom_escape_p (dp cursor n scratch)
       ;; Emacs Lisp symbol escape: `\X' contributes X to the symbol name,
@@ -318,9 +318,9 @@
     ;; the 3 bytes "INF" or "NaN".
     (defun nelisp_reader_exp_special_suffix_p (str-ptr start end)
       (if (= (- end start) 3)
-          (let* ((b0 (str-byte-at str-ptr start))
-                 (b1 (str-byte-at str-ptr (+ start 1)))
-                 (b2 (str-byte-at str-ptr (+ start 2))))
+          (let* ((b0 (vw-known-string-byte-at str-ptr start))
+                 (b1 (vw-known-string-byte-at str-ptr (+ start 1)))
+                 (b2 (vw-known-string-byte-at str-ptr (+ start 2))))
             (cond
              ((and (= b0 73) (= b1 78) (= b2 70)) 1)   ; "INF"
              ((and (= b0 78) (= b1 97) (= b2 78)) 1)   ; "NaN"
@@ -340,7 +340,7 @@
         0))
 
     (defun nelisp_reader_classify_step (str-ptr i end class)
-      (nelisp_reader_classify_step_p (str-data-ptr str-ptr) i end class))
+      (nelisp_reader_classify_step_p (vw-known-string-data str-ptr) i end class))
 
     (defun nelisp_reader_classify_step_p (dp i end class)
       (if (>= i end)
@@ -454,7 +454,7 @@
       (if (>= start end)
           23
         (if (= (nelisp_reader_classify_first_p
-                (str-byte-at str-ptr start)) 1)
+                (vw-known-string-byte-at str-ptr start)) 1)
             (nelisp_reader_classify_step str-ptr start end 0)
           23)))
 
@@ -485,20 +485,20 @@
         ;; A modifier target can itself be escaped.  Consume the backslash
         ;; and its target together even when that target (`[' in `?\C-\[')
         ;; is normally an atom terminator.
-        (if (= (str-byte-at str-ptr cursor) 92)
+        (if (= (vw-known-string-byte-at str-ptr cursor) 92)
             (if (>= (+ cursor 1) n)
                 cursor
               (nelisp_reader_prog2
                (mut-str-push-byte scratch 92)
                (nelisp_reader_prog2
                 (mut-str-push-byte scratch
-                                   (str-byte-at str-ptr (+ cursor 1)))
+                                   (vw-known-string-byte-at str-ptr (+ cursor 1)))
                 (nelisp_reader_char_body_tail
                  str-ptr (+ cursor 2) n scratch))))
-          (if (= (nelisp_reader_is_atom_term (str-byte-at str-ptr cursor)) 1)
+          (if (= (nelisp_reader_is_atom_term (vw-known-string-byte-at str-ptr cursor)) 1)
               cursor
             (nelisp_reader_prog2
-             (mut-str-push-byte scratch (str-byte-at str-ptr cursor))
+             (mut-str-push-byte scratch (vw-known-string-byte-at str-ptr cursor))
              (nelisp_reader_char_body_tail
               str-ptr (+ cursor 1) n scratch))))))
 
@@ -523,7 +523,7 @@
             -1
           (nelisp_reader_prog2
            (mut-str-push-byte scratch
-                              (str-byte-at str-ptr (+ cursor pushed)))
+                              (vw-known-string-byte-at str-ptr (+ cursor pushed)))
            (nelisp_reader_push_plain_char_bytes
             str-ptr cursor n scratch width (+ pushed 1))))))
 
@@ -535,12 +535,12 @@
       (+ (* next 4294967296) (+ code (* raw 2147483648))))
     (defun nelisp_reader_escape_digits (src at n radix cap exact value count)
       (if (or (>= at n) (>= count cap)
-              (< (nelisp_reader_hex_digit_value (str-byte-at src at)) 0)
-              (>= (nelisp_reader_hex_digit_value (str-byte-at src at)) radix))
+              (< (nelisp_reader_hex_digit_value (vw-known-string-byte-at src at)) 0)
+              (>= (nelisp_reader_hex_digit_value (vw-known-string-byte-at src at)) radix))
           (if (or (= count 0) (and (= exact 1) (< count cap))) -1
             (nelisp_reader_escape_pack at value 0))
         (let ((next (+ (* value radix)
-                       (nelisp_reader_hex_digit_value (str-byte-at src at)))))
+                       (nelisp_reader_hex_digit_value (vw-known-string-byte-at src at)))))
           (if (> next 4194303) -1
             (nelisp_reader_escape_digits
              src (+ at 1) n radix cap exact next (+ count 1))))))
@@ -548,7 +548,7 @@
     ;; GNU's byte compiler emits these for byte-code strings, so keep the
     ;; bounded walk out of the general radix and overflow decoder.
     (defun nelisp_reader_escape_octal (src at n first)
-      (let* ((data (str-data-ptr src))
+      (let* ((data (vw-known-string-data src))
              (next (+ at 1))
              (limit (if (< (+ at 3) n) (+ at 3) n))
              (value (- first 48)))
@@ -570,9 +570,9 @@
                  src start n 16 (if (= selector 117) 4 8) 1 0 0))
                ((= selector 78)
                 (if (and (< (+ at 4) n)
-                         (= (str-byte-at src (+ at 1)) 123)
-                         (= (str-byte-at src (+ at 2)) 85)
-                         (= (str-byte-at src (+ at 3)) 43))
+                         (= (vw-known-string-byte-at src (+ at 1)) 123)
+                         (= (vw-known-string-byte-at src (+ at 2)) 85)
+                         (= (vw-known-string-byte-at src (+ at 3)) 43))
                     (nelisp_reader_escape_digits src (+ at 4) n 16 n 0 0 0)
                   -1))
                (t -1))))
@@ -585,7 +585,7 @@
                   ;; GNU rejects a surrogate named by \N{U+XXXX}
                   ;; (`character_name_to_code'); the interpreted reader
                   ;; then signals its error.
-                  (if (and (< next n) (= (str-byte-at src next) 125)
+                  (if (and (< next n) (= (vw-known-string-byte-at src next) 125)
                            (or (< code 55296) (> code 57343)))
                       (nelisp_reader_escape_pack (+ next 1) code 0)
                     -1)
@@ -595,25 +595,25 @@
                           (= selector 120) (< (- next start) 3))
                      1 0))))))))
     (defun nelisp_reader_escape_plain (src at n)
-      (let* ((b (str-byte-at src at)) (width (nelisp_reader_utf8_width b)))
+      (let* ((b (vw-known-string-byte-at src at)) (width (nelisp_reader_utf8_width b)))
         (if (> (+ at width) n) -1
           (nelisp_reader_escape_pack
            (+ at width)
            (cond
             ((= width 1) b)
             ((= width 2)
-             (+ (* (logand b 31) 64) (logand (str-byte-at src (+ at 1)) 63)))
+             (+ (* (logand b 31) 64) (logand (vw-known-string-byte-at src (+ at 1)) 63)))
             ((= width 3)
              (+ (* (logand b 15) 4096)
-                (+ (* (logand (str-byte-at src (+ at 1)) 63) 64)
-                   (logand (str-byte-at src (+ at 2)) 63))))
+                (+ (* (logand (vw-known-string-byte-at src (+ at 1)) 63) 64)
+                   (logand (vw-known-string-byte-at src (+ at 2)) 63))))
             (t (+ (* (logand b 7) 262144)
-                  (+ (* (logand (str-byte-at src (+ at 1)) 63) 4096)
-                     (+ (* (logand (str-byte-at src (+ at 2)) 63) 64)
-                        (logand (str-byte-at src (+ at 3)) 63))))))
+                  (+ (* (logand (vw-known-string-byte-at src (+ at 1)) 63) 4096)
+                     (+ (* (logand (vw-known-string-byte-at src (+ at 2)) 63) 64)
+                        (logand (vw-known-string-byte-at src (+ at 3)) 63))))))
            0))))
     (defun nelisp_reader_escape_base (src at n escaped)
-      (let ((b (str-byte-at src at)))
+      (let ((b (vw-known-string-byte-at src at)))
         ;; `\' before a multibyte character is that character (GNU
         ;; `read_char_escape' default arm): `?\‘' is #x2018, not its lead byte.
         (if (or (= escaped 0) (>= b 128)) (nelisp_reader_escape_plain src at n)
@@ -665,14 +665,14 @@
                   (nelisp_reader_escape_pack next chr raw)))))))))
     (defun nelisp_reader_escape_scan (src at n escaped mods control mode)
       (if (>= at n) -1
-        (let ((b (str-byte-at src at)))
+        (let ((b (vw-known-string-byte-at src at)))
           (if (and (= escaped 1)
                    (or (= b 77) (= b 83) (= b 72) (= b 65) (= b 67)
                        (= b 94)
                        (and (= b 115) (< (+ at 1) n)
-                            (= (str-byte-at src (+ at 1)) 45))))
+                            (= (vw-known-string-byte-at src (+ at 1)) 45))))
               (if (and (/= b 94)
-                       (or (>= (+ at 1) n) (/= (str-byte-at src (+ at 1)) 45)))
+                       (or (>= (+ at 1) n) (/= (vw-known-string-byte-at src (+ at 1)) 45)))
                   -1
                 (let* ((next (+ at (if (= b 94) 1 2)))
                        (ctrl (if (or (= b 67) (= b 94)) 1 0))
@@ -680,7 +680,7 @@
                                   ((= b 72) 16777216) ((= b 65) 4194304)
                                   ((= b 115) 8388608) (t 0))))
                   (if (>= next n) -1
-                    (if (= (str-byte-at src next) 92)
+                    (if (= (vw-known-string-byte-at src next) 92)
                         (nelisp_reader_escape_scan
                          src (+ next 1) n 1 (logior mods bit) (+ control ctrl) mode)
                       (nelisp_reader_escape_scan
@@ -735,22 +735,22 @@
       (if (>= cursor n) -1
         ;; `? ' and `?<TAB>' are 32 and 9 whatever follows: GNU accepts the
         ;; "single space" syntax of `(list ? x)', and rx writes `(? blank)'.
-        (if (or (= (str-byte-at str-ptr cursor) 32)
-                (= (str-byte-at str-ptr cursor) 9))
+        (if (or (= (vw-known-string-byte-at str-ptr cursor) 32)
+                (= (vw-known-string-byte-at str-ptr cursor) 9))
             (nelisp_reader_prog2
-             (mut-str-push-byte scratch (str-byte-at str-ptr cursor))
+             (mut-str-push-byte scratch (vw-known-string-byte-at str-ptr cursor))
              (+ cursor 1))
-        (let* ((escaped (if (= (str-byte-at str-ptr cursor) 92) 1 0))
+        (let* ((escaped (if (= (vw-known-string-byte-at str-ptr cursor) 92) 1 0))
                (packed (nelisp_reader_escape_scan
                         str-ptr (+ cursor escaped) n escaped 0 0 0)))
           (if (< packed 0) -1
             (let ((end (/ packed 4294967296)) (at cursor))
               (if (and (< end n)
-                       (= (nelisp_reader_is_char_delim (str-byte-at str-ptr end)) 0))
+                       (= (nelisp_reader_is_char_delim (vw-known-string-byte-at str-ptr end)) 0))
                   -1
                 (seq
                  (while (< at end)
-                   (seq (mut-str-push-byte scratch (str-byte-at str-ptr at))
+                   (seq (mut-str-push-byte scratch (vw-known-string-byte-at str-ptr at))
                         (setq at (+ at 1))))
                  end))))))))
 
@@ -786,10 +786,10 @@
         (str-ptr cursor n scratch)
       (if (>= cursor n)
           cursor
-        (if (= (nelisp_reader_is_atom_term (str-byte-at str-ptr cursor)) 1)
+        (if (= (nelisp_reader_is_atom_term (vw-known-string-byte-at str-ptr cursor)) 1)
             cursor
           (nelisp_reader_prog2
-           (mut-str-push-byte scratch (str-byte-at str-ptr cursor))
+           (mut-str-push-byte scratch (vw-known-string-byte-at str-ptr cursor))
            (nelisp_reader_radix_body str-ptr (+ cursor 1) n scratch)))))
 
     (defun nelisp_reader_lex_radix
@@ -816,16 +816,16 @@
       (let* ((label 0) (digit 0) (byte 0))
         (seq
          (while (and (< cursor n)
-                     (= (nelisp_reader_is_digit (str-byte-at str-ptr cursor)) 1)
+                     (= (nelisp_reader_is_digit (vw-known-string-byte-at str-ptr cursor)) 1)
                      (>= label 0))
            (seq
-            (setq digit (- (str-byte-at str-ptr cursor) 48))
+            (setq digit (- (vw-known-string-byte-at str-ptr cursor) 48))
             (setq label (if (or (> label 230584300921369395)
                                 (and (= label 230584300921369395) (> digit 1)))
                             -1
                           (+ (* label 10) digit)))
             (setq cursor (+ cursor 1))))
-         (setq byte (if (< cursor n) (str-byte-at str-ptr cursor) 0))
+         (setq byte (if (< cursor n) (vw-known-string-byte-at str-ptr cursor) 0))
          (if (and (>= label 0) (or (= byte 61) (= byte 35)))
              (seq (ptr-write-u64 payload-slot 0 2)
                   (ptr-write-u64 payload-slot 8 label)
@@ -892,7 +892,7 @@
         1))
 
     (defun nelisp_reader_string_plain (str-ptr cursor n scratch)
-      (nelisp_reader_string_plain_p str-ptr (str-data-ptr str-ptr) cursor n scratch))
+      (nelisp_reader_string_plain_p str-ptr (vw-known-string-data str-ptr) cursor n scratch))
 
     (defun nelisp_reader_string_byte8 (dp cursor n first)
       ;; Internal UTF-8 encodes byte8 values as C0/C1 plus a continuation.
@@ -968,7 +968,7 @@
          (while (= r -3)
            (if (>= cursor n) (setq r -1)
              (seq
-              (setq dp (str-data-ptr str-ptr))
+              (setq dp (vw-known-string-data str-ptr))
               (if (= (ptr-byte-at dp cursor) 34)
                   ;; Closing quote.
                   (setq r (+ cursor 1))
@@ -1043,7 +1043,7 @@
         (str-ptr cursor n scratch state escaped)
       (if (>= cursor n)
           -1
-        (let* ((selector (str-byte-at str-ptr cursor)))
+        (let* ((selector (vw-known-string-byte-at str-ptr cursor)))
           (cond
            ;; Meta/Shift/Hyper/Alt/Super prefixes require `-'.  Bare `\s'
            ;; remains the ordinary space escape.
@@ -1051,9 +1051,9 @@
                  (or (= selector 77) (= selector 83) (= selector 72)
                      (= selector 65)
                      (and (= selector 115) (< (+ cursor 1) n)
-                          (= (str-byte-at str-ptr (+ cursor 1)) 45))))
+                          (= (vw-known-string-byte-at str-ptr (+ cursor 1)) 45))))
             (if (or (>= (+ cursor 1) n)
-                    (= (= (str-byte-at str-ptr (+ cursor 1)) 45) 0))
+                    (= (= (vw-known-string-byte-at str-ptr (+ cursor 1)) 45) 0))
                 -1
               (let* ((next (+ cursor 2))
                      (next-state
@@ -1063,7 +1063,7 @@
                                ((= selector 83) 2)
                                (t 4)))))
                 (if (and (< next n)
-                         (= (str-byte-at str-ptr next) 92))
+                         (= (vw-known-string-byte-at str-ptr next) 92))
                     (nelisp_reader_string_modifier
                      str-ptr (+ next 1) n scratch next-state 1)
                   (nelisp_reader_string_modifier
@@ -1071,11 +1071,11 @@
            ;; Control prefix and caret synonym.
            ((and (= escaped 1) (= selector 67))
             (if (or (>= (+ cursor 1) n)
-                    (= (= (str-byte-at str-ptr (+ cursor 1)) 45) 0))
+                    (= (= (vw-known-string-byte-at str-ptr (+ cursor 1)) 45) 0))
                 -1
               (let* ((next (+ cursor 2)))
                 (if (and (< next n)
-                         (= (str-byte-at str-ptr next) 92))
+                         (= (vw-known-string-byte-at str-ptr next) 92))
                     (nelisp_reader_string_modifier
                      str-ptr (+ next 1) n scratch (logior state 16) 1)
                   (nelisp_reader_string_modifier
@@ -1083,7 +1083,7 @@
            ((and (= escaped 1) (= selector 94))
             (let* ((next (+ cursor 1)))
               (if (and (< next n)
-                       (= (str-byte-at str-ptr next) 92))
+                       (= (vw-known-string-byte-at str-ptr next) 92))
                   (nelisp_reader_string_modifier
                    str-ptr (+ next 1) n scratch (logior state 16) 1)
                 (nelisp_reader_string_modifier
@@ -1094,7 +1094,7 @@
              (nelisp_reader_string_modifier_char selector escaped)))))))
 
     (defun nelisp_reader_string_escape (str-ptr cursor n scratch)
-      (let ((selector (str-byte-at str-ptr cursor)))
+      (let ((selector (vw-known-string-byte-at str-ptr cursor)))
         (cond
          ((or (= selector 32) (= selector 10))
           (+ cursor 1))
@@ -1118,19 +1118,19 @@
     ;; for a delimiter after it.  Asked only of a one-byte "." atom.
     (defun nelisp_reader_dot_ends_p (str-ptr end)
       (let* ((n (str-len str-ptr))
-             (next (if (< end n) (str-byte-at str-ptr end) -1)))
+             (next (if (< end n) (vw-known-string-byte-at str-ptr end) -1)))
         (if (or (< next 0) (<= next 32)
                 (= next 34) (= next 39) (= next 59)
                 (= next 40) (= next 91) (= next 35)
                 (= next 63) (= next 96) (= next 44)
                 (and (= next 194) (< (+ end 1) n)
-                     (= (str-byte-at str-ptr (+ end 1)) 160)))
+                     (= (vw-known-string-byte-at str-ptr (+ end 1)) 160)))
             1
           0)))
 
     (defun nelisp_reader_atom_is_lone_dot (str-ptr start end)
       (if (= (- end start) 1)
-          (if (= (str-byte-at str-ptr start) 46)
+          (if (= (vw-known-string-byte-at str-ptr start) 46)
               (nelisp_reader_dot_ends_p str-ptr end)
             0)
         0))
@@ -1173,7 +1173,7 @@
       ;; Doc 238 A1r4: the first byte is read once (a `str-byte-at' on a string
       ;; view re-resolves its data pointer) and shared by the dot test and the
       ;; numeric-starter test; the empty atom (START >= END) reads nothing.
-      (let* ((b0 (if (< start end) (str-byte-at str-ptr start) 0)))
+      (let* ((b0 (if (< start end) (vw-known-string-byte-at str-ptr start) 0)))
         (if (= (if (= (- end start) 1)
                    (if (= b0 46) (nelisp_reader_dot_ends_p str-ptr end) 0)
                  0)
@@ -1226,7 +1226,7 @@
     ;; the source bytes [START, END) instead of through the scratch MutStr.
     (defun nelisp_reader_lex_atom_finalize_span
         (str-ptr start end payload-slot cursor-out-slot dp)
-      (let* ((b0 (if (< start end) (str-byte-at str-ptr start) 0)))
+      (let* ((b0 (if (< start end) (vw-known-string-byte-at str-ptr start) 0)))
         (if (= (nelisp_reader_atom_is_lone_dot str-ptr start end) 1)
             (nelisp_reader_prog2
              (sexp-int-make cursor-out-slot end)
@@ -1286,7 +1286,7 @@
       ;; Doc 238 A1r4: resolve the data pointer once and read the first byte
       ;; from it; the dot-float helpers can only answer 1 for a leading `.'
       ;; (46), `+' (43) or `-' (45), so they are consulted only then.
-      (let* ((dp (str-data-ptr str-ptr))
+      (let* ((dp (vw-known-string-data str-ptr))
              (b0 (if (< cursor n) (ptr-byte-at dp cursor) 0)))
         (if (= (if (= b0 46)
                    (nelisp_reader_leading_dot_float_p str-ptr cursor n)
@@ -1359,17 +1359,17 @@
     (defun nelisp_reader_leading_dot_float_p (str-ptr cursor n)
       (if (>= (+ cursor 1) n)
           0
-        (if (= (str-byte-at str-ptr cursor) 46)
-            (if (= (nelisp_reader_is_digit (str-byte-at str-ptr (+ cursor 1))) 1)
-                (nelisp_reader_dot_float_p (str-data-ptr str-ptr) cursor n)
+        (if (= (vw-known-string-byte-at str-ptr cursor) 46)
+            (if (= (nelisp_reader_is_digit (vw-known-string-byte-at str-ptr (+ cursor 1))) 1)
+                (nelisp_reader_dot_float_p (vw-known-string-data str-ptr) cursor n)
               0)
           0)))
 
     (defun nelisp_reader_signed_leading_dot_float_p (str-ptr cursor n)
       (if (>= (+ cursor 2) n)
           0
-        (if (if (= (str-byte-at str-ptr cursor) 43) 1
-              (= (str-byte-at str-ptr cursor) 45))
+        (if (if (= (vw-known-string-byte-at str-ptr cursor) 43) 1
+              (= (vw-known-string-byte-at str-ptr cursor) 45))
             (nelisp_reader_leading_dot_float_p str-ptr (+ cursor 1) n)
           0)))
 
@@ -1439,7 +1439,7 @@
 
     (defun nelisp_reader_lex_string
         (str-ptr cursor n payload-slot cursor-out-slot scratch)
-      (let* ((dp (str-data-ptr str-ptr))
+      (let* ((dp (vw-known-string-data str-ptr))
              (multibyte (or (= (sexp-tag str-ptr) 5) (= (sexp-tag str-ptr) 6)))
              (packed (nelisp_reader_string_span dp cursor n multibyte)))
         (if (>= packed 0)
@@ -1460,19 +1460,19 @@
           (nelisp_reader_emit_error cursor-out-slot (+ cursor 1))
         (cond
          ;; `#''  -> function-quote (kind 9), 2-byte token.
-         ((= (str-byte-at str-ptr (+ cursor 1)) 39)
+         ((= (vw-known-string-byte-at str-ptr (+ cursor 1)) 39)
           (nelisp_reader_emit_double cursor-out-slot cursor 9))
          ;; `#[...' is a callable GNU byte-code function literal.
-         ((= (str-byte-at str-ptr (+ cursor 1)) 91)
+         ((= (vw-known-string-byte-at str-ptr (+ cursor 1)) 91)
           (nelisp_reader_emit_double cursor-out-slot cursor 15))
          ;; Propertized string.  The parser reads the parenthesized body and
          ;; keeps the first (string) item; this runtime has no text-property
          ;; storage yet, so the remaining range/plist items are discarded.
-         ((= (str-byte-at str-ptr (+ cursor 1)) 40)
+         ((= (vw-known-string-byte-at str-ptr (+ cursor 1)) 40)
           (nelisp_reader_emit_double cursor-out-slot cursor 13))
          ;; `#&' -> BoolVectorSharp (kind 14).  The parser consumes the
          ;; following decimal length and byte string as ordinary forms.
-         ((= (str-byte-at str-ptr (+ cursor 1)) 38)
+         ((= (vw-known-string-byte-at str-ptr (+ cursor 1)) 38)
           (nelisp_reader_emit_double cursor-out-slot cursor 14))
          ;; `##' is a complete 2-byte token on its own, exactly like real
          ;; Emacs: `#' immediately followed by a second `#' reads as the
@@ -1500,7 +1500,7 @@
          ;; Emacs -- which is enough for llama's own `\#\#' alias to
          ;; resolve; true empty-string-symbol identity is not required
          ;; since llama.el aliases both spellings to the same macro.
-         ((= (str-byte-at str-ptr (+ cursor 1)) 35)
+         ((= (vw-known-string-byte-at str-ptr (+ cursor 1)) 35)
           (nelisp_reader_prog2
            (mut-str-push-byte scratch 35)
            (nelisp_reader_prog2
@@ -1510,36 +1510,36 @@
          ;; Reader variable: the parser resolves this token from its caller's
          ;; dynamic environment.  Keeping a distinct token preserves escaped
          ;; literal input (`\\#\\$') as an ordinary symbol.
-         ((= (str-byte-at str-ptr (+ cursor 1)) 36)
+         ((= (vw-known-string-byte-at str-ptr (+ cursor 1)) 36)
           (nelisp_reader_emit_double cursor-out-slot cursor 28))
          ;; `#:' -> uninterned symbol.  Scan the name after the prefix and
          ;; preserve its own token kind even for numeric-looking names.
-         ((= (str-byte-at str-ptr (+ cursor 1)) 58)
+         ((= (vw-known-string-byte-at str-ptr (+ cursor 1)) 58)
           (nelisp_reader_lex_uninterned_symbol
            str-ptr cursor n payload-slot cursor-out-slot scratch))
          ;; Read labels.  The first decimal digit is at CURSOR+1.
          ((= (nelisp_reader_is_digit
-              (str-byte-at str-ptr (+ cursor 1))) 1)
+              (vw-known-string-byte-at str-ptr (+ cursor 1))) 1)
           (nelisp_reader_lex_label
            str-ptr (+ cursor 1) n payload-slot cursor-out-slot scratch))
          ;; `#s(' -> sharps-paren (kind 11), 3-byte token.
-         ((= (str-byte-at str-ptr (+ cursor 1)) 115)
+         ((= (vw-known-string-byte-at str-ptr (+ cursor 1)) 115)
           (if (>= (+ cursor 2) n)
               (nelisp_reader_emit_error cursor-out-slot (+ cursor 2))
-            (if (= (str-byte-at str-ptr (+ cursor 2)) 40)
+            (if (= (vw-known-string-byte-at str-ptr (+ cursor 2)) 40)
                 (nelisp_reader_emit_triple cursor-out-slot cursor 11)
               (nelisp_reader_emit_error cursor-out-slot (+ cursor 2)))))
          ;; `#^[' / `#^^[' -> char-table/sub-char-table bracket.  The parser
          ;; can distinguish them by the consumed prefix.
-         ((= (str-byte-at str-ptr (+ cursor 1)) 94)
+         ((= (vw-known-string-byte-at str-ptr (+ cursor 1)) 94)
           (if (>= (+ cursor 2) n)
               (nelisp_reader_emit_error cursor-out-slot (+ cursor 2))
-            (if (= (str-byte-at str-ptr (+ cursor 2)) 91)
+            (if (= (vw-known-string-byte-at str-ptr (+ cursor 2)) 91)
                 (nelisp_reader_emit_triple cursor-out-slot cursor 12)
-              (if (= (str-byte-at str-ptr (+ cursor 2)) 94)
+              (if (= (vw-known-string-byte-at str-ptr (+ cursor 2)) 94)
                   (if (>= (+ cursor 3) n)
                       (nelisp_reader_emit_error cursor-out-slot (+ cursor 3))
-                    (if (= (str-byte-at str-ptr (+ cursor 3)) 91)
+                    (if (= (vw-known-string-byte-at str-ptr (+ cursor 3)) 91)
                         (nelisp_reader_emit_quadruple
                          cursor-out-slot cursor 12)
                       (nelisp_reader_emit_error
@@ -1548,34 +1548,34 @@
          ;; `#x..' / `#X..' -> RadixInt (kind 25, base 16).  Pre-push
          ;; the lowercase `x' marker onto SCRATCH so `lex_radix' fits
          ;; the 6-reg ABI.
-         ((= (str-byte-at str-ptr (+ cursor 1)) 120)
+         ((= (vw-known-string-byte-at str-ptr (+ cursor 1)) 120)
           (nelisp_reader_prog2
            (mut-str-push-byte scratch 120)
            (nelisp_reader_lex_radix str-ptr (+ cursor 2) n
                                     payload-slot cursor-out-slot scratch)))
-         ((= (str-byte-at str-ptr (+ cursor 1)) 88)
+         ((= (vw-known-string-byte-at str-ptr (+ cursor 1)) 88)
           (nelisp_reader_prog2
            (mut-str-push-byte scratch 120)
            (nelisp_reader_lex_radix str-ptr (+ cursor 2) n
                                     payload-slot cursor-out-slot scratch)))
          ;; `#o..' / `#O..' -> RadixInt (kind 25, base 8).
-         ((= (str-byte-at str-ptr (+ cursor 1)) 111)
+         ((= (vw-known-string-byte-at str-ptr (+ cursor 1)) 111)
           (nelisp_reader_prog2
            (mut-str-push-byte scratch 111)
            (nelisp_reader_lex_radix str-ptr (+ cursor 2) n
                                     payload-slot cursor-out-slot scratch)))
-         ((= (str-byte-at str-ptr (+ cursor 1)) 79)
+         ((= (vw-known-string-byte-at str-ptr (+ cursor 1)) 79)
           (nelisp_reader_prog2
            (mut-str-push-byte scratch 111)
            (nelisp_reader_lex_radix str-ptr (+ cursor 2) n
                                     payload-slot cursor-out-slot scratch)))
          ;; `#b..' / `#B..' -> RadixInt (kind 25, base 2).
-         ((= (str-byte-at str-ptr (+ cursor 1)) 98)
+         ((= (vw-known-string-byte-at str-ptr (+ cursor 1)) 98)
           (nelisp_reader_prog2
            (mut-str-push-byte scratch 98)
            (nelisp_reader_lex_radix str-ptr (+ cursor 2) n
                                     payload-slot cursor-out-slot scratch)))
-         ((= (str-byte-at str-ptr (+ cursor 1)) 66)
+         ((= (vw-known-string-byte-at str-ptr (+ cursor 1)) 66)
           (nelisp_reader_prog2
            (mut-str-push-byte scratch 98)
            (nelisp_reader_lex_radix str-ptr (+ cursor 2) n
@@ -1591,7 +1591,7 @@
         (str-ptr cursor n cursor-out-slot)
       (if (>= (+ cursor 1) n)
           (nelisp_reader_emit_single cursor-out-slot cursor 7)
-        (if (= (str-byte-at str-ptr (+ cursor 1)) 64)
+        (if (= (vw-known-string-byte-at str-ptr (+ cursor 1)) 64)
             (nelisp_reader_emit_double cursor-out-slot cursor 8)
           (nelisp_reader_emit_single cursor-out-slot cursor 7))))
 
@@ -1634,7 +1634,7 @@
         ;; 7th arg (= would exceed AOT's 6-reg ABI).
         ;; Doc 238 A1: read the byte once (each `str-byte-at' on a string view
         ;; re-resolves the data pointer), then dispatch on it.
-        (let* ((b0 (str-byte-at str-ptr cursor)))
+        (let* ((b0 (vw-known-string-byte-at str-ptr cursor)))
         (cond
          ((= b0 40)
           (nelisp_reader_emit_single cursor-out-slot cursor 1))
@@ -1672,7 +1672,7 @@
         (str-ptr cursor payload-slot cursor-out-slot scratch)
       ;; Doc 238 A1r4: length and data pointer resolved once each.
       (let* ((n (str-len str-ptr))
-             (dp (str-data-ptr str-ptr)))
+             (dp (vw-known-string-data str-ptr)))
         (nelisp_reader_dispatch
          str-ptr
          (nelisp_reader_skip_ws_p dp cursor n)

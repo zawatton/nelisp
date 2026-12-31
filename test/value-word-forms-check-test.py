@@ -282,9 +282,9 @@ class WordForms(unittest.TestCase):
 
     def test_named_reference_class_census(self):
         text = "(seq (vw-addr symbol w) (vw-ref float p) (vw-retag symbol vectorlike w) " \
-               "(nelisp-value-layout-constant :float) (vw-is vectorlike w))"
+               "(nelisp-value-layout-constant :float) (vw-is vectorlike w) (vw-class-is vectorlike k w))"
         self.assertEqual(dict(TOOL["class_spelling_counts"](text)),
-                         {"symbol": 2, "float": 2, "vectorlike": 2})
+                         {"symbol": 2, "float": 2, "vectorlike": 3})
 
     def test_packed_relocation_class_is_not_a_word_mask(self):
         for name in ("nl_cold_reloc_unpack", "nl_cold_reloc_rebase"):

@@ -489,7 +489,7 @@ autoload-do-load in the second.  Set once by `nelisp-aot-bytecode--objects'
                                 (if (vw-is vectorlike w)
                                     ;; vectorlike word: kind 4/16 symbol, kind 19 positioned
                                     ;; symbol (as `wf_bytecode_predicate' answers), else not.
-                                    (let* ((k (logand (ptr-read-u8 w (vw-off vectorlike 0)) 63)))
+                                    (let* ((k (logand (ptr-read-u8 w (vw-off vectorlike 0 w)) 63)))
                                       (if (if (= k 4) 1 (= k 16)) (vw-t)
                                         (if (= k 19) (if (= (nl_positioned_flag 0) 1) (vw-t) (vw-nil)) (vw-nil))))
                                   (if (vw-is cons w) (vw-nil)
@@ -1111,7 +1111,7 @@ live function cell of the head and the epoch-validated guards of
                   (let* ((c (ptr-read-u64 h (vw-off symbol 24))))
                     (if (< c 4096) 0
                       (if (vw-is vectorlike c)
-                          (let* ((k (logand (ptr-read-u8 c (vw-off vectorlike 0)) 63)))
+                          (let* ((k (logand (ptr-read-u8 c (vw-off vectorlike 0 c)) 63)))
                             (if (= k 4) 0 (if (= k 16) 0 (if (= k 19) 0 1))))
                         (if (vw-is cons c) (wf_aot_plain_car (ptr-read-u64 c (vw-off cons 0)))
                           (if (vw-is view c)
@@ -1209,7 +1209,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
         '(if (vw-is immediate a) (vw-nil)
            (if (vw-is cons a) (vw-nil)
              (if (vw-is vectorlike a)
-                 (if (= (logand (ptr-read-u8 a (vw-off vectorlike 0)) 63) 19) (vw-t) (vw-nil))
+                 (if (= (logand (ptr-read-u8 a (vw-off vectorlike 0 a)) 63) 19) (vw-t) (vw-nil))
                0)))))
    ;; (fboundp A) as `nl_directcall_run' id 94: nil and t are never fbound, a symbol
    ;; object asks the mirror for the live function cell.  Anything else answers 0.
@@ -1356,7 +1356,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                        (let* ((w (nl_vector_slot_word v i)))
                                          (seq
                                           (if (and (= publish 1) (>= w 4096) (vw-is vectorlike w)
-                                                   (= (logand (ptr-read-u8 w (vw-off vectorlike 0)) 63) 17))
+                                                   (= (logand (ptr-read-u8 w (vw-off vectorlike 0 w)) 63) 17))
                                               (ptr-write-u8 w (vw-off vectorlike 0) (logior (ptr-read-u8 w (vw-off vectorlike 0)) 64))
                                             0)
                                           (ptr-write-u64 (data-addr nl_aot_state) (+ %OB% (* i 8))
@@ -1483,7 +1483,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                                      (if (vw-is cons slot) 1
                                                        (if (vw-is vectorlike slot)
                                                            (if (< slot 4096) 0
-                                                             (if (= (logand (ptr-read-u8 slot (vw-off vectorlike 0)) 63) 17) 0 1))
+                                                             (if (= (logand (ptr-read-u8 slot (vw-off vectorlike 0 slot)) 63) 17) 0 1))
                                                          0))))))
                                          (target (if (= skip 1) 0 (wf_cb_target env fw))))
                                     (if (if (= target 0) 1 (< (record-slot-count target) 4))

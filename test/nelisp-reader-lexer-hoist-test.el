@@ -21,6 +21,12 @@
   "Return the text of defun NAME in FILE, or nil."
   (with-temp-buffer
     (insert-file-contents (nelisp-reader-lexer-hoist-test--file file))
+    ;; A word known to be a string is read through the value layout's names.
+    (dolist (n '(("vw-known-string-data" . "str-data-ptr")
+                 ("vw-known-string-byte-at" . "str-byte-at")))
+      (goto-char (point-min))
+      (while (search-forward (car n) nil t) (replace-match (cdr n) t t)))
+    (goto-char (point-min))
     (when (re-search-forward (format "^ *(defun %s " (regexp-quote name)) nil t)
       (goto-char (match-beginning 0))
       (buffer-substring (point) (progn (forward-sexp) (point))))))

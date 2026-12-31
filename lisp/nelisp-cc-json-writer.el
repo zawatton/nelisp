@@ -500,7 +500,7 @@
                        (if (= k 1)
                            (if (vw-is string str) 0 (setq c -7))
                          (seq
-                          (setq str (ptr-read-u64 str (vw-off vectorlike 8)))
+                          (setq str (ptr-read-u64 str (vw-off symbol 8)))
                           ;; A plist key loses its colon.
                           (if (= k 3)
                               (if (= (ptr-read-u8 (ptr-read-u64 str (vw-off string 24)) 0) 58)
@@ -536,7 +536,7 @@
                        (ptr-write-u64 o 0 (+ w (+ 48 u)))
                        (setq o (+ o k))
                        (setq phase 1)))))
-                  ((= k 6)
+                  ((vw-class-is vectorlike k obj)
                    (seq
                     (setq s (vw-addr vectorlike obj))
                     (setq k (logand (ptr-read-u64 s 0) 63))
@@ -602,11 +602,11 @@
                                (seq (setq n (ptr-read-u64 e (vw-off cons 0))) (setq e (ptr-read-u64 e (vw-off cons 8))))
                              (setq i 17)))
                          ;; An ordinary symbol: kind 4 or 16, its name a string.
-                         (if (if (< i 17) (vw-is vectorlike w) 0)
+                         (if (if (< i 17) (vw-is symbol w) 0)
                              (seq
-                              (setq top (logand (ptr-read-u64 w (vw-off vectorlike 0)) 63))
+                              (setq top (logand (ptr-read-u64 w (vw-off symbol 0)) 63))
                               (if (if (or (= top 4) (= top 16))
-                                      (vw-is string (ptr-read-u64 w (vw-off vectorlike 8))) 0)
+                                      (vw-is string (ptr-read-u64 w (vw-off symbol 8))) 0)
                                   (seq
                                    (setq top (shl 1 (logand (logxor (shr w 4) (shr w 10)) 63)))
                                    (if (= (logand u top) 0) 0

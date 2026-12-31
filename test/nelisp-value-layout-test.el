@@ -298,6 +298,25 @@ Only the emitted DSL is selected by the generator profile.")
         (should (equal (nelisp-value-layout-lower form)
                        (nelisp-value-layout-lower (cl-subst class 'vectorlike form))))))))
 
+(ert-deftest nelisp-value-layout/split-absolute-classes ()
+  (let ((nelisp-value-layout-profile 'split-absolute))
+    (should (= (nelisp-value-layout-image-number) 9))
+    (dolist (row '(((vw-is symbol w) 3 0) ((vw-is float w) 7 0)
+                   ((vw-is symbol w) 65539 1) ((vw-is float w) 65543 1)
+                   ((vw-is immediate w) 3 1) ((vw-is immediate w) 7 1)
+                   ((vw-is immediate w) 65539 0) ((vw-is immediate w) 65543 0)
+                   ((vw-is vectorlike w) 65539 1) ((vw-is vectorlike w) 65543 1)
+                   ((vw-is vectorlike w) 65542 1) ((vw-is vectorlike w) 3 0)
+                   ((vw-is vectorlike-only w) 65539 0) ((vw-is vectorlike-only w) 65543 0)
+                   ((vw-is vectorlike-only w) 65542 1)
+                   ((vw-addr vectorlike w) 65539 65536)
+                   ((vw-addr vectorlike w) 65543 65536)
+                   ((vw-class-is vectorlike 3 w) 65539 1)
+                   ((vw-bits w) 65543 7)))
+      (should (= (nelisp-value-layout-test--eval
+                  (nelisp-value-layout-lower (nth 0 row)) (nth 1 row))
+                 (nth 2 row))))))
+
 (ert-deftest nelisp-value-layout/word-forms-refuse-an-unknown-class ()
   (should-error (nelisp-value-layout-lower '(seq (vw-is flota w))))
   ;; A local may be named like a Lisp quoting form.
@@ -305,5 +324,27 @@ Only the emitted DSL is selected by the generator profile.")
                  '(let* ((function 4)) function)))
   (let ((source '(seq (defun f (w) (+ w 1)))))
     (should (eq source (nelisp-value-layout-lower source)))))
+
+(ert-deftest nelisp-value-layout/split-absolute-mixed-field-offsets ()
+  (let ((nelisp-value-layout-profile 'v1))
+    (should (equal (nelisp-value-layout-lower '(vw-off vectorlike 24 w))
+                   (nelisp-value-layout-lower '(vw-off vectorlike 24)))))
+  (let ((nelisp-value-layout-profile 'split-absolute))
+    (dolist (word '(65539 65542 65543))
+      (should (= (+ word (nelisp-value-layout-test--eval
+                            (nelisp-value-layout-lower '(vw-off vectorlike 24 w)) word))
+                 65560)))))
+
+(ert-deftest nelisp-value-layout/split-absolute-dump-string-marker ()
+  (let ((nelisp-value-layout-profile 'v1))
+    (should (equal (nelisp-value-layout-lower '(vw-string-property-p w 2))
+                   '(/= w 0))))
+  (let ((nelisp-value-layout-profile 'split-absolute))
+    (dolist (row '((0 0 0) (65543 0 1) (7 0 1) (5 1 0) (7 1 0)
+                   (198575 2 0) (198573 2 0) (65539 2 1)))
+      (should (= (nelisp-value-layout-test--eval
+                  (nelisp-value-layout-lower
+                   `(vw-string-property-p w ,(nth 1 row))) (car row))
+                 (nth 2 row))))))
 
 (provide 'nelisp-value-layout-test)

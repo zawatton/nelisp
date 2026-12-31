@@ -11221,7 +11221,7 @@ that are no slots (rbx and its padding)."
         (seq (while (< i end)
                (seq (let* ((w (heap-read-u64 owner (* i 8))))
                       (if (vw-is immediate w) (nl_gc_pin_imm_word w)
-                        (if (and (vw-is vectorlike w) (>= w lo) (< w hi))
+                        (if (and (vw-is vectorlike-only w) (>= w lo) (< w hi))
                             (let* ((g (sar (- w lo) 3)))
                               (if (= (logand (heap-read-u8 (+ marks (sar g 3)) 0)
                                              (shl 1 (logand g 7))) 0)
@@ -11247,7 +11247,8 @@ that are no slots (rbx and its padding)."
               0
             (seq (nl_gc_typed_add 3 s (nl_string_nbytes s) 48 1)
                  (ptr-write-u64 s 0 (logior size -9223372036854775808))
-                 (if (/= (heap-read-u64 s 16) 0)
+                 (if (vw-string-property-p (heap-read-u64 s 16)
+                                            (heap-read-u64 (data-addr nl_typed_alloc) 296))
                      (nl_gc_mark_word (heap-read-u64 s 16)) 0) 1)))))
     (defun nl_gc_mark_word (word)
       (if (vw-is immediate word) (nl_gc_pin_imm_word word)
@@ -11820,7 +11821,7 @@ that are no slots (rbx and its padding)."
                                ;; Dispatch the car tag once. Only a vectorlike
                                ;; can be weak metadata; its classification must
                                ;; precede even an already-marked image shortcut.
-                               (if (vw-is vectorlike car-word)
+                               (if (vw-is vectorlike-only car-word)
                                    (if (and (>= car-word 4096)
                                             (= (logand (ptr-read-u8 (vw-addr vectorlike car-word) 0) 63) 8)
                                             (> (nl_gc_weak_table_mode (vw-addr cons word)) 0))
@@ -11842,7 +11843,7 @@ that are no slots (rbx and its padding)."
                (let ((tag (logand word 7)))
                  (if (= tag (vw-tag cons)) (nl_gc_mark_cons_view word)
                    (if (vw-is immediate word) (nl_gc_pin_imm_word word)
-                     (if (or (= tag (vw-tag vectorlike)) (= tag (vw-tag string))) (nl_gc_mark_word word)
+                     (if (or (vw-class-is vectorlike tag word) (= tag (vw-tag string))) (nl_gc_mark_word word)
                        (nl_gc_mark_cdr_view word))))))))
         (nl_gc_mark_cons_view sp)))
     (defun nl_gc_mark_cdr_view (dw)
@@ -23559,19 +23560,19 @@ eval applyfn.")
     ;; WORD at +8, index vector WORD at +16.  `nl_ht_obj' answers the object's
     ;; header address for a table WORD, else 0.
     (defun nl_ht_obj (table)
-      (if (vw-is vectorlike table)
-          (if (= (logand (ptr-read-u8 (vw-addr vectorlike table) 0) 63) 22) (vw-addr vectorlike table) 0)
+      (if (vw-is vectorlike-only table)
+          (if (= (logand (ptr-read-u8 (vw-addr vectorlike-only table) 0) 63) 22) (vw-addr vectorlike-only table) 0)
         0))
     (defun nl_ht_raw_meta (table)
       (let* ((o (nl_ht_obj table))) (if (= o 0) 0 (ptr-read-u64 o 8))))
     (defun nl_ht_raw_index (table)
       (let* ((o (nl_ht_obj table))) (if (= o 0) 0 (ptr-read-u64 o 16))))
     (defun nl_ht_data_slot (table_ptr)
-      (if (vw-is vectorlike table_ptr) (ptr-read-u64 (vw-addr vectorlike table_ptr) 16)
+      (if (vw-is vectorlike-only table_ptr) (ptr-read-u64 (vw-addr vectorlike-only table_ptr) 16)
         (if (= (nl_val_tag table_ptr) 22) (ptr-read-u64 (nl_word_payload table_ptr) 16) 0)))
     (defun nl_ht_alist_slot (table_ptr) (nl_ht_data_slot table_ptr))
     (defun nl_ht_meta_slot (table_ptr)
-      (if (vw-is vectorlike table_ptr) (ptr-read-u64 (vw-addr vectorlike table_ptr) 8)
+      (if (vw-is vectorlike-only table_ptr) (ptr-read-u64 (vw-addr vectorlike-only table_ptr) 8)
         (if (= (nl_val_tag table_ptr) 22) (ptr-read-u64 (nl_word_payload table_ptr) 8) 0)))
     ;; The count lives in marker slot 1 as an immediate Int word (n << 2 | 1)
     ;; since Doc 147 stores fixnums in vector slots as words.  Reading it
@@ -23600,10 +23601,10 @@ eval applyfn.")
       ;; car is a direct vectorlike of at least 15 slots; every other shape, and
       ;; an uncached table, takes the decoding body below.
       (let* ((fm (if (/= (nl_ht_obj table_ptr) 0)
-                     (let* ((fmeta (if (vw-is vectorlike table_ptr) (ptr-read-u64 (vw-addr vectorlike table_ptr) 8) 0)))
-                       (if (vw-is vectorlike fmeta)
-                           (if (>= (sar (ptr-read-u64 (vw-addr vectorlike fmeta) 0) 8) 15)
-                               (let* ((fc (vw-fixnum-sar (ptr-read-u64 (vw-addr vectorlike fmeta) 48))))
+                     (let* ((fmeta (if (vw-is vectorlike-only table_ptr) (ptr-read-u64 (vw-addr vectorlike-only table_ptr) 8) 0)))
+                       (if (vw-is vectorlike-only fmeta)
+                           (if (>= (sar (ptr-read-u64 (vw-addr vectorlike-only fmeta) 0) 8) 15)
+                               (let* ((fc (vw-fixnum-sar (ptr-read-u64 (vw-addr vectorlike-only fmeta) 48))))
                                  (if (and (<= fc -101) (>= fc -103)) (- 0 (+ fc 101)) -1))
                              -1)
                          -1))
@@ -23956,7 +23957,7 @@ eval applyfn.")
             (if (= (nl_word_tag64 descriptor) 8) (nl_ht_marker_word descriptor index) (vw-nil))))))
     (defun nl_ht_vdata (w)
       ;; Address of element 0 of the vector WORD W.
-      (if (vw-is vectorlike w) (+ w (vw-off vectorlike 8)) (+ (nl_word_payload w) 8)))
+      (if (vw-is vectorlike-only w) (+ w (vw-off vectorlike-only 8)) (+ (nl_word_payload w) 8)))
     (defun nl_ht_reindex (table recompute)
       ;; A stored hash -1 (a negative word) marks a vacant pair.
       (let* ((meta (nl_ht_meta_slot table)) (cap (nl_ht_int meta 3))
@@ -24038,10 +24039,10 @@ eval applyfn.")
     (defun nl_ht_identity_sync (table)
       ;; Slots 6 and 7 sit at header+56 and header+64; the payload of a direct
       ;; vectorlike WORD is the WORD minus 6.
-      (let* ((fm (if (vw-is vectorlike table) (ptr-read-u64 (vw-addr vectorlike table) 8) 0)))
-        (if (if (vw-is vectorlike fm)
-                (if (= (vw-fixnum-sar (ptr-read-u64 (vw-addr vectorlike fm) 56)) (ptr-read-u64 268436376 0))
-                    (= (vw-fixnum-sar (ptr-read-u64 (vw-addr vectorlike fm) 64)) (vw-addr vectorlike fm))
+      (let* ((fm (if (vw-is vectorlike-only table) (ptr-read-u64 (vw-addr vectorlike-only table) 8) 0)))
+        (if (if (vw-is vectorlike-only fm)
+                (if (= (vw-fixnum-sar (ptr-read-u64 (vw-addr vectorlike-only fm) 56)) (ptr-read-u64 268436376 0))
+                    (= (vw-fixnum-sar (ptr-read-u64 (vw-addr vectorlike-only fm) 64)) (vw-addr vectorlike-only fm))
                   0)
               0)
             0
@@ -24053,11 +24054,11 @@ eval applyfn.")
       ;; The four backing vectors are addressed once: PB/HB/NB/IB are the
       ;; addresses of slot 0 (payload + 8; a direct vectorlike WORD + 2).
       (let* ((meta (nl_ht_meta_slot table))
-             (mb (if (vw-is vectorlike meta) (+ meta (vw-off vectorlike 8)) (+ (nl_word_payload meta) 8)))
+             (mb (if (vw-is vectorlike-only meta) (+ meta (vw-off vectorlike-only 8)) (+ (nl_word_payload meta) 8)))
              (pairs (ptr-read-u64 mb 88))
              (index (nl_ht_data_slot table))
-             (pb (if (vw-is vectorlike pairs) (+ pairs (vw-off vectorlike 8)) (+ (nl_word_payload pairs) 8)))
-             (ib (if (vw-is vectorlike index) (+ index (vw-off vectorlike 8)) (+ (nl_word_payload index) 8)))
+             (pb (if (vw-is vectorlike-only pairs) (+ pairs (vw-off vectorlike-only 8)) (+ (nl_word_payload pairs) 8)))
+             (ib (if (vw-is vectorlike-only index) (+ index (vw-off vectorlike-only 8)) (+ (nl_word_payload index) 8)))
              (i (vw-fixnum-sar (ptr-read-u64 ib (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- ib 8) 0) 8))))))
              (hb 0) (nb 0) (found -1))
         (seq
@@ -24068,8 +24069,8 @@ eval applyfn.")
                 ;; the hashes and next vectors are needed only once the first probe misses
                 (if (= hb 0)
                     (let* ((hw (ptr-read-u64 mb 96)) (nw (ptr-read-u64 mb 112)))
-                      (seq (setq hb (if (vw-is vectorlike hw) (+ hw (vw-off vectorlike 8)) (+ (nl_word_payload hw) 8)))
-                           (setq nb (if (vw-is vectorlike nw) (+ nw (vw-off vectorlike 8)) (+ (nl_word_payload nw) 8)))))
+                      (seq (setq hb (if (vw-is vectorlike-only hw) (+ hw (vw-off vectorlike-only 8)) (+ (nl_word_payload hw) 8)))
+                           (setq nb (if (vw-is vectorlike-only nw) (+ nw (vw-off vectorlike-only 8)) (+ (nl_word_payload nw) 8)))))
                   0)
                 (if (and (/= mode 0) (/= hash (vw-fixnum-sar (ptr-read-u64 hb (* 8 i)))))
                     (setq i (vw-fixnum-sar (ptr-read-u64 nb (* 8 i))))
@@ -24086,38 +24087,38 @@ eval applyfn.")
     (defun nl_ht_entry_value (table entry)
       ;; Value of pair ENTRY-1: slot 2*(ENTRY-1)+1 of the pairs vector (meta
       ;; slot 11 at header+96).
-      (let* ((fm (if (vw-is vectorlike table) (ptr-read-u64 (vw-addr vectorlike table) 8) 0))
-             (fp (if (vw-is vectorlike fm) (ptr-read-u64 (vw-addr vectorlike fm) 96) 0)))
-        (if (vw-is vectorlike fp)
-            (ptr-read-u64 (vw-addr vectorlike fp) (+ 8 (* (+ (* (- entry 1) 2) 1) 8)))
+      (let* ((fm (if (vw-is vectorlike-only table) (ptr-read-u64 (vw-addr vectorlike-only table) 8) 0))
+             (fp (if (vw-is vectorlike-only fm) (ptr-read-u64 (vw-addr vectorlike-only fm) 96) 0)))
+        (if (vw-is vectorlike-only fp)
+            (ptr-read-u64 (vw-addr vectorlike-only fp) (+ 8 (* (+ (* (- entry 1) 2) 1) 8)))
           (nl_vector_slot_word (nl_ht_marker_word (nl_ht_meta_slot table) 11) (+ (* (- entry 1) 2) 1)))))
     (defun nl_ht_hash_put (table key value hash)
       ;; hashtab (GNU hash_put): take next_free, fill the pair and its hash,
       ;; link it at the head of its bucket, on the table's own arrays.  A
       ;; table that is not an ordinary direct shape takes the accessor body.
-      (let* ((fm (if (vw-is vectorlike table) (ptr-read-u64 (vw-addr vectorlike table) 8) 0)))
-        (if (vw-isnt vectorlike fm) (nl_ht_hash_put_slow table key value hash)
-          (let* ((h (vw-addr vectorlike fm)))
+      (let* ((fm (if (vw-is vectorlike-only table) (ptr-read-u64 (vw-addr vectorlike-only table) 8) 0)))
+        (if (vw-isnt vectorlike-only fm) (nl_ht_hash_put_slow table key value hash)
+          (let* ((h (vw-addr vectorlike-only fm)))
             (seq
              (if (< (ptr-read-u64 h 112) 0) (nl_ht_maybe_resize table) 0)
              (let* ((pairs (ptr-read-u64 h 96)) (hashes (ptr-read-u64 h 104))
-                    (next (ptr-read-u64 h 120)) (index (if (vw-is vectorlike table) (ptr-read-u64 (vw-addr vectorlike table) 16) 0))
+                    (next (ptr-read-u64 h 120)) (index (if (vw-is vectorlike-only table) (ptr-read-u64 (vw-addr vectorlike-only table) 16) 0))
                     (cnt (ptr-read-u64 h 16)) (fw (ptr-read-u64 h 112)))
-               (if (vw-isnt vectorlike pairs) (nl_ht_hash_put_slow table key value hash)
-                 (if (vw-isnt vectorlike hashes) (nl_ht_hash_put_slow table key value hash)
-                   (if (vw-isnt vectorlike next) (nl_ht_hash_put_slow table key value hash)
-                     (if (vw-isnt vectorlike index) (nl_ht_hash_put_slow table key value hash)
+               (if (vw-isnt vectorlike-only pairs) (nl_ht_hash_put_slow table key value hash)
+                 (if (vw-isnt vectorlike-only hashes) (nl_ht_hash_put_slow table key value hash)
+                   (if (vw-isnt vectorlike-only next) (nl_ht_hash_put_slow table key value hash)
+                     (if (vw-isnt vectorlike-only index) (nl_ht_hash_put_slow table key value hash)
                        (if (vw-isnt fixnum cnt) (nl_ht_hash_put_slow table key value hash)
                          (if (< fw 0) (nl_ht_hash_put_slow table key value hash)
                            (let* ((i (vw-fixnum-sar fw))
-                                  (bucket (nl_ht_hash_index hash (sar (ptr-read-u64 (vw-addr vectorlike index) 0) 8)))
-                                  (head (ptr-read-u64 (+ index (vw-off vectorlike 8)) (* 8 bucket))))
-                             (seq (ptr-write-u64 h 112 (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i)))
-                                  (nl_val_clone_into key (+ (+ pairs (vw-off vectorlike 8)) (* i 16)))
-                                  (nl_val_clone_into value (+ (+ pairs (vw-off vectorlike 16)) (* i 16)))
-                                  (ptr-write-u64 (+ hashes (vw-off vectorlike 8)) (* 8 i) (vw-fixnum hash))
-                                  (ptr-write-u64 (+ next (vw-off vectorlike 8)) (* 8 i) head)
-                                  (ptr-write-u64 (+ index (vw-off vectorlike 8)) (* 8 bucket) (vw-fixnum i))
+                                  (bucket (nl_ht_hash_index hash (sar (ptr-read-u64 (vw-addr vectorlike-only index) 0) 8)))
+                                  (head (ptr-read-u64 (+ index (vw-off vectorlike-only 8)) (* 8 bucket))))
+                             (seq (ptr-write-u64 h 112 (ptr-read-u64 (+ next (vw-off vectorlike-only 8)) (* 8 i)))
+                                  (nl_val_clone_into key (+ (+ pairs (vw-off vectorlike-only 8)) (* i 16)))
+                                  (nl_val_clone_into value (+ (+ pairs (vw-off vectorlike-only 16)) (* i 16)))
+                                  (ptr-write-u64 (+ hashes (vw-off vectorlike-only 8)) (* 8 i) (vw-fixnum hash))
+                                  (ptr-write-u64 (+ next (vw-off vectorlike-only 8)) (* 8 i) head)
+                                  (ptr-write-u64 (+ index (vw-off vectorlike-only 8)) (* 8 bucket) (vw-fixnum i))
                                   (ptr-write-u64 h 16 (+ cnt (vw-fixnum-delta 1)))
                                   i))))))))))))))
     (defun nl_ht_hash_put_slow (table key value hash)
@@ -24202,10 +24203,10 @@ eval applyfn.")
     (defun nl_ht_fast_hdr (table)
       ;; Bit 6 marks an FX dependency table. Its updates use the checked
       ;; handler, leaving ordinary tables on the existing fast path.
-      (if (= (if (vw-is vectorlike table) (if (= (logand (ptr-read-u8 (vw-addr vectorlike table) 0) 127) 22) 1 0) 0) 0) 0
-        (let* ((meta (ptr-read-u64 (vw-addr vectorlike table) 8)))
-          (if (vw-isnt vectorlike meta) 0
-            (let* ((h (vw-addr vectorlike meta)) (hd (ptr-read-u64 h 0)))
+      (if (= (if (vw-is vectorlike-only table) (if (= (logand (ptr-read-u8 (vw-addr vectorlike-only table) 0) 127) 22) 1 0) 0) 0) 0
+        (let* ((meta (ptr-read-u64 (vw-addr vectorlike-only table) 8)))
+          (if (vw-isnt vectorlike-only meta) 0
+            (let* ((h (vw-addr vectorlike-only meta)) (hd (ptr-read-u64 h 0)))
               (if (/= (logand hd 63) 8) 0
                 (if (< (sar hd 8) 15) 0
                   (let* ((sy (ptr-read-u64 h 8)))
@@ -24227,12 +24228,12 @@ eval applyfn.")
       ;; H came from nl_ht_fast_hdr for TABLE, a direct hash-table word.
       ;; Return the index of KEY, -1 for absent or -2 to decline.
       (let* ((pairs (ptr-read-u64 h 96)) (hashes (ptr-read-u64 h 104))
-             (next (ptr-read-u64 h 120)) (index (ptr-read-u64 (vw-addr vectorlike table) 16)))
-        (if (vw-isnt vectorlike pairs) -2
-          (if (vw-isnt vectorlike hashes) -2
-            (if (vw-isnt vectorlike next) -2
-              (if (vw-isnt vectorlike index) -2
-                (let* ((ib (+ index (vw-off vectorlike 8))) (pb (+ pairs (vw-off vectorlike 8))) (hb (+ hashes (vw-off vectorlike 8))) (nb (+ next (vw-off vectorlike 8)))
+             (next (ptr-read-u64 h 120)) (index (ptr-read-u64 (vw-addr vectorlike-only table) 16)))
+        (if (vw-isnt vectorlike-only pairs) -2
+          (if (vw-isnt vectorlike-only hashes) -2
+            (if (vw-isnt vectorlike-only next) -2
+              (if (vw-isnt vectorlike-only index) -2
+                (let* ((ib (+ index (vw-off vectorlike-only 8))) (pb (+ pairs (vw-off vectorlike-only 8))) (hb (+ hashes (vw-off vectorlike-only 8))) (nb (+ next (vw-off vectorlike-only 8)))
                        (hash (if (= mode 0) (nl_ht_key_hash key 8) (nl_ht_identity_key_hash key mode)))
                        (i (vw-fixnum-sar (ptr-read-u64 ib (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- ib 8) 0) 8))))))
                        ;; DK: an `equal' lookup of a direct string key, compared
@@ -24279,40 +24280,40 @@ eval applyfn.")
     (defun nl_ht_fast_rem (h table key mode)
       ;; 0 key removed or absent, -2 a vector is not a direct one (decline).
       (let* ((pairs (ptr-read-u64 h 96)) (next (ptr-read-u64 h 120))
-             (index (if (vw-is vectorlike table) (ptr-read-u64 (vw-addr vectorlike table) 16) 0)))
-        (if (vw-isnt vectorlike pairs) -2
-          (if (vw-isnt vectorlike next) -2
-            (if (vw-isnt vectorlike index) -2
-              (let* ((ib (+ index (vw-off vectorlike 8)))
+             (index (if (vw-is vectorlike-only table) (ptr-read-u64 (vw-addr vectorlike-only table) 16) 0)))
+        (if (vw-isnt vectorlike-only pairs) -2
+          (if (vw-isnt vectorlike-only next) -2
+            (if (vw-isnt vectorlike-only index) -2
+              (let* ((ib (+ index (vw-off vectorlike-only 8)))
                      (hash (if (= mode 0) (nl_ht_key_hash key 8) (nl_ht_identity_key_hash key mode)))
                      (bucket (nl_ht_hash_index hash (sar (ptr-read-u64 (- ib 8) 0) 8)))
                      (i (vw-fixnum-sar (ptr-read-u64 ib (* 8 bucket)))) (prev -1) (done 0))
                 (seq (while (and (>= i 0) (= done 0))
-                       (if (= (nl_ht_key_match key (ptr-read-u64 (+ pairs (vw-off vectorlike 8)) (* 16 i)) mode) 1)
+                       (if (= (nl_ht_key_match key (ptr-read-u64 (+ pairs (vw-off vectorlike-only 8)) (* 16 i)) mode) 1)
                            (seq (nl_ht_remove_index table bucket prev i) (setq done 1))
                          (seq (setq prev i)
-                              (setq i (vw-fixnum-sar (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i)))))))
+                              (setq i (vw-fixnum-sar (ptr-read-u64 (+ next (vw-off vectorlike-only 8)) (* 8 i)))))))
                      0)))))))
     (defun nl_ht_remove_index (table bucket prev i)
       ;; Raw-offset unlink for the ordinary shape; any other shape takes the
       ;; accessor body (`nl_ht_remove_index_slow') unchanged.
-      (let* ((fm (if (vw-is vectorlike table) (ptr-read-u64 (vw-addr vectorlike table) 8) 0)))
-        (if (vw-isnt vectorlike fm) (nl_ht_remove_index_slow table bucket prev i)
-          (let* ((h (vw-addr vectorlike fm)) (pairs (ptr-read-u64 h 96)) (hashes (ptr-read-u64 h 104))
-                 (next (ptr-read-u64 h 120)) (index (if (vw-is vectorlike table) (ptr-read-u64 (vw-addr vectorlike table) 16) 0))
+      (let* ((fm (if (vw-is vectorlike-only table) (ptr-read-u64 (vw-addr vectorlike-only table) 8) 0)))
+        (if (vw-isnt vectorlike-only fm) (nl_ht_remove_index_slow table bucket prev i)
+          (let* ((h (vw-addr vectorlike-only fm)) (pairs (ptr-read-u64 h 96)) (hashes (ptr-read-u64 h 104))
+                 (next (ptr-read-u64 h 120)) (index (if (vw-is vectorlike-only table) (ptr-read-u64 (vw-addr vectorlike-only table) 16) 0))
                  (cnt (ptr-read-u64 h 16)))
-            (if (vw-isnt vectorlike pairs) (nl_ht_remove_index_slow table bucket prev i)
-              (if (vw-isnt vectorlike hashes) (nl_ht_remove_index_slow table bucket prev i)
-                (if (vw-isnt vectorlike next) (nl_ht_remove_index_slow table bucket prev i)
-                  (if (vw-isnt vectorlike index) (nl_ht_remove_index_slow table bucket prev i)
+            (if (vw-isnt vectorlike-only pairs) (nl_ht_remove_index_slow table bucket prev i)
+              (if (vw-isnt vectorlike-only hashes) (nl_ht_remove_index_slow table bucket prev i)
+                (if (vw-isnt vectorlike-only next) (nl_ht_remove_index_slow table bucket prev i)
+                  (if (vw-isnt vectorlike-only index) (nl_ht_remove_index_slow table bucket prev i)
                     (if (vw-isnt fixnum cnt) (nl_ht_remove_index_slow table bucket prev i)
-                      (let* ((nxt (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i))))
-                        (seq (if (< prev 0) (ptr-write-u64 (+ index (vw-off vectorlike 8)) (* 8 bucket) nxt)
-                               (ptr-write-u64 (+ next (vw-off vectorlike 8)) (* 8 prev) nxt))
-                             (ptr-write-u64 (+ pairs (vw-off vectorlike 8)) (* 16 i) (vw-nil))
-                             (ptr-write-u64 (+ pairs (vw-off vectorlike 8)) (+ (* 16 i) 8) (vw-nil))
-                             (ptr-write-u64 (+ hashes (vw-off vectorlike 8)) (* 8 i) -3)
-                             (ptr-write-u64 (+ next (vw-off vectorlike 8)) (* 8 i) (ptr-read-u64 h 112))
+                      (let* ((nxt (ptr-read-u64 (+ next (vw-off vectorlike-only 8)) (* 8 i))))
+                        (seq (if (< prev 0) (ptr-write-u64 (+ index (vw-off vectorlike-only 8)) (* 8 bucket) nxt)
+                               (ptr-write-u64 (+ next (vw-off vectorlike-only 8)) (* 8 prev) nxt))
+                             (ptr-write-u64 (+ pairs (vw-off vectorlike-only 8)) (* 16 i) (vw-nil))
+                             (ptr-write-u64 (+ pairs (vw-off vectorlike-only 8)) (+ (* 16 i) 8) (vw-nil))
+                             (ptr-write-u64 (+ hashes (vw-off vectorlike-only 8)) (* 8 i) -3)
+                             (ptr-write-u64 (+ next (vw-off vectorlike-only 8)) (* 8 i) (ptr-read-u64 h 112))
                              (ptr-write-u64 h 112 (vw-fixnum i))
                              (ptr-write-u64 h 16 (- cnt (vw-fixnum-delta 1)))
                              0)))))))))))
@@ -26242,7 +26243,7 @@ eval applyfn.")
           (if (/= (logand (ptr-read-u64 fw (vw-off symbol 0)) 63) 4) 2
             (let* ((func (ptr-read-u64 fw (vw-off symbol 24))))
               (if (or (vw-isnt vectorlike func) (< func 4096)) 2
-                (if (/= (logand (ptr-read-u64 func (vw-off vectorlike 0)) 63) 20) 2
+                (if (/= (logand (ptr-read-u64 func (vw-off vectorlike 0 func)) 63) 20) 2
                   (if (= (nl_sb_worker_p env) 1) 2
                     (extern-call wf_vl_subr env roots 3 1 func fw)))))))))
     (defun wf_mapcar_step (roots env n)
@@ -27782,10 +27783,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; Call the Subr in the function cell of the symbol word NAME with the ARGC
     ;; operands at ARGS: 0 done, 1 signalled, 2 not a Subr with its own entry.
     (defun wf_bytecode_call_provider_subr (env name args argc)
-      (if (vw-isnt vectorlike name) 2
-        (let* ((cell (ptr-read-u64 name (vw-off vectorlike 24))))
+      (if (vw-isnt symbol name) 2
+        (let* ((cell (ptr-read-u64 name (vw-off symbol 24))))
           (if (if (vw-is vectorlike cell) (> cell 4095) 0)
-              (if (/= (logand (ptr-read-u8 cell (vw-off vectorlike 0)) 63) 20) 2
+              (if (/= (logand (ptr-read-u8 cell (vw-off vectorlike 0 cell)) 63) 20) 2
                 (wf_bytecode_call_subr_at env name cell args args argc))
             2))))
     (defun wf_bytecode_opcode_argv (env func sym mem first argc)
@@ -29208,7 +29209,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        (if (or (and (vw-is fixnum key) (vw-is fixnum other))
                                (and (= kso 1)
                                     (let ((kind (logand other 7)))
-                                      (if (= kind (vw-tag vectorlike))
+                                      (if (vw-class-is vectorlike kind other)
                                           (/= (logand (ptr-read-u8 other (vw-off vectorlike 0)) 63) 19)
                                         (/= kind 0)))))
                            (setq i (vw-fixnum-sar (ptr-read-u64 nb (* 8 i))))
@@ -30019,7 +30020,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; One decode of SYM for the formals walkers: 1 when it is the `&optional'
       ;; marker, 2 for `&rest', else 0 (the same answers as `wf_bytecode_optional_marker_p'
       ;; and `wf_bytecode_rest_marker_p', which a walker used to ask one after the other).
-      (if (= (wf_bytecode_amp_name_p sym) 0) 0
+      (if (or (= (wf_bytecode_amp_name_p sym) 0) (= (wf_bytecode_w_tag sym) 16)) 0
         (if (= (symbol-name-eq sym "&optional") 1) 1
           (if (= (symbol-name-eq sym "&rest") 1) 2 0))))
     (defun wf_bytecode_amp_name_p (sym)
@@ -30052,7 +30053,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (if (= (wf_bytecode_w_consp cur) 1)
                  (let* ((name (heap-read-u64 (nl_word_payload cur) 0))
                         (tail (heap-read-u64 (nl_word_payload cur) 8)))
-                   (if (= (wf_bytecode_w_tag name) 4)
+                   (if (or (= (wf_bytecode_w_tag name) 4) (= (wf_bytecode_w_tag name) 16))
                        (let* ((kind (wf_bytecode_amp_kind name)))
                          (if (= kind 1)
                              (if (= st 0)
@@ -30065,7 +30066,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                       (if (= (wf_bytecode_w_consp tail) 1)
                                           (let* ((rest-name (heap-read-u64 (nl_word_payload tail) 0))
                                                  (after-rest (heap-read-u64 (nl_word_payload tail) 8)))
-                                            (if (if (= (wf_bytecode_w_tag rest-name) 4)
+                                            (if (if (or (= (wf_bytecode_w_tag rest-name) 4) (= (wf_bytecode_w_tag rest-name) 16))
                                                     (if (= (wf_bytecode_w_nilp after-rest) 1)
                                                         (if (= (wf_bytecode_amp_kind rest-name) 0) 1 0)
                                                       0)
@@ -30470,28 +30471,69 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (if (= tag 19) (bf_eq2 view w) 0)))))))
     (defun wf_bytecode_w_eqw (a b)
       ;; `eq' between words A and B.
-      ;; vmfast: GNU EQ is BASE_EQ, one compare (lisp.h).  Identical words are
-      ;; eq; two distinct immediates, or two distinct symbol objects (vectorlike
-      ;; kind 4 or 16, Doc 226 D9: distinct objects are distinct symbols, as
-      ;; `nl_symbol_word_eq' answers), are not.  Views, positioned symbols and
-      ;; mixed representations keep the general compare.
+      ;; GNU EQ is BASE_EQ, one compare (lisp.h).  Identical words are eq.
+      ;; Distinct words answer 0 here without `bf_eq2' unless that function
+      ;; could answer 1 for them: a legacy view (tag 0, any semantic kind); a
+      ;; positioned symbol (kind 19, unwrapped when positions are enabled);
+      ;; two strings (empty strings and shared buffers); two floats (bits);
+      ;; two bignums (limb pointer); two boxes of kind 0, 1 or 2 (boxed
+      ;; immediates).  Any other pair has different kinds, or one kind for
+      ;; which `bf_eq2' compares object addresses, or is two symbol objects
+      ;; (kinds 4 and 16, which `nl_symbol_word_eq' keeps distinct).
+      ;; A cons or string WORD is decided first: it is never a float, a
+      ;; symbol, a bignum or an immediate.
       (if (= a b) 1
-        (if (vw-is immediate a)
-            (if (vw-is immediate b) 0 (wf_bytecode_w_eqv b a))
-          ;; varaccess: eq symbol word: two distinct vectorlike words one of which is a symbol
-          ;; object are distinct objects (a symbol object is the only vectorlike of kind 4/16),
-          ;; so a compare against a constant symbol is the word compare above, never bf_eq2.
-          (if (if (vw-is vectorlike a)
-                  (if (vw-is vectorlike b)
-                      (let* ((ka (logand (ptr-read-u64 (vw-addr vectorlike a) 0) 63))
-                             (kb (logand (ptr-read-u64 (vw-addr vectorlike b) 0) 63)))
-                        ;; a symbol-with-pos (kind 19) keeps bf_eq2's slow_eq compare
-                        (if (if (= ka 19) 1 (= kb 19)) 0
-                          (if (if (= ka 4) 1 (if (= ka 16) 1 (if (= kb 4) 1 (= kb 16)))) 1 0)))
-                    0)
-                0)
-              0
-            (wf_bytecode_w_eqv a b)))))
+        (if (vw-is cons a)
+            (if (vw-is view b) (wf_bytecode_w_eqv a b)
+              (if (vw-is vectorlike-only b)
+                  (if (= (logand (ptr-read-u8 (vw-addr vectorlike-only b) 0) 63) 19)
+                      (wf_bytecode_w_eqv a b) 0)
+                0))
+          (if (vw-is cons b)
+              (if (vw-is view a) (wf_bytecode_w_eqv a b)
+                (if (vw-is vectorlike-only a)
+                    (if (= (logand (ptr-read-u8 (vw-addr vectorlike-only a) 0) 63) 19)
+                        (wf_bytecode_w_eqv a b) 0)
+                  0))
+            (if (vw-is string a)
+                (if (vw-is view b) (wf_bytecode_w_eqv a b)
+                  (if (vw-is string b) (wf_bytecode_w_eqv a b)
+                    (if (vw-is vectorlike-only b) (wf_bytecode_w_eq_stringbox b a) 0)))
+              (if (vw-is string b)
+                  (if (vw-is view a) (wf_bytecode_w_eqv a b)
+                    (if (vw-is vectorlike-only a) (wf_bytecode_w_eq_stringbox a b) 0))
+                (wf_bytecode_w_eq_rest a b)))))))
+    (defun wf_bytecode_w_eq_stringbox (v s)
+      ;; `eq' between the vectorlike word V and the string word S.  Only a
+      ;; boxed string (kind 5 or 14) or a positioned symbol can answer 1.
+      (let* ((k (logand (ptr-read-u8 (vw-addr vectorlike-only v) 0) 63)))
+        (if (if (= k 5) 1 (if (= k 14) 1 (= k 19))) (wf_bytecode_w_eqv v s) 0)))
+    (defun wf_bytecode_w_eq_box (v x)
+      ;; `eq' between the vectorlike word V and X, which is an immediate, a
+      ;; symbol word or a float word (the last two only where those classes
+      ;; have their own tags).
+      (if (vw-is immediate x) (wf_bytecode_w_eqv v x)
+        (let* ((k (logand (ptr-read-u8 (vw-addr vectorlike-only v) 0) 63)))
+          (if (if (= k 19) 1 (if (= k 3) (vw-is float x) 0)) (wf_bytecode_w_eqv v x) 0))))
+    (defun wf_bytecode_w_eq_rest (a b)
+      ;; `eq' between the distinct words A and B, neither a cons nor a string.
+      ;; `wf_bytecode_w_eqv' takes the non-immediate operand first.
+      (if (vw-is view a) (wf_bytecode_w_eqv a b)
+        (if (vw-is view b)
+            (if (vw-is immediate a) (wf_bytecode_w_eqv b a) (wf_bytecode_w_eqv a b))
+          (if (vw-is vectorlike-only a)
+              (if (vw-is vectorlike-only b)
+                  (let* ((ka (logand (ptr-read-u8 (vw-addr vectorlike-only a) 0) 63))
+                         (kb (logand (ptr-read-u8 (vw-addr vectorlike-only b) 0) 63)))
+                    (if (= ka kb)
+                        ;; 548911 has the bits of kinds 0 1 2 3 5 13 14 19.
+                        (if (= (logand (sar 548911 ka) 1) 1) (wf_bytecode_w_eqv a b) 0)
+                      (if (if (= ka 19) 1 (= kb 19)) (wf_bytecode_w_eqv a b) 0)))
+                (wf_bytecode_w_eq_box a b))
+            (if (vw-is vectorlike-only b) (wf_bytecode_w_eq_box b a)
+              ;; Immediates, symbols and floats are left: only two floats
+              ;; need the bit compare.
+              (if (vw-is float a) (if (vw-is float b) (wf_bytecode_w_eqv a b) 0) 0))))))
     (defun wf_bytecode_w_symobj_p (w)
       ;; vmfast: 1 when W (low bits 6, a vectorlike WORD) is a symbol object, `nl_so_p'.
       (let* ((k (logand (ptr-read-u64 (vw-addr symbol w) 0) 63)))
@@ -30525,7 +30567,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; Bassq: the first element that is a cons whose car is `eq' to KEY; other
     ;; elements are skipped (GNU Fassq); a legacy element or tail goes out.
     (defun wf_bytecode_w_assq_fast (key l)
-      (let* ((cur l) (res 0) (n 0))
+      (let* ((cur l) (res 0) (n 0) (canon (wf_bytecode_w_canon_p key)))
         (seq
          (while (if (= res 0) (vw-is cons cur) 0)
            (let* ((e (ptr-read-u64 (vw-addr cons cur) 0)))
@@ -30533,7 +30575,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (seq
                 (if (vw-is cons e)
                     (let* ((k (ptr-read-u64 (vw-addr cons e) 0)))
-                      (if (if (= k key) 1 (if (vw-both-immediate k key) 0 (wf_bytecode_w_eqw k key)))
+                      (if (if (= k key) 1
+                            (if (= canon 0) (wf_bytecode_w_eqw k key)
+                              ;; A symbol or immediate KEY differs from every
+                              ;; other word except a view, a positioned symbol
+                              ;; or a boxed immediate (524295: kinds 0 1 2 19).
+                              (if (vw-is view k) (wf_bytecode_w_eqw k key)
+                                (if (vw-is vectorlike-only k)
+                                    (if (= (logand (sar 524295 (logand (ptr-read-u8 (vw-addr vectorlike-only k) 0) 63)) 1) 1)
+                                        (wf_bytecode_w_eqw k key) 0)
+                                  0))))
                           (setq res e) 0))
                   0)
                 (if (= res 0)
@@ -30898,7 +30949,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; is Breturn reads its top argument from the caller's rooted window.
       ;; It cannot reenter Lisp, poll, signal or observe an activation.
       (if ,(if nelisp-standalone--callpath-disabled 1 0) 0
-      (let* ((header (ptr-read-u64 fn (vw-off vectorlike 0))))
+      (let* ((header (ptr-read-u64 fn (vw-off vectorlike 0 fn))))
         (if (or (< (sar header 8) 4) (/= (logand header 64) 0)
                 (< argc 1) (> argc 127)
                 (/= (ptr-read-u64 fn (vw-off vectorlike 16)) (+ (shl argc (vw-fixnum-shift 8)) (vw-fixnum-shl argc))))
@@ -30943,11 +30994,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  ;; The threaded caller has already offered the compact
                  ;; fast entries. Keep ordinary resolution in this path.
                  (fcell (if (= ftag 4)
-                            (let* ((slot (if (vw-is vectorlike fw) (ptr-read-u64 fw (vw-off vectorlike 24)) 0)))
+                            (let* ((slot (if (vw-is vectorlike fw) (ptr-read-u64 fw (vw-off symbol 24)) 0)))
                               (if (vw-is cons slot) slot
                                 (if (if (vw-is vectorlike slot)
                                         (if (< slot 4096) 0
-                                          (let* ((kind (logand (ptr-read-u8 slot (vw-off vectorlike 0)) 63)))
+                                          (let* ((kind (logand (ptr-read-u8 slot (vw-off vectorlike 0 slot)) 63)))
                                             (or (= kind 20) (= kind 17) (= kind 23))))
                                       0)
                                     slot
@@ -31103,7 +31154,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; A live Subr without a direct leaf id can try its argv entry first.
       ;; Apply still needs its special call path to spread the last operand.
       (if (/= (logand (ptr-read-u64 env 112) 2097152) 0) 2
-        (let* ((hdr (ptr-read-u64 target (vw-off vectorlike 0)))
+        (let* ((hdr (ptr-read-u64 target (vw-off vectorlike 0 target)))
                (id (logand (shr hdr 8) 255))
                (leafdone 1)
                (status
@@ -31226,7 +31277,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (seq
             (setq def (nelisp_env_lookup_function_raw_w env (+ env 64) def 0))
             (setq kind (if (and (>= def 4096) (vw-is vectorlike def))
-                           (logand (ptr-read-u8 def (vw-off vectorlike 0)) 63) 0))
+                           (logand (ptr-read-u8 def (vw-off vectorlike 0 def)) 63) 0))
             (setq left (- left 1))))
          (if (= kind 23)
              (wf_bytecode_w_call_words env name mem fi argc def 23)
@@ -31748,7 +31799,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           -2
         (let* ((flow0 (logand fw 7))
                (tag (if (= flow0 0) (heap-read-u8 fw 0)
-                      (logand (heap-read-u8 fw (vw-off vectorlike 0)) 63)))
+                      (logand (heap-read-u8 fw (vw-off vectorlike 0 fw)) 63)))
                (func (if (= tag 17) fw
                        (if (= tag 4)
                            (if (= flow0 0)
@@ -31772,7 +31823,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (let* ((lowf (if (= tag 17) flow0 (logand func 7)))
                    (ftag (if (= tag 17) 17
                            (if (= lowf 0) (ptr-read-u8 func 0)
-                             (logand (ptr-read-u8 func (vw-off vectorlike 0)) 63))))
+                             (logand (ptr-read-u8 func (vw-off vectorlike 0 func)) 63))))
                    (p (if (= lowf 0) (ptr-read-u64 func 8) (vw-addr vectorlike func))))
               (if (if (/= ftag 17) 1
                     (let* ((header (ptr-read-u64 p 0)))
@@ -32205,7 +32256,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                    0))
           (if (= (- cur 1) e) 0 16))))
     (defun wf_bytecode_verify_run (fn base cap)
-      (if (or (vw-isnt vectorlike fn) (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 63) 17)
+      (if (or (vw-isnt vectorlike fn) (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0 fn)) 63) 17)
               (< (sar (ptr-read-u64 fn (vw-off vectorlike 0)) 8) 4))
           1
         (let* ((tpl (ptr-read-u64 fn (vw-off vectorlike 16))) (code (ptr-read-u64 fn (vw-off vectorlike 24)))
@@ -32392,7 +32443,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_ready (fn)
       (if (vw-isnt vectorlike fn) 0
         (if (< fn 4096) 0
-          (let* ((h (ptr-read-u64 fn (vw-off vectorlike 0))))
+          (let* ((h (ptr-read-u64 fn (vw-off vectorlike 0 fn))))
             (if (/= (logand h 63) 17) 0
               (if (/= (logand h 128) 0) 1
                 (if (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 0) 0
@@ -32411,7 +32462,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_ready2 (fn)
       ;; 145 = kind 17 plus the checked bit (128): one read of the header word decides the usual case.
       (if (and (vw-is vectorlike fn) (>= fn 4096)
-               (= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 191) 145))
+               (= (logand (ptr-read-u64 fn (vw-off vectorlike 0 fn)) 191) 145))
           1
         (let* ((slot (+ (data-addr nl_vmproto_mode) (+ 6144 (* 8 (logand (shr fn 4) 255))))))
           (if (= (ptr-read-u64 slot 0) fn) 0
@@ -32482,13 +32533,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)))
               1
             (let* ((blv (ptr-read-u64 name (vw-off symbol 16))) (cnt (vw-fixnum-sar (ptr-read-u64 aux 96)))
-                   (hdr (if (vw-is vectorlike blv) (ptr-read-u64 blv (vw-off vectorlike 0)) 0)))
+                   (hdr (if (vw-is vectorlike blv) (ptr-read-u64 blv (vw-off vectorlike 0 blv)) 0)))
               (if (if (/= (logand hdr 63) 8) 1 (if (< (sar hdr 8) 2) 1 (>= cnt 24))) 1
                 (let* ((rv (ptr-read-u64 blv (vw-off vectorlike 8))) (saved (ptr-read-u64 blv (vw-off vectorlike 16)))
-                       (rh (if (vw-is vectorlike rv) (ptr-read-u64 rv (vw-off vectorlike 0)) 0)))
+                       (rh (if (vw-is vectorlike rv) (ptr-read-u64 rv (vw-off vectorlike 0 rv)) 0)))
                   (if (if (/= (logand rh 63) 8) 1 (if (< (sar rh 8) 2) 1 (vw-is view saved))) 1
                     (if (/= (wf_bytecode_w_local_cell env rv) -1) 1
-                      (let* ((key (wf_bytecode_w_cons2 (ptr-read-u64 (ptr-read-u64 rv (vw-off vectorlike 8)) (vw-off vectorlike 16)) name))
+                      (let* ((key (wf_bytecode_w_cons2 (ptr-read-u64 (ptr-read-u64 rv (vw-off vectorlike 8)) (vw-off symbol 16)) name))
                              (slot (+ aux (+ 104 (* cnt 16)))))
                         (seq
                          (ptr-write-u64 slot 0 key)
@@ -32633,17 +32684,17 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                    (vw-isnt vectorlike fw)))
                0
              (seq
-              (setq kind (logand (ptr-read-u8 fw (vw-off vectorlike 0)) 63))
+              (setq kind (logand (ptr-read-u8 fw (vw-off vectorlike 0 fw)) 63))
               (if (= kind 4)
                   (seq
-                   (setq func (ptr-read-u64 fw (vw-off vectorlike 24)))
+                   (setq func (ptr-read-u64 fw (vw-off symbol 24)))
                    (setq kind (if (if (>= func 4096) (vw-is vectorlike func) 0)
-                                  (logand (ptr-read-u8 func (vw-off vectorlike 0)) 63) 0))
+                                  (logand (ptr-read-u8 func (vw-off vectorlike 0 func)) 63) 0))
                    (if (= kind 4)
                        (seq
-                        (setq func (ptr-read-u64 func (vw-off vectorlike 24)))
+                        (setq func (ptr-read-u64 func (vw-off symbol 24)))
                         (setq kind (if (if (>= func 4096) (vw-is vectorlike func) 0)
-                                       (logand (ptr-read-u8 func (vw-off vectorlike 0)) 63) 0)))
+                                       (logand (ptr-read-u8 func (vw-off vectorlike 0 func)) 63) 0)))
                      0))
                 0))))
          (if (< fi 0) 2
@@ -32673,7 +32724,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; argument count, a full record stack and the profiler all keep the
     ;; route of `wf_bytecode_call_subr_argv'.
     (defun wf_vl_subr (env mem fi argc func fw)
-      (let* ((hdr (ptr-read-u64 func (vw-off vectorlike 0))) (id (logand (shr hdr 8) 255))
+      (let* ((hdr (ptr-read-u64 func (vw-off vectorlike 0 func))) (id (logand (shr hdr 8) 255))
              (entry (ptr-read-u64 func (vw-off vectorlike 16))) (max (logand (shr hdr 24) 255)))
         (if (or (= (logand (shr hdr 32) 1) 0)
                 (= entry 0)
@@ -32720,7 +32771,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_big_count (w)
       (if (vw-is fixnum w) 2
         (if (and (vw-is vectorlike w) (> w 4096))
-            (let* ((hdr (ptr-read-u64 w (vw-off vectorlike 0)))) (if (= (logand hdr 63) 13) (shr hdr 8) 0))
+            (let* ((hdr (ptr-read-u64 w (vw-off vectorlike 0 w)))) (if (= (logand hdr 63) 13) (shr hdr 8) 0))
           0)))
     (defun wf_vl_big_add (mem sp base)
       (let* ((bin (if (or (= base 83) (= base 84)) 0 1)))
@@ -32735,10 +32786,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (seq
                  (if (vw-is fixnum a)
                      (seq (setq sa (nl_bignum_int_limbs (vw-fixnum-sar a) pa)) (setq na (nl_bignum_canon_count pa 2)))
-                   (seq (setq sa (logand (shr (ptr-read-u64 a (vw-off vectorlike 0)) 6) 1)) (setq pa (+ a (vw-off vectorlike 8)))))
+                   (seq (setq sa (logand (shr (ptr-read-u64 a (vw-off vectorlike 0 a)) 6) 1)) (setq pa (+ a (vw-off vectorlike 8)))))
                  (if (vw-is fixnum b)
                      (seq (setq sb (nl_bignum_int_limbs (vw-fixnum-sar b) pb)) (setq nb (nl_bignum_canon_count pb 2)))
-                   (seq (setq sb (logand (shr (ptr-read-u64 b (vw-off vectorlike 0)) 6) 1)) (setq pb (+ b (vw-off vectorlike 8)))))
+                   (seq (setq sb (logand (shr (ptr-read-u64 b (vw-off vectorlike 0 b)) 6) 1)) (setq pb (+ b (vw-off vectorlike 8)))))
                  (if (or (= base 90) (= base 83)) (setq sb (- 1 sb)) 0)
                  (setq count (nl_bignum_add_raw sa pa na sb pb nb (+ buf 24) (+ buf 16)))
                  (setq w (nl_bignum_finish_w (ptr-read-u64 buf 16) (+ buf 24) count 0))
@@ -32848,7 +32899,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                      (if (vw-is cons p) (ptr-read-u64 p (vw-off cons 0)) (if (vw-is nil p) (vw-nil) 0)))))
               (if (vw-is string seq) (nl_aref_flat_string_w seq index)
                 (if (if (vw-is vectorlike seq) (< seq 4096) 1) 0
-                  (let* ((h (ptr-read-u64 seq (vw-off vectorlike 0))) (n (sar h 8)))
+                  (let* ((h (ptr-read-u64 seq (vw-off vectorlike 0 seq))) (n (sar h 8)))
                     (if (if (/= (logand h 63) 8) 1 (if (= n 7) 1 (if (= n 8) 1 (>= i n)))) 0
                       (ptr-read-u64 (+ seq (vw-off vectorlike 8)) (* 8 i)))))))))))
     ;; Index of the first byte that differs in the N bytes at A and B, N when there is none.
@@ -32900,7 +32951,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       ;; A symbol or number object needs no more than `wf_eqd'; a vector may head a
                       ;; marker, which `wf_eqd' knows by its cons.
                       (if (= e 3)
-                          (if (if (vw-is vectorlike x) (if (>= x 4096) (= (logand (ptr-read-u8 x (vw-off vectorlike 0)) 63) 8) 1) 1)
+                          (if (if (vw-is vectorlike x) (if (>= x 4096) (= (logand (ptr-read-u8 x (vw-off vectorlike 0 x)) 63) 8) 1) 1)
                               (setq n 65536)
                             (setq e (wf_eqd x y 1)))
                         0)
@@ -33174,10 +33225,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; The header test is `nl_ht_fast_hdr' without reading the type name: the self stamp at +64 is the
     ;; address of the metadata vector itself, which only a table made by `nl_ht_make_w' carries.
     (defun wf_vl_ht_hdr (table)
-      (if (= (if (vw-is vectorlike table) (if (= (logand (ptr-read-u8 (vw-addr vectorlike table) 0) 127) 22) 1 0) 0) 0) 0
-        (let* ((meta (ptr-read-u64 (vw-addr vectorlike table) 8)))
-          (if (vw-isnt vectorlike meta) 0
-            (let* ((h (vw-addr vectorlike meta)) (hd (ptr-read-u64 h 0)))
+      (if (= (if (vw-is vectorlike-only table) (if (= (logand (ptr-read-u8 (vw-addr vectorlike-only table) 0) 127) 22) 1 0) 0) 0) 0
+        (let* ((meta (ptr-read-u64 (vw-addr vectorlike-only table) 8)))
+          (if (vw-isnt vectorlike-only meta) 0
+            (let* ((h (vw-addr vectorlike-only meta)) (hd (ptr-read-u64 h 0)))
               (if (if (/= (logand hd 63) 8) 1 (< (sar hd 8) 15)) 0
                 (if (/= (vw-fixnum-sar (ptr-read-u64 h 64)) h) 0
                   (if (/= (vw-fixnum-sar (ptr-read-u64 h 56)) (ptr-read-u64 268436376 0)) 0
@@ -33188,24 +33239,24 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; entry has its hash, -2 when `nl_ht_fast_find' must decide.
     (defun wf_vl_ht_probe (h table key mode)
       (let* ((pairs (ptr-read-u64 h 96)) (hashes (ptr-read-u64 h 104))
-             (next (ptr-read-u64 h 120)) (index (ptr-read-u64 (vw-addr vectorlike table) 16)))
-        (if (if (vw-isnt vectorlike pairs) 1
-              (if (vw-isnt vectorlike hashes) 1
-                (if (vw-isnt vectorlike next) 1 (vw-isnt vectorlike index))))
+             (next (ptr-read-u64 h 120)) (index (ptr-read-u64 (vw-addr vectorlike-only table) 16)))
+        (if (if (vw-isnt vectorlike-only pairs) 1
+              (if (vw-isnt vectorlike-only hashes) 1
+                (if (vw-isnt vectorlike-only next) 1 (vw-isnt vectorlike-only index))))
             -2
           (let* ((hash (if (vw-is fixnum key) (logand (vw-fixnum-sar key) 1073741823)
                          (nl_ht_identity_key_hash key mode)))
-                 (i (vw-fixnum-sar (ptr-read-u64 (+ index (vw-off vectorlike 8))
-                                       (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (vw-addr vectorlike index) 0) 8))))
+                 (i (vw-fixnum-sar (ptr-read-u64 (+ index (vw-off vectorlike-only 8))
+                                       (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (vw-addr vectorlike-only index) 0) 8))))
                         ))
                  (found -1))
             (seq
              (while (if (>= i 0) (= found -1) 0)
-               (if (= key (ptr-read-u64 (+ pairs (vw-off vectorlike 8)) (* 16 i)))
+               (if (= key (ptr-read-u64 (+ pairs (vw-off vectorlike-only 8)) (* 16 i)))
                    (setq found i)
-                 (if (= hash (vw-fixnum-sar (ptr-read-u64 (+ hashes (vw-off vectorlike 8)) (* 8 i))))
+                 (if (= hash (vw-fixnum-sar (ptr-read-u64 (+ hashes (vw-off vectorlike-only 8)) (* 8 i))))
                      (setq found -2)
-                   (setq i (vw-fixnum-sar (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i)))))))
+                   (setq i (vw-fixnum-sar (ptr-read-u64 (+ next (vw-off vectorlike-only 8)) (* 8 i)))))))
              found)))))
     (defun wf_vl_ht_index (h table key)
       (let* ((mode (- -101 (vw-fixnum-sar (ptr-read-u64 h 48))))
@@ -33219,7 +33270,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (i (if (= h 0) -2 (wf_vl_ht_index h table key))))
         (if (< i 0)
             (if (= i -1)
-                (if (if (vw-is vectorlike key) (= (logand (ptr-read-u64 key (vw-off vectorlike 0)) 63) 19) 0) -2 -1)
+                (if (if (vw-is vectorlike-only key) (= (logand (ptr-read-u64 key (vw-off vectorlike 0)) 63) 19) 0) -2 -1)
               -2)
           (let* ((w (ptr-read-u64 (+ (ptr-read-u64 h 96) (vw-off vectorlike 8)) (+ (* 16 i) 8))))
             (if (vw-isnt fixnum w) -2
@@ -33230,7 +33281,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (let* ((i (wf_vl_ht_index h table key)))
             (if (< i -1) 1
               (seq (ptr-write-u64 (- base 8) 0
-                                  (if (>= i 0) (ptr-read-u64 (+ (ptr-read-u64 h 96) (vw-off vectorlike 8)) (+ (* 16 i) 8))
+                                  (if (>= i 0) (ptr-read-u64 (+ (ptr-read-u64 h 96) (vw-off vectorlike-only 8)) (+ (* 16 i) 8))
                                     (if (= argc 3) (ptr-read-u64 base 16) (vw-nil))))
                    0))))))
     ;; `nl_ht_put_leaf' with one walk of the chain in `eq' and `eql' tables: the probe's -1 means
@@ -33242,55 +33293,55 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; another word and a full table take the shared entries.
       (let* ((mode (- -101 (vw-fixnum-sar (ptr-read-u64 h 48))))
              (pairs (ptr-read-u64 h 96)) (hashes (ptr-read-u64 h 104))
-             (next (ptr-read-u64 h 120)) (index (ptr-read-u64 (vw-addr vectorlike table) 16)))
+             (next (ptr-read-u64 h 120)) (index (ptr-read-u64 (vw-addr vectorlike-only table) 16)))
         (if (if (if (= mode 0) (if (vw-is fixnum key) 0 (vw-isnt string key)) 0) 1
-              (if (vw-isnt vectorlike pairs) 1
-                (if (vw-isnt vectorlike hashes) 1
-                  (if (vw-isnt vectorlike next) 1
-                    (if (vw-isnt vectorlike index) 1
+              (if (vw-isnt vectorlike-only pairs) 1
+                (if (vw-isnt vectorlike-only hashes) 1
+                  (if (vw-isnt vectorlike-only next) 1
+                    (if (vw-isnt vectorlike-only index) 1
                       (if (vw-is view key) 1 (vw-is view value)))))))
             (nl_ht_put_leaf h table key value)
           (let* ((hash (if (vw-is fixnum key)
                            (logand (vw-fixnum-sar key) (if (= mode 0) 2147483647 1073741823))
                          (if (= mode 0) (nl_ht_str_hash key) (nl_ht_identity_key_hash key mode))))
-                 (at (+ (+ index (vw-off vectorlike 8))
-                        (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (vw-addr vectorlike index) 0) 8)))))
+                 (at (+ (+ index (vw-off vectorlike-only 8))
+                        (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (vw-addr vectorlike-only index) 0) 8)))))
                  (head (ptr-read-u64 at 0)) (i (vw-fixnum-sar head)) (found -1))
             (seq
              (while (if (>= i 0) (= found -1) 0)
-               (let* ((other (ptr-read-u64 (+ pairs (vw-off vectorlike 8)) (* 16 i))))
+               (let* ((other (ptr-read-u64 (+ pairs (vw-off vectorlike-only 8)) (* 16 i))))
                  (if (= key other)
                      (setq found i)
                    (if (= mode 0)
                        ;; `equal': a fixnum or a direct string is decided here.
                        (if (vw-is string other)
-                           (let* ((same (if (= hash (vw-fixnum-sar (ptr-read-u64 (+ hashes (vw-off vectorlike 8)) (* 8 i))))
+                           (let* ((same (if (= hash (vw-fixnum-sar (ptr-read-u64 (+ hashes (vw-off vectorlike-only 8)) (* 8 i))))
                                             (if (vw-is string key)
                                                 (nl_ht_dstr_eq (vw-addr string key) (vw-addr string other)) 0)
                                           0)))
                              ;; 2: unibyte against multibyte, the shared entry compares.
-                             (if (= same 0) (setq i (vw-fixnum-sar (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i))))
+                             (if (= same 0) (setq i (vw-fixnum-sar (ptr-read-u64 (+ next (vw-off vectorlike-only 8)) (* 8 i))))
                                (setq found (if (= same 1) i -2))))
                          (if (vw-is fixnum other)
-                             (setq i (vw-fixnum-sar (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i))))
+                             (setq i (vw-fixnum-sar (ptr-read-u64 (+ next (vw-off vectorlike-only 8)) (* 8 i))))
                            (setq found -2)))
-                     (if (= hash (vw-fixnum-sar (ptr-read-u64 (+ hashes (vw-off vectorlike 8)) (* 8 i))))
+                     (if (= hash (vw-fixnum-sar (ptr-read-u64 (+ hashes (vw-off vectorlike-only 8)) (* 8 i))))
                          (setq found -2)
-                       (setq i (vw-fixnum-sar (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i)))))))))
+                       (setq i (vw-fixnum-sar (ptr-read-u64 (+ next (vw-off vectorlike-only 8)) (* 8 i)))))))))
              (if (= found -2) (nl_ht_put_leaf h table key value)
                (seq
                 (wf_dirty_escape)
                 (if (>= found 0)
-                    (ptr-write-u64 (+ pairs (vw-off vectorlike 16)) (* found 16) value)
+                    (ptr-write-u64 (+ pairs (vw-off vectorlike-only 16)) (* found 16) value)
                   (let* ((free (ptr-read-u64 h 112)) (count (ptr-read-u64 h 16)))
                     (if (if (< free 0) 1 (vw-isnt fixnum count))
                         (nl_ht_hash_put table key value hash)
                       (seq (setq i (vw-fixnum-sar free))
-                           (ptr-write-u64 h 112 (ptr-read-u64 (+ next (vw-off vectorlike 8)) (* 8 i)))
-                           (ptr-write-u64 (+ pairs (vw-off vectorlike 8)) (* i 16) key)
-                           (ptr-write-u64 (+ pairs (vw-off vectorlike 16)) (* i 16) value)
-                           (ptr-write-u64 (+ hashes (vw-off vectorlike 8)) (* 8 i) (vw-fixnum hash))
-                           (ptr-write-u64 (+ next (vw-off vectorlike 8)) (* 8 i) head)
+                           (ptr-write-u64 h 112 (ptr-read-u64 (+ next (vw-off vectorlike-only 8)) (* 8 i)))
+                           (ptr-write-u64 (+ pairs (vw-off vectorlike-only 8)) (* i 16) key)
+                           (ptr-write-u64 (+ pairs (vw-off vectorlike-only 16)) (* i 16) value)
+                           (ptr-write-u64 (+ hashes (vw-off vectorlike-only 8)) (* 8 i) (vw-fixnum hash))
+                           (ptr-write-u64 (+ next (vw-off vectorlike-only 8)) (* 8 i) head)
                            (ptr-write-u64 at 0 free)
                            (ptr-write-u64 h 16 (+ count (vw-fixnum-delta 1)))))))
                 value)))))))
@@ -33350,7 +33401,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; symbol word is kept at block +5888 (symbols never move, and an interned symbol with a function is a
     ;; root).  `symbol-function' gives a builtin as the word its subr object (kind 20) holds at +8.
     (defun wf_vl_loop_at (vec f n)
-      (let* ((g (if (if (vw-is vectorlike f) (= (logand (ptr-read-u64 f (vw-off vectorlike 0)) 63) 20) 0)
+      (let* ((g (if (if (vw-is vectorlike-only f) (= (logand (ptr-read-u64 f (vw-off vectorlike 0)) 63) 20) 0)
                     (ptr-read-u64 f (vw-off vectorlike 8)) f))
              (i 0) (loop 0))
         (seq
@@ -33397,16 +33448,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (let* ((fw (heap-read-u64 (+ cm (* fi 8)) 0)) (fn 0))
                 (if (vw-isnt vectorlike fw) 0
                   (if (< fw 4096) 0
-                    (let* ((k (logand (ptr-read-u64 fw (vw-off vectorlike 0)) 63)))
+                    (let* ((k (logand (ptr-read-u64 fw (vw-off vectorlike 0 fw)) 63)))
                       (seq
-                       (setq fn (if (= k 17) fw (if (= k 4) (ptr-read-u64 fw (vw-off vectorlike 24)) 0)))
+                       (setq fn (if (= k 17) fw (if (= k 4) (ptr-read-u64 fw (vw-off symbol 24)) 0)))
                        ;; A builtin's frame may be running its byte-code loop.
-                       (if (if (vw-is vectorlike fn) (if (>= fn 4096) (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 63) 17) 0) 0)
+                       (if (if (vw-is vectorlike fn) (if (>= fn 4096) (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0 fn)) 63) 17) 0) 0)
                            (setq fn (wf_vl_loopfn fw))
                          0)
                        (if (vw-isnt vectorlike fn) 0
                          (if (< fn 4096) 0
-                           (if (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 63) 17) 0
+                           (if (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0 fn)) 63) 17) 0
                              (if (if (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 128) 0) 0
                                    (if (= verify 1) (= (wf_vl_ready2 fn) 0) 1)) 0
                                (if (/= (ptr-read-u64 fn (vw-off vectorlike 24)) (ptr-read-u64 foot 24)) 0
@@ -33418,7 +33469,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((fn (ptr-read-u64 foot 8)))
         (if (vw-isnt vectorlike fn) 0
           (if (< fn 4096) 0
-            (if (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 63) 17) 0
+            (if (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0 fn)) 63) 17) 0
               (if (/= (ptr-read-u64 fn (vw-off vectorlike 24)) (ptr-read-u64 foot 24)) 0
                 (if (/= (ptr-read-u64 fn (vw-off vectorlike 32)) (ptr-read-u64 foot 32)) 0
                   fn)))))))
@@ -33461,7 +33512,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_fill (e fw func)
       (let* ((i 0) (j 0) (k 0) (n 0) (src 0) (kind 2))
         (seq
-         (if (= (logand (ptr-read-u64 fw (vw-off symbol 0)) 63) 4)
+         (if (= (logand (ptr-read-u64 fw (vw-off vectorlike 0 fw)) 63) 4)
              (let* ((nm (heap-read-u64 (vw-addr symbol fw) 8)))
                (seq (setq kind 1)
                     (if (vw-is string nm)
@@ -33485,7 +33536,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_note (fw func)
       (let* ((b (data-addr nl_vmproto_mode)) (tbase (+ b 3171328))
              (idx (logand (shr fw 4) 1023)) (n 0) (e 0) (found 0))
-        (if (if (vw-isnt vectorlike func) 1 (if (< func 4096) 1 (/= (logand (ptr-read-u64 func (vw-off vectorlike 0)) 63) 17))) 0
+        (if (if (vw-isnt vectorlike func) 1 (if (< func 4096) 1 (/= (logand (ptr-read-u64 func (vw-off vectorlike 0 func)) 63) 17))) 0
           (if (/= (logand (ptr-read-u64 func (vw-off vectorlike 0)) 128) 0) (ptr-write-u64 b 1067016 0)
             (seq
              (while (and (< n 16) (= found 0))
@@ -33513,7 +33564,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_prepared_p_w (fn)
       (vw-fixnum-shl (if (vw-is vectorlike fn)
                          (if (< fn 4096) 0
-                           (if (= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 63) 17)
+                           (if (= (logand (ptr-read-u64 fn (vw-off vectorlike 0 fn)) 63) 17)
                                (if (/= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) 128) 0) 1 0) 0))
                        0)))
     (defun wf_bytecode_verify_w (fn)
@@ -33762,24 +33813,24 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                      1
                                                    (vw-isnt vectorlike fw)))
                                                -2
-                                             (let* ((kind (logand (ptr-read-u8 fw (vw-off vectorlike 0)) 63))
+                                             (let* ((kind (logand (ptr-read-u8 fw (vw-off vectorlike 0 fw)) 63))
                                                     (func fw))
                                                (seq
                                                  (if (= kind 4)
                                                      (seq
-                                                      (setq func (ptr-read-u64 fw (vw-off vectorlike 24)))
+                                                      (setq func (ptr-read-u64 fw (vw-off symbol 24)))
                                                       (setq kind (if (if (>= func 4096)
                                                                          (vw-is vectorlike func) 0)
-                                                                     (logand (ptr-read-u8 func (vw-off vectorlike 0)) 63) 0))
+                                                                     (logand (ptr-read-u8 func (vw-off vectorlike 0 func)) 63) 0))
                                                       ;; Check the leaf of a single live alias. The
                                                       ;; ordinary resolver owns longer chains and cycles.
                                                       (if (= kind 4)
                                                           (seq
-                                                           (setq func (ptr-read-u64 func (vw-off vectorlike 24)))
+                                                           (setq func (ptr-read-u64 func (vw-off symbol 24)))
                                                            (setq kind
                                                                  (if (if (>= func 4096)
                                                                          (vw-is vectorlike func) 0)
-                                                                     (logand (ptr-read-u8 func (vw-off vectorlike 0)) 63) 0)))
+                                                                     (logand (ptr-read-u8 func (vw-off vectorlike 0 func)) 63) 0)))
                                                         0))
                                                    0)
                                                  (if (/= kind 17)
@@ -37994,27 +38045,39 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          (m5_prin1_bv_bytes ms (heap-read-u64 box 8) 0
                             (heap-read-u64 box 16))
          (mut-str-push-byte ms 34))))
-    (defun m5_prin1_list_tail (ms node first)
-      (let* ((tag (heap-sexp-tag-word node)))
-        (if (= tag 7)
-            (seq
-             (if (= first 1) 0 (mut-str-push-byte ms 32))
-             (m5_prin1 ms (nl_cons_car_ptr node))
-             (m5_prin1_list_tail ms (nl_cons_cdr_ptr node) 0))
-          (if (= tag 0)
-              (mut-str-push-byte ms 41)
-            (seq
-             (mut-str-push-byte ms 32) (mut-str-push-byte ms 46)
-             (mut-str-push-byte ms 32)
-             (m5_prin1 ms node)
-             (mut-str-push-byte ms 41))))))
-    (defun m5_prin1_vector_loop (ms vec i n)
+    (defun m5_prin1_list_tail (ms node path depth)
+      ;; Brent's detector, with GNU's list-local indices.  Tail traversal
+      ;; does not consume a nesting level or retain every cons in the path.
+      (let* ((cur node) (first 1) (tortoise node) (period 2)
+             (remaining 2) (tail_index 0) (done 0))
+        (seq
+         (while (and (= done 0) (= (heap-sexp-tag-word cur) 7))
+           (seq
+            (if (= first 0)
+                (seq
+                 (setq remaining (- remaining 1))
+                 (if (= remaining 0)
+                     (setq tail_index (+ tail_index period) period (* period 2)
+                           remaining period tortoise cur)
+                   (if (= (nl_word_payload cur) (nl_word_payload tortoise))
+                       (seq (mut-str-push-byte ms 32) (mut-str-push-byte ms 46)
+                            (mut-str-push-byte ms 32) (mut-str-push-byte ms 35)
+                            (m5_push_dec ms tail_index) (setq done 1)) 0))) 0)
+            (if (= done 0)
+                (seq (if (= first 0) (mut-str-push-byte ms 32) 0)
+                     (m5_prin1_at ms (nl_cons_car_ptr cur) path depth)
+                     (setq first 0 cur (nl_cons_cdr_ptr cur))) 0)))
+         (if (and (= done 0) (/= (heap-sexp-tag-word cur) 0))
+             (seq (mut-str-push-byte ms 32) (mut-str-push-byte ms 46)
+                  (mut-str-push-byte ms 32) (m5_prin1_at ms cur path depth)) 0)
+         (mut-str-push-byte ms 41))))
+    (defun m5_prin1_vector_loop (ms vec i n path depth)
       (if (>= i n)
           (mut-str-push-byte ms 93)
         (seq
          (if (= i 0) 0 (mut-str-push-byte ms 32))
-         (m5_prin1 ms (vector-ref-ptr vec i))
-         (m5_prin1_vector_loop ms vec (+ i 1) n))))
+         (m5_prin1_at ms (vector-ref-ptr vec i) path depth)
+         (m5_prin1_vector_loop ms vec (+ i 1) n path depth))))
     ;; Tagged objects print as themselves.  Without these a buffer came out
     ;; as [buffer "x" "" t], a hash table as its bucket vector -- 2048 nils --
     ;; and a closure as the (closure ENV ARGS . BODY) list it is made of.
@@ -38148,7 +38211,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (mut-str-push-byte ms 32)
            (m5_push_str ms name)
            (mut-str-push-byte ms 62) 1))
-    (defun m5_prin1_closure (ms vptr)
+    (defun m5_prin1_closure (ms vptr path depth)
       (let* ((d2 (nl_closure_formals_tail vptr))
              (env (nl_closure_env_word vptr d2))
              (argl (nl_cons_car_ptr d2))
@@ -38158,19 +38221,19 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (ip (nl_closure_iform_p b1))
              (forms (if (= ip 1) (nl_cons_cdr_ptr b1) b1)))
         (seq (mut-str-push-byte ms 35) (mut-str-push-byte ms 91)
-             (m5_prin1 ms argl) (mut-str-push-byte ms 32)
+             (m5_prin1_at ms argl path depth) (mut-str-push-byte ms 32)
              (if (= (heap-sexp-tag-word forms) 0)
                  (seq (mut-str-push-byte ms 40)
                       (m5_push_lit_nil ms) (mut-str-push-byte ms 41))
-               (m5_prin1 ms forms))
+               (m5_prin1_at ms forms path depth))
              (mut-str-push-byte ms 32)
-             (m5_prin1 ms env)
+             (m5_prin1_at ms env path depth)
              (if (= (+ dp ip) 0)
                  1
                (seq (mut-str-push-byte ms 32) (m5_push_lit_nil ms)
                     (mut-str-push-byte ms 32)
                     (if (= dp 1)
-                        (m5_prin1 ms (nl_closure_doc_value b0))
+                        (m5_prin1_at ms (nl_closure_doc_value b0) path depth)
                       (m5_push_lit_nil ms))
                     (if (= ip 1)
                         (let* ((ifcdr (nl_cons_cdr_word (nl_cons_car_word b1))))
@@ -38178,51 +38241,51 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                (if (= (nl_word_tag64 ifcdr) 7)
                                    (if (= (nl_word_tag64 (nl_cons_cdr_word ifcdr)) 7)
                                        (seq (mut-str-push-byte ms 91)
-                                            (m5_prin1 ms (nl_cons_car_ptr ifcdr))
+                                            (m5_prin1_at ms (nl_cons_car_ptr ifcdr) path depth)
                                             (mut-str-push-byte ms 32)
-                                            (m5_prin1 ms (nl_cons_cdr_ptr ifcdr))
+                                            (m5_prin1_at ms (nl_cons_cdr_ptr ifcdr) path depth)
                                             (mut-str-push-byte ms 93) 1)
-                                     (m5_prin1 ms (nl_cons_car_ptr ifcdr)))
+                                     (m5_prin1_at ms (nl_cons_car_ptr ifcdr) path depth))
                                  (m5_push_lit_nil ms))))
                       1)))
              (mut-str-push-byte ms 93) 1)))
-    (defun m5_prin1_bcf_slots (ms obj i n)
+    (defun m5_prin1_bcf_slots (ms obj i n path depth)
       (if (>= i n) 1
         (seq (if (= i 0) 0 (mut-str-push-byte ms 32))
-             (m5_prin1 ms (record-slot-ref-ptr obj i))
-             (m5_prin1_bcf_slots ms obj (+ i 1) n))))
-    (defun m5_prin1_byte_code_function (ms obj)
+             (m5_prin1_at ms (record-slot-ref-ptr obj i) path depth)
+             (m5_prin1_bcf_slots ms obj (+ i 1) n path depth))))
+    (defun m5_prin1_byte_code_function (ms obj path depth)
       (seq (mut-str-push-byte ms 35) (mut-str-push-byte ms 91)
-           (m5_prin1_bcf_slots ms obj 0 (record-slot-count obj))
+           (m5_prin1_bcf_slots ms obj 0 (record-slot-count obj) path depth)
            (mut-str-push-byte ms 93) 1))
-    (defun m5_prin1_ht_chain (ms node first)
+    (defun m5_prin1_ht_chain (ms node first path depth)
       (if (= (heap-sexp-tag-word node) 7)
           (let* ((pair (nl_cons_car_word node)))
             (if (= (nl_word_tag64 pair) 7)
                 (seq (if (= first 1) 0 (mut-str-push-byte ms 32))
-                     (m5_prin1 ms (nl_cons_car_ptr pair))
+                     (m5_prin1_at ms (nl_cons_car_ptr pair) path depth)
                      (mut-str-push-byte ms 32)
-                     (m5_prin1 ms (nl_cons_cdr_ptr pair))
-                     (m5_prin1_ht_chain ms (nl_cons_cdr_ptr node) 0))
-              (m5_prin1_ht_chain ms (nl_cons_cdr_ptr node) first)))
+                     (m5_prin1_at ms (nl_cons_cdr_ptr pair) path depth)
+                     (m5_prin1_ht_chain ms (nl_cons_cdr_ptr node) 0 path depth))
+              (m5_prin1_ht_chain ms (nl_cons_cdr_ptr node) first path depth)))
         first))
-    (defun m5_prin1_ht_buckets (ms vec i n first)
+    (defun m5_prin1_ht_buckets (ms vec i n first path depth)
       (if (< i n)
           (m5_prin1_ht_buckets ms vec (+ i 1) n
-                               (m5_prin1_ht_chain ms (vector-ref-ptr vec i) first))
+                               (m5_prin1_ht_chain ms (vector-ref-ptr vec i) first path depth) path depth)
         first))
-    (defun m5_prin1_ht_data (ms table first)
+    (defun m5_prin1_ht_data (ms table first path depth)
       (let* ((meta (nl_ht_meta_slot table)) (pairs (nl_ht_marker_word meta 11))
              (hashes (nl_ht_marker_word meta 12)) (i 0))
         (seq (while (< i (nl_ht_int meta 3))
                (seq (if (< (nl_ht_int hashes i) 0) 0
                       (seq (if (= first 1) 0 (mut-str-push-byte ms 32))
-                           (m5_prin1 ms (nl_vector_slot_word pairs (* i 2)))
+                           (m5_prin1_at ms (nl_vector_slot_word pairs (* i 2)) path depth)
                            (mut-str-push-byte ms 32)
-                           (m5_prin1 ms (nl_vector_slot_word pairs (+ (* i 2) 1)))
+                           (m5_prin1_at ms (nl_vector_slot_word pairs (+ (* i 2) 1)) path depth)
                            (setq first 0)))
                     (setq i (+ i 1)))) first)))
-    (defun m5_prin1_hashtable (ms vptr)
+    (defun m5_prin1_hashtable (ms vptr path depth)
       (let* ((cnt (nl_ht_meta_count vptr)))
         (seq
          (mut-str-push-byte ms 35) (mut-str-push-byte ms 115)
@@ -38238,15 +38301,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (mut-str-push-byte ms 100) (mut-str-push-byte ms 97)
                 (mut-str-push-byte ms 116) (mut-str-push-byte ms 97)
                 (mut-str-push-byte ms 32) (mut-str-push-byte ms 40)
-                (m5_prin1_ht_data ms vptr 1)
+                (m5_prin1_ht_data ms vptr 1 path depth)
                 (mut-str-push-byte ms 41)))
          (mut-str-push-byte ms 41) 1)))
-    (defun m5_prin1_plain_cons (ms vptr)
-      (seq (mut-str-push-byte ms 40) (m5_prin1_list_tail ms vptr 1)))
-    (defun m5_prin1_cons (ms vptr)
+    (defun m5_prin1_plain_cons (ms vptr path depth)
+      (seq (mut-str-push-byte ms 40) (m5_prin1_list_tail ms vptr path depth)))
+    (defun m5_prin1_cons (ms vptr path depth)
       (let* ((h (nl_cons_car_ptr vptr)))
         (if (= 1 0)
-            (m5_prin1_hashtable ms vptr)
+            (m5_prin1_hashtable ms vptr path depth)
           (if (= (heap-sexp-tag-word h) 4)
               (let* ((d1 (nl_cons_cdr_word vptr)))
                 (if (= (nl_word_tag64 d1) 7)
@@ -38255,14 +38318,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         ;; list which starts with that symbol is data.
                         (if (= (nl_val_tag (nl_cons_cdr_word d1)) 0)
                             (m5_prin1_subr ms vptr)
-                          (m5_prin1_plain_cons ms vptr))
+                          (m5_prin1_plain_cons ms vptr path depth))
                       (if (= (m5_sym_is h 28554821421198435 0 7) 1)
                           (if (= (nl_val_tag (nl_cons_cdr_word d1)) 7)
-                              (m5_prin1_closure ms vptr)
-                            (m5_prin1_plain_cons ms vptr))
-                        (m5_prin1_plain_cons ms vptr)))
-                  (m5_prin1_plain_cons ms vptr)))
-            (m5_prin1_plain_cons ms vptr)))))
+                              (m5_prin1_closure ms vptr path depth)
+                            (m5_prin1_plain_cons ms vptr path depth))
+                        (m5_prin1_plain_cons ms vptr path depth)))
+                  (m5_prin1_plain_cons ms vptr path depth)))
+            (m5_prin1_plain_cons ms vptr path depth)))))
     ;; Cheap pre-filter for the buffer marker test: `bf_marker_vec_is' builds a
     ;; temporary symbol (allocation plus a symbol compare) for EVERY vector
     ;; printed.  A marker symbol has a fixed name length, so reject on slot-0
@@ -38275,16 +38338,61 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (bf_marker_vec_is vptr 125779835254114 0 6)
                 0)
             0))))
+    (defun m5_prin1_record_slots (ms obj i n path depth)
+      (seq (while (< i n)
+             (seq (mut-str-push-byte ms 32)
+                  (m5_prin1_at ms (record-slot-ref-ptr obj i) path depth)
+                  (setq i (+ i 1)))) 1))
     (defun m5_prin1 (ms vptr)
+      ;; All entry points start a fresh active-object path. Scalar output
+      ;; needs no path allocation, and no shared state survives printing.
+      (m5_prin1_at ms vptr 0 0))
+    (defun m5_prin1_root_compound (ms vptr tag)
+      ;; Reserve the fixed path only in the outer aggregate frame. Scalar
+      ;; and recursive entries do not reserve a fresh 200-element array.
+      (let ((active (frame-alloc-or-heap 1600)))
+        (m5_prin1_compound ms vptr tag active 0)))
+    (defun m5_prin1_compound (ms vptr tag path depth)
+      (let* ((i 0) (identity (nl_word_payload vptr)))
+        (seq
+         (while (and (< i depth) (/= (ptr-read-u64 path (* i 8)) identity))
+           (setq i (+ i 1)))
+         (if (< i depth)
+             (seq (mut-str-push-byte ms 35) (m5_push_dec ms i))
+           (seq (ptr-write-u64 path (* depth 8) identity)
+                (setq depth (+ depth 1))
+                (cond
+                ((= tag 7) (m5_prin1_cons ms vptr path depth))
+                ((= tag 22) (m5_prin1_hashtable ms vptr path depth))
+                ((= tag 23) (if (= (nl_k23_name vptr) 0)
+                                (m5_prin1_closure ms (nl_cl_unwrap vptr) path depth)
+                              (m5_prin1_lisp_primitive ms (nl_k23_name vptr))))
+                ((= tag 8) (if (= (m5_prin1_vec_buffer_p vptr) 1)
+                               (m5_prin1_buffer ms vptr)
+                             (seq (mut-str-push-byte ms 91)
+                                  (m5_prin1_vector_loop ms vptr 0 (vector-len vptr) path depth))))
+                ((= tag 12)
+                 (seq (mut-str-push-byte ms 35) (mut-str-push-byte ms 115)
+                      (mut-str-push-byte ms 40)
+                      (m5_prin1_at ms (nl_record_type_word vptr) path depth)
+                      (m5_prin1_record_slots ms vptr 0 (record-slot-count vptr) path depth)
+                      (mut-str-push-byte ms 41)))
+                ((= tag 17) (m5_prin1_byte_code_function ms vptr path depth))
+                 (t (m5_push_lit_object ms))))))))
+    (defun m5_prin1_at (ms vptr path depth)
       (let* ((tag (heap-sexp-tag-word vptr)))
         (cond
+         ((>= depth 200)
+          ;; Avoid signalling a second error while reporting the first.
+          (seq (mut-str-push-byte ms 46) (mut-str-push-byte ms 46)
+               (mut-str-push-byte ms 46)))
          ((= tag 0) (m5_push_lit_nil ms))
          ((= tag 1) (m5_push_lit_t ms))
          ((= tag 2) (m5_push_dec ms (heap-sexp-payload vptr)))
          ((= tag 3) (m5_push_float ms vptr))
          ((= tag 19)
           (let ((box (heap-sexp-payload vptr)))
-            (if (= (nl_positioned_flag 1) 1) (m5_prin1 ms box)
+            (if (= (nl_positioned_flag 1) 1) (m5_prin1_at ms box path depth)
               (seq (mut-str-push-byte ms 35) (mut-str-push-byte ms 60)
                    (mut-str-push-byte ms 115)
                    (mut-str-push-byte ms 121)
@@ -38293,7 +38401,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                    (mut-str-push-byte ms 111)
                    (mut-str-push-byte ms 108)
                    (mut-str-push-byte ms 32)
-                   (m5_prin1 ms box)
+                   (m5_prin1_at ms box path depth)
                    (mut-str-push-byte ms 32) (mut-str-push-byte ms 97)
                    (mut-str-push-byte ms 116) (mut-str-push-byte ms 32)
                    (m5_push_dec ms (heap-read-u64 box 32))
@@ -38303,22 +38411,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          ((= tag 6) (m5_prin1_string ms vptr))
          ((= tag 14) (m5_prin1_unibyte_string ms vptr))
          ((= tag 15) (m5_prin1_unibyte_string ms vptr))
-         ((= tag 7) (m5_prin1_cons ms vptr))
-         ((= tag 22) (m5_prin1_hashtable ms vptr))
-         ((= tag 23) (if (= (nl_k23_name vptr) 0)
-                         (m5_prin1_closure ms (nl_cl_unwrap vptr))
-                       (m5_prin1_lisp_primitive ms (nl_k23_name vptr))))
-         ((= tag 8) (if (= (m5_prin1_vec_buffer_p vptr) 1)
-                        (m5_prin1_buffer ms vptr)
-                      (seq (mut-str-push-byte ms 91)
-                           (m5_prin1_vector_loop ms vptr 0 (vector-len vptr)))))
+         ((or (= tag 7) (= tag 8) (= tag 12) (= tag 17) (= tag 22) (= tag 23))
+          (if (= path 0)
+              (m5_prin1_root_compound ms vptr tag)
+            (m5_prin1_compound ms vptr tag path depth)))
          ((= tag 10) (m5_prin1_bool_vector ms vptr))
          ;; Doc 190 Phase A: Bignum decimal printing -- optional leading
          ;; '-' then digits, no leading zeros, matching Emacs's own
          ;; bignum `prin1' shape exactly (both are plain decimal, no
          ;; exponent form for integers).
          ((= tag 13) (m5_push_bignum ms vptr))
-         ((= tag 17) (m5_prin1_byte_code_function ms vptr))
          (t (m5_push_lit_object ms)))))
     (defun m5_emit_value (ms vptr)
       (let* ((tag (heap-sexp-tag-word vptr)))
@@ -38846,7 +38948,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (if (= box 0)
             (if (if (>= def 4096)
                     (if (vw-is vectorlike def)
-                        (= (logand (ptr-read-u8 def (vw-off vectorlike 0)) 63) 17) 0) 0)
+                        (= (logand (ptr-read-u8 def (vw-off vectorlike 0 def)) 63) 17) 0) 0)
                 (seq (ptr-write-u64 xw 0 def)
                      (m5_fx_funcall_value name 0 def argp argc argc resw env))
               -3)
@@ -39162,7 +39264,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (if (vw-is vectorlike fn) (>= fn 4096) 0)
           ;; Kind 23 with four cache-bearing fields, optionally followed
           ;; by a Lisp primitive's name. Older primitive boxes decline.
-          (if (= (logand (ptr-read-u64 fn (vw-off vectorlike 0)) -257) 1047) (vw-addr vectorlike fn) 0)
+          (if (= (logand (ptr-read-u64 fn (vw-off vectorlike 0 fn)) -257) 1047) (vw-addr vectorlike fn) 0)
         0))
     (defun m5_fx_prepared_hit (box)
       (m5_fx_prepared_hit_kind box 1))
@@ -40332,8 +40434,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; Necessary conditions only, read afresh without allocation/callbacks.
       ;; Adoption may be a false positive: the unchanged authoritative binder
       ;; still checks value, watcher, thread, keyword and saved-value state.
-      (if (vw-isnt vectorlike name) 0
-        (if (= (logand (ptr-read-u64 (vw-addr vectorlike name) 0) 3903) 4) 1 0)))
+      (if (vw-isnt symbol name) 0
+        (if (= (logand (ptr-read-u64 (vw-addr symbol name) 0) 3903) 4) 1 0)))
     (defun m5_fx_run_body (code nlocals env out args nparams argw wout)
       ;; Negative NLOCALS is reserved for compiler-lowered whole functions.
       ;; Ordinary VM calls pay one integer branch, with no extra call or
@@ -43259,8 +43361,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (bf_pf_fill_symbols (alloc-bytes 152 8))))))
     (defun bf_pf_setting_w (env settings slot)
       (let* ((name (ptr-read-u64 settings slot))
-             (value (if (if (vw-is vectorlike name)
-                            (/= (logand (ptr-read-u64 (vw-addr vectorlike name) 0) 16384) 0) 0)
+             (value (if (if (vw-is symbol name)
+                            (/= (logand (ptr-read-u64 (vw-addr symbol name) 0) 16384) 0) 0)
                         (extern-call nl_gv_fast env name) -1)))
         (if (= value -1) (nl_env_lookup_val_w name env 0)
           (if (= value 2) (vw-decline) value))))
@@ -44781,8 +44883,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (value (heap-read-u64 root 0))
                 (i 0))
            (seq
-            (if (vw-is vectorlike value)
-                (nl_ht_copy_words (+ box 8) (+ value (vw-off vectorlike 8)) len)
+            (if (vw-is vectorlike-only value)
+                (nl_ht_copy_words (+ box 8) (+ value (vw-off vectorlike-only 8)) len)
               (while (< i len)
                 (seq (ptr-write-u64 box (+ 8 (* i 8)) (nl_vector_slot_word value i))
                      (setq i (+ i 1)))))
@@ -46634,8 +46736,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_hash_table_p_raw (h)
       ;; A hash table is a kind-22 heap object (GNU PVEC_HASH_TABLE): no
       ;; allocation, one header read.  A legacy view of one is not produced.
-      (if (vw-is vectorlike h)
-          (if (= (logand (ptr-read-u8 (vw-addr vectorlike h) 0) 63) 22) 1 0)
+      (if (vw-is vectorlike-only h)
+          (if (= (logand (ptr-read-u8 (vw-addr vectorlike-only h) 0) 63) 22) 1 0)
         (if (vw-is view h)
             (if (< h 4096) 0 (if (= (ptr-read-u8 h 0) 22) 1 0))
           0)))
@@ -47083,7 +47185,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_type_of_vec (w tbl)
       (if (= (sar (ptr-read-u64 (vw-addr vectorlike w) 0) 8) 0) (ptr-read-u64 (vw-addr vectorlike tbl) 248)
         (let* ((e (ptr-read-u64 (vw-addr vectorlike w) 8)) (lo (logand e 7)))
-          (if (= lo (vw-tag vectorlike))
+          (if (vw-class-is vectorlike lo e)
               (let* ((i 256) (hit 0))
                 (seq (while (< i 336)
                        (if (= (ptr-read-u64 (+ (vw-addr vectorlike tbl) i) 0) e)
@@ -47097,7 +47199,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (vw-isnt symbol tw) 0
                                   (if (< tw 4096) 0
                                     (if (/= (logand (ptr-read-u64 (vw-addr symbol tw) 0) 63) 4) 0
-                                      (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 80)) 0 (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 88)) (ptr-read-u64 (vw-addr vectorlike tbl) 96) (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 104)) (ptr-read-u64 (vw-addr vectorlike tbl) 112) (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 120)) (ptr-read-u64 (vw-addr vectorlike tbl) 128) (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 136)) (ptr-read-u64 (vw-addr vectorlike tbl) 144) (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 152)) (ptr-read-u64 (vw-addr vectorlike tbl) 160) (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 168)) (ptr-read-u64 (vw-addr vectorlike tbl) 176) (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 184)) (ptr-read-u64 (vw-addr vectorlike tbl) 192) (if (= tw (ptr-read-u64 (vw-addr vectorlike tbl) 200)) (ptr-read-u64 (vw-addr vectorlike tbl) 208) tw)))))))))))))
+                                      (if (= tw (ptr-read-u64 (vw-addr vectorlike-only tbl) 80)) 0 (if (= tw (ptr-read-u64 (vw-addr vectorlike-only tbl) 88)) (ptr-read-u64 (vw-addr vectorlike-only tbl) 96) (if (= tw (ptr-read-u64 (vw-addr vectorlike-only tbl) 104)) (ptr-read-u64 (vw-addr vectorlike-only tbl) 112) (if (= tw (ptr-read-u64 (vw-addr vectorlike-only tbl) 120)) (ptr-read-u64 (vw-addr vectorlike-only tbl) 128) (if (= tw (ptr-read-u64 (vw-addr vectorlike-only tbl) 136)) (ptr-read-u64 (vw-addr vectorlike-only tbl) 144) (if (= tw (ptr-read-u64 (vw-addr vectorlike-only tbl) 152)) (ptr-read-u64 (vw-addr vectorlike-only tbl) 160) (if (= tw (ptr-read-u64 (vw-addr vectorlike-only tbl) 168)) (ptr-read-u64 (vw-addr vectorlike-only tbl) 176) (if (= tw (ptr-read-u64 (vw-addr vectorlike-only tbl) 184)) (ptr-read-u64 (vw-addr vectorlike-only tbl) 192) (if (= tw (ptr-read-u64 (vw-addr vectorlike-only tbl) 200)) (ptr-read-u64 (vw-addr vectorlike-only tbl) 208) tw)))))))))))))
     ;; Views, floats, bignums and every kind with no fast test above.
     (defun bf_type_of_slow_w (a0 tbl)
       (let* ((w (nl_word_canon a0)) (tag (nl_val_tag w)))
@@ -47128,7 +47230,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (= lo (vw-tag string)) (ptr-read-u64 (vw-addr vectorlike tbl) 8)
                 (if (or (vw-is nil w) (vw-is t w)) (ptr-read-u64 (vw-addr vectorlike tbl) 24)
                   (if (= lo (vw-tag cons)) (bf_type_of_cons w tbl)
-                    (if (= lo (vw-tag vectorlike))
+                    (if (vw-class-is vectorlike lo w)
                         (if (< w 4096) 0
                           (let* ((k (logand (ptr-read-u64 (vw-addr vectorlike w) 0) 63)))
                             (cond
@@ -48700,6 +48802,79 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 0)
               (nl_root_release env mark)
               status))))))
+    (defun nl_load_cookie_delim_p (p i end)
+      (if (<= (+ i 3) end)
+          (if (and (= (ptr-read-u8 p i) 45) (= (ptr-read-u8 p (+ i 1)) 42)
+                   (= (ptr-read-u8 p (+ i 2)) 45)) 1 0) 0))
+    (defun nl_load_cookie_space_p (c)
+      (if (or (= c 32) (= c 9)) 1 0))
+    (defun nl_load_source_lexical_p (src)
+      ;; The CLI reader runs before the Lisp load package is available.
+      ;; Match its first-line -*- ... -*- cookie, after a shebang if any.
+      (let* ((p (nl_bi_strptr src)) (n (m5_strlen src))
+             (i 0) (end 0) (opening -1) (closing -1) (answer 0))
+        (seq
+         ;; A compiled file (";ELC") names no dialect in its first line.
+         ;; The package files of the image keep some definitions as source,
+         ;; written for lexical binding.
+         (if (and (>= n 4) (= (ptr-read-u8 p 0) 59) (= (ptr-read-u8 p 1) 69)
+                  (= (ptr-read-u8 p 2) 76) (= (ptr-read-u8 p 3) 67))
+             (setq answer 1) 0)
+         (if (and (>= n 2) (= (ptr-read-u8 p 0) 35) (= (ptr-read-u8 p 1) 33))
+             (seq (while (and (< i n) (/= (ptr-read-u8 p i) 10)) (setq i (+ i 1)))
+                  (if (< i n) (setq i (+ i 1)) 0)) 0)
+         (setq end i)
+         (while (and (< end n) (/= (ptr-read-u8 p end) 10)) (setq end (+ end 1)))
+         (while (and (<= (+ i 3) end) (= opening -1))
+           (if (= (nl_load_cookie_delim_p p i end) 1)
+               (setq opening (+ i 3)) (setq i (+ i 1))))
+         (if (>= opening 0)
+             (seq (setq i opening)
+                  (while (and (<= (+ i 3) end) (= closing -1))
+                    (if (= (nl_load_cookie_delim_p p i end) 1)
+                        (setq closing i) (setq i (+ i 1))))
+                  (if (>= closing 0)
+                      (seq (setq i opening)
+                           (while (< i closing)
+                             (seq
+                              (while (and (< i closing) (= (nl_load_cookie_space_p (ptr-read-u8 p i)) 1))
+                                (setq i (+ i 1)))
+                              (if (and (<= (+ i 16) closing)
+                                       (= (ptr-read-u64 p i) 3273098108790662508)
+                                       (= (ptr-read-u64 p (+ i 8)) 4208453775736596834))
+                                  (seq (setq i (+ i 16))
+                                       (while (and (< i closing) (= (nl_load_cookie_space_p (ptr-read-u8 p i)) 1))
+                                         (setq i (+ i 1)))
+                                       (if (and (< i closing) (/= (ptr-read-u8 p i) 59))
+                                           (setq answer (if (and (<= (+ i 3) closing)
+                                                                 (= (ptr-read-u8 p i) 110)
+                                                                 (= (ptr-read-u8 p (+ i 1)) 105)
+                                                                 (= (ptr-read-u8 p (+ i 2)) 108)
+                                                                 (or (= (+ i 3) closing)
+                                                                     (= (ptr-read-u8 p (+ i 3)) 59)
+                                                                     (= (nl_load_cookie_space_p (ptr-read-u8 p (+ i 3))) 1))) 0 1)) 0)
+                                       (setq i closing))
+                                (seq (while (and (< i closing) (/= (ptr-read-u8 p i) 59))
+                                       (setq i (+ i 1)))
+                                     (setq i (+ i 1))))))) 0)) 0)
+         answer)))
+    (defun nl_load_bind_source_mode (env src)
+      ;; Called inside the source's boundary frame. Return the old mode;
+      ;; popping the frame also restores the dynamically bound Lisp variable.
+      (let* ((saved (logand (heap-read-u64 env 112) 2097152))
+             (lex (nl_load_source_lexical_p src))
+             (buf (alloc-bytes 16 8)) (sym (alloc-bytes (vw-slot) 8)))
+        (seq
+         (ptr-write-u64 buf 0 3273098108790662508)
+         (ptr-write-u64 buf 8 29113321536776546)
+         (if (= (nl_intern_lookup buf 15 sym) 0) 0
+           (bf_bind_frame_declared env (+ env 32) (nl_word_canon sym)
+                                   (if (= lex 1) (vw-t) (vw-nil))))
+         (ptr-write-u64 env 112 (logior (logand (heap-read-u64 env 112) -2097153)
+                                      (if (= lex 1) 0 2097152)))
+         saved)))
+    (defun nl_load_restore_source_mode (env saved)
+      (ptr-write-u64 env 112 (logior (logand (heap-read-u64 env 112) -2097153) saved)))
     (defun nl_load_bind_macroexp_dynvars (env)
       ;; GNU readevalloop specbinds this once per source file. Expansion
       ;; records top-level declarations here, including bodyless defvars.
@@ -48939,6 +49114,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; the form boundary.  Keep one boundary frame for the whole file.
       (nelisp_frame_scope_push (+ env 32))
       (nl_load_bind_macroexp_dynvars env)
+      (let ((saved_mode (nl_load_bind_source_mode env src)))
       (while (= more 1)
         (seq
          ;; perf/macroexpansion-cache ROOT-CAUSE FIX #3: evict any cache row
@@ -48985,7 +49161,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              ;; on a bad token finished "loaded".
              (if (= prc 2) (setq more 0) (setq more (vw-nil)))))))
       (nl_env_pop_frame env)
-      more))
+      (nl_load_restore_source_mode env saved_mode)
+      more)))
     (defun bf_eval_source_string_loop (src cursor result pool env out bsym more)
       (while (= more 1)
         (seq
@@ -51370,7 +51547,7 @@ into that constant unconditionally is what broke every aarch64 build."
                            (if (= (sexp-tag obj) 18)
                                (vw-t)
                            (if (= (sexp-tag obj) 7)
-                               (if (= (let* ((carw (nl_cons_car_word obj))) (if (= (logand carw 1) 0) (nl_sp_eq_lit carw 7 31078196194145634 0) 0)) 1)
+                               (if (= (let* ((carw (nl_cons_car_word obj))) (if (vw-is heap carw) (nl_sp_eq_lit carw 7 31078196194145634 0) 0)) 1)
                                    (vw-t) (vw-nil))
                              (if (= (heap-sexp-tag-word (wf_arg_word args 0)) 23)
                                  ;; A Lisp primitive reports as a subr.
@@ -51838,7 +52015,7 @@ into that constant unconditionally is what broke every aarch64 build."
                                    (if (= (nl_val_tag tmw) 0)
                                        (wf_float_time_w 0)
                                      (let* ((b (alloc-bytes (vw-slot) 8))
-                                            (pw (if (= (logand tmw 1) 0) tmw (nl_sci_store_imm tmw b))))
+                                            (pw (if (vw-is heap tmw) tmw (nl_sci_store_imm tmw b))))
                                        (if (= (wf_ft_native_ok pw) 1)
                                            (wf_ft_convert_w pw 0)
                                        (let* ((nb (alloc-bytes 32 1)))
@@ -64490,7 +64667,8 @@ no-catch tail above, not this defensive path."
        (if (or (= report_errors 1) (= report_errors 4)) (nelisp_frame_scope_push (+ ctx 32)) 0)
        (if (= report_errors 4) (nl_load_bind_macroexp_dynvars ctx) 0)
        (ptr-write-u64 out 0 0) (ptr-write-u64 out 8 0)
-       (let* ((more 1)
+       (let* ((saved_mode (if (= report_errors 4) (nl_load_bind_source_mode ctx src) 0))
+              (more 1)
               (eager (if (= report_errors 4) (nl_load_eager_enabled ctx) 0))
               ;; Doc 180 Phase 1: FORM_INDEX is 1-based and counts every
               ;; top-level read attempt that is not a clean EOF -- both a
@@ -64655,8 +64833,9 @@ no-catch tail above, not this defensive path."
                    (setq line_no (+ line_no (nl_count_newlines_range src prev_start this_start)))
                    (setq prev_start this_start)
                    (nl_eval_source_reader_error src report_errors file_ptr file_len form_index this_start line_no)
-                   (setq more 0))))))))
-       (if (or (= report_errors 1) (= report_errors 4)) (nl_env_pop_frame ctx) 0)
+                   (setq more 0)))))))
+         (if (or (= report_errors 1) (= report_errors 4)) (nl_env_pop_frame ctx) 0)
+         (if (= report_errors 4) (nl_load_restore_source_mode ctx saved_mode) 0))
        0))
     ;; A reader failure that is not clean EOF used to be indistinguishable
     ;; from EOF in `nl_eval_source_all''s loop -- see the comment at its own
@@ -80744,7 +80923,7 @@ remains the reference. No production hit/fallback counters are emitted."
                          (i (nl_ht_fast_find h table key mode)))
                     (if (< i 0) (nl_ht_put_public_w key value table)
                       (seq (wf_dirty_escape)
-                           (nl_val_clone_into value (+ (+ (ptr-read-u64 h 96) (vw-off vectorlike 16)) (* i 16)))
+                           (nl_val_clone_into value (+ (+ (ptr-read-u64 h 96) (vw-off vectorlike-only 16)) (* i 16)))
                            value))))
                  (t (nl_ht_put_leaf h table key value)))))
           (if (= word 0) -3 (seq (ptr-write-u64 result 0 word) 0))))
@@ -80759,7 +80938,7 @@ remains the reference. No production hit/fallback counters are emitted."
           (if (= h 0) 0
             (let* ((i (nl_ht_fast_find h table key (- 0 (+ (vw-fixnum-sar (ptr-read-u64 h 48)) 101)))))
               (if (>= i 0)
-                  (ptr-read-u64 (+ (ptr-read-u64 h 96) (vw-off vectorlike 8)) (+ (* 16 i) 8))
+                  (ptr-read-u64 (+ (ptr-read-u64 h 96) (vw-off vectorlike-only 8)) (+ (* 16 i) 8))
                 (if (= i -1) default 0))))))
       (defun nl_directcall_hash_get (base argc result env)
         (let* ((word (nl_directcall_hash_get_leaf_w (heap-read-u64 base 0) (heap-read-u64 base 8)
@@ -80892,7 +81071,7 @@ remains the reference. No production hit/fallback counters are emitted."
                     (setq n (+ n 1))))
              (if (and (vw-is nil tail) (<= n 4096)) (vw-fixnum-shl n) 0))))
          ((and (>= value 4096) (vw-is vectorlike value)
-               (= (logand (ptr-read-u8 value (vw-off vectorlike 0)) 63) 8))
+               (= (logand (ptr-read-u8 value (vw-off vectorlike 0 value)) 63) 8))
           (let* ((length (vector-len value)))
             ;; A tagged-vector char-table has 7 or 8 slots; leave those
             ;; lengths to the checked walk, which tells them apart.
@@ -81385,9 +81564,9 @@ remains the reference. No production hit/fallback counters are emitted."
                (rc (nl_directcall_list_values_s args env applyp count fn original outw)))
           (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) (vw-exit) (vw-decline)))))
       (defun wf_bytecode_call_leaf_alias (env mem fi argc alias fw)
-        (let* ((fn (ptr-read-u64 alias (vw-off vectorlike 24)))
+        (let* ((fn (ptr-read-u64 alias (vw-off symbol 24)))
                (hdr (if (and (vw-is vectorlike fn) (>= fn 4096))
-                        (ptr-read-u64 fn (vw-off vectorlike 0)) 0))
+                        (ptr-read-u64 fn (vw-off vectorlike 0 fn)) 0))
                (lo (logand (shr hdr 8) 255)))
           (if (or (/= (logand hdr 63) 20) (= lo 0) (= lo 17) (>= argc 127)
                   (/= (logand (shr hdr 16) 65535) (logior argc (shl argc 8))))
@@ -88925,8 +89104,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
               (setq ok 0))))
         end))
     (defun m5_rx_ascii_class_registers (caps first end)
-      (seq (ptr-write-u64 caps (vw-off vectorlike 8) (nl_imm_int first))
-           (ptr-write-u64 caps (vw-off vectorlike 16) (nl_imm_int end))
+      (seq (ptr-write-u64 caps (vw-off vectorlike-only 8) (nl_imm_int first))
+           (ptr-write-u64 caps (vw-off vectorlike-only 16) (nl_imm_int end))
            (+ (* first 2147483648) end)))
     (defun m5_rx_ascii_class_forward (map data gap skipped start bound min max caps)
       (let* ((i start) (result -1))
@@ -88955,7 +89134,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; when searching backwards. A backward search chooses the closest
     ;; eligible start, so its repeat takes the minimum before the suffix.
     (defun m5_rx_buffer_ascii_class (pp buffer start bound backward caps)
-      (let* ((r (vw-addr vectorlike buffer)) (store (nl_gb_ok r))
+      (let* ((r (vw-addr vectorlike-only buffer)) (store (nl_gb_ok r))
              (bytes (vw-fixnum-sar (ptr-read-u64 r 152))) (chars (vw-fixnum-sar (ptr-read-u64 r 120)))
              (entry (m5_rx_w pp 3)))
         (if (and (/= store 0) (= bytes chars) (= (m5_rx_w pp 1) 1)

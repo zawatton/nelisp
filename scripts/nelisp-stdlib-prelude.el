@@ -1,4 +1,4 @@
-;;; nelisp-stdlib-prelude.el --- stdlib prelude for the standalone NeLisp reader  -*- lexical-binding: nil; -*-
+;;; nelisp-stdlib-prelude.el --- stdlib prelude for the standalone NeLisp reader  -*- lexical-binding: t; -*-
 (defvar features nil "List of provided features.")
 ;; These raw-fset helpers precede every `defun' in the prelude.  The standalone
 ;; special-form handlers call them so explicit autoload loads can log history;

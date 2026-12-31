@@ -1,4 +1,4 @@
-;;; nemacs-init-transport.el --- shared wrapped-init transport consumer  -*- lexical-binding: nil; -*-
+;;; nemacs-init-transport.el --- shared wrapped-init transport consumer  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 zawatton + Claude
 

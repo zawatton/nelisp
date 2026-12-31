@@ -11,7 +11,7 @@
     (defun nl_json_source_data (source)
       (if (vw-is string source)
           (nl_bi_strptr source)
-        (ptr-read-u64 (vw-addr string (ptr-read-u64 (vw-addr vectorlike source) 24)) 24)))
+        (ptr-read-u64 (vw-addr string (ptr-read-u64 (vw-addr vectorlike-only source) 24)) 24)))
 
     ;; The input is indexed in bytes across a possible gap. The context
     ;; holds only raw counters and borrowed addresses. Its root frame owns
@@ -94,7 +94,7 @@
            (ptr-write-u64 p 88 (+ (ptr-read-u64 p 88) skip))
            (ptr-write-u64 (ptr-read-u64 p 0) 48 (vw-nil))))))
     (defun nl_json_read_slots (p)
-      (+ (ptr-read-u64 (ptr-read-u64 p 0) 8) (vw-off vectorlike 8)))
+      (+ (ptr-read-u64 (ptr-read-u64 p 0) 8) (vw-off vectorlike-only 8)))
     ;; Every word in the workspace is canonical, so the constructors below
     ;; can copy it as it is.
     (defun nl_json_read_push (p word)
@@ -350,7 +350,7 @@
                (word (logand (ptr-read-u64 data start) mask))
                (held (ptr-read-u64 (ptr-read-u64 p 0) 48))
                (cache (if (= held (vw-nil)) (nl_json_read_cache_make p) held))
-               (entry (+ (+ cache (vw-off vectorlike 8))
+               (entry (+ (+ cache (vw-off vectorlike-only 8))
                          (* (logand (+ (shr (* word 2654435761) 24) n) 63) 40))))
           (if (if (= (ptr-read-u64 entry 8) (vw-fixnum-shl n))
                   (if (<= n 8)
@@ -1187,12 +1187,12 @@
     (defun nl_json_read_table (p off n equal)
       (let* ((capacity (/ n 3))
              (table (nl_json_read_table_make p capacity equal))
-             (meta (vw-addr vectorlike (ptr-read-u64 (vw-addr vectorlike table) 8)))
-             (index (ptr-read-u64 (vw-addr vectorlike table) 16))
-             (buckets (sar (ptr-read-u64 (vw-addr vectorlike index) 0) 8))
-             (pairs (+ (ptr-read-u64 meta 96) (vw-off vectorlike 8)))
-             (hashes (+ (ptr-read-u64 meta 104) (vw-off vectorlike 8)))
-             (next (+ (ptr-read-u64 meta 120) (vw-off vectorlike 8)))
+             (meta (vw-addr vectorlike-only (ptr-read-u64 (vw-addr vectorlike-only table) 8)))
+             (index (ptr-read-u64 (vw-addr vectorlike-only table) 16))
+             (buckets (sar (ptr-read-u64 (vw-addr vectorlike-only index) 0) 8))
+             (pairs (+ (ptr-read-u64 meta 96) (vw-off vectorlike-only 8)))
+             (hashes (+ (ptr-read-u64 meta 104) (vw-off vectorlike-only 8)))
+             (next (+ (ptr-read-u64 meta 120) (vw-off vectorlike-only 8)))
              (slots (+ (nl_json_read_slots p) (* off 8)))
              (i 0) (used 0))
         (seq
@@ -1201,7 +1201,7 @@
                   (hash (vw-fixnum-sar (ptr-read-u64 slots (* (+ i 1) 8))))
                   (value (ptr-read-u64 slots (* (+ i 2) 8)))
                   (bucket (* 8 (nl_ht_hash_index hash buckets)))
-                  (head (ptr-read-u64 (+ index (vw-off vectorlike 8)) bucket))
+                  (head (ptr-read-u64 (+ index (vw-off vectorlike-only 8)) bucket))
                   (j (vw-fixnum-sar head))
                   (found -1))
              (seq
@@ -1215,7 +1215,7 @@
                        (nl_val_clone_into value (+ pairs (+ 8 (* used 16))))
                        (ptr-write-u64 hashes (* 8 used) (vw-fixnum hash))
                        (ptr-write-u64 next (* 8 used) head)
-                       (ptr-write-u64 (+ index (vw-off vectorlike 8)) bucket (vw-fixnum used))
+                       (ptr-write-u64 (+ index (vw-off vectorlike-only 8)) bucket (vw-fixnum used))
                        (setq used (+ used 1)))
                 (nl_val_clone_into value (+ pairs (+ 8 (* found 16)))))
               (setq i (+ i 3)))))
@@ -1478,7 +1478,7 @@
                         (setq count (ptr-read-u64 p 48))
                         (setq cap (ptr-read-u64 p 56))
                         (setq cache (ptr-read-u64 roots 48))
-                        (setq cache (if (= cache (vw-nil)) 0 (+ cache (vw-off vectorlike 8))))
+                        (setq cache (if (= cache (vw-nil)) 0 (+ cache (vw-off vectorlike-only 8 cache))))
                         ;; The blocks have a single writer only while no other
                         ;; thread runs and typed cells are enabled.
                         (setq fast
@@ -1872,7 +1872,7 @@
                             (if (and (= kind 2) (= cache 0))
                                 (seq (setq tables (+ tables 1))
                                      (if (= tables 2)
-                                         (setq cache (+ (nl_json_read_cache_make p) (vw-off vectorlike 8))) 0))
+                                         (setq cache (+ (nl_json_read_cache_make p) (vw-off vectorlike-only 8))) 0))
                               0)
                             (setq pos (+ pos 1))
                             (setq depth (- depth 1))
@@ -1962,7 +1962,7 @@
                 0))))
          (ptr-read-u64 roots 24))))
     (defun nl_json_read_buffer_position (p bytes)
-      (let* ((record (vw-addr vectorlike (ptr-read-u64 (ptr-read-u64 p 0) 0)))
+      (let* ((record (vw-addr vectorlike-only (ptr-read-u64 (ptr-read-u64 p 0) 0)))
              (data (- (ptr-read-u64 p 64) (ptr-read-u64 p 88))))
         (nl_gb_b2c record data (+ (ptr-read-u64 p 96) bytes))))
     (defun nl_json_read_diagnostic (p multibyte)
@@ -2019,7 +2019,7 @@
     (defun nl_json_read_buffer_source (p source)
       (let* ((buffer (nl_gb_record source)))
         (if (= buffer 0) -1
-          (let* ((record (vw-addr vectorlike buffer))
+          (let* ((record (vw-addr vectorlike-only buffer))
                  (h (nl_gb_ok record))
                  (pend (ptr-read-u64 record 104))
                  (narrow (ptr-read-u64 record 72))
