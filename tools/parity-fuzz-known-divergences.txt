@@ -1029,7 +1029,6 @@ set-mouse-pixel-position
 set-mouse-position
 set-network-process-option
 set-output-flow-control
-set-process-buffer
 set-process-coding-system
 set-process-datagram-address
 set-process-inherit-coding-system-flag

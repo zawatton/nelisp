@@ -1015,7 +1015,6 @@ fuzz-disagreement/set-mouse-pixel-position	known-defect	bench/census/divergence-
 fuzz-disagreement/set-mouse-position	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/set-network-process-option	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/set-output-flow-control	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/set-process-buffer	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/set-process-coding-system	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/set-process-datagram-address	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/set-process-inherit-coding-system-flag	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
