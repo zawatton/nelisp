@@ -48823,6 +48823,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((p (nl_bi_strptr src)) (n (m5_strlen src))
              (i 0) (end 0) (opening -1) (closing -1) (answer 0))
         (seq
+         ;; A compiled file (";ELC") names no dialect in its first line.
+         ;; The package files of the image keep some definitions as source,
+         ;; written for lexical binding.
+         (if (and (>= n 4) (= (ptr-read-u8 p 0) 59) (= (ptr-read-u8 p 1) 69)
+                  (= (ptr-read-u8 p 2) 76) (= (ptr-read-u8 p 3) 67))
+             (setq answer 1) 0)
          (if (and (>= n 2) (= (ptr-read-u8 p 0) 35) (= (ptr-read-u8 p 1) 33))
              (seq (while (and (< i n) (/= (ptr-read-u8 p i) 10)) (setq i (+ i 1)))
                   (if (< i n) (setq i (+ i 1)) 0)) 0)

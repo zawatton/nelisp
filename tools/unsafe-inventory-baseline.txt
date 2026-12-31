@@ -417,7 +417,8 @@
 # r195 with the WebAssembly lane: 8846 -> 9127 (emitter, linker and host of the runtime module, reasons in unsafe-kernel.txt).
 # 2026-12-30 (lib3): 9127 -> 9167, object handles in the runtime library (+9) and its resource wrappers (+31).
 # r200: +30, the compact class tests of the trial value layout and the split eq helpers, all inside the runtime units that already read object headers.
-unsafe-call 9197
+# r200: +4, the native loader looks at the first four bytes of a file for ";ELC".
+unsafe-call 9201
 # 8719 -> 8970: merge of cloud/wasm3-s (wasm1-3).  lisp/nelisp-wasm-lisp.el
 # and lisp/nelisp-wasm-lisp-gc.el are code generators (Doc 192 sec 8): the
 # calls are the text of the runtime they compile into a wasm module and reach
