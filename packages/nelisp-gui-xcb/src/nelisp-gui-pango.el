@@ -1207,6 +1207,391 @@ The size is taken in whole pixels, as GNU Emacs opens a font."
                              (or family nelisp-gui-pango-font) size 400 0))
                  nelisp-gui-pango--font-height-cache))))
 
+;;; Canvas images.
+
+(defvar nelisp-gui-pango--text-ascent nil
+  "The default font's ascent while a row is painted on its own baseline.")
+
+(defvar nelisp-gui-pango--dirty-images nil
+  "Image specifications refreshed since the last paint.")
+
+(defvar nelisp-gui-pango--cursor-image nil
+  "Nil, or (SPEC X Y WIDTH HEIGHT) of the box cursor drawn on an image.")
+
+(defun nelisp-gui-pango--release-canvas-surface (entry)
+  "Destroy the Cairo surface of canvas ENTRY before its pixels are freed."
+  (let ((surface (aref entry 4)))
+    (when surface
+      (nelisp-gui-xcb-call "cairo_surface_destroy" [:void :pointer] surface)
+      (aset entry 4 nil))))
+
+(defun nelisp-gui-pango--canvas-changed (image)
+  "Arrange for IMAGE to be painted again at the next redisplay."
+  (unless (memq image nelisp-gui-pango--dirty-images)
+    (push image nelisp-gui-pango--dirty-images))
+  (when (boundp 'nelisp-gui-frontend--paint-needed)
+    (setq nelisp-gui-frontend--paint-needed t)))
+
+(setq emacs-cc-image-1-canvas-release-function
+      #'nelisp-gui-pango--release-canvas-surface
+      emacs-cc-image-1-canvas-changed-function
+      #'nelisp-gui-pango--canvas-changed)
+
+(defun nelisp-gui-pango--canvas-surface (entry)
+  "Return the Cairo surface over the pixels of canvas ENTRY.
+The format is RGB24: as GNU on screen, it ignores the alpha byte."
+  (or (aref entry 4)
+      (aset entry 4 (nl-ffi-libffi-call
+                     "libcairo.so.2" "cairo_image_surface_create_for_data"
+                     :pointer '(:pointer :sint32 :sint32 :sint32 :sint32)
+                     (aref entry 3) 1 (aref entry 0) (aref entry 1)
+                     (* 4 (aref entry 0))))))
+
+(defun nelisp-gui-pango--image-box (spec x y baseline)
+  "Return (LEFT TOP WIDTH HEIGHT) of the picture of SPEC in the glyph at X, Y.
+BASELINE is that of the glyph's row, whose top is Y."
+  (let* ((ascent (or nelisp-gui-pango--text-ascent nelisp-gui-pango-baseline))
+         (metrics (emacs-cc-image-1-image-metrics
+                   spec ascent (- nelisp-gui-pango-line-height ascent)
+                   nelisp-gui-pango-cell-width)))
+    (when metrics
+      (list (+ x (nth 3 metrics))
+            (+ y (- baseline (nth 2 metrics)) (nth 4 metrics))
+            (nth 5 metrics) (nth 6 metrics)))))
+
+(defun nelisp-gui-pango--draw-image (r spec box clip-x clip-y clip-width clip-height)
+  "Draw the picture of SPEC in BOX on R, within the clip rectangle."
+  (let ((entry (emacs-cc-image-1-canvas-entry spec))
+        (cr (aref r 1)))
+    (when (and entry box (> clip-width 0) (> clip-height 0))
+      (let ((surface (and (aref entry 2)
+                          (nelisp-gui-pango--canvas-surface entry))))
+        (when surface
+          (nelisp-gui-xcb-call "cairo_surface_mark_dirty" [:void :pointer]
+                               surface))
+        (nelisp-gui-xcb-fast-call "cairo_save" [:void :pointer] cr)
+        (nelisp-gui-xcb-fast-call "cairo_new_path" [:void :pointer] cr)
+        (nelisp-gui-pango--rect r clip-x clip-y clip-width clip-height)
+        (nelisp-gui-pango--rect-clip cr)
+        (nelisp-gui-pango--rect r (nth 0 box) (nth 1 box) (nth 2 box) (nth 3 box))
+        (nelisp-gui-pango--rect-clip cr)
+        (if (not surface)
+            (nelisp-gui-pango--draw-image-box
+             r (nth 0 box) (nth 1 box) (nth 2 box) (nth 3 box))
+          (nelisp-gui-xcb-fast-call
+           "cairo_translate" [:void :pointer :double :double]
+           cr (float (nth 0 box)) (float (nth 1 box)))
+          (unless (and (= (nth 2 box) (aref entry 0))
+                       (= (nth 3 box) (aref entry 1)))
+            (nelisp-gui-xcb-call "cairo_scale" [:void :pointer :double :double]
+                                 cr (/ (float (nth 2 box)) (aref entry 0))
+                                 (/ (float (nth 3 box)) (aref entry 1))))
+          (nelisp-gui-xcb-call "cairo_set_source_surface"
+                               [:void :pointer :pointer :double :double]
+                               cr surface 0.0 0.0)
+          ;; As in GNU image.c: smooth only when shrinking unless
+          ;; :transform-smoothing says otherwise.
+          (unless (and (= (nth 2 box) (aref entry 0))
+                       (= (nth 3 box) (aref entry 1)))
+            (let ((smoothing (if (plist-member (cdr spec) :transform-smoothing)
+                                 (plist-get (cdr spec) :transform-smoothing)
+                               (or (< (nth 2 box) (aref entry 0))
+                                   (< (nth 3 box) (aref entry 1))))))
+              (nelisp-gui-xcb-call
+               "cairo_pattern_set_filter" [:void :pointer :sint32]
+               (nelisp-gui-xcb-call "cairo_get_source" [:pointer :pointer] cr)
+               ;; CAIRO_FILTER_GOOD or CAIRO_FILTER_NEAREST.
+               (if (not smoothing) 3
+                 (if (eq (plist-get (cdr spec) :type) (quote canvas)) 1 2)))))
+          (nelisp-gui-xcb-fast-call "cairo_paint" [:void :pointer] cr))
+        (nelisp-gui-xcb-fast-call "cairo_restore" [:void :pointer] cr)))))
+
+;;; Image decoding with the libraries GTK already brings in.
+
+(defvar nelisp-gui-pango--image-types (make-hash-table :test 'eq)
+  "Image type to t or `none', whether gdk-pixbuf can load it.")
+
+(defun nelisp-gui-pango--gdk (library name result arguments &rest values)
+  "Call NAME of LIBRARY returning RESULT, with ARGUMENTS typed VALUES."
+  (require 'nl-ffi-libffi)
+  (apply #'nl-ffi-libffi-call library name result arguments values))
+
+(defun nelisp-gui-pango--pixbuf (name result arguments &rest values)
+  (apply #'nelisp-gui-pango--gdk
+         "libgdk_pixbuf-2.0.so.0" name result arguments values))
+
+(defun nelisp-gui-pango--cairo-image (name result arguments &rest values)
+  (apply #'nelisp-gui-pango--gdk "libcairo.so.2" name result arguments values))
+
+(defmacro nelisp-gui-pango--with-memory (bindings &rest body)
+  "Bind each (NAME SIZE) of BINDINGS to the address of fresh memory in BODY."
+  (let ((owners (mapcar (lambda (binding) (gensym)) bindings)))
+    `(progn
+       (require 'nl-ffi-memory)
+       (let* ,(apply #'append
+                     (cl-mapcar (lambda (owner binding)
+                                  `((,owner (nl-ffi-memory-allocate
+                                             ,(cadr binding)))
+                                    (,(car binding)
+                                     (nl-ffi-memory-address ,owner))))
+                                owners bindings))
+         (unwind-protect
+             (progn ,@body)
+           ,@(mapcar (lambda (owner) `(nl-ffi-memory-release ,owner))
+                     owners))))))
+
+(defun nelisp-gui-pango--c-bytes (address)
+  "Return the NUL-terminated string at ADDRESS."
+  (let ((bytes nil) (i 0) byte)
+    (while (and (< i 1024) (> (setq byte (ptr-read-u8 address i)) 0))
+      (push byte bytes)
+      (setq i (1+ i)))
+    (decode-coding-string (apply #'unibyte-string (nreverse bytes)) 'utf-8)))
+
+(defun nelisp-gui-pango--image-type-p (type)
+  "Return non-nil when a gdk-pixbuf loader for image TYPE is installed."
+  (let ((kept (gethash type nelisp-gui-pango--image-types)))
+    (unless kept
+      (let ((name (symbol-name (if (eq type 'pbm) 'pnm type))))
+        (nelisp-gui-pango--with-memory ((text (1+ (length name))))
+          (ptr-write-bytes text (concat name "\0"))
+          (let ((loader (nelisp-gui-pango--pixbuf
+                         "gdk_pixbuf_loader_new_with_type"
+                         :pointer '(:pointer :pointer) text 0)))
+            (if (= loader 0)
+                (setq kept 'none)
+              (setq kept t)
+              (nelisp-gui-pango--pixbuf
+               "gdk_pixbuf_loader_close" :sint32 '(:pointer :pointer)
+               loader 0)
+              (nelisp-gui-pango--gdk "libgobject-2.0.so.0" "g_object_unref"
+                                     :void '(:pointer) loader))))
+        (puthash type kept nelisp-gui-pango--image-types)))
+    (eq kept t)))
+
+(defun nelisp-gui-pango--publish-image-types ()
+  "Set `image-types' to the types that can be shown."
+  (when (boundp 'image-types)
+    (let ((types (list 'canvas)))
+      (dolist (type '(pbm svg xpm tiff gif jpeg png))
+        (when (nelisp-gui-pango--image-type-p type)
+          (push type types)))
+      (setq image-types types))))
+
+(defun nelisp-gui-pango--max-image-p (width height max-size)
+  "Return non-nil when WIDTH by HEIGHT is within MAX-SIZE."
+  (cond ((integerp max-size) (and (<= width max-size) (<= height max-size)))
+        ((floatp max-size)
+         (let ((w (or (and (fboundp 'frame-pixel-width)
+                           (ignore-errors (frame-pixel-width)))
+                      1024))
+               (h (or (and (fboundp 'frame-pixel-height)
+                           (ignore-errors (frame-pixel-height)))
+                      768)))
+           (and (<= width (* max-size (max w 1024)))
+                (<= height (* max-size (max h 768))))))
+        (t t)))
+
+(defun nelisp-gui-pango--composite-image (pixbuf width height background)
+  "Return a Cairo surface holding PIXBUF, WIDTH by HEIGHT.
+BACKGROUND is a list of 8-bit channels painted under it, or nil to
+keep transparent pixels."
+  (let* ((surface (nelisp-gui-pango--cairo-image
+                   "cairo_image_surface_create"
+                   :pointer '(:sint32 :sint32 :sint32)
+                   ;; CAIRO_FORMAT_ARGB32 or CAIRO_FORMAT_RGB24.
+                   (if background 1 0) width height))
+         (cr (nelisp-gui-pango--cairo-image
+              "cairo_create" :pointer '(:pointer) surface)))
+    (when background
+      (nelisp-gui-pango--cairo-image
+       "cairo_set_source_rgb" :void '(:pointer :double :double :double)
+       cr (/ (nth 0 background) 255.0) (/ (nth 1 background) 255.0)
+       (/ (nth 2 background) 255.0))
+      (nelisp-gui-pango--cairo-image "cairo_paint" :void '(:pointer) cr))
+    ;; Premultiplies in C and, unlike the GDK surface helper, needs no
+    ;; display.
+    (nelisp-gui-pango--gdk
+     "libgdk-3.so.0" "gdk_cairo_set_source_pixbuf"
+     :void '(:pointer :pointer :double :double) cr pixbuf 0.0 0.0)
+    (nelisp-gui-pango--cairo-image "cairo_paint" :void '(:pointer) cr)
+    (nelisp-gui-pango--cairo-image "cairo_destroy" :void '(:pointer) cr)
+    surface))
+
+(defun nelisp-gui-pango--decode-image (file type background composite max-size)
+  "Decode the image FILE of TYPE into a Cairo surface.
+Return (WIDTH HEIGHT SURFACE) or (error . REASON).  The size is read
+from the header and checked against MAX-SIZE before any pixel is
+allocated.  With COMPOSITE, transparent pixels get BACKGROUND."
+  (let ((name (encode-coding-string file 'utf-8)))
+    (nelisp-gui-pango--with-memory ((path (1+ (length name)))
+                                    (sizes 8) (failure 8))
+      (ptr-write-bytes path (concat name "\0"))
+      (ptr-write-u64 sizes 0 0)
+      (ptr-write-u64 failure 0 0)
+      (let* ((format (nelisp-gui-pango--pixbuf
+                      "gdk_pixbuf_get_file_info"
+                      :pointer '(:pointer :pointer :pointer)
+                      path sizes (+ sizes 4)))
+             (width (ptr-read-u32 sizes 0))
+             (height (ptr-read-u32 sizes 4)))
+        (cond
+         ((or (= format 0) (< width 1) (< height 1)
+              (>= width 2147483648) (>= height 2147483648))
+          (cons 'error "unrecognized or truncated data"))
+         ((or (> width 32767) (> height 32767)
+              (not (nelisp-gui-pango--max-image-p width height max-size)))
+          (cons 'error 'size))
+         (t
+          (let ((pixbuf (nelisp-gui-pango--pixbuf
+                         "gdk_pixbuf_new_from_file"
+                         :pointer '(:pointer :pointer) path failure)))
+            (if (= pixbuf 0)
+                (let ((record (ptr-read-u64 failure 0)))
+                  (if (= record 0)
+                      (cons 'error "cannot load")
+                    (prog1 (cons 'error (nelisp-gui-pango--c-bytes
+                                         (ptr-read-u64 record 8)))
+                      (nelisp-gui-pango--gdk "libglib-2.0.so.0" "g_error_free"
+                                             :void '(:pointer) record))))
+              (let ((surface nil))
+                (setq width (nelisp-gui-pango--pixbuf
+                             "gdk_pixbuf_get_width" :sint32 '(:pointer) pixbuf)
+                      height (nelisp-gui-pango--pixbuf
+                              "gdk_pixbuf_get_height"
+                              :sint32 '(:pointer) pixbuf))
+                (setq surface
+                      (nelisp-gui-pango--composite-image
+                       pixbuf width height
+                       (and composite
+                            (if (stringp background)
+                                (nelisp-gui-pango--color background
+                                                         '(255 255 255))
+                              (or background '(255 255 255))))))
+                (nelisp-gui-pango--gdk "libgobject-2.0.so.0" "g_object_unref"
+                                       :void '(:pointer) pixbuf)
+                (list width height surface))))))))))
+
+(defun nelisp-gui-pango--image-background ()
+  "Return the channels of the frame background."
+  (let ((frame (nelisp-gui-pango--current-frame)))
+    (or (nelisp-gui-pango--face-color 'default :background frame)
+        (nelisp-gui-pango--configured-color
+         'background-color nelisp-gui-pango-background
+         nelisp-gui-pango--default-background))))
+
+(setq emacs-cc-image-1-decode-function #'nelisp-gui-pango--decode-image
+      emacs-cc-image-1-type-function #'nelisp-gui-pango--image-type-p
+      emacs-cc-image-1-background-function
+      #'nelisp-gui-pango--image-background)
+
+(defun nelisp-gui-pango--draw-image-box (r x y width height)
+  "Draw the empty box of an image that did not load."
+  (nelisp-gui-pango--source
+   r (nelisp-gui-pango--color
+      (nelisp-gui-pango--configured-color
+       'foreground-color nelisp-gui-pango-foreground
+       nelisp-gui-pango--default-foreground)
+      '(0 0 0)))
+  (nelisp-gui-xcb-fast-call "cairo_new_path" [:void :pointer] (aref r 1))
+  (nelisp-gui-pango--rect r x y width 1)
+  (nelisp-gui-pango--rect r x (+ y height -1) width 1)
+  (nelisp-gui-pango--rect r x y 1 height)
+  (nelisp-gui-pango--rect r (+ x width -1) y 1 height)
+  (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1)))
+
+(defun nelisp-gui-pango--rect-clip (cr)
+  "Clip CR to its current path."
+  (nelisp-gui-xcb-fast-call "cairo_clip" [:void :pointer] cr))
+
+(defun nelisp-gui-pango--draw-image-cursor (r spec x y width height box)
+  "Draw the box cursor on the image SPEC, whose glyph is at X, Y.
+The glyph is WIDTH by HEIGHT and its picture BOX.  GNU fills what the
+glyph leaves around the picture and outlines the picture."
+  (let ((left (nth 0 box)) (top (nth 1 box)) (w (nth 2 box)) (h (nth 3 box))
+        (color (nelisp-gui-pango--configured-color
+                'cursor-color nelisp-gui-pango-cursor-color
+                nelisp-gui-pango--default-cursor-color)))
+    (nelisp-gui-pango--source r color)
+    (nelisp-gui-xcb-fast-call "cairo_new_path" [:void :pointer] (aref r 1))
+    (nelisp-gui-pango--rect r x y width height)
+    (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1))
+    (nelisp-gui-pango--draw-image r spec box x y width height)
+    (nelisp-gui-pango--source r color)
+    (nelisp-gui-pango--rect r left top (min w (- (+ x width) left)) 1)
+    (nelisp-gui-pango--rect r left (+ top h -1) (min w (- (+ x width) left)) 1)
+    (nelisp-gui-pango--rect r left top 1 h)
+    (when (<= (+ left w) (+ x width))
+      (nelisp-gui-pango--rect r (+ left w -1) top 1 h))
+    (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1))))
+
+(defun nelisp-gui-pango--repaint-window-images (r handle window frame images)
+  "Paint the pictures of IMAGES where the matrix of WINDOW shows them.
+Return non-nil when something was drawn."
+  (let* ((matrix (emacs-redisplay-glyph-matrix handle window))
+         (drawn nil))
+    (when matrix
+      (let* ((rows (emacs-redisplay-glyph-matrix-rows matrix))
+             (offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
+             (geometry (nelisp-gui-pango--window-geometry window frame))
+             (edges (emacs-window-window-edges window))
+             (text-left (plist-get geometry :text-left))
+             (text-right (plist-get geometry :text-right))
+             (buffer (emacs-window-window-buffer window))
+             (bottom (- (plist-get geometry :bottom)
+                        (if (or (eq window (bound-and-true-p
+                                            emacs-minibuffer--window))
+                                (null (buffer-local-value 'mode-line-format
+                                                          buffer)))
+                            0
+                          nelisp-gui-pango-line-height)))
+             (index 0))
+        (while (< index (length rows))
+          (let* ((row (aref rows index))
+                 (glyphs (emacs-redisplay-glyph-row-glyphs row))
+                 (used (min (length glyphs) (emacs-redisplay-glyph-row-used row)))
+                 (column 0))
+            (while (< column used)
+              (let* ((glyph (aref glyphs column))
+                     (spec (and glyph (emacs-redisplay-glyph-display-spec glyph))))
+                (when (and spec (memq spec images))
+                  (let* ((x (+ text-left
+                               (emacs-redisplay-glyph-row-pixel-offset
+                                row column nelisp-gui-pango-cell-width)))
+                         (y (+ (emacs-frame-pixels-body-y
+                                (+ (nth 1 edges) index) frame)
+                               (if offsets (aref offsets index) 0)))
+                         (width (emacs-redisplay-glyph-pixel-advance glyph))
+                         (height (or (emacs-redisplay-glyph-row-pixel-height row)
+                                     nelisp-gui-pango-line-height))
+                         (box (nelisp-gui-pango--image-box
+                               spec x y (nelisp-gui-pango--row-baseline row)))
+                         (cursor nelisp-gui-pango--cursor-image))
+                    (if (and cursor (eq (car cursor) spec)
+                             (= (nth 1 cursor) x) (= (nth 2 cursor) y))
+                        (nelisp-gui-pango--draw-image-cursor
+                         r spec x y width (nth 4 cursor) box)
+                      (nelisp-gui-pango--draw-image
+                       r spec box x y
+                       (min width (- text-right x))
+                       (min height (- bottom y))))
+                    (setq drawn t))))
+              (setq column (1+ column))))
+          (setq index (1+ index)))))
+    drawn))
+
+(defun nelisp-gui-pango--repaint-images (r handle)
+  "Paint every refreshed image again and leave the rest of R alone."
+  (let ((images nelisp-gui-pango--dirty-images)
+        (frame (nelisp-gui-pango--current-frame))
+        (drawn nil))
+    (setq nelisp-gui-pango--dirty-images nil)
+    (dolist (window (emacs-window-window-list))
+      (when (nelisp-gui-pango--repaint-window-images r handle window frame images)
+        (setq drawn t)))
+    (when drawn
+      (nelisp-gui-pango--finish-paint r))))
+
 (defun nelisp-gui-pango--row-baseline (row)
   "Return the baseline of text ROW, that of its tallest font."
   (let ((baseline nelisp-gui-pango-baseline))
@@ -1229,7 +1614,17 @@ The size is taken in whole pixels, as GNU Emacs opens a font."
               (setq size glyph-size
                     family (emacs-redisplay-glyph-pixel-family glyph)
                     baseline (max baseline
-                                  (nelisp-gui-pango--font-baseline family size)))))
+                                  (nelisp-gui-pango--font-baseline family size))))
+            (let ((display (and glyph
+                                (emacs-redisplay-glyph-display-spec glyph))))
+              (when (eq (car-safe display) 'image)
+                (let ((metrics (emacs-cc-image-1-image-metrics
+                                display nelisp-gui-pango-baseline
+                                (- nelisp-gui-pango-line-height
+                                   nelisp-gui-pango-baseline)
+                                nelisp-gui-pango-cell-width)))
+                  (when metrics
+                    (setq baseline (max baseline (nth 2 metrics))))))))
           (setq i (1+ i)))))
     baseline))
 
@@ -1480,6 +1875,7 @@ The size is taken in whole pixels, as GNU Emacs opens a font."
                    nil)) (complete nil))
     (unwind-protect
         (progn
+          (ignore-errors (nelisp-gui-pango--publish-image-types))
           (aset r 0 (nl-ffi-libffi-call "libcairo.so.2" "cairo_xcb_surface_create" :pointer
                                         '(:pointer :uint32 :pointer :sint32 :sint32)
                                         (aref xcb 0) (aref xcb 1) (aref xcb 2)
@@ -2717,7 +3113,12 @@ POINT on MATRIX's current rows."
          (thickness (max 1 (or (cadr nelisp-gui-pango--cursor-restore-shape) 2)))
          (restore-x x)
          (restore-y y)
-         (restore-width (if cjk-cursor
+         (restore-width (if (or cjk-cursor
+                                (and cursor-glyph
+                                     (eq (car-safe
+                                          (emacs-redisplay-glyph-display-spec
+                                           cursor-glyph))
+                                         'image)))
                             (or (emacs-redisplay-glyph-pixel-advance cursor-glyph)
                                 nelisp-gui-pango-cell-width)
                           nelisp-gui-pango-cell-width))
@@ -3094,7 +3495,12 @@ ITERATION-GUARD, when non-nil, is called once for each visited row."
                                    (t (emacs-redisplay--glyph-slot next realized-face)))))
                 (setq next nil)))
             (dolist (char composition) (push char chars))
-            (push (list chars face start (- i start) pixel-offset run-width family size) runs)
+            (push (if (eq (car-safe display) 'image)
+                      (list chars face start (- i start) pixel-offset run-width
+                            family size display)
+                    (list chars face start (- i start) pixel-offset run-width
+                          family size))
+                  runs)
             (setq pixel-offset (+ pixel-offset run-width))))))
     (if (and ascii-row (not metric-row))
         (when (> width 0) (list (list text nil 0 width 0 nil nil nil)))
@@ -3119,7 +3525,8 @@ can show.")
 
 (defun nelisp-gui-pango-row (r glyph-row left top width)
   "Paint the shared matrix row, reusing glyph grouping when its inputs match."
-  (let* ((nelisp-gui-pango-baseline (nelisp-gui-pango--row-baseline glyph-row))
+  (let* ((nelisp-gui-pango--text-ascent nelisp-gui-pango-baseline)
+         (nelisp-gui-pango-baseline (nelisp-gui-pango--row-baseline glyph-row))
          (span (and (null (cdr nelisp-gui-pango--row-paint-overlays))
                     (car nelisp-gui-pango--row-paint-overlays)))
          (row-face (and span
@@ -3168,7 +3575,20 @@ can show.")
           (nelisp-gui-pango-run r text
                                (if row-face (nelisp-gui-pango--merge-paint-face row-face face) face)
                                (+ left start) top span
-                               offset advance family size))))
+                               offset advance family size)
+          (when (nth 8 run)
+            (let ((x (+ nelisp-gui-pango--row-inset
+                        (* (+ left start) nelisp-gui-pango-cell-width)
+                        (or offset 0)))
+                  (y (+ (* top nelisp-gui-pango-line-height)
+                        nelisp-gui-pango--body-y-offset
+                        (or nelisp-gui-pango--row-y-offset 0))))
+              (nelisp-gui-pango--draw-image
+               r (nth 8 run)
+               (nelisp-gui-pango--image-box
+                (nth 8 run) x y nelisp-gui-pango-baseline)
+               x y advance (or nelisp-gui-pango--current-row-height
+                               nelisp-gui-pango-line-height)))))))
     (when nelisp-gui-pango--region
       (nelisp-gui-pango--paint-region-extend r glyph-row runs left top width))))
 
@@ -4874,10 +5294,22 @@ TOP is the pixel top of the cursor's grid row when the caller knows it."
                            (car cursor))) 0)))
       (cell-height (or (emacs-redisplay-glyph-row-pixel-height cursor-row)
                        nelisp-gui-pango-line-height))
-      (cell-width (if cjk-cursor
+      (image (let ((display (and cursor-glyph
+                                 (emacs-redisplay-glyph-display-spec
+                                  cursor-glyph))))
+               (and (eq (car-safe display) 'image) display)))
+      (cell-width (if (or cjk-cursor image)
                       (or (emacs-redisplay-glyph-pixel-advance cursor-glyph)
                           nelisp-gui-pango-cell-width)
                     nelisp-gui-pango-cell-width)))
+  (setq nelisp-gui-pango--cursor-image
+        (and image (eq mode 'box) (list image x y cell-width cell-height)))
+  (when (and image (eq mode 'box))
+    (nelisp-gui-pango--draw-image-cursor
+     r image x y cell-width cell-height
+     (nelisp-gui-pango--image-box
+      image x y (nelisp-gui-pango--row-baseline cursor-row)))
+    (setq mode 'none))
   (unless (eq mode 'none)
     (nelisp-gui-pango--source
      r (nelisp-gui-pango--configured-color
@@ -5489,6 +5921,13 @@ Fall back when the change affects window layout or any row outside the edit."
              (emacs-redisplay--late-hscroll
               handle window emacs-redisplay--hscroll-pending))
         (nelisp-gui-pango-paint r handle)
+      (when nelisp-gui-pango--dirty-images
+        ;; A popup menu lies over the text: paint all of it in order then.
+        (if (bound-and-true-p nelisp-gui-menu--popup)
+            (progn (setq nelisp-gui-pango--dirty-images nil)
+                   (let ((nelisp-gui-pango-force-paint t))
+                     (setq surface (nelisp-gui-pango--paint-frame r handle))))
+          (nelisp-gui-pango--repaint-images r handle)))
       surface)))
 
 (defun nelisp-gui-pango--paint-frame (r handle)
@@ -6069,6 +6508,11 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                        (key (list (aref (emacs-redisplay-glyph-matrix-line-cache m) i)
 			  (emacs-redisplay-glyph-row-hash row) region fringe-continuation
                           fringe-truncation))
+                       ;; With variable row heights a row that only moved
+                       ;; or changed height must count as changed too.
+                       (_geometry-key
+                        (when row-offsets
+                          (setq key (nconc key (list row-height row-y-offset)))))
                        (old (aref cache i))
                        ;; The text can scroll without changing the fringe
                        ;; band at this screen row. Preserve its pixels when
@@ -6407,6 +6851,8 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
   (nelisp-gui-pango--clear-layouts r)
   (nelisp-gui-pango--clear-content-layouts r)
   (nelisp-gui-pango--drop-matrix-fingerprints r)
+  (when (eq r (bound-and-true-p nelisp-gui-frontend--renderer))
+    (emacs-cc-image-1-canvas-release-all))
   (dolist (slot '(12 13))
     (when (and (< slot (length r)) (aref r slot))
       (nl-ffi-memory-release (if (= slot 12) (aref (aref r slot) 0) (aref r slot)))

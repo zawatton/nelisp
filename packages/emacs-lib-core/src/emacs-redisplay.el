@@ -2308,7 +2308,12 @@ other callers continue to hash every cell. Position changes stay excluded."
                 style-hash (logand #x3FFFFFFF
                                    (sxhash-equal (if advance (list face advance family)
                                                    face)))))
-        (setq h (logand #x3FFFFFFF (+ (* h 31) (logxor c style-hash)))))
+        (setq h (logand #x3FFFFFFF (+ (* h 31) (logxor c style-hash))))
+        ;; Images of one size differ only in their specification.
+        (let ((display (and advance
+                            (emacs-redisplay--glyph-slot g display-spec))))
+          (when (eq (car-safe display) 'image)
+            (setq h (logand #x3FFFFFFF (+ h (sxhash-eq display)))))))
       (setq i (1+ i)))
     (if (= limit len) h
       (let ((transform (emacs-redisplay--nil-padding (- len limit))))
@@ -5573,6 +5578,13 @@ Compared item by item: building the key for each redisplay costs."
                       (setq found t))
                     (or (next-single-property-change
                          position 'face buffer end) end)))))))
+      (when (and (not found)
+                 (or overlays
+                     (not (emacs-redisplay--text-property-free-p
+                           buffer start end))))
+        (with-current-buffer buffer
+          (when (emacs-redisplay--image-shown-p buffer start end overlays)
+            (setq found t))))
       (when (and (not found) overlays)
         (dolist (overlay overlays)
           (when (emacs-redisplay--face-height-deviates-p
@@ -5669,13 +5681,26 @@ Compared item by item: building the key for each redisplay costs."
             result))))))
 
 (defun emacs-redisplay--glyph-vector-pixel-height (glyphs default-height)
-  "Return GLYPHS' tallest pixel height, or nil when it is DEFAULT-HEIGHT."
-  (let ((height default-height) (i 0))
+  "Return GLYPHS' tallest pixel height, or nil when it is DEFAULT-HEIGHT.
+Images add to the row's ascent and descent separately, as in GNU."
+  (let ((height default-height) (i 0) (ascent nil) (descent nil))
     (while (< i (length glyphs))
       (let* ((glyph (aref glyphs i))
-             (glyph-height (and glyph (emacs-redisplay-glyph-pixel-height glyph))))
-        (when glyph-height (setq height (max height glyph-height))))
+             (glyph-height (and glyph (emacs-redisplay-glyph-pixel-height glyph)))
+             (display (and glyph (emacs-redisplay-glyph-display-spec glyph))))
+        (when glyph-height (setq height (max height glyph-height)))
+        (when (and (eq (car-safe display) 'image)
+                   emacs-redisplay--pixel-cell-width)
+          (let ((metrics (emacs-redisplay--image-metrics display default-height)))
+            (when metrics
+              (unless ascent
+                (setq ascent (emacs-redisplay--font-ascent)
+                      descent (- default-height ascent)))
+              (setq ascent (max ascent (nth 2 metrics))
+                    descent (max descent
+                                 (- (nth 1 metrics) (nth 2 metrics))))))))
       (setq i (1+ i)))
+    (when ascent (setq height (max height (+ ascent descent))))
     (unless (= height default-height) height)))
 
 (defun emacs-redisplay--entry-pixel-height (entry default-height)
@@ -6146,17 +6171,90 @@ GLYPHS are the spaces up to the next tab stop, last one first."
         (setq col (+ col spaces))))
     (cons out col)))
 
+(defun emacs-redisplay--display-image (display)
+  "Return the image to draw for `display' property value DISPLAY, or nil."
+  (and (fboundp 'emacs-cc-image-1-display-image)
+       (emacs-cc-image-1-display-image display)))
+
+(defun emacs-redisplay--font-ascent ()
+  "Return the ascent of the default font in a pixel layout."
+  (or (bound-and-true-p nelisp-gui-pango-baseline) 0))
+
+(defun emacs-redisplay--image-metrics (image default-height)
+  "Return the geometry of IMAGE in rows of DEFAULT-HEIGHT pixels."
+  (let ((ascent (emacs-redisplay--font-ascent)))
+    (emacs-cc-image-1-image-metrics
+     image ascent (- default-height ascent) emacs-redisplay--pixel-cell-width)))
+
+(defun emacs-redisplay--image-glyph (image pos face buffer overlays)
+  "Return the one glyph that shows IMAGE at POS and advance the pixel column.
+An image wider than the whole row is cut off at the row's width."
+  (let* ((glyph (emacs-redisplay--make-text-glyph
+                 ?\s pos face image buffer overlays))
+         (width (car (emacs-redisplay--image-metrics
+                      image (or (bound-and-true-p nelisp-gui-pango-line-height)
+                                0))))
+         (cell emacs-redisplay--pixel-cell-width))
+    (when (and (numberp emacs-redisplay--pixel-row-capacity)
+               (> emacs-redisplay--pixel-row-capacity 0))
+      (setq width (min width (truncate emacs-redisplay--pixel-row-capacity))))
+    (setf (emacs-redisplay-glyph-width glyph) (max 1 (ceiling width cell))
+          (emacs-redisplay-glyph-pixel-advance glyph) width
+          (emacs-redisplay-glyph-display-spec glyph) image)
+    (when emacs-redisplay--token-pixel-x
+      (setq emacs-redisplay--token-pixel-x
+            (+ emacs-redisplay--token-pixel-x width)))
+    glyph))
+
+(defun emacs-redisplay--image-shown-p (buffer start end overlays)
+  "Return non-nil when an image is displayed in BUFFER from START to END.
+OVERLAYS are the overlays of that range, whose strings may hold images too."
+  (let ((position start) (found nil))
+    (while (and (< position end) (not found))
+      (let ((value (get-text-property position 'display buffer)))
+        (when (and value (emacs-redisplay--display-image value))
+          (setq found t)))
+      (setq position (or (next-single-property-change
+                          position 'display buffer end)
+                         end)))
+    (dolist (overlay overlays)
+      (let ((value (emacs-redisplay--ovly-prop overlay 'display)))
+        (when (and value (emacs-redisplay--display-image value))
+          (setq found t)))
+      (dolist (property '(before-string after-string))
+        (let ((string (emacs-redisplay--ovly-prop overlay property)))
+          (when (stringp string)
+            (let ((i 0))
+              (while (< i (length string))
+                (let ((value (get-text-property i 'display string)))
+                  (when (and value (emacs-redisplay--display-image value))
+                    (setq found t)))
+                (setq i (next-single-property-change
+                         i 'display string (length string)))))))))
+    found))
+
 (defun emacs-redisplay--string-tokens (string pos face display buffer overlays col)
   "Return (REVERSED-TOKENS . COLUMN) for a display STRING anchored at POS."
   (let ((out nil) (previous nil) (i 0))
     (while (< i (length string))
       (let* ((ch (aref string i))
+             (image (and emacs-redisplay--pixel-cell-width
+                         (let ((value (get-text-property i 'display string)))
+                           (and value (emacs-redisplay--display-image value)))))
              (own-face (emacs-redisplay--string-face-at string i face))
              (display (if (and (eq display 'overlay-string)
                                (get-text-property i 'cursor string))
                           'overlay-cursor
                         display)))
         (cond
+         (image
+          (let ((glyph (emacs-redisplay--image-glyph
+                        image pos own-face buffer overlays)))
+            (push glyph out)
+            (setq col (+ col (emacs-redisplay-glyph-width glyph))
+                  previous nil
+                  i (1- (next-single-property-change
+                         i 'display string (length string))))))
          ((= ch ?\n)
           (push (cons 'newline pos) out)
           (setq col 0 previous nil)
@@ -6473,7 +6571,9 @@ changes.  Source positions remain absolute even when display text shrinks."
                             (emacs-redisplay--text-property-at
                              pos 'display buffer)))
                  (spec (and display (emacs-redisplay--resolve-display display nil)))
-                 (space (and display
+                 (image (and display emacs-redisplay--pixel-cell-width
+                             (emacs-redisplay--display-image display)))
+                 (space (and display (not image)
                              (emacs-redisplay--space-display-width
                               spec col
                               (and emacs-redisplay--pixel-cell-width
@@ -6497,7 +6597,7 @@ changes.  Source positions remain absolute even when display text shrinks."
                                pos buffer nil limit)))
                 (when (and boundary (> boundary pos))
                   (setq i (1- (min n (- boundary start)))))))
-             ((or space (stringp replacement))
+             ((or image space (stringp replacement))
               ;; A replacement is emitted once for the whole contiguous
               ;; `display' run.  `next-single-property-change' avoids reading
               ;; the value at every covered position.
@@ -6511,7 +6611,13 @@ changes.  Source positions remain absolute even when display text shrinks."
                      (space-width (if (consp space) (car space) space))
                      (space-pixel-width (and (consp space) (cdr space)))
                      (laid
-                      (if space
+                      (cond
+                       (image
+                        (let ((glyph (emacs-redisplay--image-glyph
+                                      image pos face buffer active)))
+                          (cons (list glyph)
+                                (+ col (emacs-redisplay-glyph-width glyph)))))
+                       (space
                           (let* ((glyph (emacs-redisplay--make-text-glyph
                                          ?\s pos face display buffer active))
                                  (pixel-advance
@@ -6538,9 +6644,10 @@ changes.  Source positions remain absolute even when display text shrinks."
                                                 ?\s pos face display buffer active)))
                                     (setf (emacs-redisplay-glyph-width blank) 1)
                                     (push blank blanks)))
-                                (cons blanks (+ col space-width)))))
+                                (cons blanks (+ col space-width))))))
+                       (t
                         (emacs-redisplay--string-tokens
-                         replacement pos face display buffer active col))))
+                         replacement pos face display buffer active col)))))
                 (setq out (append (car laid) out) col (cdr laid)
                       i (1- end-index) hidden-before nil previous nil)))
              (t
@@ -16510,10 +16617,20 @@ replacement ranges render once, and overlay strings contribute to row width."
                             (/= (nth r old-hashes) (emacs-redisplay-glyph-row-hash row)))))))
     (when (or tab emacs-redisplay--pixel-variable-row-height-p
               (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
-      (setf (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix)
-            (and (or tab emacs-redisplay--pixel-variable-row-height-p)
-                 (emacs-redisplay--matrix-pixel-row-offsets
-                  matrix (emacs-frame-frame-char-height)))))
+      (let ((previous (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
+            (offsets (and (or tab emacs-redisplay--pixel-variable-row-height-p)
+                          (emacs-redisplay--matrix-pixel-row-offsets
+                           matrix (emacs-frame-frame-char-height)))))
+        (setf (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix) offsets)
+        ;; A row whose text is unchanged still has to be painted again when
+        ;; a line above it changed height, or its old pixels stay on screen.
+        (unless (equal previous offsets)
+          (dotimes (r (length dirty))
+            (unless (= (if (and previous (< r (length previous)))
+                           (aref previous r)
+                         0)
+                       (if offsets (aref offsets r) 0))
+              (aset dirty r t))))))
     ;; Building rows can finish font-lock work and realize faces, both of
     ;; which change fingerprint inputs after the initial snapshot.  Keep the
     ;; matrix fingerprint in sync with the completed layout so the next
