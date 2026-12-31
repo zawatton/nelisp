@@ -77482,8 +77482,45 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
 ;; an assignment (top byte of INDEXES) targets the legacy `set', which has no
 ;; argv entry, and the capability probe's ARGC -1 fails the arity test.  Tests
 ;; in front of the ordinary call cost it 10 instructions, a second entry 32.
-(defun nl_native_limple_subr_v2 (env bank target indexes argc result)
-  (let* ((entry (ptr-read-u64 target 16)))
+(defun nl_native_limple_callout_p (env fn argv argc flag)
+      ;; 1 when a call admitted to globals mode would run a Lisp function from
+      ;; inside the argv entry: a custom hash table test (gethash 101, puthash
+      ;; 102), the TESTFN of assoc (142), the PREDICATE of plist-get (100),
+      ;; and by the link-time class FLAG of the target: 2 mod, which delegates
+      ;; to Lisp unless both operands are fixnums and the divisor is not zero;
+      ;; 3 aref and 4 aset, which call Lisp for a `--nemacs-char-table' vector
+      ;; (aset also for a char-table value its native setter refuses).  As in
+      ;; byte code, those decline to the ordinary dispatcher before anything
+      ;; runs.
+      (if (= (logand (ptr-read-u64 env 112) 1048576) 0) 0
+        (if (= flag 2)
+            (let* ((a (ptr-read-u64 argv 0))
+                   (b (ptr-read-u64 argv 8)))
+              (if (= (nl_val_tag a) 2)
+                  (if (= (nl_val_tag b) 2) (if (= (nl_word_payload b) 0) 1 0) 1)
+                1))
+          (if (>= flag 3)
+              (let* ((a (ptr-read-u64 argv 0))
+                     (tag (nl_val_tag a)))
+                (if (= tag 9) (if (= flag 4) 1 0)
+                  (if (/= tag 8) 0
+                    (let* ((p (wf_word_view a)))
+                      (if (= (bf_nemacs_char_table_vector_p p) 1) 1
+                        (bf_nemacs_char_table_owned_vector_p p))))))
+            (let* ((id (nl_directcall_id fn fn argc)))
+              (if (if (= id 100) 1 (= id 142))
+                  (if (> argc 2) 1 0)
+                (if (if (= id 101) 0 (/= id 102)) 0
+                  (let* ((table (ptr-read-u64 argv (if (= id 101) 8 16))))
+                    (if (= (bf_hash_table_p_raw table) 0) 0
+                      (if (= (nl_ht_custom_function_w table (if (= id 101) 2 3)) (vw-nil))
+                          0 1))))))))))
+    (defun nl_native_limple_subr_v2 (env bank target indexes argc result)
+  ;; Byte 7 of the entry word is the class the loader gave the target (see
+  ;; `nelisp-eln-registration--limple-globals-classes'); the rest is the address.
+  (let* ((raw (ptr-read-u64 target 16))
+         (flag (shr raw 56))
+         (entry (logand raw 72057594037927935)))
     (if (= entry 0)
         (if (/= (shr indexes 56) 0)
             (nl_native_limple_set_v2 env bank target indexes argc result)
@@ -77499,13 +77536,23 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
         (if (or (= (nl_subr_argv_arity_p fn (ptr-read-u64 fn (vw-off vectorlike 16)) argc) 0)
                 (and (/= (logand (ptr-read-u64 env 112) 3145728) 0)
                      (or (/= (logand (ptr-read-u64 env 112) 3145728) 1048576)
-                         (and ;; A variable read cannot notify a watcher. Use
-                          ;; the live Subr's argv entry, which still resolves
-                          ;; the variable in the current dynamic environment.
-                          (or (/= (ptr-read-u8 fn -5) 105) ; symbol-value (88 + 17)
-                              (= (ptr-read-u64 (data-addr nl_prof_state) 8) env))
-                          (= (symbol-name-eq name "intern") 0)
-                          (= (symbol-name-eq name "intern-soft") 0)))))
+                         ;; Globals mode.  A classed target neither binds nor
+                         ;; assigns variables; the others follow the byte-code
+                         ;; rule, which admits such builtins by id.
+                         ;; `nl_native_limple_callout_p' declines the calls
+                         ;; which would run Lisp.
+                         (and (= flag 0)
+                              (let* ((id (nl_directcall_id fn fn argc)))
+                                (and
+                                 ;; A variable read cannot notify a watcher.
+                                 ;; Use the live Subr's argv entry, which still
+                                 ;; resolves the variable in the current
+                                 ;; dynamic environment.
+                                 (if (= id 88) ; symbol-value
+                                     (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                                   (= (nl_directcall_readonly_p id) 0))
+                                 (= (symbol-name-eq name "intern") 0)
+                                 (= (symbol-name-eq name "intern-soft") 0)))))))
             (if (= argc -1) 4 3)
           (let* ((mark (nl_root_mark env))
                  (roots (nl_root_frame env (+ argc 1))))
@@ -77521,7 +77568,8 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                  (let* ((frame (nl_n4_push_words env (ptr-read-u64 target 24) argv argc))
                         (status
                          (if (= frame 0) 3
-                           (let* ((word (call-ptr entry 0 legacy argv env name argc)))
+                           (let* ((word (if (= (nl_native_limple_callout_p env fn argv argc flag) 1) 2
+                                          (call-ptr entry 0 legacy argv env name argc))))
                              (if (= word 2)
                                  (seq (nl_n4_finish_w (vw-nil) env 0 frame) 3)
                                (seq

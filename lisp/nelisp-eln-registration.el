@@ -3513,6 +3513,15 @@ S7.6 pin-end fixture."
                      (eq (aref owners 0) 'symbol-value)))
             (nelisp-eln-registration--release-load-tables (list target))))))))
 
+(defconst nelisp-eln-registration--limple-globals-classes
+  '((* . 1) (/ . 1) (% . 1) (< . 1) (<= . 1) (= . 1) (> . 1) (>= . 1) (/= . 1)
+    (min . 1) (max . 1) (float . 1) (truncate . 1)
+    (mod . 2) (aref . 3) (aset . 4))
+  "Builtins whose argv entry may run from native code in globals mode.
+None binds or assigns a Lisp variable.  Class 2 (mod) and 3 or 4 (aref,
+aset) have operands which run Lisp; `nl_native_limple_callout_p' declines
+those calls.")
+
 (defun nelisp-eln-registration--limple-function-cells (names table width predicate &optional argv-base)
   "Install live function cell guards for NAMES in TABLE and return their roots."
   ;; The canonical WORDs of these symbols are held in a Lisp vector, which
@@ -3555,7 +3564,14 @@ S7.6 pin-end fixture."
                                 (ptr-write-u64 words (* (+ count i) 8) value)
                                 (ptr-write-u64 table (+ row 8) value)
                                 (when address
-                                  (ptr-write-u64 table (+ row 16) address))
+                                  ;; The class goes into the unused top byte,
+                                  ;; so no call compares names.
+                                  (ptr-write-u64
+                                   table (+ row 16)
+                                   (logior address
+                                           (ash (or (cdr (assq name nelisp-eln-registration--limple-globals-classes))
+                                                    0)
+                                                56))))
                                 (when argv-base
                                   (ptr-write-u64 table (+ row 24) symbol))
                                 (ptr-write-u64 table row cell)))))))
