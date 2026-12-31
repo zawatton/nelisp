@@ -1,17 +1,27 @@
 ;;; emacs-process-coding.el --- Shared process coding owner -*- lexical-binding: t; -*-
 
 (require 'emacs-process)
+(require 'nelisp-coding)
 
 (defun emacs-process-coding-get (process)
   "Return the directional coding pair owned by PROCESS."
-  (if (emacs-process--process-object-p process)
-      (or (emacs-process--native-metadata process :coding)
-          '(utf-8-unix . utf-8-unix))
-    (if (and (fboundp 'emacs-process-events--processp)
-             (emacs-process-events--processp process))
-        (let ((coding (emacs-process-events--get process 9)))
-          (if (consp coding) coding (cons coding coding)))
-      (signal 'wrong-type-argument (list 'processp process)))))
+  (cond
+   ((and (fboundp 'nelisp-process-buffer-p) (nelisp-process-buffer-p process))
+    (let ((coding (nelisp-process-buffer-metadata-get process :coding)))
+      (if (consp coding) coding
+        (cons (or coding 'utf-8-unix) (or coding 'utf-8-unix)))))
+   ((or (emacs-process--process-object-p process)
+        (emacs-process--native-metadata-cell process))
+    (or (emacs-process--native-metadata process :coding)
+        (and (fboundp 'nelisp-process-adapter--name-entry)
+             (nelisp-process-adapter--name-entry process)
+             (nelisp-process-buffer-metadata-get process :coding))
+        '(utf-8-unix . utf-8-unix)))
+   ((and (fboundp 'emacs-process-events--processp)
+         (emacs-process-events--processp process))
+    (let ((coding (emacs-process-events--get process 9)))
+      (if (consp coding) coding (cons coding coding))))
+   (t (signal 'wrong-type-argument (list 'processp process)))))
 
 (defun emacs-process-coding-set (process &optional decoding encoding)
   "Validate both coding directions before publishing a new pair."
@@ -85,18 +95,7 @@ CODING itself is the answer if it already says how lines end."
 
 ;;;; --- decoding -------------------------------------------------------
 
-(defun emacs-process-coding--utf-8-tail (bytes)
-  "Return how many bytes of an unfinished character end BYTES."
-  (let ((n (length bytes)) (k 1) (tail 0))
-    (while (and (<= k 3) (<= k n))
-      (let ((b (aref bytes (- n k))))
-        (cond ((< b #x80) (setq k 4))
-              ((>= b #xC0)
-               (when (< k (cond ((>= b #xF0) 4) ((>= b #xE0) 3) (t 2)))
-                 (setq tail k))
-               (setq k 4))
-              (t (setq k (1+ k))))))
-    tail))
+
 
 (defun emacs-process-coding--used (coding reported bytes)
   "Return the coding system decoding BYTES with CODING has used.
@@ -141,7 +140,7 @@ unfinished character are left in TAIL."
                   (= (aref bytes (1- (length bytes))) ?\r))
              (setq kept "\r" bytes (substring bytes 0 -1)))
             ((eq (coding-system-type coding) 'utf-8)
-             (let ((tail (emacs-process-coding--utf-8-tail bytes)))
+             (let ((tail (nelisp-coding-utf8-tail bytes)))
                (when (> tail 0)
                  (setq kept (substring bytes (- tail))
                        bytes (substring bytes 0 (- tail))))))))

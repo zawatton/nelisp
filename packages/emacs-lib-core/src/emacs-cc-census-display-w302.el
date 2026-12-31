@@ -18,6 +18,8 @@
       (ptr-write-u64 timespec 8 fraction)
       (nl-nanosleep timespec))))
 
+(when (autoloadp (symbol-function 'sleep-for))
+  (fmakunbound 'sleep-for))
 (unless (fboundp 'sleep-for)
   (defun sleep-for (seconds &optional milliseconds)
     "Pause without redisplay for SECONDS plus MILLISECONDS / 1000.

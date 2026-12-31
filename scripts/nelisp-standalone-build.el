@@ -72704,6 +72704,8 @@ correctly."
     ,(nelisp-standalone--copy-lit-defun 'nl_cli_funcall_prefix
                                         "(funcall (intern ")
     ,(nelisp-standalone--copy-lit-defun 'nl_cli_funcall_suffix "))")
+    ,(nelisp-standalone--copy-lit-defun 'nl_cli_load_prefix "(nelisp--cli-load ")
+    ,(nelisp-standalone--copy-lit-defun 'nl_cli_load_suffix ")")
     ,(nelisp-standalone--copy-lit-defun 'nl_cli_rest_source
                                         "(nelisp--cli-rest)")
     ;; `command-line-args': measured against host Emacs 31.1, the C
@@ -72812,12 +72814,19 @@ correctly."
              (n (nl_os_read_file_cpath
                  file_ptr fbuf ,nelisp-standalone--reader-read-cap)))
         (if (< n 0)
-            (let* ((path-str (alloc-bytes (vw-slot) 8)))
+            (let* ((path-str (alloc-bytes (vw-slot) 8))
+                   (off1 (nl_cli_load_prefix fbuf 0)))
               (seq
                (nl_alloc_str file_ptr (nl_cstr_len file_ptr) path-str)
-               (bf_require_file_missing path-str)
-               (nl_eval_source_report_error 0 0 0 0 0)
-               (- (heap-read-u64 268435464 0) 1)))
+               (let* ((off2 (nl_cli_put_string_value fbuf off1 path-str 1))
+                      (off3 (nl_cli_load_suffix fbuf off2)))
+                 (nl_alloc_str fbuf off3 src))
+               (nl_eval_source_all src cursor result pool out ctx builtin_sym 4
+                                   file_ptr (nl_cstr_len file_ptr))
+               (if (= (heap-read-u64 268435464 0) 0)
+                   (nl_cli_action_loop sp0 argc (+ i 2) dd_value fbuf src cursor
+                                       result pool out ctx builtin_sym clal_sym)
+                 (- (heap-read-u64 268435464 0) 1))))
           (if (= (nl_cli_read_cap_hit_p n) 1)
               (let* ((path-str (alloc-bytes (vw-slot) 8)))
                 (seq

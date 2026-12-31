@@ -681,4 +681,11 @@ keys:
                 (list :safe-renegotiation
                       (funcall flag "gnutls_safe_renegotiation_status")))))))))
 
+;; Plain-start entry point: (require 'emacs-cc-gnutls-1).
+;; Load the FFI memory owner and the GnuTLS API's transport, plus the
+;; GNU abbrev library needed by network-stream's dependency chain.
+(require 'nl-ffi-memory)
+(require 'emacs-tls-ffi)
+(require 'abbrev)
+
 (provide 'emacs-cc-gnutls-1)

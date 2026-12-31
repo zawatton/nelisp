@@ -145,7 +145,7 @@ Each value is a cons so a recorded nil name is distinct from no entry.")
 (defun nelisp-process-adapter--name (process)
   "Return adapter-created PROCESS's private name, or its core plist name."
   (let ((entry (nelisp-process-adapter--name-entry process)))
-    (if entry (cdr entry) (process-get process :name))))
+    (if entry (cdr entry) (nelisp-process-buffer-metadata-get process :name))))
 
 (defvar nelisp-process-adapter--terminal-delivery-functions nil
   "Optional handlers that may claim terminal notification for a process.
@@ -239,11 +239,11 @@ host -- the default sentinel silently does nothing there too."
           (setq handled (funcall (car handlers) proc status)
                 handlers (cdr handlers)))
         (unless handled
-          (let ((sentinel (process-get proc :sentinel)))
+          (let ((sentinel (nelisp-process-buffer-metadata-get proc :sentinel)))
             (if sentinel
                 (funcall sentinel proc status)
               (nelisp-process-adapter--insert-default-sentinel
-               (process-get proc :buffer)
+               (nelisp-process-buffer-metadata-get proc :buffer)
                (nelisp-process-adapter--name proc)
                status)))))
     (nelisp-process-buffer-close-stderr proc)))
@@ -286,7 +286,8 @@ at 2e3361b13: `(make-process :name \"e\" :command (list \"echo\" \"hi\")
                      (if (or (eq (plist-get plist :connection-type) 'pty)
                              (and (null (plist-get plist :connection-type))
                                   (boundp 'process-connection-type)
-                                  process-connection-type))
+                                  process-connection-type
+                                  (fboundp 'emacs-process-posix-spawn-pty)))
                          (if (fboundp 'emacs-process-posix-spawn-pty)
                              (emacs-process-posix-spawn-pty (car transport))
                            (error "make-process: genuine PTY provider unavailable (emacs-process-posix-spawn-pty)"))
@@ -303,16 +304,21 @@ at 2e3361b13: `(make-process :name \"e\" :command (list \"echo\" \"hi\")
       ;; Keep public :name properties independent from the adapter's canonical
       ;; name; process-mark may cause another layer to adopt process metadata.
       (puthash proc (cons t name) nelisp-process-adapter--names)
-      (process-put proc :sentinel sentinel)
-      (process-put proc :stderr stderr-buffer)
-      (process-put proc :filter filter)
-      (process-put proc :buffer buffer)
-      (process-put proc :stderr-channel (nth 1 transport))
-      (process-put proc :stderr-spool (nth 2 transport))
-      (when (nth 1 transport) (process-put (nth 1 transport) :owner proc))
+      (nelisp-process-buffer-metadata-put proc :sentinel sentinel)
+      (nelisp-process-buffer-metadata-put proc :stderr stderr-buffer)
+      (nelisp-process-buffer-metadata-put proc :filter filter)
+      (let ((coding (plist-get plist :coding)))
+        (nelisp-process-buffer-metadata-put proc :coding
+                     (if (consp coding) coding
+                       (cons (or coding 'utf-8-unix)
+                             (or coding 'utf-8-unix)))))
+      (nelisp-process-buffer-metadata-put proc :buffer buffer)
+      (nelisp-process-buffer-metadata-put proc :stderr-channel (nth 1 transport))
+      (nelisp-process-buffer-metadata-put proc :stderr-spool (nth 2 transport))
+      (when (nth 1 transport) (nelisp-process-buffer-metadata-put (nth 1 transport) :owner proc))
       ;; Create the process marker eagerly; only the side effect matters.
       (when (fboundp 'nl-ffi-call) (ignore (process-mark proc)))
-      (process-put proc :adapter-sentinel-fired nil)
+      (nelisp-process-buffer-metadata-put proc :adapter-sentinel-fired nil)
       (setq nelisp-process-adapter--live (cons proc nelisp-process-adapter--live))
       proc)))
 
@@ -324,25 +330,25 @@ at 2e3361b13: `(make-process :name \"e\" :command (list \"echo\" \"hi\")
 (when (fboundp 'nl-ffi-call)
   (defun process-filter (process)
   "Return PROCESS's filter function."
-  (or (process-get process :filter) #'internal-default-process-filter)))
+  (or (nelisp-process-buffer-metadata-get process :filter) #'internal-default-process-filter)))
 
 (defun set-process-filter (process filter)
   "Set PROCESS's filter function to FILTER (a function of PROC and CHUNK)."
   (setq filter (if (null filter) #'internal-default-process-filter filter))
-  (process-put process :filter filter)
+  (nelisp-process-buffer-metadata-put process :filter filter)
   filter)
 
 (when (fboundp 'nl-ffi-call)
   (defun process-sentinel (process)
   "Return PROCESS's sentinel function."
-  (or (process-get process :sentinel) #'internal-default-process-sentinel)))
+  (or (nelisp-process-buffer-metadata-get process :sentinel) #'internal-default-process-sentinel)))
 
 (defun set-process-sentinel (process sentinel)
   "Set PROCESS's sentinel function to SENTINEL (a function of PROC and
  the status-change STRING, Emacs's own three-shape contract -- see
  `nelisp-process-adapter--sentinel-message')."
   (setq sentinel (if (null sentinel) #'internal-default-process-sentinel sentinel))
-  (process-put process :sentinel sentinel)
+  (nelisp-process-buffer-metadata-put process :sentinel sentinel)
   sentinel)
 
 ;;; delete-process: prune the registry, fire a real sentinel ------------
@@ -365,11 +371,16 @@ simply a no-op, not an error)."
     (nelisp-net--delete process))
    ((and process (fboundp 'nelisp-process-object-p) (nelisp-process-object-p process))
     (let ((was-running (eq (and (fboundp 'process-status) (process-status process)) 'run))
-          (already-fired (process-get process :adapter-sentinel-fired)))
+          (already-fired (nelisp-process-buffer-metadata-get process :adapter-sentinel-fired)))
+      ;; GNU delete-process kills a live child synchronously.  The raw
+      ;; runtime deletion alone asks for termination (SIGTERM).
+      (when (and was-running (memq system-type '(gnu/linux darwin))
+                 (fboundp 'signal-process))
+        (signal-process process 'KILL))
       (when (fboundp 'nelisp-process-delete) (nelisp-process-delete process))
       (setq nelisp-process-adapter--live (delq process nelisp-process-adapter--live))
       (when (and was-running (not already-fired))
-        (process-put process :adapter-sentinel-fired t)
+        (nelisp-process-buffer-metadata-put process :adapter-sentinel-fired t)
         (nelisp-process-adapter--fire-sentinel
          process (nelisp-process-adapter--sentinel-message process))))))
   nil)
@@ -392,7 +403,7 @@ The marker is Lisp-owned and follows buffer edits. Point moves with output
 only when it was at that marker before insertion."
   (if (fboundp 'nl-ffi-call)
       (nelisp-process-buffer-insert proc chunk)
-    (let ((buffer (process-get proc :buffer)))
+    (let ((buffer (nelisp-process-buffer-metadata-get proc :buffer)))
       (when (and buffer (buffer-live-p buffer))
         (with-current-buffer buffer
           (let ((moving (= (point) (point-max))))
@@ -409,6 +420,25 @@ instead of silently discarding CHUNK."
   (if filter
       (funcall filter proc chunk)
     (nelisp-process-adapter--insert-output proc chunk)))
+
+(defun nelisp-process-adapter--decode-output (proc bytes filter &optional last)
+  "Decode raw subprocess BYTES, retaining incomplete UTF-8 between reads."
+  (let ((coding (car (nelisp-process-buffer-metadata-get proc :coding))))
+    (if (memq coding '(binary no-conversion raw-text raw-text-unix))
+        (when (> (length bytes) 0)
+          (setq last-coding-system-used coding)
+          (nelisp-process-adapter--dispatch-output proc bytes filter))
+      (let ((pending (nelisp-process-buffer-metadata-get proc :coding-tail)))
+        (when pending (setq bytes (concat pending bytes)))
+        (unless (fboundp 'nelisp-coding-utf8-tail)
+          (require 'nelisp-coding))
+        (let ((tail (if last 0 (nelisp-coding-utf8-tail bytes))))
+          (nelisp-process-buffer-metadata-put proc :coding-tail (and (> tail 0) (substring bytes (- tail))))
+          (when (> tail 0) (setq bytes (substring bytes 0 (- tail))))
+          (when (> (length bytes) 0)
+            (setq last-coding-system-used (or coding 'utf-8-unix))
+            (nelisp-process-adapter--dispatch-output
+             proc (decode-coding-string bytes (or coding 'utf-8-unix)) filter)))))))
 
 (defun nelisp-process-adapter--drain-and-fire (proc)
   "One zero-timeout poll pass over PROC: dispatch any new output to its
@@ -434,20 +464,21 @@ native process object) and does not know this one."
            (ready (aref ev 0))
            (exited (aref ev 1))
            (got-bytes (nelisp-process-buffer-drain-stderr proc))
-           (filter (process-get proc :filter)))
+           (filter (nelisp-process-buffer-metadata-get proc :filter)))
       (when (= ready 1)
-        (let ((chunk (nelisp-process-read-output proc 65536)))
+        (let ((chunk (nelisp-process-read-output proc 65536 t)))
           (when (and chunk (> (length chunk) 0))
             (setq got-bytes t)
-            (nelisp-process-adapter--dispatch-output proc chunk filter))))
-      (when (and (= exited 1) (not (process-get proc :adapter-sentinel-fired)))
+            (nelisp-process-adapter--decode-output proc chunk filter))))
+      (when (and (= exited 1) (not (nelisp-process-buffer-metadata-get proc :adapter-sentinel-fired)))
         ;; A process can exit with a final chunk still sitting in the pipe;
         ;; drain once more before declaring it done.
-        (let ((chunk (nelisp-process-read-output proc 65536)))
+        (let ((chunk (nelisp-process-read-output proc 65536 t)))
           (when (and chunk (> (length chunk) 0))
             (setq got-bytes t)
-            (nelisp-process-adapter--dispatch-output proc chunk filter)))
-        (process-put proc :adapter-sentinel-fired t)
+            (nelisp-process-adapter--decode-output proc chunk filter)))
+        (nelisp-process-adapter--decode-output proc (unibyte-string) filter t)
+        (nelisp-process-buffer-metadata-put proc :adapter-sentinel-fired t)
         (setq nelisp-process-adapter--live (delq proc nelisp-process-adapter--live))
         (nelisp-process-adapter--fire-sentinel
          proc (nelisp-process-adapter--sentinel-message proc)))
@@ -564,7 +595,7 @@ received before the deadline."
                      (and (not (eq (and (fboundp 'process-status)
                                         (process-status process))
                                    'run))
-                          (process-get process :adapter-sentinel-fired))))
+                          (nelisp-process-buffer-metadata-get process :adapter-sentinel-fired))))
           ;; PROCESS is dead and fully drained -- nothing more will
           ;; ever arrive, so stop instead of spinning to the deadline.
           (throw 'nelisp-process-adapter--wait-done nil))

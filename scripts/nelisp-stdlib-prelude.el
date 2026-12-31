@@ -22656,11 +22656,11 @@ the file is not regular or this system has no positioned read here."
 ;; (checked: not implemented on this runtime, `fboundp' nil).
 (unless (fboundp 'set-process-query-on-exit-flag)
   (defun set-process-query-on-exit-flag (process flag)
-    (process-put process 'nelisp--query-on-exit (if flag 'yes 'no))
+    (nelisp-process-buffer-metadata-put process 'nelisp--query-on-exit (if flag 'yes 'no))
     flag))
 (unless (fboundp 'process-query-on-exit-flag)
   (defun process-query-on-exit-flag (process)
-    (not (eq (process-get process 'nelisp--query-on-exit) 'no))))
+    (not (eq (nelisp-process-buffer-metadata-get process 'nelisp--query-on-exit) 'no))))
 ;; feat/standalone-agent-segC-prelude item 4: `process-buffer'/`set-
 ;; process-buffer' were `void-function' (also reported on Windows).
 ;; `make-process' (below) accepted a `:buffer' keyword in its PLIST but
@@ -22674,10 +22674,10 @@ the file is not regular or this system has no positioned read here."
 ;; nil; `set-process-buffer' returns BUFFER (not the process).
 (unless (fboundp 'process-buffer)
   (defun process-buffer (process)
-    (process-get process :buffer)))
+    (nelisp-process-buffer-metadata-get process :buffer)))
 (unless (fboundp 'set-process-buffer)
   (defun set-process-buffer (process buffer)
-    (process-put process :buffer buffer)
+    (nelisp-process-buffer-metadata-put process :buffer buffer)
     buffer))
 ;; `void-function' on the ~80-file census (1 hit,
 ;; ../nelisp-agent/lisp/nl-agent-client.el:362: `(set-process-coding-
@@ -22780,15 +22780,15 @@ remote, otherwise search locally."
           (let ((proc (apply #'nelisp-process-start
                              (let ((prefix (nelisp--env-spawn-prefix)))
                                (if prefix (append prefix resolved) resolved)))))
-            (process-put proc :name name)
-            (process-put proc :sentinel sentinel)
-            (process-put proc :stderr stderr-buffer)
-            (process-put proc :buffer buffer)
+            (nelisp-process-buffer-metadata-put proc :name name)
+            (nelisp-process-buffer-metadata-put proc :sentinel sentinel)
+            (nelisp-process-buffer-metadata-put proc :stderr stderr-buffer)
+            (nelisp-process-buffer-metadata-put proc :buffer buffer)
             (setq nelisp--pending-processes
                   (cons proc nelisp--pending-processes))
             proc)
         (let ((proc (vector 'process name 'run -1 nil sentinel "")))
-          (process-put proc :buffer buffer)
+          (nelisp-process-buffer-metadata-put proc :buffer buffer)
           (setq nelisp--pending-processes
                 (cons proc nelisp--pending-processes))
           proc)))))
@@ -22930,7 +22930,7 @@ The WebAssembly host sets NELISP_NO_PROCESSES."
         (when (and (vectorp proc) (> (length proc) 0) (eq (aref proc 0) 'process))
           (aset proc 2 'exit)
           (aset proc 3 0))
-        (let ((sentinel (process-get proc :sentinel)))
+        (let ((sentinel (nelisp-process-buffer-metadata-get proc :sentinel)))
           (when sentinel
             (funcall sentinel proc "finished\n")))))
     t))
@@ -23726,7 +23726,32 @@ When ANY is non-nil, only a usable pathname is needed, not search order."
     (if (eq nelisp-comp--available t)
         t
       (nelisp-comp--check-availability)))
-  (autoload 'comp-ensure-native-compiler "comp-common")
+  ;; Use the same package owners in a plain start and in an editor image.
+;; These functions are loaded on demand, after the bootstrap is complete.
+(autoload 'documentation "emacs-cc-census-other-w301")
+(autoload 'process-type "emacs-cc-process-2")
+(autoload 'sleep-for "emacs-cc-census-display-w302")
+;; ERT's batch failure reporter pretty-prints and indents the condition.
+(autoload 'indent-rigidly "indent")
+(autoload 'indent-according-to-mode "indent")
+(autoload 'syntax-propertize "syntax")
+(autoload 'indent-to "files-standalone-buffer")
+(defvar overriding-terminal-local-map nil)
+(defvar overriding-local-map nil)
+(defvar select-safe-coding-system-function nil)
+(autoload 'emacs-process-signal-process "emacs-process")
+(autoload 'emacs-process-posix--available-p "emacs-process-posix-signals")
+(defalias 'signal-process 'emacs-process-signal-process)
+(autoload 'emacs-process-set-process-plist "emacs-process")
+(defalias 'set-process-plist 'emacs-process-set-process-plist)
+(autoload 'emacs-process-process-plist "emacs-process")
+(defalias 'process-plist 'emacs-process-process-plist)
+(autoload 'emacs-process-process-list "emacs-process")
+(defalias 'process-list 'emacs-process-process-list)
+(autoload 'emacs-process-coding-get "emacs-process-coding")
+(defalias 'process-coding-system 'emacs-process-coding-get)
+
+(autoload 'comp-ensure-native-compiler "comp-common")
   (autoload 'native--compile-async-skip-p "nelisp-comp")
   (autoload 'native-elisp-load "emacs-cc-comp-2")
   ;; GNU's compiled comp.elc declares its group; a start without the dump
@@ -28060,6 +28085,11 @@ start (Doc 243).  Keep the formulas in sync with the defvars of
 (unless (boundp 'command-line-args-left)
   (defvar command-line-args-left nil))
 
+(defun nelisp--cli-load (name)
+  "Load NAME as a command-line operand, preferring an existing local file."
+  (let ((file (expand-file-name name)))
+    (load (if (file-exists-p file) file name) nil t)))
+
 (defun nelisp--cli-rest ()
   "Process what is left of `command-line-args-left', as `command-line-1' does.
 The command line calls this from its first file name argument on."
@@ -28069,9 +28099,7 @@ The command line calls this from its first file name argument on."
         (cond
          ((and options (equal arg "--")) (setq options nil))
          ((and options (member arg '("-l" "--load")) command-line-args-left)
-          (let* ((name (pop command-line-args-left))
-                 (file (expand-file-name name)))
-            (load (if (file-exists-p file) file name) nil t)))
+          (nelisp--cli-load (pop command-line-args-left)))
          ((and options (member arg '("-f" "--funcall")) command-line-args-left)
           (funcall (intern (pop command-line-args-left))))
          ((and options (member arg '("--eval" "--execute"))
@@ -28171,7 +28199,12 @@ of /proc/self/stat.  Separated from `nelisp--temp-name-process-token\\=' so
 `emacs-pid\\=' can answer the real number without inheriting that function's
 clock fallback, which is a uniqueness token rather than a process id and must
 never be reported as one."
-  (let ((pid (if (or (eq system-type 'darwin)
+  (let ((pid (if (eq system-type 'windows-nt)
+                 (progn
+                   (require 'nelisp-native-windows)
+                   (require 'emacs-process-windows)
+                   (emacs-process-windows-pid))
+               (if (or (eq system-type 'darwin)
                      (and (eq system-type 'gnu/linux)
                           (string-prefix-p "x86_64" system-configuration)))
                  ;; getpid in the Linux x86-64 vocabulary (darwin translates it).
@@ -28180,7 +28213,7 @@ never be reported as one."
                (let ((stat (and (fboundp 'nelisp--syscall-read-file)
                                 (nelisp--syscall-read-file "/proc/self/stat"))))
                  (and (stringp stat) (> (length stat) 0)
-                      (string-to-number stat))))))
+                      (string-to-number stat)))))))
     (and (integerp pid) (> pid 0) pid)))
 
 (unless (fboundp 'emacs-pid)
@@ -28191,8 +28224,8 @@ A real number matters beyond curiosity: an external harness that wants to
 read this process's own /proc entries -- its smaps, its RSS -- needs to
 know which process it is.  The stub this replaces always answered 0, and a
 memory-audit driver that trusted it reported pid 0 for every sample, so the
-harness measured nothing at all.  0 is still the answer where /proc is
-absent; it is documented as \"unknown\", not as a process id."
+harness measured nothing at all.  0 denotes an unknown process id on
+platforms where the runtime cannot determine it."
     (or (nelisp--process-id) 0)))
 
 ;; Mirrors GNU Emacs 31.1 src/process.c:Fnum_processors, which delegates to
@@ -33683,6 +33716,12 @@ START and END select the text.  BINARY requests a unibyte digest."
                       (or (< (length text) 16384)
                           (null (nelisp--hash-program 'md5))))
                  (nelisp--md5-hex text))
+                ;; SHA-1 has a portable Lisp implementation.  Keep the
+                ;; existing fast helper path when the executable exists.
+                ((and (eq algorithm 'sha1)
+                      (not (nelisp--hash-program algorithm)))
+                 (require 'nelisp-secure-hash)
+                 (nelisp-hash-sha1 text))
                 ;; No helper program (Windows): GnuTLS, when it can be used.
                 ((not (nelisp--hash-program algorithm))
                  (nelisp--hash-without-helper algorithm text))
@@ -34984,15 +35023,15 @@ See also `with-temp-file' and `with-output-to-string'."
             ((eq key t) (list :name (aref process 1)))
             (t nil)))
      ((nelisp--network-process-p process)
-      (cond ((null key) (list (process-get process :host)
-                             (process-get process :service)))
+      (cond ((null key) (list (nelisp-process-buffer-metadata-get process :host)
+                             (nelisp-process-buffer-metadata-get process :service)))
             ((eq key t)
              (let ((props (aref process 4)) out)
                (while props
                  (setq out (cons (cdar props) (cons (caar props) out))
                        props (cdr props)))
                (nreverse out)))
-            (t (process-get process key))))
+            (t (nelisp-process-buffer-metadata-get process key))))
      (t t))))
 
 (defvar nelisp--cc03-last-backward-regexp nil

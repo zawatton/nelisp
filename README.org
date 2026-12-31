@@ -213,6 +213,11 @@ open; see =release/v1.0.1/RELEASE.md=.
 | Extension libraries | 39 opt-in packages at the time, including =nl-clj= (Clojure compat), =nl-num= (numeric tower), =nl-static= (build-first totality/borrow/typed checks), =nl-hygiene= (hygienic macros), =nl-ns= (namespaces), and =nl-safe=.  Unannotated Elisp is unaffected by all of them. |
 | Zero Rust | 0 =.rs= files remained in the repository, and still do.  The evaluator, reader, compiler, allocator, GC, object writers, native emitters and the syscall surface are Elisp. |
 
+For TLS in a plain standalone start (without the editor image), evaluate
+=(require 'emacs-cc-gnutls-1)=. This loads the GnuTLS FFI provider and
+the dependencies needed by =(require 'network-stream)=. Use
+=(gnutls-available-p)= to check whether a native GnuTLS library is available.
+
 * What NeLisp is
 
 A research project to implement Emacs Lisp on a substrate other than
