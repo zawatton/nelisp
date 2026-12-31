@@ -114,9 +114,9 @@ Bind this before generating source, not after a source constant was loaded.")
        (if (nelisp-value-layout--split-object-classes-p)
            (pcase class
              (:vectorlike `(if ,test 1
-                            (if ,(nelisp-value-layout-word-test :symbol word) 1
-                              ,(nelisp-value-layout-word-test :float word))))
-             ((or :symbol :float) `(if (< ,word 8) 0 ,test))
+                            (if (= (logand ,word 3) 3)
+                              (if (< ,word 8) 0 1) 0)))
+             ((or :symbol :float) `(if ,test (if (< ,word 8) 0 1) 0))
              (_ test))
          test)))
     (_ (error "Unknown WORD class: %S" class))))
@@ -177,9 +177,44 @@ The caller owns type validation and nil/error handling."
   `(,(if physical 'heap-read-u64 'ptr-read-u64)
     ,(nelisp-value-layout-word-address :cons word) ,(if cdrp 8 0)))
 
+(defun nelisp-value-layout--split-word-kind (word)
+  "Classify a validated split WORD with class-specific header displacements."
+  (let ((bits (make-symbol "kind-bits")))
+    `(let* ((,bits (logand ,word 7)))
+       (if (= ,bits ,(nelisp-value-layout-constant :view))
+           ,(nelisp-value-layout-slot-tag word)
+         (if (= (logand ,bits ,(nelisp-value-layout-constant :fixnum-mask))
+                ,(nelisp-value-layout-constant :fixnum-tag))
+             ,(nelisp-value-layout-kind 'int)
+           (if (= ,bits ,(nelisp-value-layout-constant :cons))
+               ,(nelisp-value-layout-kind 'cons)
+             (if (= ,bits ,(nelisp-value-layout-constant :vectorlike))
+                 (logand (heap-read-u8 (- ,word ,(nelisp-value-layout-constant :vectorlike)) 0) 63)
+               (if (= ,bits ,(nelisp-value-layout-constant :symbol))
+                   (if (= ,word ,(nelisp-value-layout-constant :nil))
+                       ,(nelisp-value-layout-kind 'nil)
+                     (logand (heap-read-u8 ,(nelisp-value-layout-word-address :symbol word) 0) 63))
+                 (if (= ,bits ,(nelisp-value-layout-constant :float))
+                     (if (= ,word ,(nelisp-value-layout-constant :t))
+                         ,(nelisp-value-layout-kind 't)
+                       (logand (heap-read-u8 ,(nelisp-value-layout-word-address :float word) 0) 63))
+                   (if (< (heap-read-u64 ,(nelisp-value-layout-word-address :string word) 8) 0)
+                       ,(nelisp-value-layout-kind 'unibyte-str)
+                     ,(nelisp-value-layout-kind 'str)))))))))))
+
+(defun nelisp-value-layout--known-string-data (word)
+  "Read the data field of a validated String WORD or legacy string view."
+  (let ((w (if (symbolp word) word (make-symbol "string-word"))))
+    (let ((form `(if ,(nelisp-value-layout-word-test :string w)
+                     (ptr-read-u64 ,(nelisp-value-layout-word-address :string w) 24)
+                   (ptr-read-u64 ,w 16))))
+      (if (eq w word) form `(let* ((,w ,word)) ,form)))))
+
 (defun nelisp-value-layout-word-kind (word)
   "Emit the semantic kind of a validated WORD, distinct from its low bits."
-  (if (nelisp-value-layout-constant :view)
+  (if (nelisp-value-layout--split-object-classes-p)
+      (nelisp-value-layout--split-word-kind word)
+    (if (nelisp-value-layout-constant :view)
       ;; Keep the v1 expression's branch order and instruction shape.
       `(if ,(nelisp-value-layout-word-test :view word)
            ,(nelisp-value-layout-slot-tag word)
@@ -202,7 +237,7 @@ The caller owns type validation and nil/error handling."
                        ,(nelisp-value-layout-kind 'unibyte-str) ,(nelisp-value-layout-kind 'str))
                  (if ,(nelisp-value-layout-word-test :vectorlike word)
                      (logand (heap-read-u8 ,(nelisp-value-layout-word-address :vectorlike word) 0) 63)
-                   ,(nelisp-value-layout-kind 'float))))))))))
+                   ,(nelisp-value-layout-kind 'float)))))))))))
 
 ;;;; Value-word forms
 
@@ -217,7 +252,8 @@ The caller owns type validation and nil/error handling."
 (defun nelisp-value-layout--class-key (class)
   "Return the profile key of the symbol CLASS."
   (or (cdr (assq class '((view . :view) (cons . :cons) (string . :string)
-                         (vectorlike . :vectorlike) (symbol . :symbol) (float . :float)
+                         (vectorlike . :vectorlike) (vectorlike-only . :vectorlike)
+                         (symbol . :symbol) (float . :float)
                          (fixnum . :fixnum))))
       (error "Unknown value-word class: %S" class)))
 
@@ -280,10 +316,15 @@ The caller owns type validation and nil/error handling."
                        (= (nelisp-value-layout-constant (nelisp-value-layout--class-key class))
                           (nelisp-value-layout-constant :vectorlike))))))
      (let* ((w (if (symbolp word) word (make-symbol "word")))
-            (test `(if (< ,w 8) ,(if (eq operator '=) 0 1)
-                     (,operator (logand ,w 7)
-                                ,(nelisp-value-layout-constant
-                                  (nelisp-value-layout--class-key class))))))
+            (tag (nelisp-value-layout-constant
+                  (nelisp-value-layout--class-key class)))
+            (test (if (nelisp-value-layout--split-object-classes-p)
+                      `(if (= (logand ,w 7) ,tag)
+                           (if (< ,w 8) ,(if (eq operator '=) 0 1)
+                             ,(if (eq operator '=) 1 0))
+                         ,(if (eq operator '=) 0 1))
+                    `(if (< ,w 8) ,(if (eq operator '=) 0 1)
+                       (,operator (logand ,w 7) ,tag)))))
        (if (eq w word) test `(let* ((,w ,word)) ,test))))
     (_ `(,operator (logand ,word 7)
                    ,(or (nelisp-value-layout-constant (nelisp-value-layout--class-key class))
@@ -293,6 +334,14 @@ The caller owns type validation and nil/error handling."
 (defun nelisp-value-layout--lower-form (form)
   "Return the primitive form of the value-word FORM, operands already lowered."
   (pcase form
+    (`(vw-known-string-data ,word)
+     (if (nelisp-value-layout--split-object-classes-p)
+         (nelisp-value-layout--known-string-data word)
+       `(str-data-ptr ,word)))
+    (`(vw-known-string-byte-at ,word ,index)
+     (if (nelisp-value-layout--split-object-classes-p)
+         `(ptr-read-u8 ,(nelisp-value-layout--known-string-data word) ,index)
+       `(str-byte-at ,word ,index)))
     (`(vw-is ,class ,word) (nelisp-value-layout--test '= class word))
     (`(vw-isnt ,class ,word) (nelisp-value-layout--test '/= class word))
     (`(vw-both-immediate ,left ,right)
@@ -330,6 +379,8 @@ The caller owns type validation and nil/error handling."
                    (nelisp-value-layout-constant (nelisp-value-layout--class-key from)))))
     ;; A mixed object header uses the actual class in split layouts.  The
     ;; optional WORD keeps v1's constant displacement unchanged.
+    (`(vw-off vectorlike-only ,(and field (pred integerp)) ,_word)
+     (- field (nelisp-value-layout-constant :vectorlike)))
     (`(vw-off vectorlike ,(and field (pred integerp)) ,word)
      (if (nelisp-value-layout--split-object-classes-p)
          `(- ,field (logand ,word 7))
@@ -380,7 +431,7 @@ The caller owns type validation and nil/error handling."
     (_ (error "Malformed value-word form: %S" form))))
 
 (defconst nelisp-value-layout-forms
-  '(vw-is vw-isnt vw-class-is vw-both-immediate vw-tag vw-bits vw-string-property-p vw-addr vw-ref vw-retag vw-off vw-fixnum vw-fixnum-shl vw-fixnum-sar
+  '(vw-known-string-data vw-known-string-byte-at vw-is vw-isnt vw-class-is vw-both-immediate vw-tag vw-bits vw-string-property-p vw-addr vw-ref vw-retag vw-off vw-fixnum vw-fixnum-shl vw-fixnum-sar
     vw-fixnum-min vw-fixnum-max vw-fixnum-limit vw-fixnum-scale-shl
     vw-fixnum-literal vw-fixnum-word-min vw-fixnum-word-max vw-fixnum-delta vw-fixnum-shift vw-fixnum-shr vw-fixnum-div vw-fixnum-width
     vw-slot vw-nil vw-t vw-exit vw-decline vw-tiny vw-pin-small vw-null-page)

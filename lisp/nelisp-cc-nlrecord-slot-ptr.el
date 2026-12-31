@@ -61,7 +61,7 @@
              (word (cond
                     ;; Direct vectorlike words already identify the backing object.
                     ((= class (vw-tag vectorlike))
-                     (heap-read-u64 (+ (vw-addr vectorlike sexp-ptr) (* idx 8)) 16))
+                     (heap-read-u64 (+ (vw-addr vectorlike-only sexp-ptr) (* idx 8)) 16))
                     ((= class 0)
                      (heap-read-u64 (+ (heap-read-u64 sexp-ptr 8) (* idx 8)) 16))
                     (t (nl_record_slot_word sexp-ptr idx)))))

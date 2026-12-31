@@ -1242,7 +1242,7 @@
     ;; word, or 0 (declined: bad range or state, or no memory).  Unibyte for a unibyte buffer or
     ;; ASCII text; the bytes are copied as they are (the internal encodings agree).
     (defun nl_gb_substring (b s e)
-      (let* ((r (vw-addr vectorlike b)) (h (nl_gb_ok r)))
+      (let* ((r (vw-addr vectorlike-only b)) (h (nl_gb_ok r)))
         (if (= h 0) 0
           (let* ((len (vw-fixnum-sar (ptr-read-u64 r 120))))
             (if (< s 0) 0
@@ -1279,7 +1279,7 @@
     ;; Insert the string word SW at the gap start of record B (reserving room): the character
     ;; count as a fixnum word, or 0 (declined).
     (defun nl_gb_insert_w (b sw0)
-      (let* ((r (vw-addr vectorlike b)) (sw (nl_gb_strw sw0)))
+      (let* ((r (vw-addr vectorlike-only b)) (sw (nl_gb_strw sw0)))
         (if (vw-isnt string sw) 0
           (if (= (nl_gb_ok r) 0) 0
             (let* ((uni0 (if (= (ptr-read-u64 r 32) (vw-nil)) 0 1))
@@ -1308,7 +1308,7 @@
                (str (nl_gb_strw (wf_arg_word args 3))))
           (if (or (= b 0) (vw-isnt fixnum from) (vw-isnt fixnum to)
                   (vw-isnt string str)) (vw-nil)
-            (let* ((r (vw-addr vectorlike b)) (h (nl_gb_ok r)))
+            (let* ((r (vw-addr vectorlike-only b)) (h (nl_gb_ok r)))
               (if (= h 0) (vw-nil)
                 (nl_gb_replace_plain r h from to (vw-addr string str))))))))
 
@@ -1485,7 +1485,7 @@
                         (if (= (nl_ec_nilq env gate 6 out q p) 1)
                             ;; `first-change-hook' matters on an unmodified buffer only
                             (if (= (nl_ec_nilq env gate 11 out q p) 1) 1
-                              (nl_ec_modified env gate out b (vw-addr vectorlike b)))
+                              (nl_ec_modified env gate out b (vw-addr vectorlike-only b)))
                           0)
                       0)
                   0)))
@@ -1542,8 +1542,8 @@
                     0)
                 0)
               (let* ((blv (ptr-read-u64 (vw-addr symbol sym) 16)))
-                (if (vw-isnt vectorlike blv) 0
-                  (let* ((cell (extern-call wf_bytecode_w_local_cell env (ptr-read-u64 blv (vw-off vectorlike 8)))))
+                (if (vw-isnt vectorlike-only blv) 0
+                  (let* ((cell (extern-call wf_bytecode_w_local_cell env (ptr-read-u64 blv (vw-off vectorlike-only 8)))))
                     (if (if (= cell -1) 1 (if (= cell 0) 1 (vw-isnt symbol cell))) 0
                       (if (/= (logand (ptr-read-u64 (vw-addr symbol cell) 0) 3903) 4) 0 cell)))))
             0))))
@@ -1648,8 +1648,8 @@
     ;; The position word W, where nil means point of buffer B.
     (defun nl_ec_at (b w)
       (if (if (= w (vw-nil)) (/= b 0) 0)
-          (let* ((p (ptr-read-u64 (vw-addr vectorlike b) 104)))
-            (if (= p (vw-nil)) (+ (ptr-read-u64 (vw-addr vectorlike b) 112) 4) p))
+          (let* ((p (ptr-read-u64 (vw-addr vectorlike-only b) 104)))
+            (if (= p (vw-nil)) (+ (ptr-read-u64 (vw-addr vectorlike-only b) 112) 4) p))
         w))
     (defun nl_ec_prim_w (args env)
       (let* ((argc (m5_list_len args 0)))
@@ -1664,7 +1664,7 @@
             (if (if (= b 0) 1
                   (if (/= (nl_val_tag gate) 8) 1
                     (if (vw-isnt fixnum from) 1 (vw-isnt fixnum to)))) (vw-nil)
-              (let* ((r (vw-addr vectorlike b)) (h (nl_gb_ok r)))
+              (let* ((r (vw-addr vectorlike-only b)) (h (nl_gb_ok r)))
                 (if (= h 0) (vw-nil)
                   (if (= (nl_ec_quiet env gate hooked out b) 0) (vw-nil)
                     (nl_ec_run env gate out b from to str)))))))))
@@ -1696,7 +1696,7 @@
         0))
     ;; Point, when `nl_ec_run' will not decline an insertion there; else 0.
     (defun nl_si_point (env gate out b)
-      (let* ((r (vw-addr vectorlike b))
+      (let* ((r (vw-addr vectorlike-only b))
              (len (vw-fixnum-sar (ptr-read-u64 r 120))) (blen (vw-fixnum-sar (ptr-read-u64 r 112)))
              (pend (ptr-read-u64 r 104)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
              (pt (if (vw-is nil pend) (+ blen 1) (if (vw-is fixnum pend) (vw-fixnum-sar pend) -9)))
@@ -1795,8 +1795,8 @@
                       (if (> c 1114111) 1
                         (if (= (sar c 11) 27) 1
                           (if (/= (nl_val_tag gate) 8) 1
-                            (if (= (nl_gb_ok (vw-addr vectorlike b)) 0) 1
-                              (if (< c 128) 0 (/= (ptr-read-u64 (vw-addr vectorlike b) 32) (vw-nil)))))))))
+                            (if (= (nl_gb_ok (vw-addr vectorlike-only b)) 0) 1
+                              (if (< c 128) 0 (/= (ptr-read-u64 (vw-addr vectorlike-only b) 32) (vw-nil)))))))))
                   (vw-nil)
                 (if (if (= (nl_ec_nil env sg 2 out) 1)
                         (if (= (nl_si_quiet_char env sg out c) 1)
@@ -1878,8 +1878,8 @@
                  (buffer (ptr-read-u64 roots 8))
                  (b (if (= (nl_buf_current env) buffer) (nl_gb_record buffer) 0))
                  (pt (if (= b 0) 0
-                       (if (= (nl_gb_ok (vw-addr vectorlike b)) 0) 0
-                         (if (if (< c 128) 0 (= (ptr-read-u64 (vw-addr vectorlike b) 32) (vw-nil))) 0
+                       (if (= (nl_gb_ok (vw-addr vectorlike-only b)) 0) 0
+                         (if (if (< c 128) 0 (= (ptr-read-u64 (vw-addr vectorlike-only b) 32) (vw-nil))) 0
                            (if (= (nl_ec_quiet env gate 2 out b) 0) 0
                              (nl_si_point env gate out b))))))
                  (str (if (= pt 0) 0 (nl_si_string c)))
@@ -1904,7 +1904,7 @@
                  (vw-t))))))
     ;; Overlays, intervals, narrowing and positions; then the undo list.
     (defun nl_ec_run (env gate out b from to str)
-      (let* ((r (vw-addr vectorlike b))
+      (let* ((r (vw-addr vectorlike-only b))
              (s (vw-fixnum-sar from)) (e (vw-fixnum-sar to))
              (len (vw-fixnum-sar (ptr-read-u64 r 120))) (blen (vw-fixnum-sar (ptr-read-u64 r 112)))
              (pend (ptr-read-u64 r 104)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
@@ -2007,7 +2007,7 @@
     ;; take the same bytes and the run lies wholly before or wholly after the gap; 3 on success,
     ;; 0 when declined.
     (defun nl_gb_overwrite_w (b s sw0)
-      (let* ((r (vw-addr vectorlike b)) (h (nl_gb_ok r)) (sw (nl_gb_strw sw0)))
+      (let* ((r (vw-addr vectorlike-only b)) (h (nl_gb_ok r)) (sw (nl_gb_strw sw0)))
         (if (= h 0) 0
           (if (vw-isnt string sw) 0
             (let* ((n (logand (ptr-read-u64 (vw-addr string sw) 0) 9223372036854775807))
@@ -2166,7 +2166,7 @@
       (if (/= (m5_list_len args 0) 2) (vw-nil)
         (let* ((b (nl_gb_record (wf_arg_word args 0))))
           (if (= b 0) (vw-nil)
-            (let* ((r (vw-addr vectorlike b)) (h (nl_gb_ok r)))
+            (let* ((r (vw-addr vectorlike-only b)) (h (nl_gb_ok r)))
               (if (= h 0) (vw-nil)
                 (nl_gb_delete_interval r h (wf_arg_word args 1))))))))
     (defun nl_gb_delete_interval (r h x)
@@ -2193,7 +2193,7 @@
       (if (/= (m5_list_len args 0) 3) (vw-nil)
         (let* ((b (nl_gb_record (wf_arg_word args 0))))
           (if (= b 0) (vw-nil)
-            (let* ((r (vw-addr vectorlike b)) (h (nl_gb_ok r)) (m (wf_arg_word args 1)))
+            (let* ((r (vw-addr vectorlike-only b)) (h (nl_gb_ok r)) (m (wf_arg_word args 1)))
               (if (= h 0) (vw-nil)
                 (nl_gb_insert_node r h m (wf_arg_word args 2)))))))) 
     (defun nl_gb_insert_node (r h m s0)
@@ -2432,9 +2432,9 @@
                                             (seq (ptr-write-u64 resw 0 (vw-fixnum-shl (nl_gb_bol r d pt lo))) 0)
                                           (seq (ptr-write-u64 resw 0 (vw-fixnum-shl (nl_gb_eol r d pt hi))) 0)))))))))))))))))))
     (defun nl_gb_leaf_run (id stk sp argc resw b)
-      (if (= id 64) (nl_gb_forward_line stk sp argc resw (vw-addr vectorlike b))
-      (if (if (<= id 57) 1 (if (= id 59) 1 (= id 60))) (nl_gb_fast id stk sp argc resw (vw-addr vectorlike b))
-      (let* ((r (vw-addr vectorlike b)) (h (nl_gb_ok r)))
+      (if (= id 64) (nl_gb_forward_line stk sp argc resw (vw-addr vectorlike-only b))
+      (if (if (<= id 57) 1 (if (= id 59) 1 (= id 60))) (nl_gb_fast id stk sp argc resw (vw-addr vectorlike-only b))
+      (let* ((r (vw-addr vectorlike-only b)) (h (nl_gb_ok r)))
         (if (= h 0) -3
           (if (= id 58) (nl_gb_insert_leaf stk sp argc resw r h)
           (if (= id 65) (nl_gb_insert_char stk sp argc resw r h)
@@ -2646,7 +2646,7 @@
       (if (/= (m5_list_len args 0) 5) 0
         (let* ((b (nl_gb_record (wf_arg_word args 0))))
           (if (= b 0) 0
-            (let* ((r (vw-addr vectorlike b)) (h (nl_gb_ok r))
+            (let* ((r (vw-addr vectorlike-only b)) (h (nl_gb_ok r))
                    (gw (wf_arg_word args 1)) (ww (wf_arg_word args 2)))
               (if (or (= h 0) (vw-isnt fixnum gw) (vw-isnt fixnum ww)) 0
                 (let* ((goal (vw-fixnum-sar gw)) (wv (vw-fixnum-sar ww))
@@ -2714,9 +2714,9 @@
               (vw-fixnum-shl col)))))))
     ;; The record word V when it is a record of the 20 slots of `nelisp-buffer', else 0.
     (defun nl_gb_record (v)
-      (if (vw-is vectorlike v)
+      (if (vw-is vectorlike-only v)
           (if (> v 4096)
-              (if (= (logand (ptr-read-u64 (vw-addr vectorlike v) 0) 63) 12)
+              (if (= (logand (ptr-read-u64 (vw-addr vectorlike-only v) 0) 63) 12)
                   (if (>= (nl_record_length v) 20) v 0)
                 0)
             0)
@@ -2726,7 +2726,7 @@
     (defun nl_gb_plain_subject (args)
       (let* ((buffer (wf_arg_word args 0)) (record (nl_gb_record buffer)))
         (if (= record 0) (vw-nil)
-          (let* ((r (vw-addr vectorlike record))
+          (let* ((r (vw-addr vectorlike-only record))
                  (chars (ptr-read-u64 r 120))
                  (memo (if (<= chars (vw-fixnum-literal 32768)) (ptr-read-u64 r 128) (vw-nil)))
                  (bytes (ptr-read-u64 r 152)))
@@ -2744,7 +2744,7 @@
       (let* ((argc (m5_list_len args 0))
              (b (if (> argc 0) (nl_gb_record (wf_arg_word args 0)) 0)))
         (if (= b 0) 0
-          (let* ((r (vw-addr vectorlike b)) (h (nl_gb_ok r)))
+          (let* ((r (vw-addr vectorlike-only b)) (h (nl_gb_ok r)))
             (if (= h 0) 0
               (let* ((len (vw-fixnum-sar (ptr-read-u64 r 120)))
                      (x (if (> argc 1) (wf_arg_word args 1) (vw-nil)))
@@ -3017,8 +3017,8 @@
     ;; table `emacs-buffer--state' (gate 10; text properties are slot 3 of the sidecar record).
     ;; 0 also when the table cannot be read here.
     (defun nl_fw_clean (env gate b buf)
-      (if (/= (ptr-read-u64 (vw-addr vectorlike b) 56) (vw-nil)) 0
-        (if (/= (ptr-read-u64 (vw-addr vectorlike b) 80) (vw-nil)) 0
+      (if (/= (ptr-read-u64 (vw-addr vectorlike-only b) 56) (vw-nil)) 0
+        (if (/= (ptr-read-u64 (vw-addr vectorlike-only b) 80) (vw-nil)) 0
           (let* ((table (nl_fw_read env gate 10 buf))
                  (h (if (= table 0) 0 (nl_ht_fast_hdr table))))
             (if (= h 0) 0
@@ -3119,7 +3119,7 @@
     ;; Fforward_word on the current buffer record B with the count word A: 0 with the value in
     ;; RESW (point moved like goto-char), -3 with nothing changed.
     (defun nl_fw_run (a b env resw)
-      (let* ((r (vw-addr vectorlike b)) (h (nl_gb_ok r)))
+      (let* ((r (vw-addr vectorlike-only b)) (h (nl_gb_ok r)))
         (if (= h 0) -3
           (let* ((blenw (ptr-read-u64 r 112)) (lenw (ptr-read-u64 r 120)) (pend (ptr-read-u64 r 104))
                  (nsw (ptr-read-u64 r 64)) (new (ptr-read-u64 r 72)))
@@ -3289,7 +3289,7 @@
       (let* ((argc (m5_list_len args 0)) (b (nl_buf_current env)))
         (if (/= argc 2) (nl_gb_slow_w id args env)
           (if (= b 0) (nl_gb_slow_w id args env)
-            (let* ((r (vw-addr vectorlike b)) (x (wf_arg_word args 0)) (y (wf_arg_word args 1))
+            (let* ((r (vw-addr vectorlike-only b)) (x (wf_arg_word args 0)) (y (wf_arg_word args 1))
                    (len (ptr-read-u64 r 120)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72)))
               (if (vw-isnt fixnum x) (nl_gb_slow_w id args env)
                 (if (vw-isnt fixnum y) (nl_gb_slow_w id args env)
@@ -3344,7 +3344,7 @@
          (if (= (m5_list_len args 0) 3)
              (let* ((b (nl_gb_record (wf_arg_word args 0))))
                (if (= b 0) 0
-                 (let* ((r (vw-addr vectorlike b)) (h (nl_gb_ok r)))
+                 (let* ((r (vw-addr vectorlike-only b)) (h (nl_gb_ok r)))
                    (if (= h 0) 0
                      (let* ((x (wf_arg_word args 1)) (y (wf_arg_word args 2))
                             (len (vw-fixnum-sar (ptr-read-u64 r 120))))
@@ -3604,9 +3604,9 @@
          res)))
     ;; The slot words of vector word V holding at least N elements, or 0.
     (defun nl_sp_vec (v n)
-      (if (if (vw-is vectorlike v) (> v 4096) 0)
-          (let* ((header (ptr-read-u64 (vw-addr vectorlike v) 0)))
-            (if (if (= (logand header 63) 8) (>= (sar header 8) n) 0) (+ (vw-addr vectorlike v) 8) 0))
+      (if (if (vw-is vectorlike-only v) (> v 4096) 0)
+          (let* ((header (ptr-read-u64 (vw-addr vectorlike-only v) 0)))
+            (if (if (= (logand header 63) 8) (>= (sar header 8) n) 0) (+ (vw-addr vectorlike-only v) 8) 0))
         0))
     ;; 1 when the state words are of the shapes `nl_sp_step' handles.
     (defun nl_sp_state_p (s sym)
@@ -3645,7 +3645,7 @@
                            (setq len -1)))
                      (let* ((b (nl_gb_record region)))
                        (if (= b 0) (setq len -1)
-                         (let* ((r (vw-addr vectorlike b)) (h (nl_gb_ok r)))
+                         (let* ((r (vw-addr vectorlike-only b)) (h (nl_gb_ok r)))
                            (if (= h 0) (setq len -1)
                              (seq (setq len (vw-fixnum-sar (ptr-read-u64 r 120)))
                                   (ptr-write-u64 p 0 (ptr-read-u64 h 24))
@@ -4303,7 +4303,7 @@
        (if (vw-is nil v) 1
          (let* ((slots (nl_sp_vec v 4)))
            (if (= slots 0) 0
-             (let* ((len (sar (ptr-read-u64 (vw-addr vectorlike v) 0) 8)))
+             (let* ((len (sar (ptr-read-u64 (vw-addr vectorlike-only v) 0) 8)))
                (if (= (nl_sc_fix_p slots len) 0) 0
                  (seq (ptr-write-u64 p 128 slots)
                       (ptr-write-u64 p 136 (vw-fixnum-sar len))
@@ -4317,7 +4317,7 @@
         (if (if (= codes 0) 1 (if (= s 0) 1 (= b 0))) (vw-nil)
           (if (vw-isnt fixnum flags) (vw-nil)
             (if (if (= (nl_sc_fix_p s 8) 0) 1 (= (nl_sc_runs p (ptr-read-u64 s 80)) 0)) (vw-nil)
-              (let* ((r (vw-addr vectorlike b)) (h (nl_gb_ok r))
+              (let* ((r (vw-addr vectorlike-only b)) (h (nl_gb_ok r))
                      (from (vw-fixnum-sar (ptr-read-u64 s 0)))
                      (lo (vw-fixnum-sar (ptr-read-u64 s 48))) (hi (vw-fixnum-sar (ptr-read-u64 s 56))))
                 (if (= h 0) (vw-nil)
@@ -5728,7 +5728,7 @@
       (vw-fixnum (logand (vw-fixnum-sar word) 2147483647)))
     ;; 1 when W is a vector word.
     (defun nl_la_vector_p (w)
-      (if (vw-is vectorlike w) (if (= (logand (ptr-read-u64 (vw-addr vectorlike w) 0) 63) 8) 1 0) 0))
+      (if (vw-is vectorlike-only w) (if (= (logand (ptr-read-u64 (vw-addr vectorlike-only w) 0) 63) 8) 1 0) 0))
     ;; FOLD is the word of the fold setting: 3 (nil) or 7 (t).  The product
     ;; with a 62-bit odd constant carries every byte into the top 8 bits.
     (defun nl_la_hash (data n fold)
@@ -6033,23 +6033,23 @@
              (i 0) (span (vw-nil)) (answer old))
         (seq
          (while (< i n)
-           (let* ((start (ptr-read-u64 caps (+ (vw-off vectorlike 8) (* i 16))))
-                  (end (ptr-read-u64 caps (+ (vw-off vectorlike 16) (* i 16)))))
+           (let* ((start (ptr-read-u64 caps (+ (vw-off vectorlike-only 8) (* i 16))))
+                  (end (ptr-read-u64 caps (+ (vw-off vectorlike-only 16) (* i 16)))))
              (seq
               (setq span (if (< start 0) (vw-nil)
                            (vw-fixnum (+ (* (+ (vw-fixnum-sar start) 1) 2147483648) (+ (vw-fixnum-sar end) 1)))))
-              (if (if (= same 1) (= span (ptr-read-u64 old (+ (vw-off vectorlike 8) (* i 8)))) 0) 0
+              (if (if (= same 1) (= span (ptr-read-u64 old (+ (vw-off vectorlike-only 8) (* i 8)))) 0) 0
                 (seq
                  (if (= answer old)
                      (seq (setq answer (vw-ref vectorlike (alloc-bytes (+ 8 (* n 8)) 8)))
-                          (ptr-write-u64 (vw-addr vectorlike answer) 0 (+ 8 (* n 256)))
+                          (ptr-write-u64 (vw-addr vectorlike-only answer) 0 (+ 8 (* n 256)))
                           (let* ((j 0))
                             (while (< j i)
-                              (seq (ptr-write-u64 answer (+ (vw-off vectorlike 8) (* j 8)) (ptr-read-u64 old (+ (vw-off vectorlike 8) (* j 8))))
+                              (seq (ptr-write-u64 answer (+ (vw-off vectorlike-only 8) (* j 8)) (ptr-read-u64 old (+ (vw-off vectorlike-only 8) (* j 8))))
                                    (setq j (+ j 1))))))
                    0)
                  (setq same 0)
-                 (ptr-write-u64 answer (+ (vw-off vectorlike 8) (* i 8)) span)))
+                 (ptr-write-u64 answer (+ (vw-off vectorlike-only 8) (* i 8)) span)))
               (setq i (+ i 1)))))
          answer)))
     ;; Store the registers of hit R; 7, or 0 when the leaf has to decline.
@@ -8072,9 +8072,9 @@
               (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0
                 (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 0
                   (let* ((g (ptr-read-u64 (vw-addr symbol sym) 16)))
-                    (if (vw-is vectorlike g)
+                    (if (vw-is vectorlike-only g)
                         (if (> g 4096)
-                            (if (= (logand (ptr-read-u64 (vw-addr vectorlike g) 0) 63) 12)
+                            (if (= (logand (ptr-read-u64 (vw-addr vectorlike-only g) 0) 63) 12)
                                 (if (>= (nl_record_length g) 20) g 0)
                               0)
                           0)
@@ -8473,7 +8473,7 @@
     (defun nl_buf_forward_char (stk sp resw b)
       (let* ((a (heap-read-u64 stk (* (- sp 1) 8))))
         (if (if (vw-is nil a) 0 (vw-isnt fixnum a)) -3
-          (let* ((r (vw-addr vectorlike b))
+          (let* ((r (vw-addr vectorlike-only b))
                  (gap (ptr-read-u64 r 112)) (pend (ptr-read-u64 r 104))
                  (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
                  (lo (if (= ns (vw-nil)) (vw-fixnum-literal 1) ns))
@@ -9394,9 +9394,9 @@
     ;; negative or non-fixnum K answers -3 with nothing written and the Lisp reference runs.
     ;; Id 69.
     (defun nl_tp_vec_len (w)
-      (if (vw-isnt vectorlike w) -1
+      (if (vw-isnt vectorlike-only w) -1
         (if (< w 4096) -1
-          (let* ((h (ptr-read-u64 (vw-addr vectorlike w) 0)))
+          (let* ((h (ptr-read-u64 (vw-addr vectorlike-only w) 0)))
             (if (= (logand h 63) 8) (sar h 8) -1)))))
     (defun nl_tp_find_run (stk sp resw)
       (let* ((root (heap-read-u64 stk (* (- sp 3) 8)))
@@ -9409,11 +9409,11 @@
                 (seq
                  (while (if (= found 0) (if (= bad 0) (vw-isnt nil n) 0) 0)
                    (if (/= (nl_tp_vec_len n) 6) (setq bad 1)
-                     (let* ((p (vw-addr vectorlike n)) (l (ptr-read-u64 p 8)) (r (ptr-read-u64 p 16))
+                     (let* ((p (vw-addr vectorlike-only n)) (l (ptr-read-u64 p 8)) (r (ptr-read-u64 p 16))
                             (lenw (ptr-read-u64 p 24)) (len (vw-fixnum-sar lenw))
                             (lt (if (vw-is nil l) 0
                                   (if (/= (nl_tp_vec_len l) 6) -1
-                                    (let* ((tw (ptr-read-u64 (vw-addr vectorlike l) 40)))
+                                    (let* ((tw (ptr-read-u64 (vw-addr vectorlike-only l) 40)))
                                       (if (vw-is fixnum tw) (vw-fixnum-sar tw) -1))))))
                        (if (if (< lt 0) 1 (vw-isnt fixnum lenw)) (setq bad 1)
                          (if (< k (+ base lt)) (setq n l)
@@ -9423,7 +9423,7 @@
                  (if (= bad 1) -3
                    (seq
                     (if (if (= found 1) (vw-isnt nil box) 0)
-                        (let* ((bp (vw-addr vectorlike box)))
+                        (let* ((bp (vw-addr vectorlike-only box)))
                           (seq
                            (if (= (logand (ptr-read-u64 bp 0) 192) 192)
                                (wf_dirty)
@@ -9442,9 +9442,9 @@
     ;; is held in a local word and a node pointer is re-read from its word after any call.
     ;; Both check the shape of every node they touch before they change anything and answer
     ;; -3 (the Lisp reference runs) otherwise.
-    (defun nl_tp_slot (n i) (ptr-read-u64 (vw-addr vectorlike n) (+ 8 (* 8 i))))
+    (defun nl_tp_slot (n i) (ptr-read-u64 (vw-addr vectorlike-only n) (+ 8 (* 8 i))))
     (defun nl_tp_vset (n i w)
-      (seq (wf_dirty_fx_vector_header (ptr-read-u64 (vw-addr vectorlike n) 0))
+      (seq (wf_dirty_fx_vector_header (ptr-read-u64 (vw-addr vectorlike-only n) 0))
            (vector-slot-set n i (nl_word_canon w))))
     (defun nl_tp_total (n) (if (= n (vw-nil)) 0 (vw-fixnum-sar (nl_tp_slot n 4))))
     (defun nl_tp_fix (n)
@@ -10795,8 +10795,8 @@
     (defun nl_tpw_val (env gate i out) (nl_ec_val env gate i out))
     ;; The value of KEY in the hash table TABLE, nil when absent, 0 when unsure.
     (defun nl_tpw_get (table key)
-      (if (vw-isnt vectorlike table) 0 (extern-call nl_directcall_hash_get_leaf_w key table (vw-nil))))
-    (defun nl_tpw_fn (gate i) (ptr-read-u64 (vw-addr vectorlike (nl_vector_slot_word gate i)) 24))
+      (if (vw-isnt vectorlike-only table) 0 (extern-call nl_directcall_hash_get_leaf_w key table (vw-nil))))
+    (defun nl_tpw_fn (gate i) (ptr-read-u64 (vw-addr vectorlike-only (nl_vector_slot_word gate i)) 24))
     ;; The checks of a change in the current buffer B (record R): 1 when nothing has
     ;; to run Lisp.  Sets no state.
     (defun nl_tpw_buffer_ok (env gate out b r)
@@ -11032,7 +11032,7 @@
                                    (nl_tpw_payload kind gate w2) (nl_tpw_value kind w3)))))))))))
     (defun nl_tpw_buffer (kind env out gate s e w2 w3 b)
       (if (= b 0) 0
-        (let* ((r (vw-addr vectorlike b))
+        (let* ((r (vw-addr vectorlike-only b))
                (len (vw-fixnum-sar (ptr-read-u64 r 120)))
                (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
                (lo (if (vw-is nil ns) 1 (if (vw-is fixnum ns) (vw-fixnum-sar ns) -9)))
@@ -11098,7 +11098,7 @@
     ;; once and re-fetches after any call (compaction moves objects).
     (defun nl_native_buf_rec (env)
       (let* ((b (nl_buf_current env)))
-        (if (= b 0) 0 (vw-addr vectorlike b))))
+        (if (= b 0) 0 (vw-addr vectorlike-only b))))
     (defun nl_native_buf_leaf (env id argc a)
       (let* ((stk (alloc-bytes 16 8)) (res (alloc-bytes 8 8)))
         (seq
