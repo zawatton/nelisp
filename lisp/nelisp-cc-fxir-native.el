@@ -412,9 +412,9 @@ call cache vector (kind 8, symbol in slot 0) or the symbol itself."
                          (if (= (logand lgh 63) 8) (ptr-read-u64 (vw-addr vectorlike lgs) 8)
                            (if (= (logand lgh 63) 4) lgs 0))))
                    0))
-          (lgsy (if (vw-is vectorlike lgsym)
+          (lgsy (if (vw-is symbol lgsym)
                     (if (< lgsym 4096) 0
-                      (if (= (logand (ptr-read-u64 (vw-addr vectorlike lgsym) 0) 63) 4) lgsym 0))
+                      (if (= (logand (ptr-read-u64 (vw-addr symbol lgsym) 0) 63) 4) lgsym 0))
                   0))
           (lgfn (if (= lgsy 0) 0 (ptr-read-u64 (+ lgsy (vw-off vectorlike 24)) 0))))
      (if (vw-is vectorlike lgfn)
@@ -844,10 +844,10 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
     `(defun ,(intern (format "nc_d_%d" id)) (env site stk argc resw oslot)
        (let* ((symbol (if (and (>= site 4096) (vw-is vectorlike site))
                           (ptr-read-u64 (+ site (vw-off vectorlike 8)) 0) (vw-nil)))
-              (cell (if (if (and (>= symbol 4096) (vw-is vectorlike symbol))
-                            (= (logand (ptr-read-u8 symbol (vw-off vectorlike 0)) 63) 4)
+              (cell (if (if (and (>= symbol 4096) (vw-is symbol symbol))
+                            (= (logand (ptr-read-u8 symbol (vw-off symbol 0)) 63) 4)
                           0)
-                        (ptr-read-u64 (+ symbol (vw-off vectorlike 24)) 0) (vw-nil)))
+                        (ptr-read-u64 (+ symbol (vw-off symbol 24)) 0) (vw-nil)))
               (box (if (and (>= cell 4096) (vw-is vectorlike cell))
                        ;; Match m5_fx_prepared_box, including its optional name bit.
                        (if (= (logand (ptr-read-u64 cell (vw-off vectorlike 0)) -257) 1047) (vw-addr vectorlike cell) 0)
@@ -1496,8 +1496,8 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; for symbol objects so a defvar executed after harvest is still seen.
     ;; Views and old symbol records retain the evaluator's lookup.
     (defun nc_late_special_p (env name)
-      (if (vw-is vectorlike name)
-          (let* ((flags (ptr-read-u64 (vw-addr vectorlike name) 0))
+      (if (vw-is symbol name)
+          (let* ((flags (ptr-read-u64 (vw-addr symbol name) 0))
                  (kind (logand flags 63)))
             (if (if (= kind 4) 1 (= kind 16))
                 (if (= (logand flags 16384) 0) 0 1)
@@ -1559,7 +1559,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; on the same rooted operand words. The generic resolver owns declines.
     (defun nc_call (env site stk argc resw oslot)
       (let* ((sym (nc_site_sym site))
-             (fn (if (= sym 0) 0 (ptr-read-u64 (vw-addr vectorlike sym) 24)))
+             (fn (if (= sym 0) 0 (ptr-read-u64 (vw-addr symbol sym) 24)))
              (cls (logand fn 7))
              (header (if (and (= cls (vw-tag vectorlike)) (>= fn 4096))
                          (ptr-read-u64 (vw-addr vectorlike fn) 0) 0))
@@ -1643,14 +1643,14 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                     (if (< site 4096) 0
                       (if (= (logand (ptr-read-u64 (vw-addr vectorlike site) 0) 63) 8) (ptr-read-u64 (vw-addr vectorlike site) 8) site))
                   0)))
-        (if (vw-is vectorlike s)
-            (if (< s 4096) 0 (if (= (logand (ptr-read-u64 (vw-addr vectorlike s) 0) 63) 4) s 0))
+        (if (vw-is symbol s)
+            (if (< s 4096) 0 (if (= (logand (ptr-read-u64 (vw-addr symbol s) 0) 63) 4) s 0))
           0)))
     ;; The raw accessors have no unique id in the Subr header. Verify the
     ;; builtin name stored in the live object before bypassing dispatch.
     (defun nc_raw_subr_p (site)
       (let* ((symbol (nc_site_sym site))
-             (fn (if (= symbol 0) 0 (ptr-read-u64 (+ symbol (vw-off vectorlike 24)) 0))))
+             (fn (if (= symbol 0) 0 (ptr-read-u64 (+ symbol (vw-off symbol 24)) 0))))
         (if (and (vw-is vectorlike fn) (>= fn 4096)
                  (= (logand (ptr-read-u8 (vw-addr vectorlike fn) 0) 63) 20))
             (let* ((name (nl_eic_builtin_name (ptr-read-u64 (vw-addr vectorlike fn) 8))))
@@ -1666,7 +1666,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; SAME staged words, which owns the error and its backtrace.
     (defun nc_dsubr_call (env site stk argc resw oslot)
       (let* ((sym (nc_site_sym site))
-             (fn (if (= sym 0) 0 (ptr-read-u64 (vw-addr vectorlike sym) 24))))
+             (fn (if (= sym 0) 0 (ptr-read-u64 (vw-addr symbol sym) 24))))
         (seq (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
              ;; Re-read the header and check arity, debug policy and depth.
              ;; The checked leaves can use the existing rooted arguments.
@@ -1920,10 +1920,10 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; generic call.  Words 0, 2, 3 and the unbound marker are nil.  A legacy
     ;; view (low bits 0) or a kind-0 object may itself be nil and declines.
     (defun nc_fboundp_fast (env sym)
-      (if (vw-is vectorlike sym)
+      (if (vw-is symbol sym)
           (if (< sym 4096) 0
-            (if (= (logand (ptr-read-u8 (vw-addr vectorlike sym) 0) 63) 4)
-                (let* ((w (ptr-read-u64 (vw-addr vectorlike sym) 24)))
+            (if (= (logand (ptr-read-u8 (vw-addr symbol sym) 0) 63) 4)
+                (let* ((w (ptr-read-u64 (vw-addr symbol sym) 24)))
                   (if (= w 0) (vw-nil)
                     (if (= w 2) (vw-nil)
                       (if (vw-is nil w) (vw-nil)
@@ -1942,14 +1942,14 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; capture), so aliases, buffer-local, forwarded and thread values decline.
     ;; An unbound keyword is left to the primitive.
     (defun nc_boundp_fast (env sym)
-      (if (vw-is vectorlike sym)
+      (if (vw-is symbol sym)
           (if (< sym 4096) 0
-            (if (= (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 831) 4)
+            (if (= (logand (ptr-read-u64 (vw-addr symbol sym) 0) 831) 4)
                 (if (= (logior (ptr-read-u64 env 168)
                                (ptr-read-u64 (data-addr nl_thread_registry) 0))
                        0)
                     (if (/= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)
-                        (let* ((v (ptr-read-u64 (vw-addr vectorlike sym) 16)))
+                        (let* ((v (ptr-read-u64 (vw-addr symbol sym) 16)))
                           (if (vw-is immediate v) (vw-t)
                             (if (= (wf_bytecode_w_unbound_p env v) 1)
                                 (if (= (bf_keyword_raw sym) 1) 0 (vw-nil))

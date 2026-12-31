@@ -179,7 +179,7 @@
               (if (if (= (heap-read-u8 src_slot 0) 8)
                       (= (logand (heap-read-u8 (heap-read-u64 src_slot 8) 0) 63) 8) 0)
                   ;; Doc 216 S5: a vector view is stored as the WORD of its object.
-                  (nl_vci_float (vw-ref vectorlike (heap-read-u64 src_slot 8)) dst_word_ptr)
+                  (nl_vci_float (vw-ref float (heap-read-u64 src_slot 8)) dst_word_ptr)
               ;; Membership only chooses the shallow symbol/string path.
               ;; Every other tag takes the same fresh clone on either side
               ;; of that test, so avoid walking the chunk chain for it.
@@ -204,10 +204,10 @@
             (let ((g (alloc-bytes 16 8)))
               (seq (ptr-write-u64 g 0 3)
                    (ptr-write-u64 g 8 bits)
-                   (vw-ref vectorlike g)))
+                   (vw-ref float g)))
           (seq (ptr-write-u64 box 0 3)
                (ptr-write-u64 box 8 bits)
-               (vw-ref vectorlike box)))))
+               (vw-ref float box)))))
     ;; Doc 216 S5: the double of a float is read through this accessor only:
     ;; from a legacy 32-byte view (tag at +0, bits at +8) or from a float
     ;; object (kind word at +0, bits at +8) alike, the box address being
@@ -283,7 +283,7 @@
                     (ptr-write-u64 dst_word_ptr 0 word)) word)))
            ;; An uninterned symbol view can also hold its object's address.
            ((and (= tag 16) (> (heap-read-u64 src_slot 8) 65535))
-            (let ((word (vw-ref vectorlike (heap-read-u64 src_slot 8))))
+            (let ((word (vw-ref symbol (heap-read-u64 src_slot 8))))
               (nl_vl_prog2 (ptr-write-u64 dst_word_ptr 0 word) word)))
            ((or (= tag 5) (= tag 14))
             (let ((header (nl_string_view_header src_slot)))

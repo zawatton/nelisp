@@ -792,20 +792,20 @@ for &optional/&rest functions; argc is then in xmm0."
 ;; legacy value view, no second thread, no pinned roots.  Anything else goes to SLOW, nothing written.
 (defun vmp--emit-plain-symbol (sym val slow)
   "Leave for SLOW unless the word in SYM is a symbol VAL may be stored in.  rdi = env; clobbers rax, r8."
-  (vmp-mov 0 sym) (vmp-andi32 0 7) (vmp-cmpi 0 (nelisp-value-layout-constant :vectorlike)) (vmp-jcc 'ne slow)
+  (vmp-mov 0 sym) (vmp-andi32 0 7) (vmp-cmpi 0 (nelisp-value-layout-constant :symbol)) (vmp-jcc 'ne slow)
   (vmp-test32i val 7) (vmp-jcc 'e slow)
-  (vmp-ld 0 sym (nelisp-value-layout-lower '(vw-off vectorlike 0))) (vmp-and32i32 0 36671) (vmp-cmpi 0 4) (vmp-jcc 'ne slow)
+  (vmp-ld 0 sym (nelisp-value-layout-lower '(vw-off symbol 0))) (vmp-and32i32 0 36671) (vmp-cmpi 0 4) (vmp-jcc 'ne slow)
   (vmp-cmpi (list 'M vmp-rdi 168) 0) (vmp-jcc 'ne slow)
   (vmp-lea-sym 0 "nl_thread_registry") (vmp-cmpi (list 'M 0 0) 0) (vmp-jcc 'ne slow)
   (vmp-lea-sym 0 "nl_root_pin_control") (vmp-cmpi (list 'M 0 48) 2) (vmp-jcc 'e slow)
-  (vmp-ld vmp-r8 sym (nelisp-value-layout-lower '(vw-off vectorlike 8))) (vmp-mov 0 vmp-r8) (vmp-andi32 0 7) (vmp-cmpi 0 (nelisp-value-layout-constant :string)) (vmp-jcc 'ne slow)
+  (vmp-ld vmp-r8 sym (nelisp-value-layout-lower '(vw-off symbol 8))) (vmp-mov 0 vmp-r8) (vmp-andi32 0 7) (vmp-cmpi 0 (nelisp-value-layout-constant :string)) (vmp-jcc 'ne slow)
   (vmp-ld vmp-r8 vmp-r8 (nelisp-value-layout-lower '(vw-off string 24))) (vmp-cmpi32 vmp-r8 4096) (vmp-jcc 'b slow)
   (vmp-cmpb (list 'M vmp-r8 0) 58) (vmp-jcc 'e slow))
 (defun vmp--emit-store-value (sym val)
   "Store VAL in the value cell of the symbol word SYM.  Clobbers r8."
   (let ((l (intern (format "sv%d" (cl-incf vmp--vf)))))
     (vmp-test32i val 1) (vmp-jcc 'ne l) (vmp-epoch vmp-r8)
-    (vmp--label l) (vmp-st sym (nelisp-value-layout-lower '(vw-off vectorlike 16)) val)))
+    (vmp--label l) (vmp-st sym (nelisp-value-layout-lower '(vw-off symbol 16)) val)))
 (defun vmp--emit-var-fast (op kind k)
   "The arguments of the slow call are loaded already; they are left alone."
   (let ((slow (vmp--l op "vslow")))
@@ -816,7 +816,7 @@ for &optional/&rest functions; argc is then in xmm0."
              (vmp-ld vmp-r9 vmp-rsi 40) (vmp-cmpi vmp-r9 (nelisp-value-layout-constant :nil)) (vmp-jcc 'e slow) (vmp-sari vmp-r9 (nelisp-value-layout-constant :fixnum-shift))
              ;; the record count is a fixnum word, 24 records at most: record N is at +104 + 16 N
              (vmp-ld vmp-r8 vmp-r9 96) (let ((limit (nelisp-value-layout-lower '(vw-fixnum-literal 24)))) (if (<= limit 127) (vmp-cmpi vmp-r8 limit) (vmp-cmpi32 vmp-r8 limit))) (vmp-jcc 'ae slow)
-             (vmp-ld vmp-r10 vmp-rdx (nelisp-value-layout-lower '(vw-off vectorlike 16))) (vmp-test32i vmp-r10 7) (vmp-jcc 'e slow)
+             (vmp-ld vmp-r10 vmp-rdx (nelisp-value-layout-lower '(vw-off symbol 16))) (vmp-test32i vmp-r10 7) (vmp-jcc 'e slow)
              (vmp-lea vmp-r11 (list 'M vmp-r9 (- 104 (* (ash 1 (- 4 (nelisp-value-layout-constant :fixnum-shift))) (nelisp-value-layout-constant :fixnum-tag))) vmp-r8 (ash 1 (- 4 (nelisp-value-layout-constant :fixnum-shift))))) (vmp-st vmp-r11 0 vmp-rdx) (vmp-st vmp-r11 8 vmp-r10)
              (vmp-addm1 vmp-r9 96 (nelisp-value-layout-lower '(vw-fixnum-delta 1)))
              (vmp--emit-store-value vmp-rdx vmp-rcx) (vmp-subi vmp-rbx 8) (vmp--dispatch))
@@ -827,9 +827,9 @@ for &optional/&rest functions; argc is then in xmm0."
          (vmp-lea vmp-r11 (list 'M vmp-r9 (- 88 (* (ash 1 (- 4 (nelisp-value-layout-constant :fixnum-shift))) (nelisp-value-layout-constant :fixnum-tag))) vmp-r8 (ash 1 (- 4 (nelisp-value-layout-constant :fixnum-shift)))))
          ;; every record is a plain symbol before the first one is undone (a cleanup has a fixnum here)
          (dotimes (i k)
-           (vmp-ld vmp-r10 vmp-r11 (* -16 i)) (vmp-mov 0 vmp-r10) (vmp-andi32 0 7) (vmp-cmpi 0 (nelisp-value-layout-constant :vectorlike)) (vmp-jcc 'ne slow)
+           (vmp-ld vmp-r10 vmp-r11 (* -16 i)) (vmp-mov 0 vmp-r10) (vmp-andi32 0 7) (vmp-cmpi 0 (nelisp-value-layout-constant :symbol)) (vmp-jcc 'ne slow)
            ;; 36608: also the trapped_write bits (3072), a watcher may have been added inside the binding.
-           (vmp-ld 0 vmp-r10 (nelisp-value-layout-lower '(vw-off vectorlike 0))) (vmp-and32i32 0 36608) (vmp-jcc 'ne slow))
+           (vmp-ld 0 vmp-r10 (nelisp-value-layout-lower '(vw-off symbol 0))) (vmp-and32i32 0 36608) (vmp-jcc 'ne slow))
          (dotimes (i k)
            (vmp-ld vmp-r10 vmp-r11 (* -16 i)) (vmp-ld 0 vmp-r11 (- 8 (* 16 i)))
            (vmp-sti vmp-r11 (* -16 i) (nelisp-value-layout-constant :nil)) (vmp-sti vmp-r11 (- 8 (* 16 i)) 3)
@@ -960,8 +960,8 @@ wf_vl_hpush and wf_vl_uwpush, which run no Lisp.  A refusal leaves before any ef
                        (vmp-mov vmp-r8 0)
                        (vmp-cmpi (list 'M vmp-r15 40) 0)
                        (if (= width 0) (vmp-dj 'ne 101) (vmp-jcc 'ne rare))
-                       (vmp-mov-load vmp-rcx 0) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx (nelisp-value-layout-constant :vectorlike)) (vmp-jcc 'ne vr)
-                       (vmp-ld vmp-rdx 0 (nelisp-value-layout-lower '(vw-off vectorlike 0))) (vmp-and32i32 vmp-rdx 831) (vmp-cmpi vmp-rdx 4) (vmp-jcc 'e vok) (vmp-cmpi32 vmp-rdx 772) (vmp-jcc 'e vok)
+                       (vmp-mov-load vmp-rcx 0) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx (nelisp-value-layout-constant :symbol)) (vmp-jcc 'ne vr)
+                       (vmp-ld vmp-rdx 0 (nelisp-value-layout-lower '(vw-off symbol 0))) (vmp-and32i32 vmp-rdx 831) (vmp-cmpi vmp-rdx 4) (vmp-jcc 'e vok) (vmp-cmpi32 vmp-rdx 772) (vmp-jcc 'e vok)
                        ;; vmloop11: a localized symbol (516) reads the selected buffer's cell through wf_vl_lref (the lean arm's route);
                        ;; 0 (no local cell, checks refused) takes the generic arm.
                        (vmp-cmpi32 vmp-rdx 516) (vmp-jcc 'ne vr)
@@ -971,10 +971,10 @@ wf_vl_hpush and wf_vl_uwpush, which run no Lisp.  A refusal leaves before any ef
                        (vmp--label vok)
                        ;; value: an immediate, a direct string/cons word (&7 = 2 or 4) or an object word that is not the
                        ;; uninterned unbound marker (kind 16) is pushed here; views and 0 take the generic arm.
-                       (vmp-ld 0 0 (nelisp-value-layout-lower '(vw-off vectorlike 16))) (vmp--label vval) (vmp-testi8 0 1) (vmp-jcc 'ne vpush)
+                       (vmp-ld 0 0 (nelisp-value-layout-lower '(vw-off symbol 16))) (vmp--label vval) (vmp-testi8 0 1) (vmp-jcc 'ne vpush)
                        (vmp-mov-load vmp-rcx 0) (vmp-andi32 vmp-rcx 7)
-                       (vmp-cmpi vmp-rcx (nelisp-value-layout-constant :cons)) (vmp-jcc 'e vpush) (vmp-cmpi vmp-rcx (nelisp-value-layout-constant :string)) (vmp-jcc 'e vpush) (vmp-cmpi vmp-rcx (nelisp-value-layout-constant :vectorlike)) (vmp-jcc 'ne vr)
-                       (vmp-movzx8 vmp-rdx (list 'M 0 (nelisp-value-layout-lower '(vw-off vectorlike 0)))) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 16) (vmp-jcc 'e vr)
+                       (vmp-cmpi vmp-rcx (nelisp-value-layout-constant :cons)) (vmp-jcc 'e vpush) (vmp-cmpi vmp-rcx (nelisp-value-layout-constant :string)) (vmp-jcc 'e vpush) (vmp-cmpi vmp-rcx (nelisp-value-layout-constant :symbol)) (vmp-jcc 'ne vr)
+                       (vmp-movzx8 vmp-rdx (list 'M 0 (nelisp-value-layout-lower '(vw-off symbol 0)))) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 16) (vmp-jcc 'e vr)
                        (vmp--label vpush)
                        (vmp--push-rax) (vmp--dispatch)
                        (vmp--label vr) (vmp-movi32 vmp-rcx 8) (vmp-movi32 vmp-r9 width) (vmp-jmp 'gen)
@@ -1064,7 +1064,7 @@ double), rax = the new word.  r9 to r11 are kept."
   (vmp-ret)
   (vmp--label 'mkfloat)
   (let ((a (vmp--emit-alloc "nl_float_state" 0 16 8 2046 48 'mkfloat-slow)))
-    (vmp-sti 0 0 3) (vmp-st 0 8 vmp-rdi) (vmp-addi 0 (nelisp-value-layout-constant :vectorlike)) (vmp-ret)
+    (vmp-sti 0 0 3) (vmp-st 0 8 vmp-rdi) (vmp-addi 0 (nelisp-value-layout-constant :float)) (vmp-ret)
     (vmp--emit-alloc-bump a))
   (vmp--label 'mkfloat-slow)
   (if vmp--a64 (vmp--w #xf81f0ffe) (vmp-subi vmp-rsp 8)) (vmp-call-sym "nl_float_object")
@@ -1073,11 +1073,11 @@ double), rax = the new word.  r9 to r11 are kept."
   "xmmX = the number of word W, a fixnum or a float; anything else goes to numdecl.  With OP-CHECK a
 fixnum must be exact as a double unless the operation is arithmetic (GNU compares exactly)."
   (let ((fix (intern (format "td%d%s-fix" x op-check))) (done (intern (format "td%d%s-done" x op-check))))
-    (vmp-mov vmp-rcx w) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx (nelisp-value-layout-constant :vectorlike))
+    (vmp-mov vmp-rcx w) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx (nelisp-value-layout-constant :float))
     (vmp-jcc 'ne fix)
     (vmp-cmpi32 w 4096) (vmp-jcc 'b 'numdecl)
-    (vmp-movzx8 vmp-rcx (list 'M w (nelisp-value-layout-lower '(vw-off vectorlike 0)))) (vmp-andi32 vmp-rcx 63) (vmp-cmpi vmp-rcx 3) (vmp-jcc 'ne 'numdecl)
-    (vmp-sd #x10 x (list 'M w (nelisp-value-layout-lower '(vw-off vectorlike 8)))) (vmp-jmp done)
+    (vmp-movzx8 vmp-rcx (list 'M w (nelisp-value-layout-lower '(vw-off float 0)))) (vmp-andi32 vmp-rcx 63) (vmp-cmpi vmp-rcx 3) (vmp-jcc 'ne 'numdecl)
+    (vmp-sd #x10 x (list 'M w (nelisp-value-layout-lower '(vw-off float 8)))) (vmp-jmp done)
     (vmp--label fix)
     (vmp-andi32 vmp-rcx (nelisp-value-layout-constant :fixnum-mask)) (vmp-cmpi vmp-rcx 1) (vmp-jcc 'ne 'numdecl)
     (vmp-mov vmp-rcx w) (vmp-sari vmp-rcx (nelisp-value-layout-constant :fixnum-shift)) (vmp-cvtsi2sd x vmp-rcx)

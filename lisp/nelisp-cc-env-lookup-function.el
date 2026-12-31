@@ -62,15 +62,15 @@ internal void marker."
                     (vw-decline) w))))))
     (if (member (getenv "NELISP_SYMCELL_DISABLE") '("function" "all"))
         general
-      `(if (if (vw-is vectorlike name-ptr)
-               (let* ((kind (logand (ptr-read-u8 (vw-addr vectorlike name-ptr) 0) 63)))
+      `(if (if (vw-is symbol name-ptr)
+               (let* ((kind (logand (ptr-read-u8 (vw-addr symbol name-ptr) 0) 63)))
                  (if (= kind 4) 1 (= kind 16)))
              0)
            ;; The owned symbol itself identifies the cell, including a
            ;; private-obarray symbol and one retained after uninterning.
            ;; Qunbound is a legacy tag-16 view with a small identity.
            ;; Direct symbol words carry their object address as identity.
-           (let* ((w (ptr-read-u64 name-ptr (vw-off vectorlike 24))))
+           (let* ((w (ptr-read-u64 name-ptr (vw-off symbol 24))))
              (if (if (vw-is view w)
                      (if (> w 4095)
                          (if (= (ptr-read-u8 w 0) 16)

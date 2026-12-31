@@ -8,8 +8,8 @@
                  (tail (ptr-read-u64 clauses (vw-off cons 8))))
             (if (vw-is cons clause)
                 (let* ((head (ptr-read-u64 (vw-addr cons clause) 0)))
-                  (if (if (vw-is vectorlike head)
-                          (if (= (logand (ptr-read-u64 (vw-addr vectorlike head) 0) 63) 4)
+                  (if (if (vw-is symbol head)
+                          (if (= (logand (ptr-read-u64 (vw-addr symbol head) 0) 63) 4)
                               (symbol-name-eq head ":success") 0)
                         0)
                       1

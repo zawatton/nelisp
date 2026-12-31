@@ -82,8 +82,8 @@
             (if (vw-is view word)
                 (let* ((tag (heap-read-u8 word 0)))
                   (if (or (= tag 4) (= tag 16) (= tag 5) (= tag 14)) 1 0))
-              (if (vw-is vectorlike word)
-                  (let* ((kind (logand (heap-read-u8 (vw-addr vectorlike word) 0) 63)))
+              (if (vw-is symbol word)
+                  (let* ((kind (logand (heap-read-u8 (vw-addr symbol word) 0) 63)))
                     (if (or (= kind 4) (= kind 16)) 1 0))
                 0))))))
 
@@ -232,9 +232,9 @@
       ;; binding to begin with.
       ;; Doc 226 D9: a symbol object's WORD (class 110, kind 4 or 16) lives
       ;; in a symbol_block cell outside the chunks; its header is the check.
-      (if (vw-is vectorlike name-ptr)
-          (if (or (= (logand (heap-read-u64 (vw-addr vectorlike name-ptr) 0) 63) 4)
-                  (= (logand (heap-read-u64 (vw-addr vectorlike name-ptr) 0) 63) 16)) 1 0)
+      (if (vw-is symbol name-ptr)
+          (if (or (= (logand (heap-read-u64 (vw-addr symbol name-ptr) 0) 63) 4)
+                  (= (logand (heap-read-u64 (vw-addr symbol name-ptr) 0) 63) 16)) 1 0)
       (if (and (= (extern-call nl_gc_in_arena name-ptr) 0)
                (= (extern-call nl_root_pin_slot_active name-ptr) 0)
                (= (extern-call nl_rootstack_slot_active name-ptr) 0))
@@ -310,8 +310,8 @@
                 saved 0)) 0))
     (defun nl_capture_filter_contains (filter-ptr name-ptr)
       (let* ((tail filter-ptr) (hit 0)
-             (name-kind (if (vw-is vectorlike name-ptr)
-                            (logand (ptr-read-u8 (vw-addr vectorlike name-ptr) 0) 63) 0))
+             (name-kind (if (vw-is symbol name-ptr)
+                            (logand (ptr-read-u8 (vw-addr symbol name-ptr) 0) 63) 0))
              (canonical-name (or (= name-kind 4) (= name-kind 16))))
         (seq
          ;; Skip immediate run markers. Two symbol objects compare by
@@ -320,8 +320,8 @@
            (let* ((item (ptr-read-u64 (vw-addr cons tail) 0)))
              (if (vw-is immediate item)
                  (setq tail (ptr-read-u64 tail (vw-off cons 8)))
-               (if (if (and (= canonical-name 1) (vw-is vectorlike item))
-                       (let* ((kind (logand (ptr-read-u8 (vw-addr vectorlike item) 0) 63)))
+               (if (if (and (= canonical-name 1) (vw-is symbol item))
+                       (let* ((kind (logand (ptr-read-u8 (vw-addr symbol item) 0) 63)))
                          (or (= kind 4) (= kind 16)))
                      0)
                    (if (= item name-ptr) (setq hit 1) (setq tail (ptr-read-u64 tail (vw-off cons 8))))
@@ -521,15 +521,15 @@
 
     (defun nelisp_frame_chain_has_name (al name)
       (let* ((tail al) (hit 0)
-             (name-kind (if (vw-is vectorlike name)
-                            (logand (ptr-read-u8 (vw-addr vectorlike name) 0) 63) 0)))
+             (name-kind (if (vw-is symbol name)
+                            (logand (ptr-read-u8 (vw-addr symbol name) 0) 63) 0)))
         (seq
          (while (if (= hit 0) (vw-is cons tail) 0)
            (let* ((pair (ptr-read-u64 (vw-addr cons tail) 0)))
              (if (vw-is cons pair)
                  (let* ((key (ptr-read-u64 (vw-addr cons pair) 0))
-                        (kind (if (vw-is vectorlike key)
-                                  (logand (ptr-read-u8 (vw-addr vectorlike key) 0) 63) 0)))
+                        (kind (if (vw-is symbol key)
+                                  (logand (ptr-read-u8 (vw-addr symbol key) 0) 63) 0)))
                    (seq (setq tail (ptr-read-u64 tail (vw-off cons 8)))
                         (if (if (if (= kind 4) 1 (= kind 16))
                                 (if (= name-kind 4) 1 (= name-kind 16)) 0)
@@ -578,10 +578,10 @@
                 (setq tail (if direct (ptr-read-u64 tail (vw-off cons 8)) (nl_cons_cdr_word tail)))
                 ;; Lexical pairs and immediate markers install no declaration.
                 (if (if (= rep (vw-tag cons)) 1 (vw-is immediate item)) 0
-                  (let* ((header (if (= rep (vw-tag vectorlike)) (ptr-read-u64 (vw-addr vectorlike item) 0) 0))
-                         (tag (if (= rep (vw-tag vectorlike)) (logand header 63) (sexp-tag item))))
+                  (let* ((header (if (= rep (vw-tag symbol)) (ptr-read-u64 (vw-addr symbol item) 0) 0))
+                         (tag (if (= rep (vw-tag symbol)) (logand header 63) (sexp-tag item))))
                     (if (if (= tag 4)
-                            (if (= rep (vw-tag vectorlike)) (/= (logand header 16384) 0)
+                            (if (= rep (vw-tag symbol)) (/= (logand header 16384) 0)
                               (= (extern-call bf_declared_special_p (- frames 32) item) 1))
                           0)
                         (setq skip 1)
@@ -943,18 +943,18 @@
       ;; word that cannot be the unbound marker (a vectorlike of another kind, a String
       ;; word) is answered without the `wf_bytecode_w_unbound_p' call: the marker is a
       ;; kind-16 vectorlike, and `nl_val_tag' of a String word is 5 or 14.
-      (if (vw-is vectorlike sym)
-          (let* ((hdr (ptr-read-u64 (vw-addr vectorlike sym) 0)))
+      (if (vw-is symbol sym)
+          (let* ((hdr (ptr-read-u64 (vw-addr symbol sym) 0)))
             (if (= (logand hdr 831) 4)
                 (if (= (logior (ptr-read-u64 env 168)
                                (ptr-read-u64 (data-addr nl_thread_registry) 0)) 0)
                     (if (/= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)
-                        (let* ((v (ptr-read-u64 (vw-addr vectorlike sym) 16)))
+                        (let* ((v (ptr-read-u64 (vw-addr symbol sym) 16)))
                           (if (vw-is immediate v) v
                             (if (vw-is cons v) v
                               (if (vw-is string v) v
-                                (if (vw-is vectorlike v)
-                                    (if (= (logand (ptr-read-u8 (vw-addr vectorlike v) 0) 63) 16)
+                                (if (vw-is symbol v)
+                                    (if (= (logand (ptr-read-u8 (vw-addr symbol v) 0) 63) 16)
                                         (if (= (extern-call wf_bytecode_w_unbound_p env v) 1) 2 v)
                                       v)
                                   (if (= (extern-call wf_bytecode_w_unbound_p env v) 1) 2 v))))))
@@ -970,18 +970,18 @@
       ;; word that cannot be the unbound marker (a vectorlike of another kind, a String
       ;; word) is answered without the `wf_bytecode_w_unbound_p' call: the marker is a
       ;; kind-16 vectorlike, and `nl_val_tag' of a String word is 5 or 14.
-      (if (vw-is vectorlike sym)
-          (let* ((hdr (ptr-read-u64 (vw-addr vectorlike sym) 0)))
+      (if (vw-is symbol sym)
+          (let* ((hdr (ptr-read-u64 (vw-addr symbol sym) 0)))
             (if (= (logand hdr 831) 4)
                 (if (= (logior (ptr-read-u64 env 168)
                                (ptr-read-u64 (data-addr nl_thread_registry) 0)) 0)
                     (if (/= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)
-                        (let* ((v (ptr-read-u64 (vw-addr vectorlike sym) 16)))
+                        (let* ((v (ptr-read-u64 (vw-addr symbol sym) 16)))
                           (if (vw-is immediate v) (seq (ptr-write-u64 outw 0 v) 0)
                             (if (vw-is cons v) (seq (ptr-write-u64 outw 0 v) 0)
                               (if (vw-is string v) (seq (ptr-write-u64 outw 0 v) 0)
-                                (if (vw-is vectorlike v)
-                                    (if (= (logand (ptr-read-u8 (vw-addr vectorlike v) 0) 63) 16)
+                                (if (vw-is symbol v)
+                                    (if (= (logand (ptr-read-u8 (vw-addr symbol v) 0) 63) 16)
                                         (if (= (extern-call wf_bytecode_w_unbound_p env v) 1) 2 (seq (ptr-write-u64 outw 0 v) 0))
                                       (seq (ptr-write-u64 outw 0 v) 0))
                                   (if (= v 0) (seq (ptr-write-u64 outw 0 v) 0)

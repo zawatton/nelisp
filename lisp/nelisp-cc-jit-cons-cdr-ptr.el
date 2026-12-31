@@ -47,9 +47,9 @@
             ;; native stack alone keeps alive, and the callers read a symbol
             ;; through the semantic accessors (`sexp-tag', `heap-sexp-data' ...).
             (if (vw-is view-or-cons word) word
-              (if (vw-is vectorlike word)
-                  (if (or (= (logand (heap-read-u64 (vw-addr vectorlike word) 0) 63) 4)
-                          (= (logand (heap-read-u64 (vw-addr vectorlike word) 0) 63) 16))
+              (if (vw-is symbol word)
+                  (if (or (= (logand (heap-read-u64 (vw-addr symbol word) 0) 63) 4)
+                          (= (logand (heap-read-u64 (vw-addr symbol word) 0) 63) 16))
                       word
                     (extern-call nl_sexp_clone_into word (alloc-bytes (vw-slot) 8)))
                 (extern-call nl_sexp_clone_into word (alloc-bytes (vw-slot) 8))))) 0)))

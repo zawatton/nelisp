@@ -14,7 +14,7 @@
 
 (defconst nelisp-value-layout--profiles
   '((v1 :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
-        :view 0 :cons 2 :string 4 :vectorlike 6 :symbol 6 :float 0
+        :view 0 :cons 2 :string 4 :vectorlike 6 :symbol 6 :float 6
         :exit 0 :decline 2 :runtime t :immediate-bit t)
     ;; Trials of the shared accessors.  `swap' exchanges the classes Doc 252
     ;; changes, cons and vectorlike, inside the three aligned classes that are
@@ -22,28 +22,28 @@
     ;; reads a wrong object.  `swap-wide' also drops the property that bit 0
     ;; tells an immediate, which Doc 252 does not keep.
     (swap :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
-          :view 0 :cons 6 :string 4 :vectorlike 2 :symbol 2 :float 0
+          :view 0 :cons 6 :string 4 :vectorlike 2 :symbol 2 :float 2
           :exit 0 :decline 2 :runtime t :immediate-bit t :null-guard vectorlike)
     ;; `swap' puts vectorlike on 2, which is also the raw decline result: its
     ;; test must not match an address below 8 (`:null-guard').  `swap-sv'
     ;; exchanges string and vectorlike, keeps cons at 2 and needs no guard.
     (swap-sv :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
-             :view 0 :cons 2 :string 6 :vectorlike 4 :symbol 4 :float 0
+             :view 0 :cons 2 :string 6 :vectorlike 4 :symbol 4 :float 4
              :exit 0 :decline 2 :runtime t :immediate-bit t)
     ;; Keep the heap classes fixed while exchanging nil and t.
     (swap-nt :nil 7 :t 3 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
-             :view 0 :cons 2 :string 4 :vectorlike 6 :symbol 6 :float 0
+             :view 0 :cons 2 :string 4 :vectorlike 6 :symbol 6 :float 6
              :exit 0 :decline 2 :runtime t :immediate-bit t)
     ;; Reserved immediate-shaped results outside the v1 value encodings.
     (status :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
-            :view 0 :cons 2 :string 4 :vectorlike 6 :symbol 6 :float 0
+            :view 0 :cons 2 :string 4 :vectorlike 6 :symbol 6 :float 6
             :exit 11 :decline 15 :runtime t :immediate-bit t)
     ;; Keep heap classes and literals fixed; increase the fixnum payload shift.
     (fx3 :nil 3 :t 7 :fixnum-mask 7 :fixnum-tag 1 :fixnum-shift 3
-         :view 0 :cons 2 :string 4 :vectorlike 6 :symbol 6 :float 0
+         :view 0 :cons 2 :string 4 :vectorlike 6 :symbol 6 :float 6
          :exit 0 :decline 2 :runtime t :immediate-bit t)
     (swap-wide :nil 3 :t 7 :fixnum-mask 3 :fixnum-tag 1 :fixnum-shift 2
-               :view 0 :cons 6 :string 4 :vectorlike 2 :symbol 2 :float 0
+               :view 0 :cons 6 :string 4 :vectorlike 2 :symbol 2 :float 2
                :exit 0 :decline 2 :runtime t :immediate-bit nil :null-guard vectorlike)
     (doc252 :nil 0 :t 48 :fixnum-mask 3 :fixnum-tag 2 :fixnum-shift 2
             :view nil :cons 3 :string 4 :vectorlike 5 :symbol 0 :float 7
@@ -197,7 +197,8 @@ The caller owns type validation and nil/error handling."
 (defun nelisp-value-layout--class-key (class)
   "Return the profile key of the symbol CLASS."
   (or (cdr (assq class '((view . :view) (cons . :cons) (string . :string)
-                         (vectorlike . :vectorlike) (fixnum . :fixnum))))
+                         (vectorlike . :vectorlike) (symbol . :symbol) (float . :float)
+                         (fixnum . :fixnum))))
       (error "Unknown value-word class: %S" class)))
 
 (defun nelisp-value-layout--test (operator class word)
@@ -234,9 +235,13 @@ The caller owns type validation and nil/error handling."
     ('t `(,operator ,word ,(nelisp-value-layout-constant :t)))
     ('fixnum `(,operator (logand ,word ,(nelisp-value-layout-constant :fixnum-mask))
                          ,(nelisp-value-layout-constant :fixnum-tag)))
-    ((guard (eq class (plist-get (cdr (assq nelisp-value-layout-profile
-                                            nelisp-value-layout--profiles))
-                                 :null-guard)))
+    ((guard (let ((guard (plist-get (cdr (assq nelisp-value-layout-profile
+                                                 nelisp-value-layout--profiles))
+                                      :null-guard)))
+              (or (eq class guard)
+                  (and (eq guard 'vectorlike) (memq class '(symbol float))
+                       (= (nelisp-value-layout-constant (nelisp-value-layout--class-key class))
+                          (nelisp-value-layout-constant :vectorlike))))))
      (let* ((w (if (symbolp word) word (make-symbol "word")))
             (test `(if (< ,w 8) ,(if (eq operator '=) 0 1)
                      (,operator (logand ,w 7)

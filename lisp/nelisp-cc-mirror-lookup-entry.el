@@ -137,9 +137,9 @@ written wrong, so the check must fire.  Anything else: no check."
       ;; 7aa3ed8b): a miss is always safe, a crash is not.
       ;; Doc 226 D9: a symbol object's WORD (class 110, kind 4 or 16) lives
       ;; in a symbol_block cell outside the chunks; its header is the check.
-      (if (vw-is vectorlike sym-ptr)
-          (if (or (= (logand (heap-read-u64 (vw-addr vectorlike sym-ptr) 0) 63) 4)
-                  (= (logand (heap-read-u64 (vw-addr vectorlike sym-ptr) 0) 63) 16)) 1 0)
+      (if (vw-is symbol sym-ptr)
+          (if (or (= (logand (heap-read-u64 (vw-addr symbol sym-ptr) 0) 63) 4)
+                  (= (logand (heap-read-u64 (vw-addr symbol sym-ptr) 0) 63) 16)) 1 0)
       (if (and (= (extern-call nl_gc_in_arena sym-ptr) 0)
                (= (extern-call nl_root_pin_slot_active sym-ptr) 0)
                (= (extern-call nl_rootstack_slot_active sym-ptr) 0))
@@ -226,7 +226,7 @@ written wrong, so the check must fire.  Anything else: no check."
           (let* ((p (heap-read-u64 name 8)))
             (if (> p 4294967296)
                 (if (vw-is view p)
-                    (if (= (logand (heap-read-u64 p 0) 63) 4) (vw-ref vectorlike p) 1)
+                    (if (= (logand (heap-read-u64 p 0) 63) 4) (vw-ref symbol p) 1)
                   1)
               1))))))
 
@@ -310,8 +310,8 @@ written wrong, so the check must fire.  Anything else: no check."
       ;; generic entry below retains full address authentication for callers
       ;; without this ownership proof (including its cold-load hardening).
       (if (if (= name 0) 1 (vw-is immediate name)) 0
-        (let* ((direct (vw-is vectorlike name))
-               (tag (if direct (logand (heap-read-u8 (vw-addr vectorlike name) 0) 63)
+        (let* ((direct (vw-is symbol name))
+               (tag (if direct (logand (heap-read-u8 (vw-addr symbol name) 0) 63)
                       (sexp-tag name))))
           (if (= tag 4)
               (if direct name
@@ -321,7 +321,7 @@ written wrong, so the check must fire.  Anything else: no check."
                     ,(nelisp-cc-mirror-lookup-entry--cell-use 'name))))
             (if (= tag 16)
                 (if direct name
-                  (if (> (heap-read-u64 name 8) 65535) (vw-ref vectorlike (heap-read-u64 name 8))
+                  (if (> (heap-read-u64 name 8) 65535) (vw-ref symbol (heap-read-u64 name 8))
                     (nelisp_mirror_lookup_hashed mirror-ptr name)))
               (if (or (= tag 5) (= tag 14))
                   (nelisp_mirror_lookup_hashed mirror-ptr name)
@@ -365,11 +365,11 @@ written wrong, so the check must fire.  Anything else: no check."
         ;; have no global entry (every lexical variable reference and
         ;; `setq' checks one) land on an empty bucket.  A pointer head is
         ;; the bucket's first Cons view.
-        (if (if (vw-is vectorlike sym-ptr) 1
+        (if (if (vw-is symbol sym-ptr) 1
               (if (= (sexp-tag sym-ptr) 16) (> (heap-read-u64 sym-ptr 8) 65535) 0))
             ;; Doc 226 D9: a symbol object WORD (kind 4 or 16) is its own entry,
             ;; and the view of an uninterned symbol carries its object.
-            (if (vw-is vectorlike sym-ptr) sym-ptr (vw-ref vectorlike (heap-read-u64 sym-ptr 8)))
+            (if (vw-is symbol sym-ptr) sym-ptr (vw-ref symbol (heap-read-u64 sym-ptr 8)))
         (let ((cell (if (= (sexp-tag sym-ptr) 4)
                         (nl_symcell_entry mirror-ptr sym-ptr) 1)))
           (if (= cell 1)

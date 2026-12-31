@@ -286,6 +286,18 @@ Only the emitted DSL is selected by the generator profile.")
     (should (equal (nelisp-standalone--applyfn-split-units source)
                    (list (nelisp-value-layout-lower source))))))
 
+(ert-deftest nelisp-value-layout/v1-symbol-float-spellings ()
+  (let ((nelisp-value-layout-profile 'v1))
+    (dolist (class '(symbol float))
+      (should (= (nelisp-value-layout-constant (intern (concat ":" (symbol-name class))))
+                 (nelisp-value-layout-constant :vectorlike)))
+      (dolist (form '((vw-is vectorlike w) (vw-isnt vectorlike w)
+                      (vw-tag vectorlike) (vw-addr vectorlike w)
+                      (vw-ref vectorlike p) (vw-ref vectorlike p 8)
+                      (vw-off vectorlike 16) (vw-retag vectorlike cons w)))
+        (should (equal (nelisp-value-layout-lower form)
+                       (nelisp-value-layout-lower (cl-subst class 'vectorlike form))))))))
+
 (ert-deftest nelisp-value-layout/word-forms-refuse-an-unknown-class ()
   (should-error (nelisp-value-layout-lower '(seq (vw-is flota w))))
   ;; A local may be named like a Lisp quoting form.

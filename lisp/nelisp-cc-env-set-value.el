@@ -290,7 +290,7 @@
                   (let* ((entry (extern-call nelisp_mirror_lookup_entry_owned mirror-ptr name-ptr)))
               (if (if (= entry 0) 0
                     (if (= (nl_so_p entry) 1)
-                        (= (logand (sar (heap-read-u64 (vw-addr vectorlike entry) 0) 10) 3) 1)
+                        (= (logand (sar (heap-read-u64 (vw-addr symbol entry) 0) 10) 3) 1)
                       (= (nl_val_tag (nl_ent_w entry 3)) 1)))
                   ;; set_internal (data.c) on a NOWRITE symbol: setting-constant.
                   (bf_setting_constant name-ptr)
@@ -355,9 +355,9 @@
     (defun nelisp_env_set_value_name_ok (name-ptr)
       ;; Doc 226 D9: a symbol object's WORD (class 110, kind 4 or 16) lives
       ;; in a symbol_block cell outside the chunks; its header is the check.
-      (if (vw-is vectorlike name-ptr)
-          (if (or (= (logand (heap-read-u64 (vw-addr vectorlike name-ptr) 0) 63) 4)
-                  (= (logand (heap-read-u64 (vw-addr vectorlike name-ptr) 0) 63) 16)) 1 0)
+      (if (vw-is symbol name-ptr)
+          (if (or (= (logand (heap-read-u64 (vw-addr symbol name-ptr) 0) 63) 4)
+                  (= (logand (heap-read-u64 (vw-addr symbol name-ptr) 0) 63) 16)) 1 0)
       (if (= (extern-call nl_gc_in_arena name-ptr) 0)
           0
         (if (or (= (sexp-tag name-ptr) 4) (= (sexp-tag name-ptr) 16))
@@ -379,7 +379,7 @@
                   (let* ((entry (extern-call nelisp_mirror_lookup_entry_owned mirror-ptr name-ptr)))
               (if (if (= entry 0) 0
                     (if (= (nl_so_p entry) 1)
-                        (= (logand (sar (heap-read-u64 (vw-addr vectorlike entry) 0) 10) 3) 1)
+                        (= (logand (sar (heap-read-u64 (vw-addr symbol entry) 0) 10) 3) 1)
                       (= (nl_val_tag (nl_ent_w entry 3)) 1)))
                   ;; set_internal (data.c) on a NOWRITE symbol: setting-constant.
                   (bf_setting_constant name-ptr)

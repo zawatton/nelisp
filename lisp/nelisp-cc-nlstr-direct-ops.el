@@ -835,8 +835,8 @@ lifetime of a Sexp value.  No `let' binding needed.")
     (defun nl_symbol_name_value (env symbol-slot out)
       ;; Doc 226 D9: a symbol object (or the view of one) holds its name.
       ;; Answers 1 after writing OUT, as the C-ABI forms below do.
-      (if (vw-is vectorlike symbol-slot)
-          (seq (nl_sexp_clone_into (heap-read-u64 (vw-addr vectorlike symbol-slot) 8) out) 1)
+      (if (vw-is symbol symbol-slot)
+          (seq (nl_sexp_clone_into (heap-read-u64 (vw-addr symbol symbol-slot) 8) out) 1)
       (if (if (= (heap-read-u8 symbol-slot 0) 16)
               (> (heap-read-u64 symbol-slot 8) 65535) 0)
           (seq (nl_sexp_clone_into (heap-read-u64 (heap-read-u64 symbol-slot 8) 8) out) 1)
@@ -874,9 +874,9 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; object whose name cell holds a String WORD (an object not yet named, a view), and
     ;; the general path answers.
     (defun nl_symbol_name_fast (w)
-      (if (vw-is vectorlike w)
-          (let* ((k (logand (heap-read-u64 (vw-addr vectorlike w) 0) 63))
-                 (nm (heap-read-u64 (vw-addr vectorlike w) 8)))
+      (if (vw-is symbol w)
+          (let* ((k (logand (heap-read-u64 (vw-addr symbol w) 0) 63))
+                 (nm (heap-read-u64 (vw-addr symbol w) 8)))
             (if (vw-is string nm)
                 (if (= k 4) nm (if (= k 16) nm 0))
               0))

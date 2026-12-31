@@ -643,8 +643,8 @@
     ;; byte-code function, or interpreted closure cannot be the unbound
     ;; marker. Read these values from the live cell, including after fset.
     (defun m5_fx_cached_function (sym env)
-      (let* ((entry (if (vw-is vectorlike sym)
-                        (let* ((k (logand (ptr-read-u8 (vw-addr vectorlike sym) 0) 63)))
+      (let* ((entry (if (vw-is symbol sym)
+                        (let* ((k (logand (ptr-read-u8 (vw-addr symbol sym) 0) 63)))
                           (if (or (= k 4) (= k 16)) sym
                             (nelisp_mirror_lookup_entry_owned env sym)))
                       (nelisp_mirror_lookup_entry_owned env sym))))
@@ -1457,9 +1457,9 @@
     (defun nl_ec_nilq (env gate i out q plain)
       (let* ((sym (ptr-read-u64 q (* i 8))))
         (if (if (= plain 1)
-                (if (vw-is vectorlike sym)
-                    (if (= (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 831) 4)
-                        (= (ptr-read-u64 (vw-addr vectorlike sym) 16) (vw-nil))
+                (if (vw-is symbol sym)
+                    (if (= (logand (ptr-read-u64 (vw-addr symbol sym) 0) 831) 4)
+                        (= (ptr-read-u64 (vw-addr symbol sym) 16) (vw-nil))
                       0)
                   0)
               0)
@@ -1534,18 +1534,18 @@
                0))))))
     ;; The private cell of the buffer-local value of the localized symbol word SYM, or 0.
     (defun nl_ec_cell (env sym)
-      (if (vw-isnt vectorlike sym) 0
-        (if (/= (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 3903) 516) 0
+      (if (vw-isnt symbol sym) 0
+        (if (/= (logand (ptr-read-u64 (vw-addr symbol sym) 0) 3903) 516) 0
           (if (if (= (ptr-read-u64 env 168) 0)
                   (if (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
                       (/= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)
                     0)
                 0)
-              (let* ((blv (ptr-read-u64 (vw-addr vectorlike sym) 16)))
+              (let* ((blv (ptr-read-u64 (vw-addr symbol sym) 16)))
                 (if (vw-isnt vectorlike blv) 0
                   (let* ((cell (extern-call wf_bytecode_w_local_cell env (ptr-read-u64 blv (vw-off vectorlike 8)))))
-                    (if (if (= cell -1) 1 (if (= cell 0) 1 (vw-isnt vectorlike cell))) 0
-                      (if (/= (logand (ptr-read-u64 (vw-addr vectorlike cell) 0) 3903) 4) 0 cell)))))
+                    (if (if (= cell -1) 1 (if (= cell 0) 1 (vw-isnt symbol cell))) 0
+                      (if (/= (logand (ptr-read-u64 (vw-addr symbol cell) 0) 3903) 4) 0 cell)))))
             0))))
     ;; The position undo.c record_point would push before a record starting at BEG, or 0.
     (defun nl_ec_point (env gate out b list beg)
@@ -1674,8 +1674,8 @@
     ;; nil with no effect at all.  GATE is `emacs-edit--self-insert-gate'.
     ;; A symbol whose value may be stored in place (plain, untrapped).
     (defun nl_si_plain (env sym)
-      (if (vw-isnt vectorlike sym) 0
-        (let* ((h (ptr-read-u64 (vw-addr vectorlike sym) 0)) (kind (logand h 63)))
+      (if (vw-isnt symbol sym) 0
+        (let* ((h (ptr-read-u64 (vw-addr symbol sym) 0)) (kind (logand h 63)))
           (if (if (= kind 4) 1 (= kind 16))
               (if (= (logand (sar h 8) 15) 0) (extern-call nl_sym_direct_env_p env) 0)
             0))))
@@ -4910,7 +4910,7 @@
     ;; constant or watcher) in a direct env.  A `let' binds the value cell
     ;; itself, so the store reaches it as `setq' does.
     (defun nl_smd_plain_p (sym)
-      (let* ((h (ptr-read-u64 (vw-addr vectorlike sym) 0)))
+      (let* ((h (ptr-read-u64 (vw-addr symbol sym) 0)))
         (if (= (logand (sar h 8) 15) 0) 1 0)))
     ;; Store match state.  A watched or buffer-local variable goes through
     ;; `set', which keeps its semantics; the search itself stays here.
@@ -4986,7 +4986,7 @@
     (defun nl_smd_symbols_refetch (_pad)
       (let* ((caps (nl_smd_caps_symbol 0)) (buf (nl_smd_buffer_symbol 0))
              (cache (data-addr nl_smd_cache)))
-        (if (if (vw-is vectorlike caps) (vw-is vectorlike buf) 0)
+        (if (if (vw-is symbol caps) (vw-is symbol buf) 0)
             (seq (ptr-write-u64 cache 0 caps)
                  (ptr-write-u64 cache 8 buf)
                  (ptr-write-u64 cache 24 (nl_smd_marker_symbol 0))
@@ -5093,7 +5093,7 @@
       (let* ((sym (ptr-read-u64 (data-addr nl_smd_cache) 32)))
         (if (= (nl_gb_record buffer) 0) 0
           (if (= (nl_smd_plain_p sym) 0) 0
-            (let* ((registry (ptr-read-u64 (vw-addr vectorlike sym) 16)))
+            (let* ((registry (ptr-read-u64 (vw-addr symbol sym) 16)))
               (if (= (nl_ht_obj registry) 0) 0
                 (if (vw-isnt fixnum (ptr-read-u64 (vw-addr vectorlike buffer) 120)) 0
                   (let* ((entry (nl_ht_find_in registry (ptr-read-u64 (vw-addr vectorlike buffer) 16))))
@@ -5226,8 +5226,8 @@
             (let* ((caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
                    (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8)))
               (if (if (= (nl_smd_plain_p caps-sym) 1) (= (nl_smd_plain_p buf-sym) 1) 0)
-                  (let* ((caps (ptr-read-u64 (vw-addr vectorlike caps-sym) 16))
-                         (buffer (ptr-read-u64 (vw-addr vectorlike buf-sym) 16))
+                  (let* ((caps (ptr-read-u64 (vw-addr symbol caps-sym) 16))
+                         (buffer (ptr-read-u64 (vw-addr symbol buf-sym) 16))
                          (marked (if (= integers (vw-nil)) (if (/= buffer (vw-nil)) 1 0) 0))
                          (tail (if (= buffer (vw-nil)) (vw-nil)
                                  (if (= marked 1) (vw-nil)
@@ -5714,9 +5714,9 @@
         (if (= predicate 1) (nl_rxsm_predicate_reference_symbol 0)
           (nl_rxsm_reference_symbol 0))))
     (defun nl_rxentry_value (env sym)
-      (let* ((plain (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 831)))
+      (let* ((plain (logand (ptr-read-u64 (vw-addr symbol sym) 0) 831)))
         (if (if (= plain 4) 1 (= plain 16))
-            (ptr-read-u64 sym (vw-off vectorlike 16))
+            (ptr-read-u64 sym (vw-off symbol 16))
           (nl_sym_find_value_general_w env sym))))
     ;; The value word of cached symbol I.
     (defun nl_la_value (env i)
@@ -6063,10 +6063,10 @@
                    (capture-word
                     (if (= small 0) (nl_la_caps caps ng 4)
                       (if (= ng 1) (vw-fixnum (+ r 2147483649))
-                        (nl_rxentry_packed_caps caps ng (if (= (nl_smd_plain_p caps-sym) 1) (ptr-read-u64 caps-sym (vw-off vectorlike 16)) (vw-nil)))))))
-              (if (= (if (if (= (nl_smd_plain_p caps-sym) 1) (= (ptr-read-u64 caps-sym (vw-off vectorlike 16)) capture-word) 0) 1
+                        (nl_rxentry_packed_caps caps ng (if (= (nl_smd_plain_p caps-sym) 1) (ptr-read-u64 caps-sym (vw-off symbol 16)) (vw-nil)))))))
+              (if (= (if (if (= (nl_smd_plain_p caps-sym) 1) (= (ptr-read-u64 caps-sym (vw-off symbol 16)) capture-word) 0) 1
                        (nl_smd_set env caps-sym capture-word)) 0) 0
-                (if (= (if (if (= (nl_smd_plain_p buf-sym) 1) (= (ptr-read-u64 buf-sym (vw-off vectorlike 16)) buffer) 0) 1
+                (if (= (if (if (= (nl_smd_plain_p buf-sym) 1) (= (ptr-read-u64 buf-sym (vw-off symbol 16)) buffer) 0) 1
                          (nl_smd_set env buf-sym buffer)) 0) 0
                   (vw-t))))
           0)))
@@ -7163,11 +7163,11 @@
                                           work scratch env))))
               (if (< found -1) 0
                 (if (= (if (= publish 1)
-                           (if (= (if (if (= (nl_smd_plain_p buf-sym) 1) (= (ptr-read-u64 buf-sym (vw-off vectorlike 16)) (vw-nil)) 0) 1
+                           (if (= (if (if (= (nl_smd_plain_p buf-sym) 1) (= (ptr-read-u64 buf-sym (vw-off symbol 16)) (vw-nil)) 0) 1
                                     (nl_smd_set env buf-sym (vw-nil))) 0) 0
                              (if (>= found 0)
                                  (let* ((ng (m5_rx_w program-data 1))
-                                        (old (if (= (nl_smd_plain_p caps-sym) 1) (ptr-read-u64 caps-sym (vw-off vectorlike 16)) -1))
+                                        (old (if (= (nl_smd_plain_p caps-sym) 1) (ptr-read-u64 caps-sym (vw-off symbol 16)) -1))
                                         (value (if (= ng 1) (nl_imm_int found)
                                                  (if (= (nl_rxsm_reuse_registers old caps ng) 1)
                                                      old (nl_la_caps caps ng 0)))))
@@ -7268,11 +7268,11 @@
           (let* ((caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
                  (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8)))
             (if 1
-                (if (= (if (if (= (nl_smd_plain_p buf-sym) 1) (= (ptr-read-u64 buf-sym (vw-off vectorlike 16)) (vw-nil)) 0) 1
+                (if (= (if (if (= (nl_smd_plain_p buf-sym) 1) (= (ptr-read-u64 buf-sym (vw-off symbol 16)) (vw-nil)) 0) 1
                          (nl_smd_set env buf-sym (vw-nil))) 0) 0
                  (if (= found 0) (vw-nil)
                    (let* ((word (nl_imm_int count)))
-                     (if (if (= (nl_smd_plain_p caps-sym) 1) (= (ptr-read-u64 caps-sym (vw-off vectorlike 16)) word) 0) 1
+                     (if (if (= (nl_smd_plain_p caps-sym) 1) (= (ptr-read-u64 caps-sym (vw-off symbol 16)) word) 0) 1
                        (nl_smd_set env caps-sym word)))))
               0)))))
     (defun nl_rxsm_absolute_prefix (regexp subject n fold inhibit predicate env)
@@ -7728,18 +7728,18 @@
                (nl_rxbuf_point r (vw-fixnum-sar end))
                (vw-t)))))
     (defun nl_rxreplace_normal_accessor_p (sym primitive)
-      (if (and (vw-is vectorlike sym) (vw-is vectorlike primitive)
-               (= (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 63) 4)
-               (= (logand (ptr-read-u64 (vw-addr vectorlike primitive) 0) 63) 4))
-          (let* ((function (ptr-read-u64 sym (vw-off vectorlike 24))))
+      (if (and (vw-is symbol sym) (vw-is symbol primitive)
+               (= (logand (ptr-read-u64 (vw-addr symbol sym) 0) 63) 4)
+               (= (logand (ptr-read-u64 (vw-addr symbol primitive) 0) 63) 4))
+          (let* ((function (ptr-read-u64 sym (vw-off symbol 24))))
             (if (= (nl_k23_name function) sym) 1
               (if (and (vw-is vectorlike function)
                        (= (logand (ptr-read-u64 (vw-addr vectorlike function) 0) 63) 20))
-                  (= function (ptr-read-u64 primitive (vw-off vectorlike 24)))
+                  (= function (ptr-read-u64 primitive (vw-off symbol 24)))
                 0)))
         0))
     (defun nl_rxreplace_cell (env sym)
-      (if (if (vw-is vectorlike sym) (= (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 63) 4) 0)
+      (if (if (vw-is symbol sym) (= (logand (ptr-read-u64 (vw-addr symbol sym) 0) 63) 4) 0)
           (nl_rxentry_value env sym)
         0))
     (defun nl_rxreplace_context_p (env ctx)
@@ -7768,9 +7768,9 @@
                           (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8)))
                      (if (or (= record 0) (= (nl_smd_plain_p caps-sym) 0)
                              (= (nl_smd_plain_p buf-sym) 0)
-                             (/= (ptr-read-u64 buf-sym (vw-off vectorlike 16)) buffer)
+                             (/= (ptr-read-u64 buf-sym (vw-off symbol 16)) buffer)
                              (= (nl_rxreplace_context_p env (nl_la_value env 55)) 0)) (vw-nil)
-                       (let* ((caps (ptr-read-u64 caps-sym (vw-off vectorlike 16)))
+                       (let* ((caps (ptr-read-u64 caps-sym (vw-off symbol 16)))
                               (r (vw-addr vectorlike record)))
                          (if (or (= (nl_la_vector_p caps) 0) (= (nl_vector_length caps) 0)
                                  (= (nl_ec_no_markers (ptr-read-u64 r 48)) 0) (/= (ptr-read-u64 r 56) (vw-nil))
@@ -8031,8 +8031,8 @@
         (if (= mp 0) 0
           (let* ((e (nl_symcell_entry mp view)))
             (if (<= e 4096) 0
-              (if (vw-isnt vectorlike e) 0
-                (if (= (heap-read-u64 (vw-addr vectorlike e) 8) (vw-nil)) 0
+              (if (vw-isnt symbol e) 0
+                (if (= (heap-read-u64 (vw-addr symbol e) 8) (vw-nil)) 0
                   (let* ((u (heap-read-u64 268436336 0)))
                     (if (= u 0) e
                       (if (= (heap-read-u64 view 16) (heap-read-u64 u 16)) 0 e))))))))))
@@ -8067,11 +8067,11 @@
                     (if (= (heap-read-u64 (data-addr nl_buf_cache) 8) (heap-read-u64 (data-addr nl_mxcache_epoch) 0)) obj
                       (nl_buf_refetch env)))))
         (if (= sym 0) 0
-          (if (/= (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 831) 4) 0
+          (if (/= (logand (ptr-read-u64 (vw-addr symbol sym) 0) 831) 4) 0
             (if (/= (ptr-read-u64 env 168) 0) 0
               (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0
                 (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 0
-                  (let* ((g (ptr-read-u64 (vw-addr vectorlike sym) 16)))
+                  (let* ((g (ptr-read-u64 (vw-addr symbol sym) 16)))
                     (if (vw-is vectorlike g)
                         (if (> g 4096)
                             (if (= (logand (ptr-read-u64 (vw-addr vectorlike g) 0) 63) 12)
@@ -8104,11 +8104,11 @@
           (if (= (nl_val_tag entry) 12)
               (= (nl_record_slot_word entry 1) expected) 0))))
     (defun nl_buf_opcode_plain_p (sym)
-      (and (vw-is vectorlike sym)
-           (= (logand (ptr-read-u64 sym (vw-off vectorlike 0)) 36671) 4)))
+      (and (vw-is symbol sym)
+           (= (logand (ptr-read-u64 sym (vw-off symbol 0)) 36671) 4)))
     (defun nl_buf_opcode_plain_value (sym buffer)
       (and (= (nl_buf_opcode_plain_p sym) 1)
-           (= (ptr-read-u64 sym (vw-off vectorlike 16)) buffer)))
+           (= (ptr-read-u64 sym (vw-off symbol 16)) buffer)))
     (defun nl_buf_opcode_owners (env)
       (let* ((cache (data-addr nl_buf_cache))
              (owner (ptr-read-u64 cache 16))
@@ -8387,8 +8387,8 @@
     ;; A boxed float, bignum or string is not a symbol, and a keyword's value
     ;; is itself: both take the Lisp path, which signals as GNU does.
     (defun nl_hk_symbol_p (s)
-      (if (vw-isnt vectorlike s) 0
-        (let* ((kind (logand (heap-read-u64 (vw-addr vectorlike s) 0) 63)))
+      (if (vw-isnt symbol s) 0
+        (let* ((kind (logand (heap-read-u64 (vw-addr symbol s) 0) 63)))
           (if (if (= kind 4) 1 (= kind 16))
               (= (nl_sym_object_keyword_p s) 0)
             0))))
@@ -9474,8 +9474,8 @@
              (seq (ptr-write-u64 name 0 3255381746650998126)
                   (ptr-write-u64 name 8 7310575247905614950)
                   (setq sym (nl_smd_word name 16))
-                  (if (vw-is vectorlike sym) (ptr-write-u64 (data-addr nl_ed_words) 48 sym) 0))))
-         (if (vw-isnt vectorlike sym) 0
+                  (if (vw-is symbol sym) (ptr-write-u64 (data-addr nl_ed_words) 48 sym) 0))))
+         (if (vw-isnt symbol sym) 0
            (let* ((v (nl_rxentry_value env sym)))
              (if (/= (nl_val_tag v) 8) 0
                (if (< (nl_vector_length v) 52) 0 v)))))))
@@ -10683,8 +10683,8 @@
              (nl_tp_vset n 2 (vw-fixnum-shl (+ len delta)))))
          (nl_tp_fix n))))
     (defun nl_tpw_keyword_p (w)
-      (if (vw-isnt vectorlike w) 0
-        (let* ((kind (logand (ptr-read-u64 (vw-addr vectorlike w) 0) 63)))
+      (if (vw-isnt symbol w) 0
+        (let* ((kind (logand (ptr-read-u64 (vw-addr symbol w) 0) 63)))
           (if (if (= kind 4) 1 (= kind 16)) (nl_sym_object_keyword_p w) 0))))
     ;; GNU add_properties with a set_type for the face value OLD and NEW; MODE 1
     ;; appends, 2 prepends.
@@ -11224,10 +11224,10 @@
                       ;; non-symbol `fboundp' operand (the error) declines to APPLY.
                       ((= id -19)
                        (if (or (vw-is nil a) (vw-is t a)) (vw-nil)
-                         (if (if (vw-is vectorlike a)
+                         (if (if (vw-is symbol a)
                                  (if (> a 4096)
-                                     (or (= (logand (ptr-read-u64 (vw-addr vectorlike a) 0) 63) 4)
-                                         (= (logand (ptr-read-u64 (vw-addr vectorlike a) 0) 63) 16))
+                                     (or (= (logand (ptr-read-u64 (vw-addr symbol a) 0) 63) 4)
+                                         (= (logand (ptr-read-u64 (vw-addr symbol a) 0) 63) 16))
                                    0)
                                0)
                              (let* ((tmp (alloc-bytes (vw-slot) 8)))
@@ -11250,10 +11250,10 @@
                       ;; error, a symbol view) declines to APPLY.
                       ((= id -21)
                        (if (or (vw-is nil a) (vw-is t a)) (vw-nil)
-                         (if (if (vw-is vectorlike a)
+                         (if (if (vw-is symbol a)
                                  (if (> a 4096)
-                                     (or (= (logand (ptr-read-u64 (vw-addr vectorlike a) 0) 63) 4)
-                                         (= (logand (ptr-read-u64 (vw-addr vectorlike a) 0) 63) 16))
+                                     (or (= (logand (ptr-read-u64 (vw-addr symbol a) 0) 63) 4)
+                                         (= (logand (ptr-read-u64 (vw-addr symbol a) 0) 63) 16))
                                    0)
                                0)
                              (let* ((v (nelisp_env_lookup_function_w (+ env 0) (+ env 64) a 0)))
@@ -11281,17 +11281,17 @@
                             (ptr-read-u64 (vw-addr vectorlike cache) 8)
                           cache))
                     0))
-             (cell (if (vw-is vectorlike sym)
+             (cell (if (vw-is symbol sym)
                      (if (< sym 4096) 0
-                       (if (= (logand (ptr-read-u64 (vw-addr vectorlike sym) 0) 63) 4)
-                           (ptr-read-u64 (vw-addr vectorlike sym) 24)
+                       (if (= (logand (ptr-read-u64 (vw-addr symbol sym) 0) 63) 4)
+                           (ptr-read-u64 (vw-addr symbol sym) 24)
                          0))
                    0))
              ;; Follow a direct alias to a Subr via its current cell. Every
              ;; other alias still goes through the evaluator's normal resolver.
-             (fn (if (if (vw-is vectorlike cell) (>= cell 4096) 0)
-                     (if (= (logand (ptr-read-u64 (vw-addr vectorlike cell) 0) 63) 4)
-                         (ptr-read-u64 cell (vw-off vectorlike 24)) cell)
+             (fn (if (if (vw-is symbol cell) (>= cell 4096) 0)
+                     (if (= (logand (ptr-read-u64 (vw-addr symbol cell) 0) 63) 4)
+                         (ptr-read-u64 cell (vw-off symbol 24)) cell)
                    cell)))
         (if (vw-is cons fn)
             ;; A saved definition restored by Lisp can be the legacy
@@ -11347,9 +11347,9 @@
     ;; symbol object as it is, anything else materialised into a fresh view.
     (defun m5_fx_word_ptr (word)
       (if (vw-is view-or-cons word) word
-        (if (if (vw-is vectorlike word)
-                (or (= (logand (ptr-read-u64 (vw-addr vectorlike word) 0) 63) 4)
-                    (= (logand (ptr-read-u64 (vw-addr vectorlike word) 0) 63) 16))
+        (if (if (vw-is symbol word)
+                (or (= (logand (ptr-read-u64 (vw-addr symbol word) 0) 63) 4)
+                    (= (logand (ptr-read-u64 (vw-addr symbol word) 0) 63) 16))
               0)
             word
           (nl_sexp_clone_into word (alloc-bytes (vw-slot) 8)))))
@@ -11490,9 +11490,9 @@
     ;; authoritative `nelisp_env_lookup_function_w', and a 0 keeps the
     ;; ordinary apply, so a disagreement only costs speed.
     (defun m5_fx_sym_cell_maybe_closure (fw)
-      (if (if (vw-is vectorlike fw) (>= fw 4096) 0)
-          (if (= (logand (ptr-read-u64 (vw-addr vectorlike fw) 0) 63) 4)
-              (m5_fx_closure_def_p (ptr-read-u64 (vw-addr vectorlike fw) 24))
+      (if (if (vw-is symbol fw) (>= fw 4096) 0)
+          (if (= (logand (ptr-read-u64 (vw-addr symbol fw) 0) 63) 4)
+              (m5_fx_closure_def_p (ptr-read-u64 (vw-addr symbol fw) 24))
             1)
         1))
     ;; gnu562: `funcall' of a symbol whose definition DEF is a closure keeps

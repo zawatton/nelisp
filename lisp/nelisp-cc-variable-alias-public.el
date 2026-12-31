@@ -285,7 +285,7 @@
                 (setq result
                       (nelisp_cons_construct_w
                        (nelisp_cons_construct_w
-                        (vw-ref vectorlike c) (nl_pa_public_name (nl_ent_w (vw-ref vectorlike c) 4) 0) 0)
+                        (vw-ref symbol c) (nl_pa_public_name (nl_ent_w (vw-ref symbol c) 4) 0) 0)
                        result 0))
               0)
             (setq i (+ i 1)))
