@@ -104,6 +104,28 @@
       (par-split--show 'custom-exact (list (split-string "a;b,c" ",") (split-string "aQbzc" "z"))))))
 (par-split--show 'after-custom (list (split-string "a;b,c" ",") (split-string "aQbzc" "z")))
 
+;; Separators and TRIM which a Lisp local holds as a view of the string.
+(defun par-split--local (id sep trim)
+  (set-match-data (list 990 991))
+  (let ((s "a,b;1c2 ,d"))
+    (condition-case err
+        (par-split--show id (list (split-string s sep) (split-string s sep t trim)
+                                  (mapconcat #'identity '("x" "y" "z") sep)
+                                  (string-search sep s) (match-data t) sep trim))
+      (error (par-split--show id (list 'error (car err)))))))
+(let ((sep (char-to-string ?,)) (trim (char-to-string ?\s)))
+  (par-split--local 'view-char sep trim)
+  (garbage-collect)
+  (par-split--local 'view-char-after-gc sep trim))
+(let ((sep (number-to-string 1)) (trim (number-to-string 2)))
+  (par-split--local 'view-number sep trim))
+(let ((sep (symbol-name 'b)) (trim (symbol-name 'd)))
+  (par-split--local 'view-symbol sep trim))
+(let ((sep (symbol-name (intern (char-to-string ?\;)))) (trim nil))
+  (par-split--local 'view-interned sep trim))
+(let ((sep (char-to-string ?あ)) (trim (char-to-string ?a)))
+  (par-split--local 'view-multibyte sep trim))
+
 ;; `mapconcat' with `identity'.
 (defun par-split--join ()
   (list (mapconcat 'identity '("a" "b") "-") (mapconcat #'identity ["a" "b"] "-")
