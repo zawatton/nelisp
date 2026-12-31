@@ -646,7 +646,7 @@ emacs-process--native-flush-output
 emacs-process--program-search-error
 emacs-process-coding--eol-vector-p
 emacs-process-coding--used
-emacs-process-coding--utf-8-tail
+nelisp-coding-utf8-tail
 emacs-process-coding-choose
 emacs-process-coding-complement
 emacs-process-coding-decode
@@ -912,7 +912,6 @@ emacs-process--native-flush-output
 emacs-process--program-search-error
 emacs-process-coding--eol-vector-p
 emacs-process-coding--used
-emacs-process-coding--utf-8-tail
 emacs-process-coding-choose
 emacs-process-coding-complement
 emacs-process-coding-decode
@@ -1082,3 +1081,9 @@ emacs-keymap--overlay-map-p
 emacs-keymap--property-maps-p
 emacs-keymap-builtins--plain-menu-key-p
 emacs-keymap-builtins--plain-menu-item-p
+emacs-buffer-builtins--leave-windows
+nelisp-process-buffer-metadata-get
+nelisp-process-buffer-metadata-put
+nelisp-process-buffer-set-user-plist
+nelisp-process-adapter--decode-output
+nelisp-boot-library-entry

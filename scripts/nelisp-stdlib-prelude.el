@@ -23766,13 +23766,7 @@ When ANY is non-nil, only a usable pathname is needed, not search order."
     (signal 'native-compiler-error '("Cannot find linker program ld")))
   (eq nelisp-comp--available t))
 
-(unless (fboundp 'native-comp-available-p)
-  (defun native-comp-available-p ()
-    "Return non-nil if this process has the tools for native compilation."
-    (if (eq nelisp-comp--available t)
-        t
-      (nelisp-comp--check-availability)))
-  ;; Use the same package owners in a plain start and in an editor image.
+;; Use the same package owners in a plain start and in an editor image.
 ;; These functions are loaded on demand, after the bootstrap is complete.
 (autoload 'documentation "emacs-cc-census-other-w301")
 (autoload 'define-abbrev-table "abbrev")
@@ -23798,7 +23792,13 @@ When ANY is non-nil, only a usable pathname is needed, not search order."
 (autoload 'emacs-process-coding-get "emacs-process-coding")
 (defalias 'process-coding-system 'emacs-process-coding-get)
 
-(autoload 'comp-ensure-native-compiler "comp-common")
+(unless (fboundp 'native-comp-available-p)
+  (defun native-comp-available-p ()
+    "Return non-nil if this process has the tools for native compilation."
+    (if (eq nelisp-comp--available t)
+        t
+      (nelisp-comp--check-availability)))
+  (autoload 'comp-ensure-native-compiler "comp-common")
   (autoload 'native--compile-async-skip-p "nelisp-comp")
   (autoload 'native-elisp-load "emacs-cc-comp-2")
   ;; GNU's compiled comp.elc declares its group; a start without the dump
