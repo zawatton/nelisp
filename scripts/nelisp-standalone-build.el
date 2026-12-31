@@ -30471,47 +30471,69 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (if (= tag 19) (bf_eq2 view w) 0)))))))
     (defun wf_bytecode_w_eqw (a b)
       ;; `eq' between words A and B.
-      ;; vmfast: GNU EQ is BASE_EQ, one compare (lisp.h).  Identical words are
-      ;; eq; two distinct immediates, or two distinct symbol objects (vectorlike
-      ;; kind 4 or 16, Doc 226 D9: distinct objects are distinct symbols, as
-      ;; `nl_symbol_word_eq' answers), are not.  Views, positioned symbols and
-      ;; mixed representations keep the general compare.
-      ,(if (nelisp-value-layout--split-object-classes-p)
-           '(if (= a b) 1
-              ;; A legacy view needs the existing representation-aware EQ.
+      ;; GNU EQ is BASE_EQ, one compare (lisp.h).  Identical words are eq.
+      ;; Distinct words answer 0 here without `bf_eq2' unless that function
+      ;; could answer 1 for them: a legacy view (tag 0, any semantic kind); a
+      ;; positioned symbol (kind 19, unwrapped when positions are enabled);
+      ;; two strings (empty strings and shared buffers); two floats (bits);
+      ;; two bignums (limb pointer); two boxes of kind 0, 1 or 2 (boxed
+      ;; immediates).  Any other pair has different kinds, or one kind for
+      ;; which `bf_eq2' compares object addresses, or is two symbol objects
+      ;; (kinds 4 and 16, which `nl_symbol_word_eq' keeps distinct).
+      ;; A cons or string WORD is decided first: it is never a float, a
+      ;; symbol, a bignum or an immediate.
+      (if (= a b) 1
+        (if (vw-is cons a)
+            (if (vw-is view b) (wf_bytecode_w_eqv a b)
+              (if (vw-is vectorlike-only b)
+                  (if (= (logand (ptr-read-u8 (vw-addr vectorlike-only b) 0) 63) 19)
+                      (wf_bytecode_w_eqv a b) 0)
+                0))
+          (if (vw-is cons b)
               (if (vw-is view a) (wf_bytecode_w_eqv a b)
-                (if (vw-is immediate a)
-                    (if (vw-is immediate b) 0 (wf_bytecode_w_eqv b a))
-                  ;; Tag 3 admits only symbol objects. Distinct symbols and
-                  ;; floats are distinct identities. A positioned symbol is
-                  ;; a tag-6 object, so retain that header check and fallback.
-                  (if (if (vw-is symbol a)
-                          (if (vw-is symbol b) 1
-                            (if (vw-is vectorlike-only b)
-                                (/= (logand (ptr-read-u8 (vw-addr vectorlike-only b) 0) 63) 19)
-                              (vw-is float b)))
-                        (if (vw-is symbol b)
-                            (if (vw-is vectorlike-only a)
-                                (/= (logand (ptr-read-u8 (vw-addr vectorlike-only a) 0) 63) 19)
-                              (vw-is float a)) 0))
-                      0 (wf_bytecode_w_eqv a b)))))
-         '(if (= a b) 1
-        (if (vw-is immediate a)
-            (if (vw-is immediate b) 0 (wf_bytecode_w_eqv b a))
-          ;; varaccess: eq symbol word: two distinct vectorlike words one of which is a symbol
-          ;; object are distinct objects (a symbol object is the only vectorlike of kind 4/16),
-          ;; so a compare against a constant symbol is the word compare above, never bf_eq2.
-          (if (if (vw-is vectorlike a)
-                  (if (vw-is vectorlike b)
-                      (let* ((ka (logand (ptr-read-u64 (vw-addr vectorlike a) 0) 63))
-                             (kb (logand (ptr-read-u64 (vw-addr vectorlike b) 0) 63)))
-                        ;; a symbol-with-pos (kind 19) keeps bf_eq2's slow_eq compare
-                        (if (if (= ka 19) 1 (= kb 19)) 0
-                          (if (if (= ka 4) 1 (if (= ka 16) 1 (if (= kb 4) 1 (= kb 16)))) 1 0)))
-                    0)
-                0)
-              0
-            (wf_bytecode_w_eqv a b))))))
+                (if (vw-is vectorlike-only a)
+                    (if (= (logand (ptr-read-u8 (vw-addr vectorlike-only a) 0) 63) 19)
+                        (wf_bytecode_w_eqv a b) 0)
+                  0))
+            (if (vw-is string a)
+                (if (vw-is view b) (wf_bytecode_w_eqv a b)
+                  (if (vw-is string b) (wf_bytecode_w_eqv a b)
+                    (if (vw-is vectorlike-only b) (wf_bytecode_w_eq_stringbox b a) 0)))
+              (if (vw-is string b)
+                  (if (vw-is view a) (wf_bytecode_w_eqv a b)
+                    (if (vw-is vectorlike-only a) (wf_bytecode_w_eq_stringbox a b) 0))
+                (wf_bytecode_w_eq_rest a b)))))))
+    (defun wf_bytecode_w_eq_stringbox (v s)
+      ;; `eq' between the vectorlike word V and the string word S.  Only a
+      ;; boxed string (kind 5 or 14) or a positioned symbol can answer 1.
+      (let* ((k (logand (ptr-read-u8 (vw-addr vectorlike-only v) 0) 63)))
+        (if (if (= k 5) 1 (if (= k 14) 1 (= k 19))) (wf_bytecode_w_eqv v s) 0)))
+    (defun wf_bytecode_w_eq_box (v x)
+      ;; `eq' between the vectorlike word V and X, which is an immediate, a
+      ;; symbol word or a float word (the last two only where those classes
+      ;; have their own tags).
+      (if (vw-is immediate x) (wf_bytecode_w_eqv v x)
+        (let* ((k (logand (ptr-read-u8 (vw-addr vectorlike-only v) 0) 63)))
+          (if (if (= k 19) 1 (if (= k 3) (vw-is float x) 0)) (wf_bytecode_w_eqv v x) 0))))
+    (defun wf_bytecode_w_eq_rest (a b)
+      ;; `eq' between the distinct words A and B, neither a cons nor a string.
+      ;; `wf_bytecode_w_eqv' takes the non-immediate operand first.
+      (if (vw-is view a) (wf_bytecode_w_eqv a b)
+        (if (vw-is view b)
+            (if (vw-is immediate a) (wf_bytecode_w_eqv b a) (wf_bytecode_w_eqv a b))
+          (if (vw-is vectorlike-only a)
+              (if (vw-is vectorlike-only b)
+                  (let* ((ka (logand (ptr-read-u8 (vw-addr vectorlike-only a) 0) 63))
+                         (kb (logand (ptr-read-u8 (vw-addr vectorlike-only b) 0) 63)))
+                    (if (= ka kb)
+                        ;; 548911 has the bits of kinds 0 1 2 3 5 13 14 19.
+                        (if (= (logand (sar 548911 ka) 1) 1) (wf_bytecode_w_eqv a b) 0)
+                      (if (if (= ka 19) 1 (= kb 19)) (wf_bytecode_w_eqv a b) 0)))
+                (wf_bytecode_w_eq_box a b))
+            (if (vw-is vectorlike-only b) (wf_bytecode_w_eq_box b a)
+              ;; Immediates, symbols and floats are left: only two floats
+              ;; need the bit compare.
+              (if (vw-is float a) (if (vw-is float b) (wf_bytecode_w_eqv a b) 0) 0))))))
     (defun wf_bytecode_w_symobj_p (w)
       ;; vmfast: 1 when W (low bits 6, a vectorlike WORD) is a symbol object, `nl_so_p'.
       (let* ((k (logand (ptr-read-u64 (vw-addr symbol w) 0) 63)))
@@ -30545,7 +30567,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; Bassq: the first element that is a cons whose car is `eq' to KEY; other
     ;; elements are skipped (GNU Fassq); a legacy element or tail goes out.
     (defun wf_bytecode_w_assq_fast (key l)
-      (let* ((cur l) (res 0) (n 0))
+      (let* ((cur l) (res 0) (n 0) (canon (wf_bytecode_w_canon_p key)))
         (seq
          (while (if (= res 0) (vw-is cons cur) 0)
            (let* ((e (ptr-read-u64 (vw-addr cons cur) 0)))
@@ -30553,7 +30575,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (seq
                 (if (vw-is cons e)
                     (let* ((k (ptr-read-u64 (vw-addr cons e) 0)))
-                      (if (if (= k key) 1 (if (vw-both-immediate k key) 0 (wf_bytecode_w_eqw k key)))
+                      (if (if (= k key) 1
+                            (if (= canon 0) (wf_bytecode_w_eqw k key)
+                              ;; A symbol or immediate KEY differs from every
+                              ;; other word except a view, a positioned symbol
+                              ;; or a boxed immediate (524295: kinds 0 1 2 19).
+                              (if (vw-is view k) (wf_bytecode_w_eqw k key)
+                                (if (vw-is vectorlike-only k)
+                                    (if (= (logand (sar 524295 (logand (ptr-read-u8 (vw-addr vectorlike-only k) 0) 63)) 1) 1)
+                                        (wf_bytecode_w_eqw k key) 0)
+                                  0))))
                           (setq res e) 0))
                   0)
                 (if (= res 0)
