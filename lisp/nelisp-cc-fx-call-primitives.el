@@ -7293,7 +7293,9 @@
       (if (vw-is string subject)
           (logand (heap-read-u64 (vw-addr string subject) 0) 9223372036854775807)
         (if (= (m5_unibyte_tag_p (nl_val_tag subject)) 1) (m5_strlen subject)
-          (nl_string_char_count (nl_bi_strptr subject) (m5_strlen subject)))))
+          ;; A by-value Str has no count in itself.  SCHARS remembers it (cleared
+          ;; by GC and by mutation), so a search loop does not recount the text.
+          (nl_str_charlen_c subject))))
     (defun nl_rxsm_leaf (regexp subject start inhibit predicate env)
       (cond
        ((= (nl_sym_direct_env_p env) 0) 0)
