@@ -492,7 +492,7 @@ ns-collision 571
 # 725; 728 with the hook runners above); delete-process, process-contact, process-send-eof and
 # process-send-string are re-pinned because the adapter's copies changed.
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
-ns-collision-divergent 723
+ns-collision-divergent 724
 # 133 -> 135 on 2026-10-20 (prim-alias): indirect-variable and
 # internal-delete-indirect-variable gain native-only standalone facades;
 # foundation retains fboundp-gated registry fallbacks. defvaralias already
@@ -2850,3 +2850,4 @@ pinned-collision ns-collision-divergent	process-plist	packages/emacs-lib-core/sr
 pinned-collision ns-collision-divergent	signal-process	packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	1f3f2e9da23f
 pinned-collision ns-collision	image-cache-eviction-delay	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-cc-image-1.el
 pinned-collision ns-collision	max-image-size	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-cc-image-1.el
+pinned-collision ns-collision-divergent	process-name	packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	b2b49407515d
