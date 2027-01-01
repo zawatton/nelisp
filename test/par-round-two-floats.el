@@ -1,0 +1,25 @@
+;;; -*- lexical-binding: t; -*-
+;; floor, ceiling, truncate, round and the float-valued versions: one and two
+;; arguments, edge values and errors.
+(defun par-rf--try (f &rest a)
+  (condition-case e (apply f a) (error e)))
+(let ((edges (list 0 1 -1 2 -2 3 7 -7 (1- (expt 2 53)) (1+ (expt 2 53)) (- -1 (expt 2 53))
+                   (expt 2 51) (1- (expt 2 61)) most-positive-fixnum most-negative-fixnum (expt 2 70) (- (expt 2 100))
+                   0.0 -0.0 0.5 -0.5 1.5 2.5 -2.5 3.0 0.9999999999999999 1.0000000000000002 -0.49999999999999997
+                   1e-320 -4.9e-324 (expt 2.0 51) (+ (expt 2.0 51) 0.5) 4503599627370495.5 (expt 2.0 53)
+                   (expt 2.0 61) (expt 2.0 63) -9223372036854775808.0 1e300 1.0e+INF -1.0e+INF 0.0e+NaN)))
+  (dolist (f '(floor ceiling truncate round ffloor fceiling ftruncate fround float))
+    (princ (format "%s %s %s\n" f (func-arity f) (subrp (symbol-function f))))
+    (dolist (x edges) (princ (format "%S " (par-rf--try f x))))
+    (terpri)
+    (dolist (bad (list nil t 'a "1" (make-marker) (with-temp-buffer (insert "abc") (point-marker))))
+      (princ (format "%S " (car (par-rf--try f bad)))))
+    (princ (format "%S %S %S\n" (car (par-rf--try f)) (car (par-rf--try f 1 2 3)) (par-rf--try f 'q))))
+  (dolist (f '(floor ceiling truncate round))
+    (princ (format "%s two\n" f))
+    (dolist (x (list 0 1 -7 7 (1+ (expt 2 53)) (expt 2 70) 0.0 -0.0 0.5 7.5 -7.5 1e300 -4.9e-324 1.0e+INF 0.0e+NaN))
+      (dolist (y (list 1 -1 2 3 (1+ (expt 2 53)) (expt 2 70) 0 0.0 -0.0 0.5 -2.0 0.1 1e-300 1.0e+INF 0.0e+NaN nil))
+        (princ (format "%S " (par-rf--try f x y))))
+      (terpri))
+    (princ (format "%S %S %S\n" (par-rf--try f 'a 2) (par-rf--try f 1.0 "2")
+                   (car (par-rf--try f (make-marker) 2.0))))))

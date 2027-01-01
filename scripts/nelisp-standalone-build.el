@@ -16283,24 +16283,54 @@ argument (reachability + in-arena bounds checks).")
                                    (let ((w (wf_diff_w list 0)))
                                      w)))))
                       (nl_abi_fail (bf_wrong_type_number_or_marker bad) 0)))))
-    ((:u8 "floor")    :word . (if (= (nl_bignum_div2_p args) 1) (nl_bignum_div2_w args 3) (let* ((p (wf_arg_ptr args 0)))
-                          (if (= (heap-read-u64 p 0) 3)
-                              (wf_float_round_w p 0)
-                            (if (= (heap-read-u64 p 0) 13)
-                                (wf_arg_word args 0)
-                              (wf_write_int_w 0 (heap-read-u64 p 8)))))))
-    ((:u8 "truncate") :word . (if (= (nl_bignum_div2_p args) 1) (nl_bignum_div2_w args 0) (let* ((p (wf_arg_ptr args 0)))
-                          (if (= (heap-read-u64 p 0) 3)
-                              (wf_float_round_w p 1)
-                            (if (= (heap-read-u64 p 0) 13)
-                                (wf_arg_word args 0)
-                              (wf_write_int_w 0 (heap-read-u64 p 8)))))))
-    ((:u8 "ceiling")  :word . (if (= (nl_bignum_div2_p args) 1) (nl_bignum_div2_w args 4) (let* ((p (wf_arg_ptr args 0)))
-                          (if (= (heap-read-u64 p 0) 3)
-                              (wf_float_round_w p 2)
-                            (if (= (heap-read-u64 p 0) 13)
-                                (wf_arg_word args 0)
-                              (wf_write_int_w 0 (heap-read-u64 p 8)))))))
+    ((:u8 "floor") :word . (let* ((p (wf_arg_ptr args 0)) (tag (heap-read-u64 p 0)))
+                          (if (if (if (= (m5_list_len args 0) 1) 1 (= (nl_val_tag (wf_arg_word args 1)) 0))
+                                  (if (= tag 3) 1 (if (= tag 2) 1 (= tag 13)))
+                                0)
+                              (if (= tag 3)
+                                  (wf_float_round_w p 0)
+                                (if (= tag 13)
+                                    (wf_arg_word args 0)
+                                  (wf_write_int_w 0 (heap-read-u64 p 8))))
+                            (let* ((s (alloc-bytes (vw-slot) 8)))
+                              (seq (sexp-write-symbol-lit s "nelisp--floor-slow")
+                                   (wf_delegate_w args env s))))))
+    ((:u8 "round") :word . (let* ((p (wf_arg_ptr args 0)) (tag (heap-read-u64 p 0)))
+                          (if (if (if (= (m5_list_len args 0) 1) 1 (= (nl_val_tag (wf_arg_word args 1)) 0))
+                                  (if (= tag 3) 1 (if (= tag 2) 1 (= tag 13)))
+                                0)
+                              (if (= tag 3)
+                                  (wf_float_round_w p 3)
+                                (if (= tag 13)
+                                    (wf_arg_word args 0)
+                                  (wf_write_int_w 0 (heap-read-u64 p 8))))
+                            (let* ((s (alloc-bytes (vw-slot) 8)))
+                              (seq (sexp-write-symbol-lit s "nelisp--round-slow")
+                                   (wf_delegate_w args env s))))))
+    ((:u8 "truncate") :word . (let* ((p (wf_arg_ptr args 0)) (tag (heap-read-u64 p 0)))
+                          (if (if (if (= (m5_list_len args 0) 1) 1 (= (nl_val_tag (wf_arg_word args 1)) 0))
+                                  (if (= tag 3) 1 (if (= tag 2) 1 (= tag 13)))
+                                0)
+                              (if (= tag 3)
+                                  (wf_float_round_w p 1)
+                                (if (= tag 13)
+                                    (wf_arg_word args 0)
+                                  (wf_write_int_w 0 (heap-read-u64 p 8))))
+                            (let* ((s (alloc-bytes (vw-slot) 8)))
+                              (seq (sexp-write-symbol-lit s "nelisp--truncate-slow")
+                                   (wf_delegate_w args env s))))))
+    ((:u8 "ceiling") :word . (let* ((p (wf_arg_ptr args 0)) (tag (heap-read-u64 p 0)))
+                          (if (if (if (= (m5_list_len args 0) 1) 1 (= (nl_val_tag (wf_arg_word args 1)) 0))
+                                  (if (= tag 3) 1 (if (= tag 2) 1 (= tag 13)))
+                                0)
+                              (if (= tag 3)
+                                  (wf_float_round_w p 2)
+                                (if (= tag 13)
+                                    (wf_arg_word args 0)
+                                  (wf_write_int_w 0 (heap-read-u64 p 8))))
+                            (let* ((s (alloc-bytes (vw-slot) 8)))
+                              (seq (sexp-write-symbol-lit s "nelisp--ceiling-slow")
+                                   (wf_delegate_w args env s))))))
     ((:u8 "=") :word . (if (= (wf_fixnum_args_p args) 1) (if (= (wf_chain_eq args) 1) (vw-t) (vw-nil))
       (if (= (wf_numeric_has_marker args) 1)
                     (wf_numeric_marker_compare_w args env 0 0)
@@ -20892,6 +20922,22 @@ list groups retain the original leaves/default exactly."
                 (ptr-write-u32 buf (* (+ q 1) 4) (logand t1 4294967295))
                 (ptr-write-u32 buf (* (+ q 2) 4) (shr t1 32))))
          (nl_bignum_finish_w (shr bits 63) buf (nl_bignum_canon_count buf n) 0))))
+    (defun wf_fround_i (p)
+      ;; floor of P corrected to the nearest integer, a half to the even one
+      ;; (GNU's rint).  Below 2^52 the fraction is exact or rounds to the same
+      ;; side of one half, and doubling it is exact.
+      (let* ((t0 (wf_ffloor p)))
+        (if (= (f64-gt (f64-add (f64-sub (bits-to-f64 (nl_float_bits p)) (i64-to-f64 t0))
+                                (f64-sub (bits-to-f64 (nl_float_bits p)) (i64-to-f64 t0)))
+                       (i64-to-f64 1))
+               1)
+            (+ t0 1)
+          (if (= (f64-lt (f64-add (f64-sub (bits-to-f64 (nl_float_bits p)) (i64-to-f64 t0))
+                                  (f64-sub (bits-to-f64 (nl_float_bits p)) (i64-to-f64 t0)))
+                         (i64-to-f64 1))
+                 1)
+              t0
+            (+ t0 (logand t0 1))))))
     (defun wf_float_round_w (p mode)
       ;; floor (MODE 0), truncate (1) or ceiling (2) of the float view P as an
       ;; Int or Bignum WORD; an infinity or a NaN signals `overflow-error' (GNU's
@@ -20900,7 +20946,8 @@ list groups retain the original leaves/default exactly."
         (if (= ef 2047) (nl_abi_fail (bf_signal_overflow_error) 0)
           (if (>= ef 1075) (nl_f64_to_int_w bits)
             (wf_write_int_w 0 (if (= mode 0) (wf_ffloor p)
-                                (if (= mode 1) (wf_ftrunc p) (wf_fceil p))))))))
+                                (if (= mode 1) (wf_ftrunc p)
+                                  (if (= mode 2) (wf_fceil p) (wf_fround_i p)))))))))
     ;; num1: shared helpers of the native floatfns arms
     ;; (`nelisp-standalone--math-dispatch-arms').  GNU's extract_float accepts a
     ;; fixnum, a float or a bignum (bignum_to_double: ties to even, infinity
@@ -53574,7 +53621,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       atan butlast ceiling eval featurep floor intern intern-soft last log make-char-table
       nelisp--debug-switch nelisp--gc-diag nelisp--eval-source-string nelisp--load-loop-form-p
       nelisp--syscall-read-file nelisp-socket-accept
-      provide rdf signal string-to-number truncate)
+      provide rdf round signal string-to-number truncate)
     ((1 . 3)
       insert-char
       nelisp--env-globals-op nelisp--native-substring nelisp--syscall-readdir-names
@@ -61163,7 +61210,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     (dolist (f forms r) (setq r (eval f t)))))
 
 (defconst nelisp-standalone--reader-builtins
-  (append '("+" "-" "*" "/" "mod" "%" "max" "min" "/=" "1+" "1-" "floor" "truncate" "ceiling" "sin" "cos" "tan" "asin" "acos" "atan" "exp" "log" "sqrt" "float" "logb" "ffloor" "fceiling" "ftruncate" "fround" "nelisp--pow" "=" "<" ">" "<=" ">=" "car" "cdr" "cons" "list" "eq" "null" "not" "special-form-p"
+  (append '("+" "-" "*" "/" "mod" "%" "max" "min" "/=" "1+" "1-" "floor" "truncate" "ceiling" "round" "sin" "cos" "tan" "asin" "acos" "atan" "exp" "log" "sqrt" "float" "logb" "ffloor" "fceiling" "ftruncate" "fround" "nelisp--pow" "=" "<" ">" "<=" ">=" "car" "cdr" "cons" "list" "eq" "null" "not" "special-form-p"
     ;; Globals shim bridge for user-loaded .el files (`defvar' / `defconst'
     ;; in the standalone prelude lower through this entry).
     "nelisp--env-globals-op"
