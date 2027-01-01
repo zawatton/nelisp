@@ -23897,6 +23897,9 @@ When ANY is non-nil, only a usable pathname is needed, not search order."
 (autoload 'documentation "emacs-cc-census-other-w301")
 (autoload 'define-abbrev-table "abbrev")
 (autoload 'process-type "emacs-cc-process-2")
+(autoload 'gnutls-available-p "emacs-cc-gnutls-1")
+(autoload 'file-expand-wildcards "emacs-fileio-wildcards")
+(autoload 'wildcard-to-regexp "emacs-fileio-wildcards")
 (autoload 'sleep-for "emacs-cc-census-display-w302")
 ;; ERT's batch failure reporter pretty-prints and indents the condition.
 (autoload 'indent-rigidly "indent")

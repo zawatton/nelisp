@@ -62,7 +62,13 @@ level in the ones."))
 (defvar emacs-cc-gnutls-1--capabilities nil
   "Cons of the library vector and its capability list.")
 
-(unless (fboundp 'gnutls-available-p)
+(defun emacs-cc-gnutls-1--define-p (name)
+  "Non-nil when NAME is missing or only an autoload stub."
+  (or (not (fboundp name))
+      (autoloadp (symbol-function name))))
+
+;; A plain start reaches this file through an autoload stub for this name.
+(when (emacs-cc-gnutls-1--define-p 'gnutls-available-p)
   (defun gnutls-available-p ()
     "Return list of capabilities if GnuTLS is available in this instance of Emacs.
 
@@ -201,6 +207,14 @@ This function may also return `gnutls-e-again', or
                                             (length rest)))))))
       (setq tail (cdr tail)))
     bits))
+
+;; A plain start has not run the C variable defaults for these two.
+(defvar file-name-coding-system)
+(defvar default-file-name-coding-system)
+(unless (boundp 'file-name-coding-system)
+  (setq file-name-coding-system nil))
+(unless (boundp 'default-file-name-coding-system)
+  (setq default-file-name-coding-system 'utf-8-unix))
 
 (defun emacs-cc-gnutls-1--file (name)
   "Return the address of a C string with the encoded file NAME."
