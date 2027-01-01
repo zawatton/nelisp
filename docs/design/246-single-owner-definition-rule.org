@@ -143,3 +143,12 @@ as the other approved names: GNU 31.1 implements it as the C subr =Fmessage=
 src/xdisp.c, so NeLisp supplies it from its own runtime.  The approved set is
 now 17 names (the 16 above plus =message=); the 4 performance shims still have
 to return to GNU after the init speed gate.
+
+* Owner decision on =load--fixup-all-elns= (2027-01-01)
+
+The project owner approved =load--fixup-all-elns= as a boundary.  GNU 31.1
+defines it in =lisp/loadup.el=, which runs only while the GNU program is built;
+the dumped program keeps the function and src/pdumper.c calls it.  NeLisp does
+not load loadup.el, so =packages/emacs-lib-core/src/emacs-parity-core-vars.el=
+carries the same text.  The approved set is now 18 names.  The performance
+shims are not part of this decision.
