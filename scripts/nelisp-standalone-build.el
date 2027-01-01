@@ -50249,7 +50249,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (cap (if (> limit 256) 256 limit))
              (pool (frame-alloc-or-heap 8192))
              (mapped 0)
-             (word (vw-exit)) (byte-pos 0) (again 1) (prevcap (heap-read-u64 268436448 0)))
+             (word (vw-exit)) (byte-pos 0) (again 1) (prevcap (heap-read-u64 268436448 0))
+             ;; This parse only probes: a failure falls back to another
+             ;; reader, so `handler-bind' must not see it.
+             (armed (ptr-read-u64 (data-addr nl_sig_armed) 0)))
         (seq
          ;; The parser reads the scratch header before it clears the used
          ;; slots. The recursive read has no evaluation safepoint and returns
@@ -50266,6 +50269,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           5))
          (ptr-write-u64 view 8 byte-end)
          (ptr-write-u64 view 16 (bf_str_ptr src)) (ptr-write-u64 view 24 byte-end)
+         (if (= armed 0) 0 (ptr-write-u64 (data-addr nl_sig_armed) 0 0))
          (while (= again 1)
            (seq (ptr-write-u64 cursor 0 2) (ptr-write-u64 cursor 8 byte-start)
                 (ptr-write-u64 268436448 0 cap)
@@ -50280,6 +50284,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        (setq mapped (nl_string_alloc_mapping (* cap 32)))
                        (setq pool (if (= mapped 0) (alloc-bytes (* cap 32) 8) mapped))))))
          (if (/= mapped 0) (nl_os_free_chunk mapped (* cap 32)) 0)
+         (if (= armed 0) 0 (ptr-write-u64 (data-addr nl_sig_armed) 0 armed))
          (if (and (/= word (vw-exit)) (/= word (vw-decline))
                   (= (bf_read_one_native_compatible_p src byte-start byte-pos 0) 1))
              (let* ((position (+ start (bf_read_one_bytes_to_chars src byte-start byte-pos))))
@@ -76764,7 +76769,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
 
 ;; Op `signal-arm': non-nil arms and answers t when it was off; nil disarms.
 (defun nl_sig_arm (env flag)
-  (if (= flag (vw-nil))
+  (if (= (nl_val_tag flag) 0)
       (seq (ptr-write-u64 (data-addr nl_sig_armed) 0 0) (vw-nil))
     (if (= (ptr-read-u64 (data-addr nl_sig_armed) 0) 0)
         (seq (ptr-write-u64 (data-addr nl_sig_armed) 8 (+ (aot-current-sp) 65536))

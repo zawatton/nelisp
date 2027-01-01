@@ -898,6 +898,8 @@ wf_vl_hpush and wf_vl_uwpush, which run no Lisp.  A refusal leaves before any ef
                      (vmp-ld vmp-rdi vmp-r15 24) (vmp--foot-to-rsi)
                      (vmp-ld vmp-r9 vmp-rsi 40) (vmp-cmpi vmp-r9 3) (vmp-jcc 'e 'exit1) (vmp-sari vmp-r9 (nelisp-value-layout-constant :fixnum-shift))
                      (vmp-ld vmp-r10 vmp-r9 0) (vmp-cmpi vmp-r10 3) (vmp-jcc 'e 'exit1) (vmp-mov vmp-r11 vmp-r10) (vmp-sari vmp-r11 (nelisp-value-layout-constant :fixnum-shift))
+                     ;; Armed: the handler stack is restored by `wf_vl_hpop'.
+                     (vmp-lea-sym 0 "nl_sig_armed") (vmp-cmpi (list 'M 0 0) 0) (vmp-jcc 'ne 'hpop-slow)
                      (vmp-cmpi (list 'M vmp-r11 24) 0) (vmp-jcc 'l 'hpop-cc)
                      (vmp-lea-sym 0 "nl_thread_registry") (vmp-cmpi (list 'M 0 0) 0) (vmp-jcc 'ne 'hpop-slow)
                      (vmp-ld vmp-rcx vmp-r11 8) (vmp-lea-sym 0 "nl_catch_head") (vmp-st 0 0 vmp-rcx)
@@ -925,6 +927,8 @@ wf_vl_hpush and wf_vl_uwpush, which run no Lisp.  A refusal leaves before any ef
                          (vmp-ld vmp-rdx vmp-rbx -8)
                          (vmp-mov vmp-r8 vmp-rbx) (vmp-sub64 vmp-r14 vmp-r8) (vmp-shri vmp-r8 3) (vmp-subi vmp-r8 1)
                          (vmp-movi32 vmp-r9 op)
+                         ;; Armed: `wf_vl_hpush' also records the clauses.
+                         (vmp-lea-sym 0 "nl_sig_armed") (vmp-cmpi (list 'M 0 0) 0) (vmp-jcc 'ne slow)
                          (vmp-ld vmp-r10 vmp-rsi 40) (vmp-cmpi vmp-r10 (nelisp-value-layout-constant :nil)) (vmp-jcc 'e slow) (vmp-sari vmp-r10 (nelisp-value-layout-constant :fixnum-shift))
                          (vmp-cmpi (list 'M vmp-r10 96) 1) (vmp-jcc 'ne slow)
                          (vmp-ld vmp-r11 vmp-r10 56) (vmp-sari vmp-r11 (nelisp-value-layout-constant :fixnum-shift)) (vmp-test64 vmp-r11) (vmp-jcc 'e slow)
