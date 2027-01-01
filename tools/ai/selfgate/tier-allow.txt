@@ -413,3 +413,7 @@ match-substitute-replacement	deleted here; the definition of GNU subr.el is used
 replace-regexp-in-region	deleted here; the definition of GNU subr.el is used, as fast or faster (measured 2027-01-01)
 emacs-keymap-builtins--substitute-command-keys-1	split off from emacs-keymap-builtins--substitute-command-keys with the same body and tier; the advice checks the argument count first
 nelisp--rename-across-devices	called only after rename(2) answered EXDEV; it copies whole files, its own tier costs nothing measurable
+nelisp--sig-match-p	runs only while a handler-bind is active and a signal is created
+nelisp--sig-pop	runs only while a handler-bind is active
+nelisp--sig-push	runs only while a handler-bind is active
+nelisp--signal-hook	runs only while a handler-bind is active and a signal is created
