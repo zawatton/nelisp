@@ -33,8 +33,9 @@ FIXED_VALUES = {
     'bare-symbol': ("(bare-symbol 'arity-bare)", 'arity-bare'),
     'symbol-with-pos-p': ("(symbol-with-pos-p 'arity-bare)", 'nil'),
     'garbage-collect': ('(listp (garbage-collect))', 't'),
+    'abs': ('(abs -3)', '3'),
     # Buffer primitives; each form makes its own buffer.  Values as GNU 31.1.
-    'point': ('(with-temp-buffer (insert "ab") (point))', '3'),
+    'point':('(with-temp-buffer (insert "ab") (point))', '3'),
     'point-min': ('(with-temp-buffer (insert "abc") (narrow-to-region 2 3) (point-min))', '2'),
     'point-max': ('(with-temp-buffer (insert "abc") (narrow-to-region 2 3) (point-max))', '3'),
     'goto-char': ('(with-temp-buffer (insert "abc") (goto-char 2))', '2'),

@@ -18,15 +18,20 @@
 
 (defun nelisp-round-test--load ()
   (let ((form (copy-sequence (nelisp-round-test--extract
-                              "scripts/nelisp-stdlib-prelude.el" "round"))))
+                              "scripts/nelisp-stdlib-prelude.el"
+                              "nelisp--round-slow"))))
     (setcar (cdr form) 'nelisp-test--round)
     ;; Helpers: floor-div from the prelude, plus guard stubs.
-    (dolist (name '("nelisp--int-floor-div" "nelisp--exact-quotient"))
+    (dolist (name '("nelisp--int-floor-div" "nelisp--exact-quotient"
+                    "nelisp--quick-quotient"))
       (eval (nelisp-round-test--extract "scripts/nelisp-stdlib-prelude.el" name)
             t))
     (unless (fboundp 'nelisp--check-number)
       (defalias 'nelisp--check-number
         (lambda (x) (unless (numberp x) (signal 'wrong-type-argument (list 'numberp x))) x)))
+    ;; The one-operand floor built-in.
+    (unless (fboundp 'nelisp--native-floor)
+      (defalias 'nelisp--native-floor (lambda (x) (floor x))))
     (eval form t)))
 
 (nelisp-round-test--load)

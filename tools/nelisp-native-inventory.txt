@@ -13,6 +13,7 @@ min	native-review	Fmin (data.c minmax_driver), clause 5: arithmetic on tagged nu
 floor	native-review	No classification row; review against Doc 211 §6.
 truncate	native-review	No classification row; review against Doc 211 §6.
 ceiling	native-review	No classification row; review against Doc 211 §6.
+round	native-review	No classification row; review against Doc 211 §6.
 sin	native-demotable	Lisp range reduction + polynomial (fdlibm __kernel_sin port, GNU calls libm)
 cos	native-demotable	as sin
 tan	native-demotable	as sin: GNU calls libm; Lisp range reduction + series/polynomial (fdlibm port) can replace it; no qualifying clause 1-5 (arithmetic on tagged floats is not a fixnum op). Added 44ad119ec (sqrt 11d421a0c)
@@ -23,6 +24,7 @@ exp	native-demotable	as sin: GNU calls libm; Lisp range reduction + series/polyn
 log	native-demotable	as sin: GNU calls libm; Lisp range reduction + series/polynomial (fdlibm port) can replace it; no qualifying clause 1-5 (arithmetic on tagged floats is not a fixnum op). Added 44ad119ec (sqrt 11d421a0c)
 sqrt	native-demotable	as sin: GNU calls libm; Lisp range reduction + series/polynomial (fdlibm port) can replace it; no qualifying clause 1-5 (arithmetic on tagged floats is not a fixnum op). Added 44ad119ec (sqrt 11d421a0c)
 float	native-review	Clause 5 candidate (arithmetic on tagged floats beside floor/truncate/ceiling) but no Lisp reference or measurement is recorded; keep native pending Doc 211 review. Added 44ad119ec
+abs	native-review	No classification row; review against Doc 211 §6.
 logb	native-review	Clause 5 candidate (arithmetic on tagged floats beside floor/truncate/ceiling) but no Lisp reference or measurement is recorded; keep native pending Doc 211 review. Added 44ad119ec
 ffloor	native-review	Clause 5 candidate (arithmetic on tagged floats beside floor/truncate/ceiling) but no Lisp reference or measurement is recorded; keep native pending Doc 211 review. Added 44ad119ec
 fceiling	native-review	Clause 5 candidate (arithmetic on tagged floats beside floor/truncate/ceiling) but no Lisp reference or measurement is recorded; keep native pending Doc 211 review. Added 44ad119ec

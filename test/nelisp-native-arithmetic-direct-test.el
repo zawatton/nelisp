@@ -78,9 +78,11 @@
     ;; added six text-property writers: 275.  Changed rows: mod (eaaf9f142,
     ;; 232979727); 3180e8d92 is not in r190a.  381d3f861 gave the five
     ;; editing entries nelisp--fl-* (ids 7-11) their own dispatcher.
-    (should (= (length table) 275))
+    ;; r204 added round: 276.  Changed rows: floor, truncate and ceiling
+    ;; (native two-operand path).  No row was removed.
+    (should (= (length table) 276))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "afe86bd7b7048abb7c5b542df33a16f8e2f26ab5f798a3e7e09f90e4ea1d3b57"))))
+                   "ae1cd987357a4d614f968424cc6c67177cc39b5289a944600a556e6a46f100a3"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)

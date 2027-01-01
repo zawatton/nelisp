@@ -44,6 +44,10 @@
                (lambda (_) 'test_sid))
               ((symbol-function 'sexp-tag) (lambda (_) 4))
               ((symbol-function 'nl_word_length) #'length)
+              ;; Every WORD arm leaves through this.  The stand-in words are
+              ;; fixnums below 4096, which the real one returns unchanged.
+              ((symbol-function 'nl_float_result_w)
+               (lambda (w) (cl-assert (< w 4096)) w))
               ((symbol-function 'sexp-name-eq)
                (lambda (a b) (if (equal a b) 1 0))))
       (let* ((old (nelisp-standalone--applyfn-build-dispatch table 1 t))

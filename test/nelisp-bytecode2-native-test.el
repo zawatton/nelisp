@@ -14,8 +14,18 @@
         t))
 
 (defun b2n--mod (a b)
-  "Run `wf_mod_w' on A and B; fixnum words carry tag 2, anything else is handed on."
+  "Run `wf_mod_w' on A and B; fixnum words carry tag 2.
+The stand-in for `nl_fmod_w' answers 0 where the native one declines."
   (cl-letf (((symbol-function 'wf_arg_word) (lambda (args i) (nth i args)))
+            ((symbol-function 'nl_fmod_w)
+             (lambda (x y)
+               (if (and (numberp x) (numberp y) (or (floatp x) (floatp y))
+                        ;; Infinite or NaN X, NaN Y and zero Y go to Lisp.
+                        (not (and (floatp x) (or (isnan x) (= (abs x) 1.0e+INF))))
+                        (not (and (floatp y) (isnan y)))
+                        (/= y 0))
+                   (mod x y)
+                 0)))
             ((symbol-function 'nl_val_tag) (lambda (w) (if (integerp w) 2 0)))
             ((symbol-function 'nl_word_payload) #'identity)
             ((symbol-function 'wf_write_int_w) (lambda (_ v) v))
@@ -31,7 +41,13 @@
 
 (ert-deftest b2n-mod-declines-zero-and-other-types ()
   (should (eq (b2n--mod 1 0) 'delegated))
-  (should (eq (b2n--mod 1.5 2) 'delegated))
+  ;; A float operand is native now; its zero and non-finite cases are not.
+  (should (equal (b2n--mod 1.5 2) 1.5))
+  (should (equal (b2n--mod -7 2.0) (mod -7 2.0)))
+  (should (eq (b2n--mod 1.5 0) 'delegated))
+  (should (eq (b2n--mod 1 0.0) 'delegated))
+  (should (eq (b2n--mod 1.0e+INF 2) 'delegated))
+  (should (eq (b2n--mod 1.5 'x) 'delegated))
   (should (eq (b2n--mod 1 'x) 'delegated)))
 
 ;;; nelisp-bytecode2-native-test.el ends here
