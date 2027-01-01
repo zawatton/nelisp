@@ -138,7 +138,7 @@
   '("identity" "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at"
     "nelisp--looking-at-p-words" "nelisp--re-search-forward-words"
     "nelisp--re-search-backward-words" "nelisp--string-match-words"
-    "nelisp--string-match-p-words" "abs"))
+    "nelisp--string-match-p-words"))
 
 (ert-deftest ndcid-name-without-a-static-id-checks-only-the-id-less-names ()
   ;; A name without a static id cannot hit by id: the cold check names it from the

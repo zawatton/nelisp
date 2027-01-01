@@ -41,4 +41,8 @@ emacs-cc-marker-1--remember-buffer-markers - Deleted: a detached marker keeps it
 emacs-cc-macros-1--safe-run-hook-function - Deleted: joined into emacs-cc-macros-1--run-safe-hooks
 emacs-cc-macros-1--safe-run-hook-value - Deleted: joined into emacs-cc-macros-1--run-safe-hooks
 emacs-process-coding--utf-8-tail - Moved: nelisp-coding-utf8-tail in src/nelisp-coding.el
-truncate - Native function of the build file since r204; other cases in nelisp--truncate-slow
+abs abs The function is a C-level builtin since r204; what it declines goes to nelisp--abs-slow.
+ceiling ceiling The function is a C-level builtin since r204; what it declines goes to nelisp--ceiling-slow.
+floor floor The function is a C-level builtin since r204; what it declines goes to nelisp--floor-slow.
+round round The function is a C-level builtin since r204; what it declines goes to nelisp--round-slow.
+truncate truncate The function is a C-level builtin since r204; what it declines goes to nelisp--truncate-slow.
