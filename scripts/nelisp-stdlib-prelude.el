@@ -34479,7 +34479,7 @@ corresponding to the mode line clicked."
     (let ((map (make-sparse-keymap)))
       (define-key map [mode-line down-mouse-1]
         `(menu-item "Menu Bar" ignore
-          :filter ,(lambda (_) (mouse-menu-major-mode-map))))
+          :filter ,(lambda (_) "\n\n(fn _)" (mouse-menu-major-mode-map))))
       (define-key map [mode-line mouse-2] 'describe-mode)
       (define-key map [mode-line down-mouse-3]
         `(menu-item "Minor Modes" ,mode-line-mode-menu
