@@ -122,9 +122,7 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
       (if (consp event)
           (setq event (car event)))
       (if (symbolp event)
-          ;; Nothing here parses symbols as they are defined, so
-          ;; parse on demand instead of reading the property.
-          (car (internal-event-symbol-parse-modifiers event))
+          (car (get event 'event-symbol-elements))
         (let* ((base (logand event (1- ?\A-\0)))
   	     (uncontrolled (if (< base 32) (logior base 64) base)))
           ;; There are some numbers that are invalid characters and
