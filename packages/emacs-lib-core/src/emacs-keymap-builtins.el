@@ -1256,7 +1256,15 @@ menu definitions intact.  NO-REMAP disables command remapping."
 (when (emacs-keymap-builtins--install-function-p 'where-is-internal)
   (defalias 'where-is-internal #'emacs-keymap-builtins--where-is-internal))
 
-(defun emacs-keymap-builtins--substitute-command-keys (original string &optional no-face include-menus)
+(defun emacs-keymap-builtins--substitute-command-keys (original &rest args)
+  "`:around' advice of `substitute-command-keys'.
+A call with a wrong number of ARGS goes to ORIGINAL, which signals
+with its own arity."
+  (if (< 0 (length args) 4)
+      (apply #'emacs-keymap-builtins--substitute-command-keys-1 original args)
+    (apply original args)))
+
+(defun emacs-keymap-builtins--substitute-command-keys-1 (original string &optional no-face include-menus)
   "Substitute ordinary command references without visiting every character in a buffer.
 Use GNU Help's formatter and key lookup.  Full map summaries and
 documentation links use ORIGINAL."

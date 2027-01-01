@@ -62,7 +62,26 @@ message line to stderr, whatever the text is."
   (unless (<= 3 (length arguments) 6)
     (signal 'wrong-number-of-arguments
             (list 'replace-region-contents (length arguments))))
-  (apply #'emacs-cc-editfns-2--replace-region-contents arguments))
+  (or (and (eq (nth 3 arguments) 0)
+           (null (nth 5 arguments))
+           (emacs-cc-editfns-2--replace-plain
+            (car arguments) (nth 1 arguments) (nth 2 arguments)))
+      (apply #'emacs-cc-editfns-2--replace-region-contents arguments)))
+
+  (defun emacs-cc-editfns-2--replace-plain (beg end source)
+    "Replace BEG..END with the string SOURCE at once, and return t.
+Return nil and change nothing for a region that needs a check or an order,
+or when change functions are to be told: GNU's replace_range calls them once."
+    (when (and (stringp source) (integerp beg) (integerp end) (< beg end)
+               (null before-change-functions) (null after-change-functions)
+               (<= (point-min) beg) (<= end (point-max))
+               (fboundp 'nelisp--replace-match-region))
+      (let ((opoint (point)) (new (length source)))
+        (nelisp--replace-match-region beg end source)
+        (goto-char (cond ((<= opoint beg) opoint)
+                         ((<= opoint end) (+ beg new))
+                         (t (+ opoint (- new (- end beg))))))
+        t)))
 
   ;; buffer.c validate_region: either order, markers or integers.
   (defun emacs-cc-editfns-2--validate-region (b e)

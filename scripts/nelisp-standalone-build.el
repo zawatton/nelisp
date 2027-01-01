@@ -50695,6 +50695,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (= (sexp-tag name) 17)
                   (let* ((descriptor (nl_record_slot_word name 0)))
                     (if (= (nl_val_tag descriptor) 2)
+                        ;; bytecode.c reports the count without &rest, not `many'.
                         (let* ((template (nl_word_payload descriptor)))
                           (nelisp_cons_construct_w
                            (wf_write_int_w 0 (logand template 127))
@@ -58086,7 +58087,9 @@ stated value-vs-whole-record trade-off vs. real Emacs.")
                    (if (= (sexp-tag more) 7) (nl_sf_cond_walk_w more env 0 0) (vw-nil))
                  (let* ((body (nl_cons_cdr_ptr clause)))
                    (if (= (sexp-tag body) 7) (nl_sf_progn_w body env 0 0) w)))))
-         (if (= (sexp-tag more) 7) (nl_sf_cond_walk_w more env 0 0) (vw-nil))))))
+         ;; Fcar (clause) in GNU's Fcond: nil is an empty clause.
+         (if (/= (sexp-tag clause) 0) (nl_abi_fail (bf_wrong_type_listp clause) 0)
+           (if (= (sexp-tag more) 7) (nl_sf_cond_walk_w more env 0 0) (vw-nil)))))))
 
 (defconst nelisp-standalone--sf-cond
   '(defun nl_sf_cond_w (args env _pad _pad1)
@@ -82677,6 +82680,20 @@ two flag bits 20 and 21."
                         (seq (vector-make n out) (bf_mv_fill out 0 n b) out))))
                 -1))
           -1))
+      (defun nl_eic_name_arity (function call_name)
+        ;; GNU's eval_sub reports the call form's symbol for a subr, funcall the
+        ;; subr object; the arms name FUNCTION in both cases.
+        (if (= call_name 0) 0
+          (if (/= (nl_val_tag (nl_exit_tag_w)) 4) 0
+            (if (/= (nl_val_tag (nl_exit_val_w)) 7) 0
+              (let* ((tag (alloc-bytes (vw-slot) 8)))
+                (seq
+                 (nl_bf_err_arity_write_wna_sym tag)
+                 (if (/= (symbol-eq tag (nl_exit_tag_w)) 1) 0
+                   (if (/= (nl_word_canon (nl_cons_car_word (nl_exit_val_w)))
+                           (nl_word_canon function))
+                       0
+                     (cons-set-car (nl_exit_val_w) call_name)))))))))
       ;; GNU's argv lives through its result hook. The caller owns the mark
       ;; and FW; this initialized boundary owns only the new argument frame.
       (defun nl_eic_argframe_call_w (tail env fw call_name argc)
@@ -82707,7 +82724,9 @@ two flag bits 20 and 21."
                           (seq
                            (if (= v (vw-exit))
                                ;; Preserve owned arguments for error backtraces.
-                               (nl_n4_materialize frame)
+                               (seq
+                                (nl_eic_name_arity (heap-read-u64 fw 0) call_name)
+                                (nl_n4_materialize frame))
                              (seq (ptr-write-u64 frame 8 (vw-nil))
                                   (ptr-write-u64 frame 24 0)))
                            v))))))))))))

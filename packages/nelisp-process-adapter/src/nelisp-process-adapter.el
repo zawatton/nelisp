@@ -3248,9 +3248,19 @@ DESIGNATOR says whether the first argument of NAME designates a process."
                (eq (get name 'nelisp-net--wrapper) (symbol-function name)))
     (let ((next (and (fboundp name) (symbol-function name)))
           (designator (memq name nelisp-net--designator-names))
+          (arity (if (fboundp name) (func-arity name) '(0 . many)))
           (name name))
       (fset name
             (lambda (&rest args)
+              ;; GNU has one subr here: its arity error names NAME, not a layer.
+              (let ((count (length args)))
+                (when (or (< count (car arity))
+                          (and (integerp (cdr arity)) (> count (cdr arity))))
+                  (signal 'wrong-number-of-arguments
+                          (list (if (memq name '(process-live-p process-get process-put))
+                                    arity  ; Lisp functions in GNU
+                                  name)
+                                count))))
               (nelisp-net--dispatch name designator next args)))
       (put name 'nelisp-net--wrapper (symbol-function name)))))
 
