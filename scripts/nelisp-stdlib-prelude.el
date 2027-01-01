@@ -37009,7 +37009,7 @@ the variables a closure and the compiled code must share."
           (let* ((n (length handlers)) (recs nil) (lands nil) (ks nil)
                  (end (nelisp--fxc-label)) (vs nil) (bv nil) (sv nil) (hv nil) (i 0))
             (dolist (_c handlers)
-              (push (prog1 nelisp--fxc-nloc (setq nelisp--fxc-nloc (+ nelisp--fxc-nloc 4))) recs)
+              (push (prog1 nelisp--fxc-nloc (setq nelisp--fxc-nloc (+ nelisp--fxc-nloc 5))) recs)
               (push (nelisp--fxc-label) lands))
             (setq recs (nreverse recs) lands (nreverse lands))
             (when var
