@@ -1442,7 +1442,10 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                 0))
                             (defun wf_aot_try (func mem first argc env)
                               ;; FUNC has the AOT header bit. Worker stacks run the VM.
-                              (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 2
+                              ;; While handlers are armed the VM runs it: AOT code does not
+                              ;; record its condition-case clauses.
+                              (if (or (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
+                                      (/= (ptr-read-u64 (data-addr nl_sig_armed) 0) 0)) 2
                                 (let* ((v (wf_aot_vec env)))
                                   (if (= v 0) 2
                                     (let* ((aid (seq (wf_aot_sync v 0) (wf_aot_find_in v func))))

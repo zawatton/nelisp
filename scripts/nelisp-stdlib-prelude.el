@@ -795,6 +795,61 @@ times, so `(exp -1.0e6)' took ~1.44e6 iterations and `(exp -1.0e9)' ~1.44e9
                 same))))))
    (t t)))
 
+;; floatfns.c and GNU lisp/emacs-lisp/float-sup.el: a plain start has these too.
+(unless (boundp 'float-e)
+  (defconst float-e 2.718281828459045 "The value of e (2.7182818...)."))
+(unless (boundp 'float-pi)
+  (defconst float-pi 3.141592653589793 "The value of pi (3.1415926...)."))
+(unless (boundp 'pi)
+  (defconst pi float-pi "Obsolete since Emacs-23.3.  Use `float-pi' instead."))
+
+(unless (fboundp 'copysign)
+  (defun copysign (x1 x2)
+    "Copy sign of X2 to value of X1, and return the result.
+Cause an error if X1 or X2 is not a float."
+    (unless (floatp x1) (signal 'wrong-type-argument (list 'floatp x1)))
+    (unless (floatp x2) (signal 'wrong-type-argument (list 'floatp x2)))
+    ;; The sign bit: -0.0 and a negative NaN have it too.  `-' flips it on
+    ;; every value; `abs' and a product with -1.0 keep a NaN's.
+    (let ((negative (lambda (v)
+                      (cond ((< v 0.0) t)
+                            ((= v 0.0) (< (/ 1.0 v) 0))
+                            ((/= v v) (eq (aref (number-to-string v) 0) ?-))))))
+      (if (eq (funcall negative x1) (funcall negative x2)) x1 (- x1)))))
+
+(unless (fboundp 'frexp)
+  (defun frexp (x)
+    "Get significand and exponent of a floating point number.\n\n(fn X)"
+    (unless (numberp x) (signal 'wrong-type-argument (list 'numberp x)))
+    ;; Zero, infinity and NaN are their own significand.
+    (if (or (= x 0) (and (floatp x) (/= (- x x) 0.0)))
+        (cons (float x) 0)
+      (let ((m (float x)) (e 0))
+        (while (>= (abs m) 1.0) (setq m (/ m 2.0) e (1+ e)))
+        (while (< (abs m) 0.5) (setq m (* m 2.0) e (1- e)))
+        (cons m e)))))
+
+(unless (fboundp 'ldexp)
+  (defun ldexp (sgnfcand exponent)
+    "Return SGNFCAND * 2**EXPONENT, as a floating point number.
+EXPONENT must be an integer."
+    (unless (numberp sgnfcand) (signal 'wrong-type-argument (list 'numberp sgnfcand)))
+    (unless (integerp exponent) (signal 'wrong-type-argument (list 'fixnump exponent)))
+    (let ((x (float sgnfcand)))
+      (if (or (= x 0.0) (/= (- x x) 0.0))
+          x
+        (let* ((parts (frexp x))
+               (m (car parts))
+               (total (+ (cdr parts) exponent)))
+          (cond
+           ((> total 1024) (if (< m 0) -1.0e+INF 1.0e+INF))
+           ((< total -1074) (if (< m 0) -0.0 0.0))
+           ;; A denormal result must be rounded once: the first product is
+           ;; exact, only the second loses bits.
+           ((< total -1021) (* (* m (expt 2.0 (+ total 1000))) (expt 2.0 -1000)))
+           (t (let ((half (/ total 2)))
+                (* (* m (expt 2.0 half)) (expt 2.0 (- total half)))))))))))
+
 (unless (fboundp 'equal-including-properties)
   (defun equal-including-properties (a b)
     (and (equal a b) (nelisp--equal-property-tree-p a b nil))))
@@ -5203,33 +5258,65 @@ When BYTECOMPARE is non-nil, compare their stored bytes."
 ;; now-exited dynamic extent).  `bytecomp.el''s own use (reading the
 ;; dynamically-scoped, `defvar'-only special `byte-compile-form-stack'
 ;; from its handler) reads a global binding that survives this gap.
+;; Active handlers, newest first: (c . CLAUSES) for a `condition-case'
+;; entered while armed, (h . PLIST) for a `handler-bind'.
+(defvar nelisp--handler-stack nil)
+
+(defun nelisp--sig-push (clauses)
+  (let ((old nelisp--handler-stack))
+    (setq nelisp--handler-stack (cons (cons 'c clauses) old))
+    old))
+
+(defun nelisp--sig-pop (old)
+  (setq nelisp--handler-stack old))
+
+(defun nelisp--sig-match-p (names conditions)
+  "Return non-nil if NAMES, a clause head, catches CONDITIONS."
+  (if (consp names)
+      (let ((found nil))
+        (while (and names (not found))
+          (if (or (eq (car names) t) (memq (car names) conditions))
+              (setq found t))
+          (setq names (cdr names)))
+        found)
+    (or (eq names t) (memq names conditions))))
+
+(defun nelisp--signal-hook (symbol data)
+  "Run the `handler-bind' handlers for a signal, before unwinding.
+Return normally to let the signal go on to its `condition-case'."
+  (let ((conditions (get symbol 'error-conditions))
+        (stack nelisp--handler-stack)
+        (error-object (cons symbol data)))
+    (while stack
+      (let ((entry (car stack)))
+        (setq stack (cdr stack))
+        (if (eq (car entry) 'c)
+            (let ((clauses (cdr entry)))
+              (while clauses
+                (let ((names (car-safe (car clauses))))
+                  (if (and (not (eq names :success))
+                           (nelisp--sig-match-p names conditions))
+                      (setq stack nil clauses nil)
+                    (setq clauses (cdr clauses))))))
+          (let ((plist (cdr entry)))
+            (while plist
+              (if (nelisp--sig-match-p (car plist) conditions)
+                  ;; As GNU, a handler sees only the handlers outside its own.
+                  (let ((nelisp--handler-stack stack))
+                    (funcall (car (cdr plist)) error-object)))
+              (setq plist (cdr (cdr plist))))))))))
+
 (unless (fboundp 'handler-bind-1)
   (defun handler-bind-1 (body-thunk &rest cond-handler-plist)
     (when (= (% (length cond-handler-plist) 2) 1)
       (error "Trailing CONDITIONS without HANDLER in `handler-bind`"))
-    ;; `quit' is signaled like any other condition and GNU's `handler-bind'
-    ;; sees it too (Doc 210 S9.6 needs a `quit' handler to run in order).
-    (condition-case err
-        (funcall body-thunk)
-      ((error quit)
-       (let ((conditions (get (car err) 'error-conditions))
-             (plist cond-handler-plist))
-         (while plist
-           (let ((conds (car plist)) (handler (cadr plist)))
-             (when (if (eq conds t)
-                       t
-                     (catch 'nelisp--handler-bind-1-match
-                       ;; As GNU's find_handler_clause: a `t' element
-                       ;; matches every condition.  The `handler-bind'
-                       ;; macro passes `(t)' (ensure-list), which GNU
-                       ;; ert.el's `ert--run-test-internal' relies on.
-                       (dolist (c conds)
-                         (when (or (eq c t) (memq c conditions))
-                           (throw 'nelisp--handler-bind-1-match t)))
-                       nil))
-               (funcall handler err)))
-           (setq plist (cddr plist)))
-         (signal (car err) (cdr err)))))))
+    ;; The handlers run from `nelisp--signal-hook', at the signal.
+    (let ((outermost (nelisp--env-globals-op 'signal-arm t)))
+      (unwind-protect
+          (let ((nelisp--handler-stack
+                 (cons (cons 'h cond-handler-plist) nelisp--handler-stack)))
+            (funcall body-thunk))
+        (when outermost (nelisp--env-globals-op 'signal-arm nil))))))
 ;; GNU Emacs 31.1 lisp/subr.el:7521 (preloaded, not autoloaded): staged
 ;; verbatim.  Reached, like `force-mode-line-update' above, via the
 ;; `bytecomp.el' -> `progmodes/compile.el' chain -- no: actually reached
@@ -29455,9 +29542,32 @@ Windows drive path keeps `C:', and a relative path stays relative."
       (signal (quote file-already-exists)
               (list "File already exists" target)))
     (let ((rc (nelisp--syscall-path2 82 source target)))
-      (when (< rc 0)
-        (nelisp--signal-file-errno "Renaming" rc (list source target))))
+      (cond
+       ((= rc -18)
+        (nelisp--rename-across-devices source target ok-if-already-exists))
+       ((< rc 0)
+        (nelisp--signal-file-errno "Renaming" rc (list source target)))))
     nil)))
+(defvar delete-by-moving-to-trash)
+(defun nelisp--rename-across-devices (source target ok-if-already-exists)
+  "Move SOURCE to TARGET on another file system: copy it, then delete it.
+This is what GNU's `rename-file' does when rename(2) reports EXDEV.
+OK-IF-ALREADY-EXISTS non-nil permits TARGET to exist."
+  (let* ((link (file-symlink-p source))
+         (directory (and (not link) (file-directory-p source)))
+         (overwrite (and ok-if-already-exists t)))
+    (cond
+     (directory (copy-directory source target t nil))
+     (link (make-symbolic-link link target overwrite))
+     ((file-regular-p source) (copy-file source target overwrite t t t))
+     (t (nelisp--signal-file-errno "Renaming"
+                                   (if (file-exists-p source) -18 -2)
+                                   (list source target))))
+    (let ((delete-by-moving-to-trash nil))
+      (if directory
+          (delete-directory source t)
+        (delete-file source)))
+    nil))
 (defun nelisp--copy-file-times (times path)
   "Give PATH the access and modification times TIMES with utimensat(2).
 TIMES is a list of four integers: seconds and nanoseconds of each."
@@ -29508,8 +29618,7 @@ caller without the privilege, keeps the new file's owner."
              (not (and (eq system-type 'gnu/linux)
                        (string-prefix-p "x86_64" system-configuration))))
     (error "copy-file: KEEP-TIME is not supported on this system"))
-  (when preserve-permissions
-    (error "copy-file: PRESERVE-PERMISSIONS is not supported (no reliable chmod primitive)"))
+  ;; PRESERVE-PERMISSIONS copies the mode; access control lists are not copied.
   (when (file-directory-p dst)
     (signal 'file-error (list "File is a directory" dst)))
   ;; barf_or_query_if_file_exists (fileio.c): an integer asks.
@@ -29538,16 +29647,26 @@ caller without the privilege, keeps the new file's owner."
   (let ((times (and keep-time
                     (mapcar (lambda (field)
                               (nelisp--syscall-stat-field src field))
-                            '(72 80 88 96)))))
+                            '(72 80 88 96))))
+        (mode nil))
+    ;; A new file is closed to others until it has its text and its mode.
+    (unless (or (eq system-type 'windows-nt) (file-exists-p dst))
+      (write-region "" nil dst nil 'silent)
+      (set-file-modes dst #o600)
+      (setq mode (logand (file-modes src) #o777 (default-file-modes))))
     (with-temp-buffer
       (set-buffer-multibyte nil)
       (insert-file-contents-literally src)
       (let ((coding-system-for-write 'no-conversion))
         (write-region (point-min) (point-max) dst nil 'silent)))
     (when times
-      (nelisp--copy-file-times times dst)))
-  (when preserve-uid-gid
-    (nelisp--copy-file-owner src dst))
+      (nelisp--copy-file-times times dst))
+    (when preserve-uid-gid
+      (nelisp--copy-file-owner src dst))
+    (when (and preserve-permissions (not (eq system-type 'windows-nt)))
+      (setq mode (file-modes src)))
+    (when mode
+      (set-file-modes dst mode)))
   nil)
 (unless (fboundp 'copy-file)
   (defun copy-file (file newname &optional ok-if-already-exists keep-time
@@ -34447,7 +34566,7 @@ corresponding to the mode line clicked."
     (let ((map (make-sparse-keymap)))
       (define-key map [mode-line down-mouse-1]
         `(menu-item "Menu Bar" ignore
-          :filter ,(lambda (_) (mouse-menu-major-mode-map))))
+          :filter ,(lambda (_) "\n\n(fn _)" (mouse-menu-major-mode-map))))
       (define-key map [mode-line mouse-2] 'describe-mode)
       (define-key map [mode-line down-mouse-3]
         `(menu-item "Minor Modes" ,mode-line-mode-menu
@@ -36890,7 +37009,7 @@ the variables a closure and the compiled code must share."
           (let* ((n (length handlers)) (recs nil) (lands nil) (ks nil)
                  (end (nelisp--fxc-label)) (vs nil) (bv nil) (sv nil) (hv nil) (i 0))
             (dolist (_c handlers)
-              (push (prog1 nelisp--fxc-nloc (setq nelisp--fxc-nloc (+ nelisp--fxc-nloc 4))) recs)
+              (push (prog1 nelisp--fxc-nloc (setq nelisp--fxc-nloc (+ nelisp--fxc-nloc 5))) recs)
               (push (nelisp--fxc-label) lands))
             (setq recs (nreverse recs) lands (nreverse lands))
             (when var

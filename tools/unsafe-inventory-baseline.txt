@@ -420,7 +420,8 @@
 # r200: +30, the compact class tests of the trial value layout and the split eq helpers, all inside the runtime units that already read object headers.
 # r200: +4, the native loader looks at the first four bytes of a file for ";ELC".
 # r202: +2, the symbol `many' of a &rest function's arity data and its test for the flag.
-unsafe-call 9220
+# r203: +50, the armed word, the saved exit and the handler frames of signal-time handlers.
+unsafe-call 9270
 # 8719 -> 8970: merge of cloud/wasm3-s (wasm1-3).  lisp/nelisp-wasm-lisp.el
 # and lisp/nelisp-wasm-lisp-gc.el are code generators (Doc 192 sec 8): the
 # calls are the text of the runtime they compile into a wasm module and reach
@@ -744,7 +745,8 @@ pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 104
 # 2026-12-26 integration: 7222 -> 7316, the bytecode2 loop operations described below.
 # 2026-12-26 integration: 7316 -> 7329, arm64img.
 # r202: the symbol `many' written for the arity data of a &rest function.
-pinned-kernel-call scripts/nelisp-standalone-build.el 7330
+# r203: +49, signal-time handlers: armed word, stack bound, saved exit in root frames, handler words of byte-code frames.
+pinned-kernel-call scripts/nelisp-standalone-build.el 7379
 # 2026-12-26 (merge of r188d into cloud/native1-s): 7218, both changes.
 # 2026-12-26 (net3 merge of native1): 7210 + 8 = 7218.
 # 2026-12-26 (langs2): 7210 -> 7211, the command line reads the first byte of a trailing argument to tell a
@@ -850,7 +852,8 @@ pinned-kernel-call lisp/nelisp-cc-eln-callback7.el 40
 pinned-kernel-call lisp/nelisp-cc-evalport-aot-apply.el 5
 # nelisp-cc-fxir-native.el 171 -> 175 (r192-2): nc_aref_fast reads one byte of a multibyte string whose character count
 # equals its byte count, after the checks of index and data pointer (three header words and the byte).
-pinned-kernel-call lisp/nelisp-cc-fxir-native.el 175
+# r203: +1, native handlers test the armed word.
+pinned-kernel-call lisp/nelisp-cc-fxir-native.el 176
 pinned-kernel-call lisp/nelisp-cc-mirror-lookup-entry.el 1
 # 2026-11-12 (user-approved): +46 from the two Win64 COM generators added to the
 # kernel (lisp/nelisp-com-dsl.el 28, lisp/nelisp-com-wstr-lib.el 18).  The total

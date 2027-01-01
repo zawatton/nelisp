@@ -41,7 +41,9 @@
     mut-str-finalize f64-bits bits-to-f64 symbol-eq sexp-write-float
     sexp-float-unwrap str-eq i64-to-f64 f64-to-i64-trunc f64-gt f64-ge f64-ne
     cons-set-car cons-set-cdr heap-native-read-u8 heap-native-read-u64
-    heap-extern-read-u8 heap-extern-read-u64)
+    heap-extern-read-u8 heap-extern-read-u64
+    ;; r203: the stack pointer, read by the signal-time handler hook.
+    aot-current-sp)
   "Phase47 operators which call nothing and assign no variable.")
 
 (defconst nelisp-watcher-safe-known-external
