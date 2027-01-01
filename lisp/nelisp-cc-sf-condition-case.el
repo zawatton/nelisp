@@ -185,9 +185,19 @@
         (seq (ptr-write-u64 b 0 0) (ptr-write-u64 b 8 0)
              (ptr-write-u64 b 16 0) (ptr-write-u64 b 24 0) b)))
 
+    ;; The clauses are on the handler stack only while the protected form runs.
+    (defun nl_sf_cc_eval_listed_w (clauses-ptr protected-ptr env mark)
+      (let* ((frame (extern-call nl_sig_push env clauses-ptr))
+             (value (extern-call nl_sig_pop env frame
+                                 (extern-call nelisp_eval_call_with_err_w
+                                              protected-ptr env 0 0))))
+        (seq (extern-call nl_root_release env mark) value)))
     (defun nl_sf_cc_dispatch_w (clauses-ptr var-ptr protected-ptr env _pad _s1)
       (nl_sf_cc_after_eval_w
-       (extern-call nelisp_eval_call_with_err_w protected-ptr env 0 0)
+       (if (= (ptr-read-u64 (data-addr nl_sig_armed) 0) 0)
+           (extern-call nelisp_eval_call_with_err_w protected-ptr env 0 0)
+         (nl_sf_cc_eval_listed_w clauses-ptr protected-ptr env
+                                 (extern-call nl_root_mark env)))
        clauses-ptr var-ptr env))
 
     (defun nl_sf_cc_split_rest_w (protected-ptr cdr1 var-ptr env _pad s1)

@@ -1485,14 +1485,18 @@ storage — not an arena reservation."
    ;; ptr@+0, generation@+8, active-call count@+16, install CAS lock@+24.
    ;; Additive and independent of the block above: zero bytes, same as
    ;; today, unless this build ALSO declares >=1 callsite entry.
-   (list (cons 'bss (+ (nelisp-standalone--driver-bss-size) 16))
+   (list (cons 'bss (+ (nelisp-standalone--driver-bss-size) 32))
          ;; cold-image build digest (see `nelisp-standalone--stamp-build-digest').
          (cons 'rodata (nelisp-standalone--build-digest-placeholder)))
    ;; The aref cache follows the 64-byte GC statistics record in this BSS.
    (append
     ;; Appended outside the existing size formula to keep every prior BSS
     ;; symbol at its old offset. +0 sweep-ready, +8 cache-bypass for probes.
-    (list (nelisp-link-symbol "nl_gc_extent_state"
+    (list (nelisp-link-symbol "nl_sig_armed"
+                             ;; +0 environment (0 = off), +8 stack bound.
+                             (+ (nelisp-standalone--driver-bss-size) 16)
+                             :section 'bss :bind 'global :type 'object)
+          (nelisp-link-symbol "nl_gc_extent_state"
                              (nelisp-standalone--driver-bss-size)
                              :section 'bss :bind 'global :type 'object)
           (nelisp-link-symbol "nl_build_digest" 0
@@ -58842,6 +58846,7 @@ relies on for `nelisp-cc-evalport-combiner-cons--source' and its siblings).")
     (defun nl_sf_function (_a _e _o _p) 1) (defun nl_sf_condition_case (_a _e _o _p) 1)
     (defun nl_sf_unwind_protect (_a _e _o _p) 1) (defun nl_sf_quote (_a _o) 1)
     (defun nl_sf_progn (_a _e _o _p) 1)
+    (defun nl_sig_hook (_env) 0)
     (defun nl_sf_if_w (_a _e _o _p) 0) (defun nl_sf_let_w (_a _e _o _p) 0)
     (defun nl_sf_let_star_w (_a _e _o _p) 0) (defun nl_sf_setq_w (_a _e _o _p) 0)
     (defun nl_sf_while_w (_a _e _o _p) (vw-exit)) (defun nl_sf_lambda_w (_a _e _o _p) (vw-exit))
@@ -76724,7 +76729,91 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                        (nl_intern_remove cb n)
                      0)))))))))
 
+;; Signal-time handlers.  The hook and the handler-stack helpers run Lisp
+;; only on the thread that armed them: a worker stack is a separate mapping,
+;; far from the arming frame.
+(defun nl_sig_name_0 (_pad)
+  ;; `nelisp--signal-hook'
+  (let* ((name (alloc-bytes 32 1)))
+    (seq (ptr-write-u64 name 0 3255381746650998126) (ptr-write-u64 name 8 7506775319616383347) (ptr-write-u64 name 16 7040879)
+         (nl_smd_word name 19))))
+(defun nl_sig_name_1 (_pad)
+  ;; `nelisp--sig-push'
+  (let* ((name (alloc-bytes 32 1)))
+    (seq (ptr-write-u64 name 0 3255381746650998126) (ptr-write-u64 name 8 7526773372549982579)
+         (nl_smd_word name 16))))
+(defun nl_sig_name_2 (_pad)
+  ;; `nelisp--sig-pop'
+  (let* ((name (alloc-bytes 32 1)))
+    (seq (ptr-write-u64 name 0 3255381746650998126) (ptr-write-u64 name 8 31641334506719603)
+         (nl_smd_word name 15))))
+(defun nl_sig_mine (_pad)
+  (let* ((sp (aot-current-sp))
+         (top (ptr-read-u64 (data-addr nl_sig_armed) 8)))
+    (if (< sp top) (if (< (- top sp) 134217728) 1 0) 0)))
+
+;; Op `signal-arm': non-nil arms and answers t when it was off; nil disarms.
+(defun nl_sig_arm (env flag)
+  (if (= flag (vw-nil))
+      (seq (ptr-write-u64 (data-addr nl_sig_armed) 0 0) (vw-nil))
+    (if (= (ptr-read-u64 (data-addr nl_sig_armed) 0) 0)
+        (seq (ptr-write-u64 (data-addr nl_sig_armed) 8 (+ (aot-current-sp) 65536))
+             (ptr-write-u64 (data-addr nl_sig_armed) 0 env)
+             (vw-t))
+      (vw-nil))))
+
+;; Hand the pending signal to Lisp.  A normal return leaves it pending again;
+;; a nonlocal exit from the handlers replaces it.
+(defun nl_sig_hook (env)
+  (if (= (nl_sig_mine 0) 0) 0
+    (let* ((mark (nl_root_mark env))
+           (roots (nl_root_frame env 3)))
+      (if (= roots 0) 0
+        (seq
+         (ptr-write-u64 roots 0 (nl_exit_tag_w))
+         (ptr-write-u64 roots 8 (nl_exit_val_w))
+         (ptr-write-u64 roots 16 (wf_bytecode_w_cons2 (ptr-read-u64 roots 8) (vw-nil)))
+         (ptr-write-u64 roots 16 (wf_bytecode_w_cons2 (ptr-read-u64 roots 0) (ptr-read-u64 roots 16)))
+         (ptr-write-u64 268435472 0 0)
+         (if (= (nl_apply_function_w (nl_sig_name_0 0) (ptr-read-u64 roots 16) env 0) (vw-exit)) 0
+           (seq (nl_exit_restore roots)
+                (ptr-write-u64 268435472 0 1)))
+         (nl_root_release env mark))))))
+
+;; Enter a condition-case: record CLAUSES on the handler stack.  The answer is
+;; a two-slot root frame for `nl_sig_pop' (0: nothing to undo); the caller
+;; releases it with a mark taken before the call.
+(defun nl_sig_push (env clauses)
+  (if (= (nl_sig_mine 0) 0) 0
+    (let* ((frame (nl_root_frame env 2)))
+      (if (= frame 0) 0
+        (seq
+         (ptr-write-u64 frame 0 (wf_bytecode_w_cons2 clauses (vw-nil)))
+         (ptr-write-u64 frame 0 (nl_apply_function_w (nl_sig_name_1 0) (ptr-read-u64 frame 0) env 0))
+         frame)))))
+
+;; Restore the handler stack, keeping RESULT and any pending exit.
+(defun nl_sig_pop (env frame result)
+  (if (= frame 0) result
+    (let* ((mark (nl_root_mark env))
+           (kind (heap-read-u64 268435472 0))
+           (saved (nl_exit_save env)))
+      (seq
+       (ptr-write-u64 frame 8 result)
+       (ptr-write-u64 268435472 0 0)
+       (ptr-write-u64 frame 0 (wf_bytecode_w_cons2 (ptr-read-u64 frame 0) (vw-nil)))
+       (nl_apply_function_w (nl_sig_name_2 0) (ptr-read-u64 frame 0) env 0)
+       (if (= saved 0) 0 (nl_exit_restore saved))
+       (ptr-write-u64 268435472 0 kind)
+       (nl_root_release env mark)
+       (ptr-read-u64 frame 8)))))
+
 (defun nl_apply_do_globals_op_w (args env _pad)
+  (if (= (sexp-name-eq (nl_apply_list_nth args 0) "signal-arm") 1)
+      (nl_sig_arm env (nl_apply_list_nth args 1))
+    (nl_apply_do_globals_op_armless_w args env 0)))
+
+(defun nl_apply_do_globals_op_armless_w (args env _pad)
   (if (= (sexp-name-eq (nl_apply_list_nth args 0) "frame-stack-stats") 1)
       (nl_frame_stack_stats_w env 0)
     ;; Doc 226 D6: GNU Funintern on the initial obarray (lread.c:4858).
