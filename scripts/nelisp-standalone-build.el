@@ -16294,7 +16294,7 @@ argument (reachability + in-arena bounds checks).")
                                   (wf_write_int_w 0 (heap-read-u64 p 8))))
                             (let* ((s (alloc-bytes (vw-slot) 8)))
                               (seq (sexp-write-symbol-lit s "nelisp--floor-slow")
-                                   (wf_delegate_w args env s))))))
+                                   (nl_round2_or_slow args env s 0))))))
     ((:u8 "round") :word . (let* ((p (wf_arg_ptr args 0)) (tag (heap-read-u64 p 0)))
                           (if (if (if (= (m5_list_len args 0) 1) 1 (= (nl_val_tag (wf_arg_word args 1)) 0))
                                   (if (= tag 3) 1 (if (= tag 2) 1 (= tag 13)))
@@ -16306,7 +16306,7 @@ argument (reachability + in-arena bounds checks).")
                                   (wf_write_int_w 0 (heap-read-u64 p 8))))
                             (let* ((s (alloc-bytes (vw-slot) 8)))
                               (seq (sexp-write-symbol-lit s "nelisp--round-slow")
-                                   (wf_delegate_w args env s))))))
+                                   (nl_round2_or_slow args env s 3))))))
     ((:u8 "truncate") :word . (let* ((p (wf_arg_ptr args 0)) (tag (heap-read-u64 p 0)))
                           (if (if (if (= (m5_list_len args 0) 1) 1 (= (nl_val_tag (wf_arg_word args 1)) 0))
                                   (if (= tag 3) 1 (if (= tag 2) 1 (= tag 13)))
@@ -16318,7 +16318,7 @@ argument (reachability + in-arena bounds checks).")
                                   (wf_write_int_w 0 (heap-read-u64 p 8))))
                             (let* ((s (alloc-bytes (vw-slot) 8)))
                               (seq (sexp-write-symbol-lit s "nelisp--truncate-slow")
-                                   (wf_delegate_w args env s))))))
+                                   (nl_round2_or_slow args env s 1))))))
     ((:u8 "ceiling") :word . (let* ((p (wf_arg_ptr args 0)) (tag (heap-read-u64 p 0)))
                           (if (if (if (= (m5_list_len args 0) 1) 1 (= (nl_val_tag (wf_arg_word args 1)) 0))
                                   (if (= tag 3) 1 (if (= tag 2) 1 (= tag 13)))
@@ -16330,7 +16330,7 @@ argument (reachability + in-arena bounds checks).")
                                   (wf_write_int_w 0 (heap-read-u64 p 8))))
                             (let* ((s (alloc-bytes (vw-slot) 8)))
                               (seq (sexp-write-symbol-lit s "nelisp--ceiling-slow")
-                                   (wf_delegate_w args env s))))))
+                                   (nl_round2_or_slow args env s 2))))))
     ((:u8 "=") :word . (if (= (wf_fixnum_args_p args) 1) (if (= (wf_chain_eq args) 1) (vw-t) (vw-nil))
       (if (= (wf_numeric_has_marker args) 1)
                     (wf_numeric_marker_compare_w args env 0 0)
@@ -38792,6 +38792,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; The caller validates the Subr, arity and debug policy. These leaves
       ;; return a WORD or zero before any callout or mutation.
       (cond
+       ((>= id 200) (if (<= id 214) (nl_directcall_num_w id a) 0))
        ((or (= id 1) (= id 109)) (nl_directcall_pair_w id a))
        ((= id 10) (wf_bytecode_w_nth_fast a b))
        ((= id 88) (bf_symbol_value_fast_w a env))
@@ -52424,6 +52425,15 @@ the name path costs time, never an answer)."
         (cons '(:lit "log") (nelisp-standalone--math-log-arm))
         (cons '(:lit "atan") (nelisp-standalone--math-atan-arm))
         (cons '(:lit "nelisp--pow") (nelisp-standalone--math-pow-arm))
+        (cons '(:lit "abs")
+              '(:word let* ((argc (m5_list_len args 0)))
+                 (if (/= argc 1)
+                     (nl_abi_fail (bf_wrong_number_of_args name_ptr argc) 0)
+                   (let* ((w (nl_directcall_num_w 209 (wf_arg_word args 0))))
+                     (if (/= w 0) w
+                       (let* ((s (alloc-bytes (vw-slot) 8)))
+                         (seq (sexp-write-symbol-lit s "nelisp--abs-slow")
+                              (wf_delegate_w args env s))))))))
         ;; floatfns.c Ffloat / Flogb need no libm.
         (cons '(:lit "float")
               '(:word let* ((argc (m5_list_len args 0)))
@@ -52445,7 +52455,7 @@ the name path costs time, never an answer)."
                        (nl_abi_fail (bf_wrong_type_numberp arg) 0))))))))
 
 (defconst nelisp-standalone--applyfn-bf-builtins
-  '("consp" "atom" "subrp" "stringp" "symbolp" "symbol-with-pos-p" "integerp" "natnump" "numberp" "floatp" "sin" "cos" "tan" "asin" "acos" "atan" "exp" "log" "sqrt" "float" "logb" "ffloor" "fceiling" "ftruncate" "fround" "nelisp--pow" "sxhash-eq" "sxhash-equal" "sxhash-eql"
+  '("consp" "atom" "subrp" "stringp" "symbolp" "symbol-with-pos-p" "integerp" "natnump" "numberp" "floatp" "sin" "cos" "tan" "asin" "acos" "atan" "exp" "log" "sqrt" "float" "abs" "logb" "ffloor" "fceiling" "ftruncate" "fround" "nelisp--pow" "sxhash-eq" "sxhash-equal" "sxhash-eql"
     "nelisp--float-word-half"
     "commandp"
     "nl--read-int" "nl--int-token-p" "nl--read-float-token" "nl--nthcdr"
@@ -53582,7 +53592,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       ;; (nelisp-tls-protocol CONTEXT).
       nelisp-tls-close nelisp-tls-protocol
       hash-table-p nelisp--hash-table-p nelisp--hash-meta nelisp--hash-index nelisp--closure-p nelisp--closure-cons nelisp--closure-make nelisp--lisp-primitive-p nelisp--lisp-primitive-name
-      obarrayp tan asin acos exp sqrt float logb ffloor fceiling ftruncate fround
+      obarrayp tan asin acos exp sqrt float abs logb ffloor fceiling ftruncate fround
       symbol-plist
       goto-char
       1+ 1- atom bare-symbol bool-vector-p boundp byte-code-function-p car cdr
@@ -61225,7 +61235,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     (dolist (f forms r) (setq r (eval f t)))))
 
 (defconst nelisp-standalone--reader-builtins
-  (append '("+" "-" "*" "/" "mod" "%" "max" "min" "/=" "1+" "1-" "floor" "truncate" "ceiling" "round" "sin" "cos" "tan" "asin" "acos" "atan" "exp" "log" "sqrt" "float" "logb" "ffloor" "fceiling" "ftruncate" "fround" "nelisp--pow" "=" "<" ">" "<=" ">=" "car" "cdr" "cons" "list" "eq" "null" "not" "special-form-p"
+  (append '("+" "-" "*" "/" "mod" "%" "max" "min" "/=" "1+" "1-" "floor" "truncate" "ceiling" "round" "sin" "cos" "tan" "asin" "acos" "atan" "exp" "log" "sqrt" "float" "abs" "logb" "ffloor" "fceiling" "ftruncate" "fround" "nelisp--pow" "=" "<" ">" "<=" ">=" "car" "cdr" "cons" "list" "eq" "null" "not" "special-form-p"
     ;; Globals shim bridge for user-loaded .el files (`defvar' / `defconst'
     ;; in the standalone prelude lower through this entry).
     "nelisp--env-globals-op"
@@ -80846,6 +80856,12 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     ("nelisp--closure-p" 140) ("type-of" 141)
     ;; flprim1: short routes for assoc and copy-sequence (bodies in `nl_fl_value').
     ("assoc" 142) ("copy-sequence" 143)
+    ;; Numeric leaves (`nl_directcall_num_w', and `nl_directcall_round2_w' for
+    ;; two fixnums).  A declined operand takes the ordinary entry.
+    ("floor" 200) ("ceiling" 201) ("truncate" 202) ("round" 203)
+    ("ffloor" 204) ("fceiling" 205) ("ftruncate" 206) ("fround" 207)
+    ("float" 208) ("abs" 209) ("sqrt" 210) ("sin" 211) ("cos" 212)
+    ("tan" 213) ("exp" 214)
     ("nelisp--local-file-test" 132) ("nelisp--expand-clean-file-name" 133)
     ("nelisp--rx-exec" 134)
     ;; Match state (WORD body in `nl_smd_leaf').
@@ -80957,7 +80973,10 @@ arity metadata."
     ;; vm2: one-operand leaves the VM runs in place (c-w20)
     "fboundp" "functionp" "vectorp" "recordp" "hash-table-p"
     "arrayp" "sequencep" "bufferp" "markerp" "char-table-p"
-    "byte-code-function-p" "type-of")
+    "byte-code-function-p" "type-of"
+    ;; numeric leaves (ids 200-214)
+    "floor" "ceiling" "truncate" "round" "ffloor" "fceiling" "ftruncate"
+    "fround" "float" "abs" "sqrt" "sin" "cos" "tan" "exp")
   "Builtins audited by hand before the mark was derived.")
 
 (defun nelisp-standalone--watcher-safe-builtin-p (name)
@@ -81467,7 +81486,8 @@ remains the reference. No production hit/fallback counters are emitted."
         ,(if nelisp-standalone--callpath-disabled
              '(if (or (= id 1) (= id 87) (= id 88)
                       (and (>= id 90) (<= id 102))
-                      (and (>= id 123) (<= id 146)) (and (>= id 390) (<= id 395))) 1 0)
+                      (and (>= id 123) (<= id 146)) (and (>= id 200) (<= id 214))
+                      (and (>= id 390) (<= id 395))) 1 0)
            (let ((small (apply #'logior
                                (mapcar (lambda (entry) (ash 1 (+ entry 16)))
                                        '(-16 1 3 4 7 10 11))))
@@ -81478,7 +81498,106 @@ remains the reference. No production hit/fallback counters are emitted."
                   (if (< id -16) 0 (logand (shr ,small (+ id 16)) 1))
                 (if (< id 112)
                     (if (< id 87) 0 (logand (shr ,middle (- id 87)) 1))
-                  (if (< id 123) 0 (or (<= id 146) (and (>= id 390) (<= id 395)))))))))
+                  (if (< id 123) 0 (or (<= id 146) (and (>= id 200) (<= id 214))
+                                      (and (>= id 390) (<= id 395)))))))))
+      ;; One numeric operand A, a word: the result word, or 0 for every operand
+      ;; or result left to the ordinary entry (bignum, non-number, out of fixnum
+      ;; range, NaN for `abs').  Ids as in `nelisp-standalone--directcall-specs'.
+      ;; A float result is a new float object, never a view (the VM stores the
+      ;; word as it is), and float bits are read through `nl_float_bits' only,
+      ;; since a float object word is tagged.  The caller roots A.
+      (defun nl_directcall_num_w (id a)
+        (let* ((fix (if (vw-is fixnum a) 1 0))
+               (flt (if (= fix 0) (if (= (nl_val_tag a) 3) 1 0) 0)))
+          (if (if (= fix 1) 0 (if (= flt 1) 0 1)) 0
+            (if (< id 204)
+                (if (= fix 1) a
+                  (if (>= (logand (shr (nl_float_bits a) 52) 2047) 1075) 0
+                    (wf_float_round_w a (if (= id 200) 0
+                                          (if (= id 201) 2 (if (= id 202) 1 3))))))
+              (if (= id 208)
+                  (if (= flt 1) a
+                    (nl_float_object (f64-bits (i64-to-f64 (vw-fixnum-sar a)))))
+                (if (= id 209)
+                    (if (= fix 1)
+                        (let* ((n (vw-fixnum-sar a)))
+                          (if (>= n 0) a
+                            (if (= n (vw-fixnum-min)) 0 (vw-fixnum-shl (- 0 n)))))
+                      (let* ((bits (nl_float_bits a)))
+                        (if (= (nl_math_isnan bits) 1) 0
+                          (if (< bits 0)
+                              (nl_float_object (logand bits 9223372036854775807))
+                            a))))
+                  ,(if (nelisp-standalone--math-live-p)
+                       `(if (if (< id 208) (= fix 1) 0) 0
+                          (let* ((in (if (= flt 1) (nl_float_bits a)
+                                       (f64-bits (i64-to-f64 (vw-fixnum-sar a))))))
+                            (nl_float_object
+                             (cond
+                              ,@(mapcar
+                                 (lambda (entry)
+                                   `((= id ,(car entry))
+                                     (f64-bits (extern-call-f64 ,(cdr entry)
+                                                                (:f64 (bits-to-f64 in))))))
+                                 '((204 . floor) (205 . ceil) (206 . trunc) (207 . rint)
+                                   (210 . sqrt) (211 . sin) (212 . cos) (213 . tan)))
+                              (t (f64-bits (extern-call-f64 exp (:f64 (bits-to-f64 in)))))))))
+                     0)))))))
+      ;; Integer X divided by Y, rounded by MODE (0 floor, 1 truncate, 2
+      ;; ceiling, 3 round half to even); 0 for a zero divisor and for the one
+      ;; fixnum quotient that is not a fixnum.
+      (defun nl_round2_int (x y mode)
+        (if (if (= y 0) 1 (if (= y -1) (= x (vw-fixnum-min)) 0)) 0
+          (let* ((q (/ x y))
+                 (r (- x (* q y)))
+                 (step (if (< r 0) (if (< y 0) 1 -1) (if (< y 0) -1 1))))
+            (wf_write_int_w
+             0 (if (if (= r 0) 1 (= mode 1)) q
+                 (if (= mode 0) (if (< step 0) (- q 1) q)
+                   (if (= mode 2) (if (> step 0) (+ q 1) q)
+                     (let* ((ar (if (< r 0) (- 0 r) r))
+                            (d (- ar (- (if (< y 0) (- 0 y) y) ar))))
+                       (if (if (> d 0) 1 (if (= d 0) (= (logand q 1) 1) 0))
+                           (+ q step)
+                         q)))))))))
+      (defun nl_directcall_round2_w (id a b)
+        (if (if (vw-is fixnum a) (vw-is fixnum b) 0)
+            (nl_round2_int (vw-fixnum-sar a) (vw-fixnum-sar b)
+                           (if (= id 200) 0 (if (= id 201) 2 (if (= id 202) 1 3))))
+          0))
+      ;; 1 when the view P is a float, or an integer a double holds exactly.
+      (defun nl_round2_exact_p (p)
+        (if (= (sexp-tag p) 3) 1
+          (if (= (sexp-tag p) 2)
+              (let* ((n (heap-read-u64 p 8)))
+                (if (> n 9007199254740992) 0 (if (< n -9007199254740992) 0 1)))
+            0)))
+      ;; Two arguments of the rounding functions in place, or 0 for the Lisp
+      ;; function.  With a float operand the answer is the rounding of the
+      ;; double quotient QB, taken only when |QB| < 2^51 and QB (2*QB for
+      ;; `round') is not a whole number.
+      (defun nl_round2_w (p s mode)
+        (if (if (= (sexp-tag p) 2) (= (sexp-tag s) 2) 0)
+            (nl_round2_int (heap-read-u64 p 8) (heap-read-u64 s 8) mode)
+          (if (if (= (nl_round2_exact_p p) 1) (= (nl_round2_exact_p s) 1) 0)
+              (let* ((yb (nl_math_fbits s)))
+                (if (= (logand yb 9223372036854775807) 0) 0
+                  (let* ((qb (f64-bits (f64-div (bits-to-f64 (nl_math_fbits p))
+                                                (bits-to-f64 yb)))))
+                    (if (>= (logand (shr qb 52) 2047) 1074) 0
+                      (if (= (logand qb 9223372036854775807) 0) 0
+                        (let* ((tb (if (= mode 3)
+                                       (f64-bits (f64-add (bits-to-f64 qb) (bits-to-f64 qb)))
+                                     qb))
+                               (n (wf_ftrunc (nl_math_box tb))))
+                          (if (= (f64-bits (i64-to-f64 n)) tb) 0
+                            (wf_float_round_w (nl_math_box qb) mode))))))))
+            0)))
+      (defun nl_round2_or_slow (args env name mode)
+        (let* ((w (if (= (m5_list_len args 0) 2)
+                      (nl_round2_w (wf_arg_ptr args 0) (wf_arg_ptr args 1) mode)
+                    0)))
+          (if (= w 0) (wf_delegate_w args env name) w)))
       (defun nl_directcall_length_w (value)
         ;; Count only direct proper lists on the fast path. The checked
         ;; sequence implementation handles cycles, other kinds and errors.
@@ -81607,7 +81726,15 @@ remains the reference. No production hit/fallback counters are emitted."
                              (word (nl_bit_fixnum_w id a b)))
                         (if (= word 0) -3 (m5_fx_take word result)))
                     -3)
-                (nl_directcall_match_state id base argc result env))
+                (if (if (>= id 200) (<= id 214) 0)
+                    (let* ((word (if (= argc 1)
+                                     (nl_directcall_num_w id (ptr-read-u64 base 0))
+                                   (if (if (= argc 2) (< id 204) 0)
+                                       (nl_directcall_round2_w
+                                        id (ptr-read-u64 base 0) (ptr-read-u64 base 8))
+                                     0))))
+                      (if (= word 0) -3 (m5_fx_take word result)))
+                  (nl_directcall_match_state id base argc result env)))
             (let* ((name (ptr-read-u64 base 0))
                    (dir (ptr-read-u64 base 8))
                    (word (if (= id 132)

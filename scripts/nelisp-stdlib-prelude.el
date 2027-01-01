@@ -2243,7 +2243,7 @@ The elements before the error are removed first, as there."
       acc)))
 (unless (fboundp 'max) (defalias 'max #'nelisp--max-reference))
 (unless (fboundp 'min) (defalias 'min #'nelisp--min-reference))
-(defun abs (x)
+(defun nelisp--abs-slow (x)
   (nelisp--check-number x)
   (if (floatp x)
       ;; 0.0 - -0.0 is 0.0, so that the sign of a zero goes too.
