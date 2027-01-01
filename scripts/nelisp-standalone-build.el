@@ -8400,6 +8400,15 @@ it shares with cons and symbol blocks.")
           (if (= (heap-read-u8 v 0) 0) (vw-nil)
             (if (= (heap-read-u8 v 0) 1) (vw-t)
               (nl_word_canon v))))))
+    ;; A float a built-in wrote into a 32-byte slot is a view WORD, which the
+    ;; float fast paths refuse.  Convert it at the producer.  The bits are read
+    ;; before the allocation, so nothing has to be rooted.
+    (defun nl_float_result_w (w)
+      (if (vw-isnt view w) w
+        (if (< w 4096) w
+          (if (= (heap-read-u8 w 0) 3)
+              (nl_float_object (heap-read-u64 w 8))
+            w))))
     (defun nl_word_clone (w)
       (if (vw-isnt view w) w
         (let ((b (alloc-bytes (vw-slot) 8))) (seq (nl_sexp_clone_into w b) b))))
@@ -17367,7 +17376,8 @@ static id is in that range, a range test where the chain compared names.")
 (defun nelisp-standalone--applyfn-word-arm (impl)
   "Return IMPL's direct WORD producer, or reject a legacy result arm."
   (cond
-   ((eq (car-safe impl) :word) (cdr impl))
+   ;; Every arm's WORD leaves through here, so no built-in returns a float view.
+   ((eq (car-safe impl) :word) (list 'nl_float_result_w (cdr impl)))
    ;; The arithmetic-only baked manifest uses a failure-only default.
    ((eql impl 1) 0)
    ;; A signal-only producer has no result to materialize or decode.
@@ -53209,7 +53219,7 @@ set, which lacks the reader-only `nl_os_write_stderr')."
                   ,(if frame-status-same frame-tree
                      `(let* ((word ,frame-tree))
                         (if (= word 0) (vw-exit)
-                          (if (= word 2) (vw-decline) word))))))
+                          (if (= word 2) (vw-decline) (nl_float_result_w word)))))))
              ;; subr1: the same argv entries keyed by the static id the caller
              ;; already holds (GNU funcall_subr calls the SUBR's function with no
              ;; name lookup, eval.c:3254): only the leaf key tree, no name
