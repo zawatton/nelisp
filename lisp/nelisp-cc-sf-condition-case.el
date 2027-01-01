@@ -194,10 +194,7 @@
         (seq (extern-call nl_root_release env mark) value)))
     (defun nl_sf_cc_dispatch_w (clauses-ptr var-ptr protected-ptr env _pad _s1)
       (nl_sf_cc_after_eval_w
-       (if (= (ptr-read-u64 (data-addr nl_sig_armed) 0) 0)
-           (extern-call nelisp_eval_call_with_err_w protected-ptr env 0 0)
-         (nl_sf_cc_eval_listed_w clauses-ptr protected-ptr env
-                                 (extern-call nl_root_mark env)))
+       (extern-call nelisp_eval_call_with_err_w protected-ptr env 0 0)
        clauses-ptr var-ptr env))
 
     (defun nl_sf_cc_split_rest_w (protected-ptr cdr1 var-ptr env _pad s1)
@@ -214,7 +211,26 @@
 
     ;; Own the error/body scratch across protected evaluation, clause matching
     ;; and the handler. Caller scratch is arena storage and may be reused by GC.
-    (defun nl_sf_condition_case_w (args env _pad _caller-scratch)
+    (defun nl_sf_cc_armed_split_w (cdr1 var-ptr env mark)
+      (let* ((clauses-ptr (extern-call nl_cons_cdr_word cdr1)))
+        (nl_sf_cc_after_eval_w
+         (nl_sf_cc_eval_listed_w clauses-ptr (extern-call nl_cons_car_word cdr1)
+                                 env mark)
+         clauses-ptr var-ptr env)))
+    (defun nl_sf_cc_armed_w (args env _pad _scratch)
+      (if (= (sexp-tag args) 7)
+          (if (= (sexp-tag (extern-call nl_cons_cdr_word args)) 7)
+              (nl_sf_cc_armed_split_w (extern-call nl_cons_cdr_word args)
+                                      (extern-call nl_cons_car_word args)
+                                      env (extern-call nl_root_mark env))
+            (nl_abi_fail 1 0))
+        (nl_abi_fail 1 0)))
+    ;; The armed test comes first: the unarmed chain keeps nothing across it.
+    (defun nl_sf_condition_case_w (args env _pad _scratch)
+      (if (= (ptr-read-u64 (data-addr nl_sig_armed) 0) 0)
+          (nl_sf_cc_unarmed_w args env 0 0)
+        (nl_sf_cc_armed_w args env 0 0)))
+    (defun nl_sf_cc_unarmed_w (args env _pad _caller-scratch)
       ;; Doc 216 S6.2: no scratch view is made up front; `nl_sf_cc_after_eval_w'
       ;; makes the one view the matcher needs, when it needs it.
       (if (= (sexp-tag args) 7)

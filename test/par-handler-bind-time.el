@@ -58,3 +58,24 @@
     (delete-file f)
     par-hbt-var)))
 (par-hbt-run (condition-case nil (car 1) (error 'after)))
+;; Internal signals of natives, readers and loaders are as visible as GNU's.
+(par-hbt-run (par-hbt-on-error (and (file-attributes "/nonexistent/x") t)))
+(par-hbt-run (par-hbt-on-error (require 'par-hbt-no-such-feature nil t)))
+(par-hbt-run (par-hbt-on-error (load "/nonexistent/par-hbt" t t)))
+(par-hbt-run (par-hbt-on-error (read "(a")))
+(par-hbt-run (par-hbt-on-error (read "a)")))
+(par-hbt-run (par-hbt-on-error (car (read-from-string "1"))))
+(par-hbt-run (par-hbt-on-error (car (read-from-string "foo bar"))))
+(par-hbt-run (par-hbt-on-error (eval-after-load 'par-hbt-none (lambda () 1)) 'ok))
+(par-hbt-run (par-hbt-on-error (locate-library "par-hbt-no-such-library")))
+(par-hbt-run (par-hbt-on-error (event-basic-type 'f1)))
+(par-hbt-run (par-hbt-on-error (format-message "a `b'") 'ok))
+(par-hbt-run
+ (let ((f (make-temp-file "hbt" nil ".el" "(condition-case nil (car 1) (error nil))\n(require 'par-hbt-nf nil t)\n(setq par-hbt-var 'inner-caught)\n")))
+   (unwind-protect (par-hbt-on-error (load f nil t) par-hbt-var)
+     (delete-file f))))
+(par-hbt-run
+ (let ((f (make-temp-file "hbt" nil ".el" "(car 1)\n")))
+   (unwind-protect (par-hbt-on-error (load f nil t))
+     (delete-file f))))
+(par-hbt-run
