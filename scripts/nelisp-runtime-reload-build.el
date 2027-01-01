@@ -40,7 +40,13 @@ the process's existing BSS addresses; it must never create a second heap."
     (nelisp-standalone--chunk-arena-rewrite
      (nelisp-standalone--rebase-arena-source
       (cons 'seq
-            (append (cdr (nelisp-standalone--target-arena-source))
+            (append ;; Only evaluator call sites use the float result helper;
+                    ;; it would drag the evaluator's allocator entry in.
+                    (cl-remove-if
+                     (lambda (form)
+                       (and (eq (car-safe form) 'defun)
+                            (eq (cadr form) 'nl_float_result_w)))
+                     (cdr (nelisp-standalone--target-arena-source)))
                     ;; The WORD-ABI collector reads the FX record index
                     ;; through this existing VM helper. Keep the genuine
                     ;; provider in the candidate instead of adding an import
