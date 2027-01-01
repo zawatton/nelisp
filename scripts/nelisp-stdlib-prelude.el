@@ -5258,33 +5258,65 @@ When BYTECOMPARE is non-nil, compare their stored bytes."
 ;; now-exited dynamic extent).  `bytecomp.el''s own use (reading the
 ;; dynamically-scoped, `defvar'-only special `byte-compile-form-stack'
 ;; from its handler) reads a global binding that survives this gap.
+;; Active handlers, newest first: (c . CLAUSES) for a `condition-case'
+;; entered while armed, (h . PLIST) for a `handler-bind'.
+(defvar nelisp--handler-stack nil)
+
+(defun nelisp--sig-push (clauses)
+  (let ((old nelisp--handler-stack))
+    (setq nelisp--handler-stack (cons (cons 'c clauses) old))
+    old))
+
+(defun nelisp--sig-pop (old)
+  (setq nelisp--handler-stack old))
+
+(defun nelisp--sig-match-p (names conditions)
+  "Return non-nil if NAMES, a clause head, catches CONDITIONS."
+  (if (consp names)
+      (let ((found nil))
+        (while (and names (not found))
+          (if (or (eq (car names) t) (memq (car names) conditions))
+              (setq found t))
+          (setq names (cdr names)))
+        found)
+    (or (eq names t) (memq names conditions))))
+
+(defun nelisp--signal-hook (symbol data)
+  "Run the `handler-bind' handlers for a signal, before unwinding.
+Return normally to let the signal go on to its `condition-case'."
+  (let ((conditions (get symbol 'error-conditions))
+        (stack nelisp--handler-stack)
+        (error-object (cons symbol data)))
+    (while stack
+      (let ((entry (car stack)))
+        (setq stack (cdr stack))
+        (if (eq (car entry) 'c)
+            (let ((clauses (cdr entry)))
+              (while clauses
+                (let ((names (car-safe (car clauses))))
+                  (if (and (not (eq names :success))
+                           (nelisp--sig-match-p names conditions))
+                      (setq stack nil clauses nil)
+                    (setq clauses (cdr clauses))))))
+          (let ((plist (cdr entry)))
+            (while plist
+              (if (nelisp--sig-match-p (car plist) conditions)
+                  ;; As GNU, a handler sees only the handlers outside its own.
+                  (let ((nelisp--handler-stack stack))
+                    (funcall (car (cdr plist)) error-object)))
+              (setq plist (cdr (cdr plist))))))))))
+
 (unless (fboundp 'handler-bind-1)
   (defun handler-bind-1 (body-thunk &rest cond-handler-plist)
     (when (= (% (length cond-handler-plist) 2) 1)
       (error "Trailing CONDITIONS without HANDLER in `handler-bind`"))
-    ;; `quit' is signaled like any other condition and GNU's `handler-bind'
-    ;; sees it too (Doc 210 S9.6 needs a `quit' handler to run in order).
-    (condition-case err
-        (funcall body-thunk)
-      ((error quit)
-       (let ((conditions (get (car err) 'error-conditions))
-             (plist cond-handler-plist))
-         (while plist
-           (let ((conds (car plist)) (handler (cadr plist)))
-             (when (if (eq conds t)
-                       t
-                     (catch 'nelisp--handler-bind-1-match
-                       ;; As GNU's find_handler_clause: a `t' element
-                       ;; matches every condition.  The `handler-bind'
-                       ;; macro passes `(t)' (ensure-list), which GNU
-                       ;; ert.el's `ert--run-test-internal' relies on.
-                       (dolist (c conds)
-                         (when (or (eq c t) (memq c conditions))
-                           (throw 'nelisp--handler-bind-1-match t)))
-                       nil))
-               (funcall handler err)))
-           (setq plist (cddr plist)))
-         (signal (car err) (cdr err)))))))
+    ;; The handlers run from `nelisp--signal-hook', at the signal.
+    (let ((outermost (nelisp--env-globals-op 'signal-arm t)))
+      (unwind-protect
+          (let ((nelisp--handler-stack
+                 (cons (cons 'h cond-handler-plist) nelisp--handler-stack)))
+            (funcall body-thunk))
+        (when outermost (nelisp--env-globals-op 'signal-arm nil))))))
 ;; GNU Emacs 31.1 lisp/subr.el:7521 (preloaded, not autoloaded): staged
 ;; verbatim.  Reached, like `force-mode-line-update' above, via the
 ;; `bytecomp.el' -> `progmodes/compile.el' chain -- no: actually reached
