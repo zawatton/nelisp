@@ -795,6 +795,61 @@ times, so `(exp -1.0e6)' took ~1.44e6 iterations and `(exp -1.0e9)' ~1.44e9
                 same))))))
    (t t)))
 
+;; floatfns.c and GNU lisp/emacs-lisp/float-sup.el: a plain start has these too.
+(unless (boundp 'float-e)
+  (defconst float-e 2.718281828459045 "The value of e (2.7182818...)."))
+(unless (boundp 'float-pi)
+  (defconst float-pi 3.141592653589793 "The value of pi (3.1415926...)."))
+(unless (boundp 'pi)
+  (defconst pi float-pi "Obsolete since Emacs-23.3.  Use `float-pi' instead."))
+
+(unless (fboundp 'copysign)
+  (defun copysign (x1 x2)
+    "Copy sign of X2 to value of X1, and return the result.
+Cause an error if X1 or X2 is not a float."
+    (unless (floatp x1) (signal 'wrong-type-argument (list 'floatp x1)))
+    (unless (floatp x2) (signal 'wrong-type-argument (list 'floatp x2)))
+    ;; The sign bit: -0.0 and a negative NaN have it too.  `-' flips it on
+    ;; every value; `abs' and a product with -1.0 keep a NaN's.
+    (let ((negative (lambda (v)
+                      (cond ((< v 0.0) t)
+                            ((= v 0.0) (< (/ 1.0 v) 0))
+                            ((/= v v) (eq (aref (number-to-string v) 0) ?-))))))
+      (if (eq (funcall negative x1) (funcall negative x2)) x1 (- x1)))))
+
+(unless (fboundp 'frexp)
+  (defun frexp (x)
+    "Get significand and exponent of a floating point number.\n\n(fn X)"
+    (unless (numberp x) (signal 'wrong-type-argument (list 'numberp x)))
+    ;; Zero, infinity and NaN are their own significand.
+    (if (or (= x 0) (and (floatp x) (/= (- x x) 0.0)))
+        (cons (float x) 0)
+      (let ((m (float x)) (e 0))
+        (while (>= (abs m) 1.0) (setq m (/ m 2.0) e (1+ e)))
+        (while (< (abs m) 0.5) (setq m (* m 2.0) e (1- e)))
+        (cons m e)))))
+
+(unless (fboundp 'ldexp)
+  (defun ldexp (sgnfcand exponent)
+    "Return SGNFCAND * 2**EXPONENT, as a floating point number.
+EXPONENT must be an integer."
+    (unless (numberp sgnfcand) (signal 'wrong-type-argument (list 'numberp sgnfcand)))
+    (unless (integerp exponent) (signal 'wrong-type-argument (list 'fixnump exponent)))
+    (let ((x (float sgnfcand)))
+      (if (or (= x 0.0) (/= (- x x) 0.0))
+          x
+        (let* ((parts (frexp x))
+               (m (car parts))
+               (total (+ (cdr parts) exponent)))
+          (cond
+           ((> total 1024) (if (< m 0) -1.0e+INF 1.0e+INF))
+           ((< total -1074) (if (< m 0) -0.0 0.0))
+           ;; A denormal result must be rounded once: the first product is
+           ;; exact, only the second loses bits.
+           ((< total -1021) (* (* m (expt 2.0 (+ total 1000))) (expt 2.0 -1000)))
+           (t (let ((half (/ total 2)))
+                (* (* m (expt 2.0 half)) (expt 2.0 (- total half)))))))))))
+
 (unless (fboundp 'equal-including-properties)
   (defun equal-including-properties (a b)
     (and (equal a b) (nelisp--equal-property-tree-p a b nil))))
