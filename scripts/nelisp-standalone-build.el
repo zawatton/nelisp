@@ -55284,18 +55284,33 @@ the shared implementations preserve all handlers within the metadata bound."
              0)
            word))))
     ;; Doc 215 builtin word ABI: nl_bi_ptr_write_bytes_w returns the result WORD (0 = signal stashed).
+    ;; A vector holds pixels: each fixnum 0..2^32-1 is stored as 4 bytes
+    ;; little-endian, stopping at the first other element.  The answer is the
+    ;; number stored, so the caller reports the bad datum.
+    (defun nl_bi_ptr_write_words (dst sx)
+      (let* ((n (nl_vector_length sx)) (i 0) (go 1))
+        (seq
+         (while (if (= go 1) (< i n) 0)
+           (let* ((w (nl_vector_slot_word sx i))
+                  (v (if (vw-is fixnum w) (vw-fixnum-sar w) -1)))
+             (if (if (< v 0) 0 (= (shr v 32) 0))
+                 (seq (ptr-write-u32 dst (* i 4) v) (setq i (+ i 1)))
+               (setq go 0))))
+         (wf_write_int_w 0 i))))
     (defun nl_bi_ptr_write_bytes_w (args _pad)
       (let* ((dst (wf_argval args 0))
              (sx (wf_arg_ptr args 1))
              (src (nl_bi_strptr sx))
              (n (nl_bi_strlen sx))
              (i 0))
-        (seq
-         (while (< i n)
-           (seq
-            (ptr-write-u8 dst i (heap-read-u8 src i))
-            (setq i (+ i 1))))
-         (wf_write_int_w 0 n))))
+        (if (= (sexp-tag sx) 8)
+            (nl_bi_ptr_write_words dst sx)
+          (seq
+           (while (< i n)
+             (seq
+              (ptr-write-u8 dst i (heap-read-u8 src i))
+              (setq i (+ i 1))))
+           (wf_write_int_w 0 n)))))
     ;; str-kv-line SOURCE KEY -> for the first line of SOURCE whose text
     ;; before the first TAB equals KEY, return everything after that TAB;
     ;; "" when no line matches.  Native scan for the nemacs GUI bridge
