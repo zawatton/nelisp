@@ -1230,7 +1230,8 @@ ns-prefix-violation 2499
 # r199: +8, the buffer bridge walks emacs-window--root and process-list reads the adapter registries.
 # r199: canvas and PNG drawing uses private names of the redisplay and image files.
 # r200: the compiler and the argument-frame lowering use two private helpers of nelisp-value-layout.el (trial layout 9).
-ns-private-escape 3877
+# r203: +1, rename-file of emacs-lib-core calls nelisp--rename-across-devices of the prelude.
+ns-private-escape 3878
 # 3809 -> 3844: merge of cloud/wasm3-s.  The wasm emitter and build driver
 # call the private unit builders of the standalone build instead of copying
 # them, and the wasm front end names the private helpers of its own prelude.
@@ -1977,7 +1978,7 @@ pinned-collision ns-collision-divergent	match-string	packages/emacs-lib-core/src
 pinned-collision ns-collision-divergent	match-string-no-properties	packages/emacs-lib-core/src/emacs-search-builtins.el packages/emacs-lib-core/src/emacs-stub.el	9e556a9d6928
 pinned-collision ns-collision-divergent	menu-bar-separator	packages/emacs-lib-core/src/emacs-keymap-builtins.el scripts/nelisp-stdlib-prelude.el	e8921da0d6e4
 pinned-collision ns-collision-divergent	minibuffer-local-map	packages/emacs-lib-core/src/emacs-keymap-builtins.el scripts/nelisp-stdlib-prelude.el	23d07a8dbb3c
-pinned-collision ns-collision-divergent	mode-line-major-mode-keymap	packages/emacs-lib-core/src/emacs-mode-builtins.el scripts/nelisp-stdlib-prelude.el	7005bd98997a
+pinned-collision ns-collision-divergent	mode-line-major-mode-keymap	packages/emacs-lib-core/src/emacs-mode-builtins.el scripts/nelisp-stdlib-prelude.el	bf57c7ecd9ba
 pinned-collision ns-collision-divergent	modify-frame-parameters	packages/emacs-lib-core/src/emacs-frame-builtins.el packages/emacs-lib-core/src/emacs-stub.el	76c2c287e35b
 pinned-collision ns-collision-divergent	modify-syntax-entry	packages/emacs-lib-core/src/emacs-stub-bulk.el packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/emacs-syntax-table.el scripts/nelisp-stdlib-prelude.el	832efa388aa5
 pinned-collision ns-collision-divergent	most-negative-fixnum	lisp/nelisp-stdlib.el packages/emacs-lib-core/src/emacs-vars.el scripts/nelisp-stdlib-prelude.el	dbf06f6f9a28
@@ -2723,7 +2724,7 @@ pinned-collision ns-collision-divergent	re-search-backward	packages/emacs-lib-co
 pinned-collision ns-collision-divergent	read	lisp/nelisp-stdlib-reader.el scripts/nelisp-stdlib-prelude.el	61b0199782e4
 pinned-collision ns-collision-divergent	read-from-string	lisp/nelisp-stdlib-reader.el scripts/nelisp-stdlib-prelude.el	2e64697ca046
 pinned-collision ns-collision-divergent	regexp-quote	lisp/nelisp-stdlib-plist-str.el scripts/nelisp-stdlib-prelude.el	51c2eebe6c89
-pinned-collision ns-collision-divergent	rename-file	packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	fc7c7d051e28
+pinned-collision ns-collision-divergent	rename-file	packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	402f6a98f204
 pinned-collision ns-collision-divergent	replace-match	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-search-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	883d790ef6a3
 pinned-collision ns-collision-divergent	require	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-fns.el packages/emacs-lib-core/src/emacs-parity-cc.el	68c301bcde3a
 pinned-collision ns-collision-divergent	reverse	lisp/nelisp-stdlib-list.el scripts/nelisp-stdlib-prelude.el	97c0080db38b

@@ -1120,6 +1120,7 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
               (hs (mapcar (lambda (c) (cons (car c) (nelisp-cc-fxir-native--lower (nth 1 c))))
                           (nthcdr 4 n)))
               (r (nelisp-cc-fxir-native--temp))
+              (saved (nelisp-cc-fxir-native--temp))
               (chain 0))
          (dolist (h (reverse hs))
            (setq chain
@@ -1130,7 +1131,18 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                            ,(nelisp-cc-fxir-native--value-block (cdr h) r))
                     ,chain)))
          (cons (list (cons (nelisp-cc-fxir-native--op-fallible-p :condition-case) `(seq (setq ,depth (vw-fixnum-shl nb))
+                                                                                        ;; While handlers are armed the clauses hide the
+                                                                                        ;; body's errors from an outer `handler-bind'.
+                                                                                        ;; One entry a clause; restoring the first
+                                                                                        ;; push's old stack drops them all.
+                                                                                        (if (= (ptr-read-u64 (data-addr nl_sig_armed) 0) 0)
+                                                                                            (setq ,saved (vw-nil))
+                                                                                          (seq (setq ,saved ,(if hs `(nl_sig_enter env ,(nelisp-cc-fxir-native--cv (car (car hs)))) '(vw-nil)))
+                                                                                               ,@(mapcar (lambda (h) `(nl_sig_enter env ,(nelisp-cc-fxir-native--cv (car h))))
+                                                                                                         (cdr hs))
+                                                                                               0))
                                                                                         ,(nelisp-cc-fxir-native--value-block lb r)
+                                                                                        (if (= ,saved (vw-nil)) 0 (nl_sig_leave env ,saved))
                                                                                         (if (= st 0)
                                                                                             ,(if ls
                                                                                                  `(seq ,(if var `(setq ,var ,r) 0)

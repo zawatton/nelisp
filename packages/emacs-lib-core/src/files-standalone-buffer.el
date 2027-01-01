@@ -3564,13 +3564,17 @@ Without OK-IF-ALREADY-EXISTS an existing NEWNAME signals
           (signal 'file-already-exists
                   (list "File already exists" target)))
         (let ((rc (nelisp--syscall-path2 files--syscall-rename source target)))
-          (when (< rc 0)
-            (files--signal-file-error "Renaming" rc (list source target))))
+          (cond
+           ((= rc -18)
+            (nelisp--rename-across-devices source target ok-if-already-exists))
+           ((< rc 0)
+            (files--signal-file-error "Renaming" rc (list source target)))))
         nil)
        (t (signal 'file-error
                   (list "rename-file unavailable (no nelisp--syscall-path2)" file)))))))
 
 (declare-function nelisp--signal-file-errno "nelisp-stdlib-prelude" (operation status paths))
+(declare-function nelisp--rename-across-devices "nelisp-stdlib-prelude" (source target ok-if-already-exists))
 
 (defun files--signal-file-error (operation rc names)
   "Signal a file error for OPERATION, negative errno RC, and NAMES."

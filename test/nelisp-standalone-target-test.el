@@ -1719,7 +1719,11 @@ Windows uses the target-correct `.obj' unit name; linux/macOS keep `.o'."
               ;; The 16-byte `nl_gc_extent_state' was appended at the end of
               ;; the older storage, before the strings symbol.
               (extent (cdr (assoc "nl_gc_extent_state" by-name)))
-              (legacy (logand (+ (nelisp-standalone--driver-bss-size) 16 7) -8)))
+              ;; r203: 16 bytes of `nl_sig_armed' (signal-time handlers) follow.
+              (armed (cdr (assoc "nl_sig_armed" by-name)))
+              (legacy (logand (+ (nelisp-standalone--driver-bss-size) 32 7) -8)))
+          (should (equal (+ (nelisp-standalone--driver-bss-size) 16)
+                         (plist-get armed :value)))
           (should extent)
           (should (equal (nelisp-standalone--driver-bss-size)
                          (plist-get extent :value)))
@@ -1727,7 +1731,7 @@ Windows uses the target-correct `.obj' unit name; linux/macOS keep `.o'."
           (dolist (sym syms)
             (when (and (eq (plist-get sym :section) 'bss)
                        (not (member (plist-get sym :name)
-                                    '("nl_strings_state" "nl_gc_extent_state"
+                                    '("nl_strings_state" "nl_gc_extent_state" "nl_sig_armed"
                                       "nl_ct2_marker"))))
               (should (< (plist-get sym :value) (plist-get extent :value)))))
           (should strings)
