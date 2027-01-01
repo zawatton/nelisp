@@ -181,7 +181,6 @@ controlling-tty-p
 coordinates-in-window-p
 copy-directory
 copy-region-as-kill
-copysign
 cos
 create-default-fontset
 create-file-buffer
@@ -528,7 +527,6 @@ frame-total-lines
 frame-visible-p
 frame-window-state-change
 framep
-frexp
 fringe-bitmap-p
 fringe-bitmaps-at-pos
 full-calc

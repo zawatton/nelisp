@@ -167,7 +167,6 @@ fuzz-disagreement/controlling-tty-p	known-defect	bench/census/divergence-ledger1
 fuzz-disagreement/coordinates-in-window-p	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/copy-directory	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/copy-region-as-kill	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/copysign	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/cos	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/create-default-fontset	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/create-file-buffer	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
@@ -514,7 +513,6 @@ fuzz-disagreement/frame-total-lines	known-defect	bench/census/divergence-ledger1
 fuzz-disagreement/frame-visible-p	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/frame-window-state-change	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/framep	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/frexp	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/fringe-bitmap-p	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/fringe-bitmaps-at-pos	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/full-calc	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline

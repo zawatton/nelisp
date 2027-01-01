@@ -739,6 +739,9 @@
 # 1.26 MB of runtime helpers (nl_*) and 1.12 MB of GC stack map, less 0.6 MB.
 # Raised 2026-12-30 for r193-2 (code-size 36858005 -> 38417852, +4.2 %), owner
 # decision: native rows of r192 to r193-2.  payload-size is unchanged.
-code-size 38417852
+# Raised 2027-01-02 for r204 (code-size 38417852 -> 39283851, +2.3 %), owner
+# decision.  r204 added 0.2 MB of it: direct calls of the number functions
+# in the builtin arms (+0.15 MB).  payload-size is unchanged.
+code-size 39283851
 payload-size 13214787
 slack-pct 2

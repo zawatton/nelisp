@@ -90,7 +90,7 @@
 (throw
  (((t setq st (nl_ct_throw_words env (heap-read-u64 (+ base (* 1 8)) 0) (heap-read-u64 (+ base (* 2 8)) 0)))) . 3))
 (condition-case
- (((t seq (setq t0 (+ (shl nb 2) 1)) (setq t1 l0) (if (= st 0) 0 (if (> st 0) (if (= (nc_cc_match env (heap-read-u64 (+ base (* 7 8)) 0)) 1) (seq (setq nb (nc_unbind_to env nb (sar t0 2))) (setq st 0) (m5_fx_exit_condition 0 0) (setq t1 (heap-read-u64 (+ base (* 1 8)) 0))) 0) 0)))) . t1))
+ (((t seq (setq t0 (+ (shl nb 2) 1)) (if (= (ptr-read-u64 (data-addr nl_sig_armed) 0) 0) (setq t2 3) (seq (setq t2 (nl_sig_enter env (heap-read-u64 (+ base (* 7 8)) 0))) 0)) (setq t1 l0) (if (= t2 3) 0 (nl_sig_leave env t2)) (if (= st 0) 0 (if (> st 0) (if (= (nc_cc_match env (heap-read-u64 (+ base (* 7 8)) 0)) 1) (seq (setq nb (nc_unbind_to env nb (sar t0 2))) (setq st 0) (m5_fx_exit_condition 0 0) (setq t1 (heap-read-u64 (+ base (* 1 8)) 0))) 0) 0)))) . t1))
 (unwind-protect
  (((t seq (setq t0 (+ (shl nb 2) 1)) (setq t1 l0) (if (> st 0) (seq (setq t2 (+ (shl st 2) 1)) (setq t3 (+ (shl (heap-read-u64 268435472 0) 2) 1)) (setq t4 (nl_exit_tag_w)) (setq t5 (nl_exit_val_w)) (setq nb (nc_unbind_to env nb (sar t0 2))) (setq st 0)) (setq t2 1)) 0 (if (= st 0) (if (= t2 1) 0 (seq (nc_exit_put t4 t5 (sar t3 2)) (setq st (sar t2 2)))) 0))) . t1))
     )
