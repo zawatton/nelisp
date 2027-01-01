@@ -78,4 +78,3 @@
  (let ((f (make-temp-file "hbt" nil ".el" "(car 1)\n")))
    (unwind-protect (par-hbt-on-error (load f nil t))
      (delete-file f))))
-(par-hbt-run

@@ -40845,7 +40845,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           (seq (if (= (wf_bytecode_w_int (ptr-read-u64 (+ base (* (wf_bytecode_w_int (ptr-read-u64 (+ rb 8) 0)) 8)) 0)) 22)
                                    (ptr-write-u64 (nl_ct_head_slot env) 0 (ptr-read-u64 (+ rb 40) 0))
                                  0)
-                               (nl_sig_leave_frame env base rb)
+                               (if (= (ptr-read-u64 (data-addr nl_sig_armed) 0) 0) 0 (nl_sig_leave_frame env base rb))
                                (setq hd (wf_bytecode_w_int (ptr-read-u64 rb 0)))
                                (setq pc (+ pc 1))))
                     ;; 26 ENDUNWIND H: after the cleanup, an exit the frame kept
@@ -40890,7 +40890,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (land 0))
              (seq
               (setq hd (wf_bytecode_w_int (ptr-read-u64 rb 0)))
-              (nl_sig_leave_frame env base rb)
+              (if (= (ptr-read-u64 (data-addr nl_sig_armed) 0) 0) 0 (nl_sig_leave_frame env base rb))
               (if (= hop 22)
                   (seq (ptr-write-u64 (nl_ct_head_slot env) 0 (ptr-read-u64 (+ rb 40) 0))
                        (if (= (ptr-read-u64 268435472 0) 2)
@@ -40926,7 +40926,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (seq (if (= (wf_bytecode_w_int (ptr-read-u64 (+ base (* (wf_bytecode_w_int (ptr-read-u64 (+ rb 8) 0)) 8)) 0)) 22)
                       (ptr-write-u64 (nl_ct_head_slot env) 0 (ptr-read-u64 (+ rb 40) 0))
                     0)
-                  (nl_sig_leave_frame env base rb)
+                  (if (= (ptr-read-u64 (data-addr nl_sig_armed) 0) 0) 0 (nl_sig_leave_frame env base rb))
                   (setq hd (wf_bytecode_w_int (ptr-read-u64 rb 0))))))
          ;; Bindings still held when the loop ends: a call-out signalled or
          ;; threw through this frame (the status is its rc).  Undone here, on
