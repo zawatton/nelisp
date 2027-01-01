@@ -81516,7 +81516,7 @@ remains the reference. No production hit/fallback counters are emitted."
             (if (< id 204)
                 (if (= fix 1) a
                   (if (>= (logand (shr (nl_float_bits a) 52) 2047) 1075) 0
-                    (wf_float_round_w a (if (= id 200) 0
+                    (nl_round_small_w a (if (= id 200) 0
                                           (if (= id 201) 2 (if (= id 202) 1 3))))))
               (if (= id 208)
                   (if (= flt 1) a
@@ -81546,6 +81546,12 @@ remains the reference. No production hit/fallback counters are emitted."
                                    (210 . sqrt) (211 . sin) (212 . cos) (213 . tan)))
                               (t (f64-bits (extern-call-f64 exp (:f64 (bits-to-f64 in)))))))))
                      0)))))))
+      ;; `wf_float_round_w' for a float P below 2^52 in magnitude: without its
+      ;; overflow signal, which a directcall leaf must not reach.
+      (defun nl_round_small_w (p mode)
+        (wf_write_int_w 0 (if (= mode 0) (wf_ffloor p)
+                            (if (= mode 1) (wf_ftrunc p)
+                              (if (= mode 2) (wf_fceil p) (wf_fround_i p))))))
       ;; Integer X divided by Y, rounded by MODE (0 floor, 1 truncate, 2
       ;; ceiling, 3 round half to even); 0 for a zero divisor and for the one
       ;; fixnum quotient that is not a fixnum.
