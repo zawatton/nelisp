@@ -201,12 +201,18 @@ identity or introducing a call wrapper."
     (emacs-cc-search-1--with-line-cache
      (if (nelisp--gb-motion nelisp--current-buffer 3 n nil)
       nil
+    ;; The native motion declines anything but a fixnum.
+    (when (and n (not (fixnump n)))
+      (signal 'wrong-type-argument (list 'fixnump n)))
     (emacs-cc-search-1--beginning-of-line-scan n))))
   (defun emacs-cc-search-1--end-of-line (&optional n)
     "Move to the end of the Nth line, counting from the current one."
     (emacs-cc-search-1--with-line-cache
      (if (nelisp--gb-motion nelisp--current-buffer 4 n nil)
       nil
+    ;; The native motion declines anything but a fixnum.
+    (when (and n (not (fixnump n)))
+      (signal 'wrong-type-argument (list 'fixnump n)))
     (emacs-cc-search-1--end-of-line-scan n))))
   (dolist (entry '((forward-line . emacs-cc-search-1--forward-line)
                    (line-beginning-position . emacs-cc-search-1--line-beginning-position)
