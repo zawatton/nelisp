@@ -26448,9 +26448,11 @@ eval applyfn.")
               (wf_write_int_w 0 (if (if (= r 0) 0 (if (< r 0) (>= bv 0) (< bv 0)))
                                     (+ r bv)
                                   r)))
-          (let* ((s (alloc-bytes (vw-slot) 8)))
-            (seq (sexp-write-symbol-lit s "nelisp--mod-reference")
-                 (wf_delegate_w args env s))))))
+          (let* ((w (nl_fmod_w a b)))
+            (if (/= w 0) w
+              (let* ((s (alloc-bytes (vw-slot) 8)))
+                (seq (sexp-write-symbol-lit s "nelisp--mod-reference")
+                     (wf_delegate_w args env s))))))))
     (defun wf_mapcar_slow_w (args env _pad)
       (let* ((buf (alloc-bytes 24 1)) (sym_slot (alloc-bytes (vw-slot) 8)))
         (seq (ptr-write-u64 buf 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 8299415450919395693) (ptr-write-u64 (+ buf 16) 0 7827308) (nl_alloc_symbol buf 19 sym_slot)
@@ -52613,6 +52615,7 @@ the name path costs time, never an answer)."
     ("acos"  "libm.so.6" 1 (:args (f64)     :ret f64))
     ("atan"  "libm.so.6" 1 (:args (f64)     :ret f64))
     ("atan2" "libm.so.6" 2 (:args (f64 f64) :ret f64))
+    ("fmod" "libm.so.6" 2 (:args (f64 f64) :ret f64))
     ("floor" "libm.so.6" 1 (:args (f64)     :ret f64))
     ("ceil"  "libm.so.6" 1 (:args (f64)     :ret f64))
     ("trunc" "libm.so.6" 1 (:args (f64)     :ret f64))
@@ -81593,6 +81596,29 @@ remains the reference. No production hit/fallback counters are emitted."
                           (if (= (f64-bits (i64-to-f64 n)) tb) 0
                             (wf_float_round_w (nl_math_box qb) mode))))))))
             0)))
+      ;; `mod' of words A and B with at least one float, as GNU fmod_float:
+      ;; the fmod remainder moved to B's sign.  0, for the Lisp function, on any
+      ;; other operand, a zero or NaN divisor and a non-finite dividend.
+      (defun nl_fmod_w (a b)
+        ,(if (nelisp-standalone--math-live-p)
+             '(let* ((fa (if (vw-is fixnum a) 0 (if (= (nl_val_tag a) 3) 1 2)))
+                     (fb (if (vw-is fixnum b) 0 (if (= (nl_val_tag b) 3) 1 2))))
+                (if (if (= fa 2) 1 (if (= fb 2) 1 (= (+ fa fb) 0))) 0
+                  (let* ((x (if (= fa 1) (nl_float_bits a)
+                              (f64-bits (i64-to-f64 (vw-fixnum-sar a)))))
+                         (y (if (= fb 1) (nl_float_bits b)
+                              (f64-bits (i64-to-f64 (vw-fixnum-sar b))))))
+                    (if (if (= (logand (shr x 52) 2047) 2047) 1
+                          (if (= (nl_math_isnan y) 1) 1
+                            (= (logand y 9223372036854775807) 0)))
+                        0
+                      (let* ((r (f64-bits (extern-call-f64 fmod (:f64 (bits-to-f64 x))
+                                                           (:f64 (bits-to-f64 y))))))
+                        (nl_float_object
+                         (if (= (logand r 9223372036854775807) 0) r
+                           (if (= (if (< r 0) 1 0) (if (< y 0) 1 0)) r
+                             (f64-bits (f64-add (bits-to-f64 r) (bits-to-f64 y)))))))))))
+           0))
       (defun nl_round2_or_slow (args env name mode)
         (let* ((w (if (= (m5_list_len args 0) 2)
                       (nl_round2_w (wf_arg_ptr args 0) (wf_arg_ptr args 1) mode)
