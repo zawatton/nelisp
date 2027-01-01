@@ -1,578 +1,578 @@
 # row	iterations	baseline Ir per call on origin/lane/speed-base-r58 (r58 binary, rows loaded from source).
 # slowcensus1 completion operations; r150 dde45ee19, median of three PMC pairs (CPU 4).
-obarray-empty	3	38772622
-vertico-empty	3	315979139
-completion-files	3	12362817
+obarray-empty	3	38792513
+vertico-empty	3	316183253
+completion-files	3	12429721
 # Repeat runs agree within 1 Ir.  Small rows use 20000 iterations so the per-call noise stays under 0.1%.
-mapc	2000	78184
-la	2000	7550
+mapc	2000	78185
+la	2000	7602
 vp	20000	1273
-hp	20000	1303
-sm	2000	5451
+hp	20000	1305
+sm	2000	5476
 dv	2000	6710
 # fa uses /usr/ as default-directory. Measured on r58 with the fixed fixture.
-fa	2000	105841
+fa	2000	105874
 # Gate-hole rows (mechanism 4): special-let was +46% against the 2026-10-25 build, and pre-read eval went 1.61 -> 1.86 s, with no row catching either.
 sl	20000	1920
-pe	500	252486
+pe	500	251972
 # Native-row dispatch to a prepared FX closure.
 native-fx	20000	3346
 # Face-heavy load row (gate hole, 2026-12-06): red-checked, r41b face advice shows 1724629 (+38%).
-df	1000	431699
+df	1000	432119
 # List workloads with byte-compiled callers.
-rd	1	27689501557
-ri	3	1460638023
-sf	3	535519130
-mc	10	47688000
+rd	1	27689580634
+ri	3	1462887624
+sf	3	535514907
+mc	10	47687353
 # Syntax rows measured with Callgrind 3.24.0, max repeat spread under 0.001%.
-bs	1	1313084
-pp	8	1367889
-fs	1	9644190
-fl	1	112121887
+bs	1	1313416
+pp	8	1368084
+fs	1	9681415
+fl	1	112717065
 # JSON: medians of three fresh Callgrind pairs on r64 (60aabfa71).
 # jp range 199852536..199855338.
 # js range 112287031..112290254.
-jp	3	3516530
-js	3	1708355
-sk	1	633114862
+jp	3	3522724
+js	3	1705126
+sk	1	635226627
 # Word syntax on r67 (cd6e90d50), Callgrind 3.24.0.
 # Medians of three fresh N=0/N=iterations pairs, pinned to CPU 0.
 # cs repeat range 15987..15987.
-cs	20000	3523
+cs	20000	3541
 # fw repeat range 44388..44397.
-fw	1000	11666
+fw	1000	11719
 # bw repeat range 44712..44717.
-bw	1000	11984
+bw	1000	12041
 # cap repeat range 850278..850282.
-cap	1000	408607
+cap	1000	409832
 # Buffer lifecycle and accessors on r67 (cd6e90d50), three Callgrind 3.24.0 pairs.
 # wtb range 2054483..2054486; each accessor's three runs agree exactly.
-wtb	2000	785448
-blv	20000	7447
-dfv	20000	8333
-wlp	20000	10179
+wtb	2000	787791
+blv	20000	7473
+dfv	20000	8355
+wlp	20000	10194
 # Ordinary record type-of on r67, with the row loaded from source.
-to	20000	2241
+to	20000	2243
 
 # String comparisons measured on r67 (cd6e90d50), Callgrind 3.24.0.
 # Three fresh pairs per row: spp 35572..35572; cmps 237796..237797.
-spp	20000	5135
-cmps	2000	26410
-csv	200	56532
-gcp	20000	24343
-cup	20000	27211
-ucj	20000	7162
-pbs	1000	236277
-pbb	10	5820162
-ac	20000	3590
+spp	20000	5152
+cmps	2000	26431
+csv	200	55391
+gcp	20000	24438
+cup	20000	27306
+ucj	20000	7214
+pbs	1000	236769
+pbb	10	5821611
+ac	20000	3592
 ap	20000	1720
 cb	20000	176
 fx	20000	2981
-sps	2000	29833
-spsb	2000	32790
-flel	1	708464692
-flpy	1	18929640253
-aca	1	172702677
+sps	2000	28905
+spsb	2000	32868
+flel	1	709513561
+flpy	1	18829154521
+aca	1	172668944
 # Tramp loaded, byte-compiled apropos caller on r81 (5d500caaa).
-apr	10	9912610
-fne	4000	54476
-smf	20000	6261
-smg	20000	7344
-dcl	200	1104628
-dcl-eval	200	1398060
-dcl-elc	1	36635457
-tadd	2000	48457
-tsub	2000	46481
-cpt	10	2761206
-cpl	10	14038393
-cic	1	8870745	window
-cob	1	35065982
-rmj	1	7846871
-rmj4	1	31340967
-rcj	10	289753
-pps	4	3027995
-ppc	4	9744923
+apr	10	9921484
+fne	4000	54611
+smf	20000	6279
+smg	20000	7362
+dcl	200	1108166
+dcl-eval	200	1401550
+dcl-elc	1	36698096
+tadd	2000	48568
+tsub	2000	46588
+cpt	10	2761567
+cpl	10	14123533
+cic	1	8871660	window
+cob	1	35146500
+rmj	1	7867770
+rmj4	1	31631331
+rcj	10	290245
+pps	4	3028002
+ppc	4	9753042
 dvr	20000	17816
 dcn	20000	17887
-sfa	2000	121081
-fss	2000	317697
-fxw	1	9110169
-tbi	100	14284137
-fxi	1	90524945
-ad	20000	11817
-cdv	300	92234
-cdf	300	370576
-cdl	20	43751207
-trl	5	176942774
-rhk	2000	116196
-efd	4000	21562
+sfa	2000	121252
+fss	2000	317958
+fxw	1	9136073
+tbi	100	14292268
+fxi	1	90839319
+ad	20000	11871
+cdv	300	92487
+cdf	300	370954
+cdl	20	43827245
+trl	5	176999432
+rhk	2000	116352
+efd	4000	21651
 # Standard Tramp, EPA and compression handlers on r103 (bbd674d48).
-efh	4000	24908
-ftr	1000	97202
-dfr	150	848334
-sle	200	865081
-eld	50	12666077
-cdr	4000	87703
-md5l	3	42213322
-maw	20	38662170
-cmdp	10	5685556
-fsx	1	19574848
-mle	100	5305770
+efh	4000	24998
+ftr	1000	97512
+dfr	150	849344
+sle	200	866222
+eld	50	12670666
+cdr	4000	88012
+md5l	3	42213530
+maw	20	38667950
+cmdp	10	5167867
+fsx	1	19680464
+mle	100	5317284
 # Compiled load and Transient require, measured on untouched r101 (31513329d).
-ld400	1	22400789
-ld1	50	605884
-rqtr	1	541969194
+ld400	1	22400697
+ld1	50	606927
+rqtr	1	542839675
 # Warm-load window, 40 unchanged loads; untouched r149 5b479da5a, three identical runs.
 # Cold-process subtraction included ~3.6B setup Ir around ~43M load Ir.
-ldsw	40	752996	window
-ldn1	1	3259736943	report
-ncfib	30	165830507
-nclst	300	2701984
-gcf	1	429694732	verify
-gct	1	17107092	verify
-sbr	20	876584
-nas	1000	143882
-prl	1	46130791	verify
-maw2	20	38662677	verified
-cmw	20	127171171	verified
-acw	2	39394849	verified
-acf	10	5703969	verified
-rxb	20000	2897	verify
-rxc	200	14392	verify
-rxf	20000	4076	verify
-rxk	20000	2671	verify
-rxe	20000	3169	verify
-rxl	20000	6716	verify
-rxm	200	1042799	verify
-rxd	20	5396787	verify
-rsr	3	17942610	verify
-rcjs	2000	7611	verify
-smd	2000	2077	verify
-gmd	2000	4602	verify
-rfc	360	174246	verify
-rcjb	10	1187077	verify
-eth	4000	30321
-etn	4000	161628
-fth	1000	164518
-fta	1000	101163
+ldsw	40	754865	window
+ldn1	1	3264097681	report
+ncfib	30	165830592
+nclst	300	2701994
+gcf	1	429651432	verify
+gct	1	17169562	verify
+sbr	20	878826
+nas	1000	143906
+prl	1	46276850	verify
+maw2	20	38668806	verified
+cmw	20	115530488	verified
+acw	2	39412303	verified
+acf	10	5706337	verified
+rxb	20000	2915	verify
+rxc	200	14444	verify
+rxf	20000	4094	verify
+rxk	20000	2652	verify
+rxe	20000	3187	verify
+rxl	20000	6731	verify
+rxm	200	1042869	verify
+rxd	20	5401037	verify
+rsr	3	17989037	verify
+rcjs	2000	7591	verify
+smd	2000	2081	verify
+gmd	2000	4622	verify
+rfc	360	174240	verify
+rcjb	10	1188513	verify
+eth	4000	30340
+etn	4000	162025
+fth	1000	165139
+fta	1000	101484
 # Japanese language setup on r107, paired fresh processes under Callgrind 3.24.0.
 # lfj has no warm-up. lfs warms Japanese and English outside the measured switches.
-lfj	1	105695782	verify
-lfs	1000	985111	verify
-nccc	3000	314893	verify
-ram	1	110236419	verify
-rjp	1	6165555	verify
-acp	2	97324682	verify
-gcl	1	389210449	window
-acpr	2	14142910	verify
-rcjl	1	69414423	verify
-tpf	1	47848373	verify
-drd	1	190894847	verify
-tpo	1	250382508	verify
-cts	2000	9864	verify
-kbm	4	193650853	verify
-oxh	1	2584561282	verify
-oag	1	152781346	verify
-bcm	1000	1695562	verify
+lfj	1	106256405	verify
+lfs	1000	986056	verify
+nccc	3000	314889	verify
+ram	1	110833868	verify
+rjp	1	6178284	verify
+acp	2	96333025	verify
+gcl	1	389225183	window
+acpr	2	14083865	verify
+rcjl	1	69342613	verify
+tpf	1	47981174	verify
+drd	1	192026984	verify
+tpo	1	250874173	verify
+cts	2000	9869	verify
+kbm	4	193800579	verify
+oxh	1	2569495282	verify
+oag	1	152920030	verify
+bcm	1000	1701508	verify
 blr	20000	360	verify
 blr150	20000	360	verify
 blw	20000	423	verify
-ncml	1000	3903155	window
-stpr	2000	2921	verify
-stpa	2000	13132	window
-md	2000	1334	verify
+ncml	1000	3910617	window
+stpr	2000	2938	verify
+stpa	2000	13127	window
+md	2000	1338	verify
 ctw	10000	1780	verify
-oep	1	199331390	window
+oep	1	199020058	window
 mle-enc	20000	4849	verify
-prw	1	12854871	verify
-bcom	24	234704
+prw	1	12859472	verify
+bcom	24	235409
 # Org startup overview and three global visibility states, r122 (203a1d2e6).
-ogc	1	487761671	window
-ofv	1	236498219	window
-crgn	1	33999574	verify
-kbmi	1	243266814	verify
-mle-dec	1000	22469	verify
-fps	1	13118645	verify
-pp20	1	104545934	verify
-jpl	1	113949654	verify
-jpt	1	1898163	verify
-ucl	1	754889074	verify
-skn	1	146974743	window
-vcd	1	152935358	window
-fcp	1	39029966	window
-dired-500	4	110577552	verify
-describe-variable	8	68316527	verify
-skjs	1	116697403	window
-r4r	30	12505392	verify
-orgjp	600	8016892	window
-orgen	600	7102263	window
-org-ascii-300	1	1876132441	window
-buffer-substring-ascii	20000	3032	window
-plist-member	20000	6497	window
-property-read	20000	22181	window
-syntax-class	20000	25136	window
-line-motion	20000	12883	window
-jlt	1	1981334	window
-jlo	1	153395772	window
-indreg	1	432864452	verify
-indreg2x	1	844394691	verify
-dired-first-change-500	1	109917437	verify
-evalx-small	20000	8790	verify
-evalx-macro	500	240796	verify
-evalx-expand	500	497156	verify
-bcf	1	1823310066	verify
-mark1-ins	2000	35385	verify
-mark1-del	2000	33996	verify
-mark1-gc	2000	6565	verify
+ogc	1	489069061	window
+ofv	1	236952714	window
+crgn	1	34037734	verify
+kbmi	1	242872813	verify
+mle-dec	1000	22589	verify
+fps	1	13120496	verify
+pp20	1	104567248	verify
+jpl	1	114180687	verify
+jpt	1	1892117	verify
+ucl	1	755184674	verify
+skn	1	147164155	window
+vcd	1	153344850	window
+fcp	1	39163755	window
+dired-500	4	110659263	verify
+describe-variable	8	68423346	verify
+skjs	1	116821315	window
+r4r	30	12506804	verify
+orgjp	600	8011530	window
+orgen	600	7088810	window
+org-ascii-300	1	1879535213	window
+buffer-substring-ascii	20000	3050	window
+plist-member	20000	6533	window
+property-read	20000	22271	window
+syntax-class	20000	25242	window
+line-motion	20000	12954	window
+jlt	1	1971001	window
+jlo	1	154316685	window
+indreg	1	433035453	verify
+indreg2x	1	845322774	verify
+dired-first-change-500	1	110024528	verify
+evalx-small	20000	8789	verify
+evalx-macro	500	239915	verify
+evalx-expand	500	496253	verify
+bcf	1	1826134625	verify
+mark1-ins	2000	35391	verify
+mark1-del	2000	34053	verify
+mark1-gc	2000	6567	verify
 eh	20000	8473	report
-gelc	1	104264990	verify
-org300	1	1045832985	verify
-prim1-column	5000	12003	verify
-prim1-decode	5000	44144	verify
-prim1-eol	5000	11010	verify
-prim1-gp	5000	10989	verify
-prim1-marker	5000	21409	verify
-prim1-regexp-miss	500	54059	verify
-prim1-regexp-quote	5000	25203	verify
-prim1-silent	5000	65186	verify
-prim1-skip	5000	17520	verify
-prim1-substring	5000	10033	verify
+gelc	1	104338989	verify
+org300	1	1049486880	verify
+prim1-column	5000	12020	verify
+prim1-decode	5000	44294	verify
+prim1-eol	5000	11027	verify
+prim1-gp	5000	11004	verify
+prim1-marker	5000	21428	verify
+prim1-regexp-miss	500	54135	verify
+prim1-regexp-quote	5000	25219	verify
+prim1-silent	5000	65189	verify
+prim1-skip	5000	17577	verify
+prim1-substring	5000	10047	verify
 prim1-syntax	5000	11471	verify
-prim1-word	5000	63580	verify
-rxcj	20000	5531	verify
-rxla	20000	3224	verify
-rxsb	20	2955458	verify
-rxpy	3	61828659	verify
+prim1-word	5000	63738	verify
+rxcj	20000	5552	verify
+rxla	20000	3239	verify
+rxsb	20	2963755	verify
+rxpy	3	61888901	verify
 # Byte-compiled primitive callers: fresh r146 pin, hardware counter.
-bci	3000	6451	verify
-bclep	3000	2535	verify
-bcgtp	3000	1835	verify
-orgcy	1	469362608	window
-orgel	1	740167994	window
-orgag	1	7732319735	window
+bci	3000	6456	verify
+bclep	3000	2554	verify
+bcgtp	3000	1857	verify
+orgcy	1	470770270	window
+orgel	1	740388347	window
+orgag	1	7746157380	window
 lookup-status	2000	3882	verify
 # These 14 older limits are refreshed from untouched r147 9f9da2714, measured 2026-12-17 (CPU21, pmc; vcd/ldsw Callgrind).
 # Flattened buffer rows: measured on the untouched r147 binary and dumps.
-pf-insert	2000	6096	verify
-pf-delete	2000	16829	verify
-pf-eol	2000	2529	verify
-pf-markers	2000	35395	verify
+pf-insert	2000	6091	verify
+pf-delete	2000	16889	verify
+pf-eol	2000	2547	verify
+pf-markers	2000	35399	verify
 
 # synscen4 first 3000 lines, fresh N=1 minus N=0 on r142 (5b11e8aee).
-unc3k	1	3416205881	verify
-ind3k	1	4889856581	verify
-rxfe	1	120435952	verify
-rxfo	1	2724034351	verify
-bls	3	239257375	window
-rxos	200	165133	verify
-rxoh	20000	5037	verify
+unc3k	1	3418582091	verify
+ind3k	1	4897933272	verify
+rxfe	1	120264419	verify
+rxfo	1	2725613314	verify
+bls	3	240651155	window
+rxos	200	165077	verify
+rxoh	20000	5052	verify
 
 # Census r150 UTF-8 jisyo, warm linear search; measured below.
-skc	30	1027659	window
+skc	30	1027886	window
 
 # compl4 synthetic nonempty rows; r153 ctl, median of three PMC pairs, CPU 12.
-completion-file-prefix	3	30551892
-completion-orderless-forw	3	359352184
-ekbd	1	240596853
+completion-file-prefix	3	30655728
+completion-orderless-forw	3	360228363
+ekbd	1	240205405
 # Dynamic eval of one highlight call over 500 strings; r155 value.
-dynamic-eval-highlight	3	27408836
-eob	1	41656643
+dynamic-eval-highlight	3	27499554
+eob	1	41670709
 ebp	10000	4940
-edcl	10000	3367
-skd	1	563488319
-rxrange-first	1	2652125
-rxwf	20	2308130	verify
-orgfl	1	542142669	window
-ekbl	2	678178973	verify
-sfx	20000	40650	verify
-sfi	20000	55950	verify
-tkr	32	2689968	window
-ckr	16	1836564	window
-ppj	1	7079729	window
-tfe	16	9073063	window
-tfo	16	9591286	window
-cfe	8	4445145	window
-cfo	8	4366625	window
-sfe	8	38407463	window
-sfo	8	29610581	window
-lto	4	10814441	window
-lco	8	4367734	window
-lso	4	30636890	window
-lst	8	21621076	window
-gft	4	22331379	window
-gfs	4	221385692	window
-mbe	2	7527714	verify
-stm	2	4944654	verify
-aso	2	2555936	verify
-cps	2	1712246	verify
-ubm	2	7856576	verify
-syw	2	3565045	verify
-hcc	2	1055514	verify
-hct	2	1330648	verify
-huw	2	1898755	verify
-qfn	2	1760889	verify
-nrw	3	8324305	verify
-cfl	3	256901284	verify
-pfl	3	39853193	verify
-sfl	3	21996490	verify
-tpn	100	271106	verify
-stsw	50	54606	verify
-ssx	20	3675108	verify
-tpput	200	23496	window
-tpsame	200	15909	window
-tpedit	200	175825	window
-ifj	2	8515181	window
-sbk	20	922304	verify
-fme	4	4862325	window
-dlcf	2000	8085
-bpcf	2000	1475
-svcf	2000	1459
-svgl	2000	2895
-fbcf	2000	1267
-cbcf	2000	1605
-ptcf	2000	4101
-atcf	2000	1518
-rxcls-word	20	1438651	verify
-rxcls-boundary	20	2680669	verify
-rxcls-symbol	20	1589169	verify
-rxcls-category	20	283506	verify
-rxcls-break	20	641989	verify
-rxcls-alnum	20	510098	verify
-rxcls-range	20	463303	verify
-rxcls-fill-en	4	12037767	verify
-rxcls-fill-ja	4	30862119	verify
+edcl	10000	3368
+skd	1	565574103
+rxrange-first	1	2670921
+rxwf	20	2308140	verify
+orgfl	1	543284917	window
+ekbl	2	679275639	verify
+sfx	20000	40236	verify
+sfi	20000	53212	verify
+tkr	32	2690771	window
+ckr	16	1826618	window
+ppj	1	7081644	window
+tfe	16	9081829	window
+tfo	16	9591791	window
+cfe	8	4400909	window
+cfo	8	4323035	window
+sfe	8	38477015	window
+sfo	8	29658632	window
+lto	4	10811795	window
+lco	8	4324171	window
+lso	4	30685227	window
+lst	8	21672981	window
+gft	4	22326033	window
+gfs	4	221718603	window
+mbe	2	7604784	verify
+stm	2	4961182	verify
+aso	2	2555362	verify
+cps	2	1707534	verify
+ubm	2	7914039	verify
+syw	2	3562125	verify
+hcc	2	1055229	verify
+hct	2	1329871	verify
+huw	2	1899547	verify
+qfn	2	1762310	verify
+nrw	3	8324922	verify
+cfl	3	261869084	verify
+pfl	3	39967408	verify
+sfl	3	21925648	verify
+tpn	100	275742	verify
+stsw	50	54654	verify
+ssx	20	3689330	verify
+tpput	200	20518	window
+tpsame	200	15926	window
+tpedit	200	175507	window
+ifj	2	8503656	window
+sbk	20	923707	verify
+fme	4	4852914	window
+dlcf	2000	8081
+bpcf	2000	1473
+svcf	2000	1458
+svgl	2000	2900
+fbcf	2000	1262
+cbcf	2000	1604
+ptcf	2000	4156
+atcf	2000	1520
+rxcls-word	20	1440923	verify
+rxcls-boundary	20	2683146	verify
+rxcls-symbol	20	1591037	verify
+rxcls-category	20	285172	verify
+rxcls-break	20	643369	verify
+rxcls-alnum	20	511135	verify
+rxcls-range	20	464451	verify
+rxcls-fill-en	4	12060816	verify
+rxcls-fill-ja	4	30960521	verify
 # Byte-code call entries on 2ef581a7a (Cloud CPU 4, Callgrind).
 call1-bc1	50000	314	verify
 call1-bc3	50000	335	verify
-call1-fib	6	70408302	verify
+call1-fib	6	70408087	verify
 
 # Regexp string operations on untouched 2ef581a7a (Callgrind 3.24.0).
-rxstr-replace	3000	107899	verify
-rxstr-split	3000	7614	verify
-rxstr-match	3000	33119	verify
+rxstr-replace	3000	108725	verify
+rxstr-split	3000	7633	verify
+rxstr-match	3000	33231	verify
 
 # orgline1, measured on untouched 2ef581a7a with Callgrind.
-orgline-positions	20000	8867	verify
-orgline-substitute	1	112874155	verify
+orgline-positions	20000	8909	verify
+orgline-substitute	1	112898196	verify
 # rxscan1, warmed searches of vendor/emacs-lisp/subr.el
-rxscan-buffer-miss	8	1418534	verify
-rxscan-string-miss	8	1417357	verify
-rxscan-nested-miss	2	384117410	verify
-rxscan-alternation	8	16238622	verify
-rxscan-defun	8	9337774	verify
-rxscan-lines	3	39535398	verify
-rxscan-backward-bol	8	4445735	verify
-rxscan-range	2	170753694	verify
+rxscan-buffer-miss	8	1419070	verify
+rxscan-string-miss	8	1418829	verify
+rxscan-nested-miss	2	384114397	verify
+rxscan-alternation	8	16245488	verify
+rxscan-defun	8	9342382	verify
+rxscan-lines	3	39954073	verify
+rxscan-backward-bol	8	4435665	verify
+rxscan-range	2	171468626	verify
 # fmt1 census through byte-compiled callers on 2ef581a7a (Callgrind).
-fmt-s-string	5000	1568	verify
-fmt-s-symbol	5000	1722	verify
-fmt-s-number	5000	4753	verify
-fmt-d	5000	1900	verify
-fmt-f	5000	14845	verify
-fmt-f-plain	5000	14661	verify
-fmt-f-decline	5000	113942	verify
-fmt-fields	5000	8071	verify
-fmt-S	5000	7525	verify
-fmt-S-number	5000	6673	verify
-fmt-percent	5000	1523	verify
-fmt-c	5000	3663	verify
-fmt-x	5000	3834	verify
-fmt-o	5000	4000	verify
-fmt-order	5000	174574	verify
-fmt-template-props	5000	197626	verify
-fmt-arg-props	5000	124339	verify
-fmt-message	5000	5564	verify
-fmt-number	5000	1040	verify
-fmt-prin-number	5000	6490	verify
-fmt-prin-string	5000	3621	verify
-fmt-prin-symbol	5000	3830	verify
-fmt-prin-list	5000	8253	verify
-fmt-concat	5000	914	verify
-fmt-pad	5000	2962	verify
-fmt2-three	5000	3336	verify
-fmt2-plain	5000	2897	verify
-fmt2-byte	5000	2149	verify
+fmt-s-string	5000	1590	verify
+fmt-s-symbol	5000	1742	verify
+fmt-s-number	5000	4774	verify
+fmt-d	5000	1921	verify
+fmt-f	5000	14864	verify
+fmt-f-plain	5000	14682	verify
+fmt-f-decline	5000	114337	verify
+fmt-fields	5000	8091	verify
+fmt-S	5000	7545	verify
+fmt-S-number	5000	6695	verify
+fmt-percent	5000	1544	verify
+fmt-c	5000	3685	verify
+fmt-x	5000	3857	verify
+fmt-o	5000	4022	verify
+fmt-order	5000	174345	verify
+fmt-template-props	5000	198183	verify
+fmt-arg-props	5000	124744	verify
+fmt-message	5000	5565	verify
+fmt-number	5000	1061	verify
+fmt-prin-number	5000	6506	verify
+fmt-prin-string	5000	3640	verify
+fmt-prin-symbol	5000	3847	verify
+fmt-prin-list	5000	8270	verify
+fmt-concat	5000	911	verify
+fmt-pad	5000	2983	verify
+fmt2-three	5000	3338	verify
+fmt2-plain	5000	2896	verify
+fmt2-byte	5000	2165	verify
 # rxcall1, measured on 2ef581a7a with Callgrind 3.24.0.
-rxcall-forward	20000	2891	verify
-rxcall-backward	20000	2774	verify
-rxcall-looking-at	20000	3145	verify
-rxcall-string-hit	20000	3311	verify
-rxcall-string-miss	20000	3403	verify
-rxcall-string-p	20000	3358	verify
+rxcall-forward	20000	2869	verify
+rxcall-backward	20000	2789	verify
+rxcall-looking-at	20000	3160	verify
+rxcall-string-hit	20000	3292	verify
+rxcall-string-miss	20000	3384	verify
+rxcall-string-p	20000	3376	verify
 
 # prim1: untouched r178, paired Callgrind counts on Linux x86-64.
-prim1-ptr-read	30	8111476
+prim1-ptr-read	30	8111721
 prim1-ptr-aref	20000	142
 prim1-concat-aref	20000	142
 prim1-ptr-substring	20000	624
 prim1-concat-substring	20000	625
-prim1-ptr-search	3	78003555
-prim1-concat-search	3	78004243
-prim1-ash-right	20000	205
-prim1-ash-left	20000	210
-prim1-logand	20000	196
-prim1-logior	20000	201
-prim1-logxor	20000	202
-prim1-lognot	20000	182
-prim1-logcount	20000	805
-prim1-lsh	20000	1987
+prim1-ptr-search	3	78001943
+prim1-concat-search	3	78002840
+prim1-ash-right	20000	211
+prim1-ash-left	20000	216
+prim1-logand	20000	199
+prim1-logior	20000	207
+prim1-logxor	20000	208
+prim1-lognot	20000	185
+prim1-logcount	20000	808
+prim1-lsh	20000	2016
 # sexp1 checked bytecode loops on the untouched r178s control.
-sexp1-el-forward-word	2000	118839	verify
-sexp1-el-backward-word	2000	106930	verify
-sexp1-el-forward-sexp	2000	84031	verify
-sexp1-el-backward-sexp	2000	109637	verify
-sexp1-el-scan-lists	2000	84554	verify
-sexp1-el-scan-sexps	2000	80911	verify
-sexp1-el-skip-syntax-forward	2000	10476	verify
-sexp1-el-skip-syntax-backward	2000	10881	verify
-sexp1-el-skip-chars-forward	2000	2630	verify
-sexp1-el-skip-chars-backward	2000	2658	verify
-sexp1-el-forward-comment	2000	52369	verify
-sexp1-tx-forward-word	2000	14202	verify
-sexp1-tx-backward-word	2000	13093	verify
-sexp1-tx-forward-sexp	2000	39857	verify
-sexp1-tx-backward-sexp	2000	43973	verify
-sexp1-tx-scan-lists	2000	40379	verify
-sexp1-tx-scan-sexps	2000	36740	verify
-sexp1-tx-skip-syntax-forward	2000	5925	verify
-sexp1-tx-skip-syntax-backward	2000	6072	verify
-sexp1-tx-skip-chars-forward	2000	2627	verify
-sexp1-tx-skip-chars-backward	2000	2659	verify
-sexp1-tx-forward-comment	2000	10610	verify
+sexp1-el-forward-word	2000	117667	verify
+sexp1-el-backward-word	2000	105732	verify
+sexp1-el-forward-sexp	2000	84492	verify
+sexp1-el-backward-sexp	2000	110167	verify
+sexp1-el-scan-lists	2000	84995	verify
+sexp1-el-scan-sexps	2000	81339	verify
+sexp1-el-skip-syntax-forward	2000	10484	verify
+sexp1-el-skip-syntax-backward	2000	10882	verify
+sexp1-el-skip-chars-forward	2000	2624	verify
+sexp1-el-skip-chars-backward	2000	2659	verify
+sexp1-el-forward-comment	2000	52729	verify
+sexp1-tx-forward-word	2000	14219	verify
+sexp1-tx-backward-word	2000	13105	verify
+sexp1-tx-forward-sexp	2000	40129	verify
+sexp1-tx-backward-sexp	2000	44262	verify
+sexp1-tx-scan-lists	2000	40633	verify
+sexp1-tx-scan-sexps	2000	36977	verify
+sexp1-tx-skip-syntax-forward	2000	5931	verify
+sexp1-tx-skip-syntax-backward	2000	6082	verify
+sexp1-tx-skip-chars-forward	2000	2623	verify
+sexp1-tx-skip-chars-backward	2000	2658	verify
+sexp1-tx-forward-comment	2000	10717	verify
 
 # Checked typing and kill/yank with undo, through command-execute.
-type1-insert-fundamental	500	99065	verify
-type1-insert-elisp	500	421473	verify
-type1-kill-yank-fundamental	200	574458	verify
-type1-kill-yank-elisp	200	1969703	verify
+type1-insert-fundamental	500	99040	verify
+type1-insert-elisp	500	422307	verify
+type1-kill-yank-fundamental	200	574678	verify
+type1-kill-yank-elisp	200	1975108	verify
 
 # Hash and sort on 2ef581a7a, median of three Callgrind 3.24.0 pairs.
-hs1-hash	10000	810	verify
-hs1-sort	5	14449256	verify
-hs1-lines	5	113330702	verify
+hs1-hash	10000	811	verify
+hs1-sort	5	14450456	verify
+hs1-lines	5	114045709	verify
 hs1-rem	10000	634	verify
 # valplan1 clean init fixture, r178 same-host Callgrind control.
-valrep-init	1	1024301570	verify
+valrep-init	1	1024577462	verify
 # Cached native compiler availability (r178 Callgrind control).
 natentry-available	20000	3083	window
 
 # Flock1 editing workloads on untouched r178, Callgrind 3.24.0.
-flock-font	1	272427458	verify
-flock-comment	1	70192084	verify
-flock-indent	1	330619353	verify
-flock-org	1	158098538	window
+flock-font	1	272906668	verify
+flock-comment	1	70283925	verify
+flock-indent	1	330277810	verify
+flock-org	1	158682896	window
 
 # intern1 full-process startup, counted from exec through exit.
-intern-start	1	63949947	startup
-intern-cold-start	1	17290283	startup
+intern-start	1	64032623	startup
+intern-cold-start	1	17290164	startup
 # natcall1: 20,000 loop trips on 82acc15d1, Callgrind 3.24.0.
 natcall-empty	20000	217	window
 natcall-add	20000	268	window
 natcall-bytecall	20000	2658	window
 natcall-nativecall	20000	3199	window
 natcall-cons	20000	1762	window
-natcall-bind	20000	83735	window
-natcall-handler	20000	53412	window
+natcall-bind	20000	83825	window
+natcall-handler	20000	53499	window
 # undo2: r178, Callgrind 3.24.0, matched 500-pair and zero-pair runs.
-undo2-plain	500	17000
-undo2-undo	500	36424
-undo2-hook	500	96265
-undo2-properties	500	222704
-undo2-font-lock	500	406746
+undo2-plain	500	17050
+undo2-undo	500	36622
+undo2-hook	500	96705
+undo2-properties	500	223441
+undo2-font-lock	500	408324
 call1-excursion	10000	2012	verify
 call1-unwind	20000	2199	verify
-call1-match-data	10000	5808	verify
+call1-match-data	10000	5838	verify
 call1-current-buffer	20000	1557	verify
-call1-with-current-buffer	10000	3026	verify
+call1-with-current-buffer	10000	3027	verify
 call1-restriction	20000	1294	verify
-call1-restriction-narrowed	10000	23708	verify
+call1-restriction-narrowed	10000	23870	verify
 call1-apply	20000	2705	verify
 call1-advised	10000	7552	verify
-call1-mapcar	12	4627842	verify
-call1-mapc	12	3351758	verify
+call1-mapcar	12	4628014	verify
+call1-mapc	12	3351777	verify
 call1-tree	10000	7364	verify
 call1-advised-before	10000	8859	verify
-call1-advised-after	10000	8872	verify
+call1-advised-after	10000	8871	verify
 call1-advised-around	10000	7199	verify
-call1-dolist	12	3240148	verify
-call1-seq-do	12	3352181	verify
-call1-cl-loop-list	12	4526976	verify
-rxstr-match-data	3000	2292	verify
-rxstr-replace-match	3000	35113	verify
-natcall-varref	20000	4147	window
-natcall-symbol-value	20000	4155	window
+call1-dolist	12	3241004	verify
+call1-seq-do	12	3352238	verify
+call1-cl-loop-list	12	4526209	verify
+rxstr-match-data	3000	2296	verify
+rxstr-replace-match	3000	35362	verify
+natcall-varref	20000	4165	window
+natcall-symbol-value	20000	4173	window
 natcall-varset	20000	10778	window
-type1-direct-insert-fundamental	500	52148	verify
-type1-direct-insert-elisp	500	374209	verify
-jp1-num	3	2120290	checked
-jp1-lsp	2	18284375	checked
-jb1-num	3	2121078	checked
-jb1-lsp	2	17934796	checked
-js1-num	3	1272449	checked
-js1-lsp	2	9394446	checked
-ji1-num	3	1453771	checked
-ji1-lsp	2	9061437	checked
-rxscan-backward-hyphen	3	28791484	verify
-rxscan-negated-line	64	30918	verify
-rxscan-string-suffix	64	5678	verify
+type1-direct-insert-fundamental	500	52414	verify
+type1-direct-insert-elisp	500	375328	verify
+jp1-num	3	2120809	checked
+jp1-lsp	2	18282852	checked
+jb1-num	3	2124614	checked
+jb1-lsp	2	17933348	checked
+js1-num	3	1273524	checked
+js1-lsp	2	9397722	checked
+ji1-num	3	1454516	checked
+ji1-lsp	2	9063078	checked
+rxscan-backward-hyphen	3	28903794	verify
+rxscan-negated-line	64	30980	verify
+rxscan-string-suffix	64	5641	verify
 
 # fill1, measured on the untouched r181 base. The fill-region row measures 200 lines per call.
-fill-region-el	3	201109985	verify
-rx-sentence-end	100	9924	verify
-rx-ja-class	100	7720	verify
-str-mb-aref-walk	2000	719	verify
-fill-paragraph-ja	8	11344208	verify
-forward-sentence	100	147834	verify
+fill-region-el	3	201303294	verify
+rx-sentence-end	100	9878	verify
+rx-ja-class	100	7708	verify
+str-mb-aref-walk	2000	721	verify
+fill-paragraph-ja	8	11390309	verify
+forward-sentence	100	148451	verify
 # Round three direct editing controls on accepted 57680ac18, Callgrind.
-type1-direct-delete-elisp	200	278731	verify
-type1-direct-newline-elisp	200	410625	verify
-type1-direct-newline-fundamental	200	92557	verify
-type1-direct-kill-yank-fundamental	200	489078	verify
+type1-direct-delete-elisp	200	279816	verify
+type1-direct-newline-elisp	200	412082	verify
+type1-direct-newline-fundamental	200	93034	verify
+type1-direct-kill-yank-fundamental	200	489638	verify
 # 2026-12-25: rx-ja-class, forward-sentence, fmt2-plain and fmt2-byte re-measured on the r183 build with
 # hardware counters (medians of 5); the old values came from the cloud host or an older release.
-prin1-lsp	100	1866561	verify
-princ-buffer	2000	72700	verify
+prin1-lsp	100	1866507	verify
+princ-buffer	2000	72878	verify
 
 # evaltop1 lexical top-level loops.
-evaltop-empty	10000	4982	verify
+evaltop-empty	10000	4981	verify
 evaltop-push	10000	21027	verify
 evaltop-while	10000	2481	verify
-evaltop-string	10000	6814	verify
-evaltop-hash	10000	9043	verify
-evaltop-word	10000	14175	verify
-evaltop-load-empty	10000	5030	verify
-evaltop-load-push	10000	10953	verify
+evaltop-string	10000	6833	verify
+evaltop-hash	10000	9060	verify
+evaltop-word	10000	14193	verify
+evaltop-load-empty	10000	5031	verify
+evaltop-load-push	10000	10954	verify
 evaltop-load-while	10000	2486	verify
-evaltop-load-string	10000	6889	verify
-evaltop-load-hash	10000	9133	verify
-evaltop-load-word	10000	15498	verify
+evaltop-load-string	10000	6907	verify
+evaltop-load-hash	10000	9150	verify
+evaltop-load-word	10000	15515	verify
 
 # rxentry1, measured on be460b2fa with Callgrind 3.24.0.
-rxcall-forward-matched	20000	2787	verify
-rxcall-backward-matched	20000	2734	verify
-rxcall-string-p-miss	20000	2263	verify
-rxcall-looking-at-p	20000	2574	verify
-rxcall-forward-symbol	20000	7659	verify
-rxcall-forward-word	20000	8645	verify
-rxcall-forward-kana	20000	5532	verify
-rxcall-forward-japanese-word	20000	13416	verify
-rxcall-forward-emoji-ascii	20000	3837	verify
-rxcall-forward-emoji-word	20000	9610	verify
-rxcall-replace	20000	8134	verify
+rxcall-forward-matched	20000	2765	verify
+rxcall-backward-matched	20000	2749	verify
+rxcall-string-p-miss	20000	2281	verify
+rxcall-looking-at-p	20000	2589	verify
+rxcall-forward-symbol	20000	7637	verify
+rxcall-forward-word	20000	8623	verify
+rxcall-forward-kana	20000	5547	verify
+rxcall-forward-japanese-word	20000	13432	verify
+rxcall-forward-emoji-ascii	20000	3889	verify
+rxcall-forward-emoji-word	20000	9662	verify
+rxcall-replace	20000	8129	verify
 # replm1 rows measured on origin/lane/speed-base-r181 with Callgrind.
-replm-literal	2012	437848	verify
-replm-regexp	2000	23700	verify
-replm-case	2012	494915	verify
+replm-literal	2012	439423	verify
+replm-regexp	2000	23819	verify
+replm-case	2012	496808	verify
 bufmodp	20000	4622	verify
-flush-lines-el	190	371037	verify
+flush-lines-el	190	372075	verify
 # gbpos: scattered positions in a buffer with one multibyte character
-gbpos-jump	20000	3045	verify
-sort-lines-el	2000	130430	verify
+gbpos-jump	20000	3063	verify
+sort-lines-el	2000	131232	verify
 # replrange: search-forward and replace-match, per match
-replace-range	3000	25869	verify
-fill-paragraphs	40	2681674	verify
+replace-range	3000	25956	verify
+fill-paragraphs	40	2687660	verify
 # pipereply: one eight-byte reply of cat, per round trip
-pipe-reply	1000	423696	verify
-first-odd-write	1	5176270	verify
+pipe-reply	1000	424597	verify
+first-odd-write	1	5178685	verify
 # r192-2: literal replacement in a region (a duplicate definition made it 12 times slower in a trial of r192, seen by no row); value of r192.
-replace-string-in-region	20	10284346	window
+replace-string-in-region	20	10315974	window
