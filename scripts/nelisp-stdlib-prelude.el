@@ -29455,9 +29455,32 @@ Windows drive path keeps `C:', and a relative path stays relative."
       (signal (quote file-already-exists)
               (list "File already exists" target)))
     (let ((rc (nelisp--syscall-path2 82 source target)))
-      (when (< rc 0)
-        (nelisp--signal-file-errno "Renaming" rc (list source target))))
+      (cond
+       ((= rc -18)
+        (nelisp--rename-across-devices source target ok-if-already-exists))
+       ((< rc 0)
+        (nelisp--signal-file-errno "Renaming" rc (list source target)))))
     nil)))
+(defvar delete-by-moving-to-trash)
+(defun nelisp--rename-across-devices (source target ok-if-already-exists)
+  "Move SOURCE to TARGET on another file system: copy it, then delete it.
+This is what GNU's `rename-file' does when rename(2) reports EXDEV.
+OK-IF-ALREADY-EXISTS non-nil permits TARGET to exist."
+  (let* ((link (file-symlink-p source))
+         (directory (and (not link) (file-directory-p source)))
+         (overwrite (and ok-if-already-exists t)))
+    (cond
+     (directory (copy-directory source target t nil))
+     (link (make-symbolic-link link target overwrite))
+     ((file-regular-p source) (copy-file source target overwrite t t t))
+     (t (nelisp--signal-file-errno "Renaming"
+                                   (if (file-exists-p source) -18 -2)
+                                   (list source target))))
+    (let ((delete-by-moving-to-trash nil))
+      (if directory
+          (delete-directory source t)
+        (delete-file source)))
+    nil))
 (defun nelisp--copy-file-times (times path)
   "Give PATH the access and modification times TIMES with utimensat(2).
 TIMES is a list of four integers: seconds and nanoseconds of each."
@@ -29508,8 +29531,7 @@ caller without the privilege, keeps the new file's owner."
              (not (and (eq system-type 'gnu/linux)
                        (string-prefix-p "x86_64" system-configuration))))
     (error "copy-file: KEEP-TIME is not supported on this system"))
-  (when preserve-permissions
-    (error "copy-file: PRESERVE-PERMISSIONS is not supported (no reliable chmod primitive)"))
+  ;; PRESERVE-PERMISSIONS copies the mode; access control lists are not copied.
   (when (file-directory-p dst)
     (signal 'file-error (list "File is a directory" dst)))
   ;; barf_or_query_if_file_exists (fileio.c): an integer asks.
@@ -29538,16 +29560,26 @@ caller without the privilege, keeps the new file's owner."
   (let ((times (and keep-time
                     (mapcar (lambda (field)
                               (nelisp--syscall-stat-field src field))
-                            '(72 80 88 96)))))
+                            '(72 80 88 96))))
+        (mode nil))
+    ;; A new file is closed to others until it has its text and its mode.
+    (unless (or (eq system-type 'windows-nt) (file-exists-p dst))
+      (write-region "" nil dst nil 'silent)
+      (set-file-modes dst #o600)
+      (setq mode (logand (file-modes src) #o777 (default-file-modes))))
     (with-temp-buffer
       (set-buffer-multibyte nil)
       (insert-file-contents-literally src)
       (let ((coding-system-for-write 'no-conversion))
         (write-region (point-min) (point-max) dst nil 'silent)))
     (when times
-      (nelisp--copy-file-times times dst)))
-  (when preserve-uid-gid
-    (nelisp--copy-file-owner src dst))
+      (nelisp--copy-file-times times dst))
+    (when preserve-uid-gid
+      (nelisp--copy-file-owner src dst))
+    (when (and preserve-permissions (not (eq system-type 'windows-nt)))
+      (setq mode (file-modes src)))
+    (when mode
+      (set-file-modes dst mode)))
   nil)
 (unless (fboundp 'copy-file)
   (defun copy-file (file newname &optional ok-if-already-exists keep-time
