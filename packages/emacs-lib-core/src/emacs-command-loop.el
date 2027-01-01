@@ -2336,13 +2336,6 @@ owns the key-record parsing policy."
 (defun emacs-command-loop-feed-events (&rest events)
   "Append EVENTS to the substrate queue (= FIFO order).
 First arg consumed first by `emacs-command-loop-read-event'."
-  ;; Like GNU's keyboard, record the parts of each symbol event when it
-  ;; arrives: `event-basic-type' only reads that property.
-  (dolist (event events)
-    (let ((head (if (consp event) (car event) event)))
-      (and head (symbolp head)
-           (fboundp 'internal-event-symbol-parse-modifiers)
-           (internal-event-symbol-parse-modifiers head))))
   (setq emacs-command-loop--unread-events
         (append emacs-command-loop--unread-events events))
   events)
