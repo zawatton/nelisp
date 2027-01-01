@@ -1,4 +1,4 @@
-;;; par-handler-bind-time.el --- handler-bind runs before unwinding -*- lexical-binding: t; -*-
+;;; par-handler-bind-order.el --- handler-bind runs before unwinding -*- lexical-binding: t; -*-
 
 (require 'cl-lib)
 (defvar par-hbt-var 'outer)
