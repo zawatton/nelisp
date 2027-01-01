@@ -5304,7 +5304,10 @@ Return normally to let the signal go on to its `condition-case'."
                   ;; As GNU, a handler sees only the handlers outside its own.
                   (let ((nelisp--handler-stack stack))
                     (funcall (car (cdr plist)) error-object)))
-              (setq plist (cdr (cdr plist))))))))))
+              (setq plist (cdr (cdr plist))))))))
+    ;; After the handlers, as GNU `signal_or_quit'.
+    (when debug-on-signal
+      (nelisp--signal-debugger conditions error-object))))
 
 (unless (fboundp 'handler-bind-1)
   (defun handler-bind-1 (body-thunk &rest cond-handler-plist)
@@ -7718,6 +7721,38 @@ A string LIMIT reseeds the generator from its contents."
   (defvar inhibit-changing-match-data nil))
 (unless (boundp 'internal-when-entered-debugger)
   (defvar internal-when-entered-debugger -1))
+(unless (boundp 'num-nonmacro-input-events) (defvar num-nonmacro-input-events 0))
+
+(defun nelisp--signal-debugger (conditions failure)
+  "GNU `maybe_call_debugger' for FAILURE, with `debug-on-signal' non-nil."
+  (when (and (not inhibit-debugger)
+             ;; A signal inside these checks must not come back here.
+             (let ((debug-on-signal nil)
+                   (case-fold-search nil))
+               (and (if (memq 'quit conditions)
+                        debug-on-quit
+                      (if (consp debug-on-error)
+                          (nelisp--sig-match-p debug-on-error conditions)
+                        debug-on-error))
+                    (let ((tail debug-ignored-errors)
+                          (message nil)
+                          (skip nil))
+                      (while (and (consp tail) (not skip))
+                        (if (stringp (car tail))
+                            (progn
+                              (unless message
+                                (setq message (error-message-string failure)))
+                              (setq skip (string-match-p (car tail) message)))
+                          (setq skip (memq (car tail) conditions)))
+                        (setq tail (cdr tail)))
+                      (not skip))))
+             (< internal-when-entered-debugger num-nonmacro-input-events))
+    (setq internal-when-entered-debugger num-nonmacro-input-events)
+    (let ((debugger-may-continue t)
+          (inhibit-redisplay nil)
+          (inhibit-debugger t)
+          (inhibit-changing-match-data nil))
+      (apply debugger (list 'error failure)))))
 ;; GNU `cl-assert' (cl-lib.el): on failure call the preloaded
 ;; `cl--assertion-failed', which signals `(cl-assertion-failed FORM)'.
 (unless (fboundp 'cl-assert)

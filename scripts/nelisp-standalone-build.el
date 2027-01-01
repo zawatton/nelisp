@@ -1485,7 +1485,7 @@ storage — not an arena reservation."
    ;; ptr@+0, generation@+8, active-call count@+16, install CAS lock@+24.
    ;; Additive and independent of the block above: zero bytes, same as
    ;; today, unless this build ALSO declares >=1 callsite entry.
-   (list (cons 'bss (+ (nelisp-standalone--driver-bss-size) 32))
+   (list (cons 'bss (+ (nelisp-standalone--driver-bss-size) 64))
          ;; cold-image build digest (see `nelisp-standalone--stamp-build-digest').
          (cons 'rodata (nelisp-standalone--build-digest-placeholder)))
    ;; The aref cache follows the 64-byte GC statistics record in this BSS.
@@ -1493,7 +1493,9 @@ storage — not an arena reservation."
     ;; Appended outside the existing size formula to keep every prior BSS
     ;; symbol at its old offset. +0 sweep-ready, +8 cache-bypass for probes.
     (list (nelisp-link-symbol "nl_sig_armed"
-                             ;; +0 environment (0 = off), +8 stack bound.
+                             ;; +0 environment (0 = off), +8 stack bound.  Set once at
+                             ;; start-up: +16 the symbol `debug-on-signal',
+                             ;; +24 the main environment, +32 its stack bound.
                              (+ (nelisp-standalone--driver-bss-size) 16)
                              :section 'bss :bind 'global :type 'object)
           (nelisp-link-symbol "nl_gc_extent_state"
@@ -50312,7 +50314,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (word (vw-exit)) (byte-pos 0) (again 1) (prevcap (heap-read-u64 268436448 0))
              ;; This parse only probes: a failure falls back to another
              ;; reader, so `handler-bind' must not see it.
-             (armed (ptr-read-u64 (data-addr nl_sig_armed) 0)))
+             (armed (ptr-read-u64 (data-addr nl_sig_armed) 0))
+             (dos (ptr-read-u64 (data-addr nl_sig_armed) 16)))
         (seq
          ;; The parser reads the scratch header before it clears the used
          ;; slots. The recursive read has no evaluation safepoint and returns
@@ -50330,6 +50333,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          (ptr-write-u64 view 8 byte-end)
          (ptr-write-u64 view 16 (bf_str_ptr src)) (ptr-write-u64 view 24 byte-end)
          (if (= armed 0) 0 (ptr-write-u64 (data-addr nl_sig_armed) 0 0))
+         (if (= dos 0) 0 (ptr-write-u64 (data-addr nl_sig_armed) 16 0))
          (while (= again 1)
            (seq (ptr-write-u64 cursor 0 2) (ptr-write-u64 cursor 8 byte-start)
                 (ptr-write-u64 268436448 0 cap)
@@ -50345,6 +50349,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        (setq pool (if (= mapped 0) (alloc-bytes (* cap 32) 8) mapped))))))
          (if (/= mapped 0) (nl_os_free_chunk mapped (* cap 32)) 0)
          (if (= armed 0) 0 (ptr-write-u64 (data-addr nl_sig_armed) 0 armed))
+         (if (= dos 0) 0 (ptr-write-u64 (data-addr nl_sig_armed) 16 dos))
          (if (and (/= word (vw-exit)) (/= word (vw-decline))
                   (= (bf_read_one_native_compatible_p src byte-start byte-pos 0) 1))
              (let* ((position (+ start (bf_read_one_bytes_to_chars src byte-start byte-pos))))
@@ -58945,7 +58950,7 @@ relies on for `nelisp-cc-evalport-combiner-cons--source' and its siblings).")
     (defun nl_sf_function (_a _e _o _p) 1) (defun nl_sf_condition_case (_a _e _o _p) 1)
     (defun nl_sf_unwind_protect (_a _e _o _p) 1) (defun nl_sf_quote (_a _o) 1)
     (defun nl_sf_progn (_a _e _o _p) 1)
-    (defun nl_sig_hook (_env) 0) (defun nl_sig_enter (_env _c) 0)
+    (defun nl_sig_hook (_env) 0) (defun nl_sig_debug (_p) 0) (defun nl_sig_enter (_env _c) 0)
     (defun nl_sig_leave (_env _s) 0) (defun nl_sig_leave_frame (_env _b _r) 0)
     (defun nl_sf_if_w (_a _e _o _p) 0) (defun nl_sf_let_w (_a _e _o _p) 0)
     (defun nl_sf_let_star_w (_a _e _o _p) 0) (defun nl_sf_setq_w (_a _e _o _p) 0)
@@ -73646,6 +73651,7 @@ correctly."
          ;; `excessive-lisp-nesting': the guard could never fire.  The budget remains
          ;; best-effort: re-measure both root and native stack use when eval frames grow.
          (ptr-write-u64 ctx 176 0)
+         (nl_sig_debug_init ctx)
          (ptr-write-u64 ctx 96 0) (ptr-write-u64 ctx 104 16000)
          ;; M11 env inherit: POSIX entry stacks carry envp immediately after
          ;; argv, while macOS `nl_os_environ_init' has already installed the
@@ -76864,8 +76870,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
 
 ;; Hand the pending signal to Lisp.  A normal return leaves it pending again;
 ;; a nonlocal exit from the handlers replaces it.
-(defun nl_sig_hook (env)
-  (if (= (nl_sig_mine 0) 0) 0
+(defun nl_sig_run (env)
     (let* ((mark (nl_root_mark env))
            (roots (nl_root_frame env 3)))
       (if (= roots 0) 0
@@ -76878,7 +76883,36 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
          (if (= (nl_apply_function_w (nl_sig_name_0 0) (ptr-read-u64 roots 16) env 0) (vw-exit)) 0
            (seq (nl_exit_restore roots)
                 (ptr-write-u64 268435472 0 1)))
-         (nl_root_release env mark))))))
+         (nl_root_release env mark)))))
+
+(defun nl_sig_hook (env)
+  (if (= (nl_sig_mine 0) 0) 0 (nl_sig_run env)))
+
+;; Called once the globals are in place, on a plain start and on a cold load.
+(defun nl_sig_debug_init (env)
+  ;; `debug-on-signal'
+  (let* ((name (alloc-bytes 16 1)))
+    (seq (ptr-write-u64 name 0 7957628988961219940) (ptr-write-u64 name 8 30506424294011693)
+         (ptr-write-u64 (data-addr nl_sig_armed) 24 env)
+         (ptr-write-u64 (data-addr nl_sig_armed) 32 (+ (aot-current-sp) 65536))
+         (ptr-write-u64 (data-addr nl_sig_armed) 16 (nl_smd_word name 15))
+         0)))
+
+;; `nl_exit_signal_w' with no handler armed and `debug-on-signal' not nil:
+;; the decision does not depend on the open handlers, so nothing was recorded.
+;; Main thread only, as for the armed hook; unbound reads as off.
+(defun nl_sig_debug (_pad)
+  (let* ((sym (ptr-read-u64 (data-addr nl_sig_armed) 16))
+         (env (ptr-read-u64 (data-addr nl_sig_armed) 24))
+         (sp (aot-current-sp))
+         (top (ptr-read-u64 (data-addr nl_sig_armed) 32)))
+    (if (/= (logand (ptr-read-u64 (vw-addr symbol sym) 0) 831) 4) 0
+      (if (< sp top)
+          (if (< (- top sp) 134217728)
+              (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 (vw-addr symbol sym) 16)) 1) 0
+                (nl_sig_run env))
+            0)
+        0))))
 
 ;; Enter a condition-case: record CLAUSES on the handler stack.  The answer is
 ;; a two-slot root frame for `nl_sig_pop' (0: nothing to undo); the caller
