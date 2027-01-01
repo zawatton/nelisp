@@ -259,8 +259,17 @@ direct call the answer is 0, so only the other arm belongs to the leaf."
                             nl_directcall_hash_run nl_directcall_run m5_fx_primitive_run
                             nl_directcall_hash_rem nl_ht_rem_synced_w
                             nl_directcall_hash_get nl_directcall_hash_put nl_ht_rem_leaf)
-                          '(nl_directcall_alloc_run m5_fx_primitive_funcall)
+                          ;; r203: a signal runs `handler-bind' handlers, so a
+                          ;; leaf must not signal.  Three places stand in the
+                          ;; static graph but cannot signal for a leaf: a leaf
+                          ;; stores only the match data (never a forwarded
+                          ;; integer variable, whose two stores check the type),
+                          ;; and `nl_abi_fail' reports a broken character table.
+                          '(nl_directcall_alloc_run m5_fx_primitive_funcall
+                            nl_sym_fwd_value nl_ent_set_slow nl_abi_fail)
                           (ndl--record-only-ids))))
+    (should-not (gethash 'nl_exit_signal_w seen))
+    (should-not (gethash 'nl_sig_hook seen))
     ;; The record-only branches (`mapc' is 121) push a frame first, so they
     ;; are not leaf code.  Ordinary leaf ids must not be pruned.
     (should (memq 121 (ndl--record-only-ids)))
