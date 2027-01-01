@@ -425,3 +425,5 @@ nelisp--round-slow	new helper: what the native round declines (bignums, markers,
 nelisp--truncate-slow	new helper: what the native truncate declines (bignums, markers, other divisors); the common cases never get here
 nelisp--quick-quotient	new helper of the nelisp--*-slow rounding functions
 nelisp--signal-debugger	new helper: runs only with debug-on-signal non-nil
+emacs-cc-gnutls-1--define-p	Called only by top-level definition guards while the file loads, never on a repeated path.
+emacs-fileio-wildcards--define-p	Called only by top-level definition guards while the file loads, never on a repeated path.
