@@ -29670,7 +29670,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (let* ((head (nl_ct_head_slot env)))
                  (seq (ptr-write-u64 node 8 (ptr-read-u64 head 0))
                       (ptr-write-u64 head 0 node)))
-             (ptr-write-u64 node 8 (vw-nil)))
+             (ptr-write-u64 node 8
+                            (if (= (ptr-read-u64 (data-addr nl_sig_armed) 0) 0) (vw-nil)
+                              (nl_sig_enter env (ptr-read-u64 node 16)))))
            (ptr-write-u64 aux 0 (vw-fixnum-shl node))
            0))))
     (defun wf_bytecode_handlers_pop (env aux)
@@ -29679,7 +29681,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (let* ((node (vw-fixnum-sar handler)))
             (seq
              (if (>= (ptr-read-u64 node 24) 0)
-                 (ptr-write-u64 (nl_ct_head_slot env) 0 (ptr-read-u64 node 8)) 0)
+                 (ptr-write-u64 (nl_ct_head_slot env) 0 (ptr-read-u64 node 8))
+               (nl_sig_leave env (ptr-read-u64 node 8)))
              (ptr-write-u64 aux 0 (ptr-read-u64 node 48))
              (ptr-write-u64 node 16 (vw-nil))
              (ptr-write-u64 node 40 (vw-nil))
@@ -40831,7 +40834,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                (ptr-write-u64 (+ rb 8) 0 (vw-fixnum-shl pc))
                                (ptr-write-u64 (+ rb 16) 0 (vw-fixnum-shl sp))
                                (ptr-write-u64 (+ rb 24) 0 (vw-fixnum-shl nb))
-                               (if (= op 25) (ptr-write-u64 (+ rb 32) 0 1) 0)
+                               (ptr-write-u64 (+ rb 32) 0
+                                              (if (= op 25) 1
+                                                (if (= (ptr-read-u64 (data-addr nl_sig_armed) 0) 0) (vw-nil)
+                                                  (nl_sig_enter env (ptr-read-u64 (+ base (* (+ pc 3) 8)) 0)))))
                                (setq hd (+ h 1)) (setq pc (+ pc (if (= op 23) 4 3)))))
                     ;; 24 POPHANDLER: a catch also leaves the catch chain.
                     (if (= op 24)
@@ -40839,6 +40845,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           (seq (if (= (wf_bytecode_w_int (ptr-read-u64 (+ base (* (wf_bytecode_w_int (ptr-read-u64 (+ rb 8) 0)) 8)) 0)) 22)
                                    (ptr-write-u64 (nl_ct_head_slot env) 0 (ptr-read-u64 (+ rb 40) 0))
                                  0)
+                               (nl_sig_leave_frame env base rb)
                                (setq hd (wf_bytecode_w_int (ptr-read-u64 rb 0)))
                                (setq pc (+ pc 1))))
                     ;; 26 ENDUNWIND H: after the cleanup, an exit the frame kept
@@ -40883,6 +40890,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (land 0))
              (seq
               (setq hd (wf_bytecode_w_int (ptr-read-u64 rb 0)))
+              (nl_sig_leave_frame env base rb)
               (if (= hop 22)
                   (seq (ptr-write-u64 (nl_ct_head_slot env) 0 (ptr-read-u64 (+ rb 40) 0))
                        (if (= (ptr-read-u64 268435472 0) 2)
@@ -40918,6 +40926,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (seq (if (= (wf_bytecode_w_int (ptr-read-u64 (+ base (* (wf_bytecode_w_int (ptr-read-u64 (+ rb 8) 0)) 8)) 0)) 22)
                       (ptr-write-u64 (nl_ct_head_slot env) 0 (ptr-read-u64 (+ rb 40) 0))
                     0)
+                  (nl_sig_leave_frame env base rb)
                   (setq hd (wf_bytecode_w_int (ptr-read-u64 rb 0))))))
          ;; Bindings still held when the loop ends: a call-out signalled or
          ;; threw through this frame (the status is its rc).  Undone here, on
@@ -58846,7 +58855,8 @@ relies on for `nelisp-cc-evalport-combiner-cons--source' and its siblings).")
     (defun nl_sf_function (_a _e _o _p) 1) (defun nl_sf_condition_case (_a _e _o _p) 1)
     (defun nl_sf_unwind_protect (_a _e _o _p) 1) (defun nl_sf_quote (_a _o) 1)
     (defun nl_sf_progn (_a _e _o _p) 1)
-    (defun nl_sig_hook (_env) 0)
+    (defun nl_sig_hook (_env) 0) (defun nl_sig_enter (_env _c) 0)
+    (defun nl_sig_leave (_env _s) 0) (defun nl_sig_leave_frame (_env _b _r) 0)
     (defun nl_sf_if_w (_a _e _o _p) 0) (defun nl_sf_let_w (_a _e _o _p) 0)
     (defun nl_sf_let_star_w (_a _e _o _p) 0) (defun nl_sf_setq_w (_a _e _o _p) 0)
     (defun nl_sf_while_w (_a _e _o _p) (vw-exit)) (defun nl_sf_lambda_w (_a _e _o _p) (vw-exit))
@@ -76807,6 +76817,37 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
        (ptr-write-u64 268435472 0 kind)
        (nl_root_release env mark)
        (ptr-read-u64 frame 8)))))
+
+;; Byte code holds one CONDITIONS value per handler: list it as one clause.
+;; The answer is (OLD-STACK), or nil when nothing was pushed.
+(defun nl_sig_enter (env conditions)
+  (let* ((mark (nl_root_mark env))
+         (tmp (nl_root_frame env 1)))
+    (if (= tmp 0) (vw-nil)
+      (seq
+       (ptr-write-u64 tmp 0 (wf_bytecode_w_cons2 conditions (vw-nil)))
+       (ptr-write-u64 tmp 0 (wf_bytecode_w_cons2 (ptr-read-u64 tmp 0) (vw-nil)))
+       (let* ((frame (nl_sig_push env (ptr-read-u64 tmp 0)))
+              (saved (if (= frame 0) (vw-nil)
+                       (wf_bytecode_w_cons2 (ptr-read-u64 frame 0) (vw-nil)))))
+         (seq (nl_root_release env mark) saved))))))
+
+(defun nl_sig_leave (env saved)
+  (if (= saved (vw-nil)) 0
+    (let* ((mark (nl_root_mark env))
+           (frame (nl_root_frame env 2)))
+      (if (= frame 0) 0
+        (seq (ptr-write-u64 frame 0 (nl_cons_car_word saved))
+             (nl_sig_pop env frame (vw-nil))
+             (nl_root_release env mark))))))
+
+;; A compiled handler frame RB of the code at BASE is being left.
+(defun nl_sig_leave_frame (env base rb)
+  (if (= (wf_bytecode_w_int
+          (ptr-read-u64 (+ base (* (wf_bytecode_w_int (ptr-read-u64 (+ rb 8) 0)) 8)) 0))
+         23)
+      (nl_sig_leave env (ptr-read-u64 (+ rb 32) 0))
+    0))
 
 (defun nl_apply_do_globals_op_w (args env _pad)
   (if (= (sexp-name-eq (nl_apply_list_nth args 0) "signal-arm") 1)
