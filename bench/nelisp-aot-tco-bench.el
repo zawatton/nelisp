@@ -65,7 +65,10 @@ that is genuinely five percent slower."
 
 (defcustom nelisp-aot-tco-bench-rounds 5
   "Number of independent (tco, loop) measurement rounds.
-The reported ratio is their median.
+The reported ratio compares the shortest run of each function over all
+rounds (since 2027-01-01; before, it was the median of the rounds, which a
+loaded machine pushed below the floor).  The ratios of the rounds are still
+printed.
 
 A single round is one sample from a distribution several points wide --
 the same code measured 0.852 to 0.952 across one session on 2026-08-19 --
@@ -146,11 +149,17 @@ here, where nl-prelude is loaded, keeps the baseline the hand-written
   (nelisp-artifact-native-exec-general artifact-path symbol (list n 0)))
 
 (defun nelisp-aot-tco-bench--measure (artifact-path symbol n repeats)
-  "Return elapsed seconds for REPEATS native runs of SYMBOL."
-  (let ((start (current-time)))
+  "Return the shortest time in seconds of REPEATS native runs of SYMBOL.
+The run is a child process, whose CPU time Emacs cannot read.  The shortest
+run is the one other load on the machine disturbed least."
+  (let ((best nil))
     (dotimes (_ repeats)
-      (nelisp-aot-tco-bench--run-once artifact-path symbol n))
-    (float-time (time-since start))))
+      (let* ((start (current-time))
+             (_ (nelisp-aot-tco-bench--run-once artifact-path symbol n))
+             (elapsed (float-time (time-since start))))
+        (when (or (null best) (< elapsed best))
+          (setq best elapsed))))
+    best))
 
 (defun nelisp-aot-tco-bench--median (values)
   "Return the median of VALUES, a non-empty list of numbers."
@@ -191,8 +200,8 @@ here, where nl-prelude is loaded, keeps the baseline the hand-written
                  (loop-value (nelisp-aot-tco-bench--run-once
                               artifact-path "doc171-bench-loop-sum" input))
                  (ratios nil)
-                 (tco-total 0.0)
-                 (loop-total 0.0))
+                 (tco-best nil)
+                 (loop-best nil))
             ;; Rounds alternate tco and loop rather than timing all of one
             ;; then all of the other, so a drift in machine state over the
             ;; measurement lands on both sides instead of on whichever went
@@ -204,20 +213,21 @@ here, where nl-prelude is loaded, keeps the baseline the hand-written
                     (loop-seconds (nelisp-aot-tco-bench--measure
                                    artifact-path "doc171-bench-loop-sum"
                                    input repeats)))
-                (setq tco-total (+ tco-total tco-seconds))
-                (setq loop-total (+ loop-total loop-seconds))
+                (setq tco-best (min tco-seconds (or tco-best tco-seconds)))
+                (setq loop-best (min loop-seconds (or loop-best loop-seconds)))
                 (push (if (zerop tco-seconds) 0.0 (/ loop-seconds tco-seconds))
                       ratios)))
             (setq ratios (nreverse ratios))
-            (let ((ratio (nelisp-aot-tco-bench--median ratios)))
+            ;; Best against best: a busy machine only ever adds time.
+            (let ((ratio (if (zerop tco-best) 0.0 (/ loop-best tco-best))))
               (list :input input
                     :repeats repeats
                     :rounds rounds
                     :expected expected
                     :tco-value tco-value
                     :loop-value loop-value
-                    :tco-seconds (/ tco-total rounds)
-                    :loop-seconds (/ loop-total rounds)
+                    :tco-seconds tco-best
+                    :loop-seconds loop-best
                     :ratios ratios
                     :ratio ratio
                     :threshold nelisp-aot-tco-bench-threshold

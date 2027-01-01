@@ -2080,6 +2080,10 @@ The first question after an edit must not walk every run.  Setup cancels in the 
 One `category' key and one `syntax-table' key sit far from the search, and
 `parse-sexp-lookup-properties' is on.  Before the key ranges were used, each
 search walked all 6000 intervals; now it visits only the two keyed ones.
+The tree of the intervals takes its shape from node addresses, so the depth of
+one place differs from run to run (recounts of one binary spread by 20 %).
+The changes therefore go to 5000 different runs, and each one is a real change:
+italic in one pass, bold again in the next.
 Setup is the same at every N and cancels in the N minus 0 difference."
   (with-temp-buffer
     (dotimes (_ 20000)
@@ -2089,10 +2093,11 @@ Setup is the same at every N and cancels in the N minus 0 difference."
     (put-text-property 5 9 'category 'selfgate-sfx-category)
     (put-text-property 700000 700001 'syntax-table '(1))
     (setq-local parse-sexp-lookup-properties t)
-    (goto-char 600001)
     (dotimes (i n)
-      (put-text-property (+ 600001 (% i 50)) (+ 600002 (% i 50)) 'face
-                         (if (= 0 (% i 2)) 'italic 'bold))
+      (let ((pos (+ 110 (* 100 (% (* i 2437) 5000)))))
+        (goto-char pos)
+        (put-text-property pos (1+ pos) 'face
+                           (if (= 0 (% (/ i 5000) 2)) 'italic 'bold)))
       (setq selfgate-sink
             (looking-at "\\(\\\\\\[\\|\\(#\\+begin_\\|\\\\begin{\\)\\S-+\\)"))))
   (princ "IR-ROW-COMPLETE\n"))

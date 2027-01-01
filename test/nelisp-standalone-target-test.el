@@ -1049,7 +1049,7 @@ with the failure block reporting the errno and exiting 88."
     (should (equal imports
                    '("toupper" "tolower" "sqrt" "pow" "sin" "cos"
                      "exp" "log" "log10" "log2" "tan" "asin" "acos" "atan"
-                     "atan2" "floor" "ceil" "trunc" "rint"
+                     "atan2" "fmod" "floor" "ceil" "trunc" "rint"
                      "hypot" "ldexp")))
     (should-not (member "gnutls_global_init" imports))
     ;; The table's sqrt signature must survive into this exact Win64 path;
@@ -1721,7 +1721,7 @@ Windows uses the target-correct `.obj' unit name; linux/macOS keep `.o'."
               (extent (cdr (assoc "nl_gc_extent_state" by-name)))
               ;; r203: 16 bytes of `nl_sig_armed' (signal-time handlers) follow.
               (armed (cdr (assoc "nl_sig_armed" by-name)))
-              (legacy (logand (+ (nelisp-standalone--driver-bss-size) 32 7) -8)))
+              (legacy (logand (+ (nelisp-standalone--driver-bss-size) 64 7) -8)))
           (should (equal (+ (nelisp-standalone--driver-bss-size) 16)
                          (plist-get armed :value)))
           (should extent)
@@ -3593,12 +3593,12 @@ calls between renamed contract bodies stay within the original generation."
     (dolist (name '("nl_bignum_divstep" "nl_bignum_divrem_knuth" "nl_bignum_divrem_mag"
                     "nl_bignum_div_ints_w" "nl_bignum_div_w" "nl_bignum_div_fold_w"))
       (should (string-match-p (concat "(defun " name " ") text)))
-    ;; `/', `%', `mod', floor/ceiling/truncate and the bytecode `%' dispatch to it.
+    ;; `/', `%', `mod' and the bytecode `%' dispatch to it.
     (should (string-match-p "(nl_bignum_div_fold_w args)" text))
     (should (string-match-p "(nl_bignum_div_ints_w (wf_word_view a) (wf_word_view b) 1)" text))
     (should (string-match-p "(nl_bignum_div2_w args 2)" text))
-    (should (string-match-p "(nl_bignum_div2_w args 3)" text))
-    (should (string-match-p "(nl_bignum_div2_w args 4)" text))
+    ;; floor, ceiling, truncate and round of bignums divide in Lisp
+    ;; (nelisp--floor-slow ...); test/par-bignum-rounding.el compares the values.
     ;; Bytecode `%' (opcode 166) and the `%' builtin share `wf_rem_w'.
     (should (string-match-p "((= opcode 166) (wf_rem_w list 0))" text))
     (should (string-match-p "((:u8 \"%\") :word \\. (wf_rem_w args 0))" text))

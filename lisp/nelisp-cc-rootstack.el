@@ -190,7 +190,13 @@
            (ptr-write-u64 268435472 0 1)
            (atomic-fetch-add 268435544 1)
            ;; `handler-bind' and the debugger run here, before unwinding.
-           (if (= (ptr-read-u64 (data-addr nl_sig_armed) 0) 0) 0
+           ;; Unarmed, only a non-nil `debug-on-signal' needs Lisp here: +16
+           ;; holds its symbol (0 before start-up), +16 of that its value.
+           (if (= (ptr-read-u64 (data-addr nl_sig_armed) 0) 0)
+               (let* ((dos (ptr-read-u64 (data-addr nl_sig_armed) 16)))
+                 (if (= dos 0) 0
+                   (if (= (ptr-read-u64 (vw-addr symbol dos) 16) (vw-nil)) 0
+                     (extern-call nl_sig_debug 0))))
              (extern-call nl_sig_hook (ptr-read-u64 (data-addr nl_sig_armed) 0)))
            (vw-exit)))
     ;; The same with an explicit kind (1 signal, 2 throw): a throw, or a

@@ -360,3 +360,8 @@ there is not measured).
   console's code page can display.
 - `(length CHAR-TABLE)` answers 8, the length of the vector which holds it; GNU 31.1 answers 4194304 (r201, row `par-native-globals-direct`).
 - Interpreted (not compiled) code calls `+`, `<` and the other fixnum builtins without looking at a redefinition by `fset`; byte code and native code honour it.
+
+- `debug-on-signal' (r204): the debugger is called at the signal as in GNU.  Places in the runtime which catch an error
+  internally and go on (`load', reading from a string and others) are guarded only in the trial parse of the reader, so
+  with `debug-on-signal' and `debug-on-error' non-nil the debugger may be called for an error which GNU never raises.
+  Main thread only.

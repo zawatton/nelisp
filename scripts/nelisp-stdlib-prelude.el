@@ -2243,7 +2243,7 @@ The elements before the error are removed first, as there."
       acc)))
 (unless (fboundp 'max) (defalias 'max #'nelisp--max-reference))
 (unless (fboundp 'min) (defalias 'min #'nelisp--min-reference))
-(defun abs (x)
+(defun nelisp--abs-slow (x)
   (nelisp--check-number x)
   (if (floatp x)
       ;; 0.0 - -0.0 is 0.0, so that the sign of a zero goes too.
@@ -5304,7 +5304,10 @@ Return normally to let the signal go on to its `condition-case'."
                   ;; As GNU, a handler sees only the handlers outside its own.
                   (let ((nelisp--handler-stack stack))
                     (funcall (car (cdr plist)) error-object)))
-              (setq plist (cdr (cdr plist))))))))))
+              (setq plist (cdr (cdr plist))))))))
+    ;; After the handlers, as GNU `signal_or_quit'.
+    (when debug-on-signal
+      (nelisp--signal-debugger conditions error-object))))
 
 (unless (fboundp 'handler-bind-1)
   (defun handler-bind-1 (body-thunk &rest cond-handler-plist)
@@ -7718,6 +7721,38 @@ A string LIMIT reseeds the generator from its contents."
   (defvar inhibit-changing-match-data nil))
 (unless (boundp 'internal-when-entered-debugger)
   (defvar internal-when-entered-debugger -1))
+(unless (boundp 'num-nonmacro-input-events) (defvar num-nonmacro-input-events 0))
+
+(defun nelisp--signal-debugger (conditions failure)
+  "GNU `maybe_call_debugger' for FAILURE, with `debug-on-signal' non-nil."
+  (when (and (not inhibit-debugger)
+             ;; A signal inside these checks must not come back here.
+             (let ((debug-on-signal nil)
+                   (case-fold-search nil))
+               (and (if (memq 'quit conditions)
+                        debug-on-quit
+                      (if (consp debug-on-error)
+                          (nelisp--sig-match-p debug-on-error conditions)
+                        debug-on-error))
+                    (let ((tail debug-ignored-errors)
+                          (message nil)
+                          (skip nil))
+                      (while (and (consp tail) (not skip))
+                        (if (stringp (car tail))
+                            (progn
+                              (unless message
+                                (setq message (error-message-string failure)))
+                              (setq skip (string-match-p (car tail) message)))
+                          (setq skip (memq (car tail) conditions)))
+                        (setq tail (cdr tail)))
+                      (not skip))))
+             (< internal-when-entered-debugger num-nonmacro-input-events))
+    (setq internal-when-entered-debugger num-nonmacro-input-events)
+    (let ((debugger-may-continue t)
+          (inhibit-redisplay nil)
+          (inhibit-debugger t)
+          (inhibit-changing-match-data nil))
+      (apply debugger (list 'error failure)))))
 ;; GNU `cl-assert' (cl-lib.el): on failure call the preloaded
 ;; `cl--assertion-failed', which signals `(cl-assertion-failed FORM)'.
 (unless (fboundp 'cl-assert)
@@ -31030,8 +31065,31 @@ nil when both are integers already or one is not finite."
           (cons (ash a shift) b)
         (cons a (ash b (- shift)))))))
 
-(defun floor (x &optional div)
+(defun nelisp--quick-quotient (x div)
+  "X/DIV as a double when rounding that double answers exactly, else nil.
+For |x/div| < 2^51 every integer and half integer is a double and correct
+rounding is monotone, so a quotient that is not itself one of them lies on
+the same side of each of them as the true one.  An integer operand must be
+a double exactly.  Everything else (whole quotients, huge values, NaN,
+infinities, zero divisors, wrong types) is left to the exact way."
+  (when (and (if (floatp x)
+                 (or (floatp div)
+                     (and (integerp div) (<= div 9007199254740992)
+                          (>= div -9007199254740992)))
+               (and (floatp div) (integerp x) (<= x 9007199254740992)
+                    (>= x -9007199254740992)))
+             (/= div 0))
+    (let ((q (/ x div)))
+      (and (< q 2251799813685248.0)
+           (> q -2251799813685248.0)
+           (/= q (truncate q))
+           q))))
+
+(defun nelisp--floor-slow (x &optional div)
   "Return the largest integer <= X (1-arg) or <= X/DIV (2-arg)."
+  (when div
+    (let ((q (nelisp--quick-quotient x div)))
+      (when q (setq x q div nil))))
   (if (and (null div) (numberp x))
       (nelisp--native-floor x)
     (progn
@@ -31051,9 +31109,14 @@ nil when both are integers already or one is not finite."
 ;; Emacs rounds halves to EVEN, not away from zero: (round 0.5)=0 and
 ;; (round 1.5)=2, and (round 7 2)=4 while (round -7 2)=-4.  Rounding the
 ;; obvious way would be wrong on exactly the inputs a test picks.
-(defun round (x &optional div)
+(defun nelisp--round-slow (x &optional div)
   "Return X (1-arg) or X/DIV (2-arg) rounded to the nearest integer.
 A half is rounded to the even neighbour, as in Emacs."
+  (when div
+    (let ((q (nelisp--quick-quotient x div)))
+      (when (and q (let ((h (+ q q)))
+                     (/= h (truncate h))))
+        (setq x q div nil))))
   (nelisp--check-number x)
   (when div
     (nelisp--check-number div)
@@ -31073,14 +31136,17 @@ A half is rounded to the even neighbour, as in Emacs."
               (t (1+ q))))
   (let ((v (if div (/ (float x) (float div)) x)))
     (if (integerp v) v
-      (let* ((f (floor v)) (d (- v f)))
+      (let* ((f (nelisp--native-floor v)) (d (- v f)))
         (cond ((< d 0.5) f)
               ((> d 0.5) (1+ f))
               ((= 0 (% f 2)) f)
               (t (1+ f))))))))
 
-(defun ceiling (x &optional div)
+(defun nelisp--ceiling-slow (x &optional div)
   "Return the smallest integer >= X (1-arg) or >= X/DIV (2-arg)."
+  (when div
+    (let ((q (nelisp--quick-quotient x div)))
+      (when q (setq x q div nil))))
   (if (and (null div) (numberp x))
       (nelisp--native-ceiling x)
     (progn
@@ -31097,8 +31163,11 @@ A half is rounded to the even neighbour, as in Emacs."
         (- (nelisp--int-floor-div (- x) div)))
        (t (nelisp--native-ceiling (/ x div)))))))
 
-(defun truncate (x &optional div)
+(defun nelisp--truncate-slow (x &optional div)
   "Truncate X (1-arg) or X/DIV (2-arg) toward zero."
+  (when div
+    (let ((q (nelisp--quick-quotient x div)))
+      (when q (setq x q div nil))))
   (if (and (null div) (numberp x))
       (nelisp--native-truncate x)
     (progn

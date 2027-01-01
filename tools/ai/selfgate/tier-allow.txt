@@ -417,3 +417,4 @@ nelisp--sig-match-p	runs only while a handler-bind is active and a signal is cre
 nelisp--sig-pop	runs only while a handler-bind is active
 nelisp--sig-push	runs only while a handler-bind is active
 nelisp--signal-hook	runs only while a handler-bind is active and a signal is created
+truncate	deleted here; a native function of the build file (r204), other cases in nelisp--truncate-slow
