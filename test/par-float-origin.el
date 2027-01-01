@@ -1,0 +1,36 @@
+;;; par-float-origin.el --- floats made by built-ins behave like any float -*- lexical-binding: t; -*-
+
+(require 'bytecomp)
+(setq byte-compile-warnings nil)
+
+(let* ((producers
+        '((sqrt a) (sin a) (exp a) (expt a 2) (expt a b) (float 3) (float k)
+          (float a) (ffloor a) (fround a) (ftruncate a) (fceiling a)
+          (string-to-number "1.7") (ldexp a 1) (+ a b a b) (* a b a b)
+          (/ a b a) (abs (sqrt a)) (- (sqrt a)) (copysign (sqrt a) -1.0)
+          (sqrt -1.0) (sqrt -0.0) (ffloor -0.0) (expt 0.0 -1) (- (expt 0.0 -1))
+          (ldexp 1.0 -1074) (string-to-number "1e309")))
+       (use '(list q (* q a) (+ q a) (- q a) (/ q a) (< q a) (> q a) (= q q)
+                   (eql q q) (floatp q) (type-of q) (eql (* q 1.0) q))))
+  (dolist (form producers)
+    (let ((f (byte-compile
+              `(lambda (a b k)
+                 (let* ((q ,form)
+                        (v (make-vector 1 q))
+                        (w (make-vector 1 nil)))
+                   (aset w 0 q)
+                   (list ,use
+                         (let ((q (aref v 0))) ,use)
+                         (let ((q (aref w 0))) ,use)
+                         (eq q q) (eql q (aref v 0))))))))
+      (prin1 (cons form (funcall f 1.7 2.9 7)))
+      (terpri))))
+(let ((q (float-time)))
+  (prin1 (list (floatp q) (< 1.0 (* q 1.0)) (floatp (aref (vector q) 0))))
+  (terpri))
+(let ((m (make-marker)))
+  (dolist (form (list (lambda () (sqrt "x")) (lambda () (+ (sqrt 4.0) "x"))
+                      (lambda () (+ (sqrt 4.0) m)) (lambda () (sqrt m))
+                      (lambda () (ffloor 1))))
+    (prin1 (condition-case err (funcall (byte-compile form)) (error (car err))))
+    (terpri)))

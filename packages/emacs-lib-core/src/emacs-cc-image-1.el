@@ -394,14 +394,9 @@ As GNU does, report bad data with a message and do not signal."
      ((vectorp data)
       (if (/= (length data) count)
           (message "Canvas :data size mismatch")
-        (let ((i 0) (offset 0) pixel)
-          (while (< i count)
-            (setq pixel (aref data i))
-            (if (and (integerp pixel) (>= pixel 0) (< pixel 4294967296))
-                (progn (ptr-write-u32 address offset pixel)
-                       (setq i (1+ i) offset (+ offset 4)))
-              (message "Expected 0 <= datum < 2**32 in the canvas :data vector")
-              (setq i count))))))
+        ;; The native loop stores up to the first bad element.
+        (when (< (ptr-write-bytes address data) count)
+          (message "Expected 0 <= datum < 2**32 in the canvas :data vector"))))
      (file
       (condition-case nil
           (let ((bytes (emacs-cc-image-1--file-bytes file)))

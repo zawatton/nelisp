@@ -30,7 +30,7 @@
     sexp-tag sexp-payload-ptr sexp-int-unwrap sexp-int-make sexp-nil-p
     sexp-int sexp-name-eq symbol-name-eq str-len str-byte-at
     str-bytes-ptr sexp-clone-into sexp-write-nil sexp-write-t sexp-write-int
-    sexp-write-str sexp-write-symbol cons-car cons-cdr cons-make cons-make-with-clone
+    sexp-write-str sexp-write-symbol sexp-write-symbol-lit cons-car cons-cdr cons-make cons-make-with-clone
     vector-len vector-ref-ptr vector-slot-set record-type-ptr record-slot-count
     record-slot-ref-ptr record-slot-set record-make vector-make
     atomic-fetch-add atomic-compare-exchange atomic-load atomic-store
