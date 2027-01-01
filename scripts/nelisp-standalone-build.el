@@ -76750,12 +76750,12 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
 (defun nl_sig_name_1 (_pad)
   ;; `nelisp--sig-push'
   (let* ((name (alloc-bytes 32 1)))
-    (seq (ptr-write-u64 name 0 3255381746650998126) (ptr-write-u64 name 8 7526773372549982579)
+    (seq (ptr-write-u64 name 0 3255381746650998126) (ptr-write-u64 name 8 7526488526924769651)
          (nl_smd_word name 16))))
 (defun nl_sig_name_2 (_pad)
   ;; `nelisp--sig-pop'
   (let* ((name (alloc-bytes 32 1)))
-    (seq (ptr-write-u64 name 0 3255381746650998126) (ptr-write-u64 name 8 31641334506719603)
+    (seq (ptr-write-u64 name 0 3255381746650998126) (ptr-write-u64 name 8 31647724980365683)
          (nl_smd_word name 15))))
 (defun nl_sig_mine (_pad)
   (let* ((sp (aot-current-sp))
