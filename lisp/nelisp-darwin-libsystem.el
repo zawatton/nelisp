@@ -1289,7 +1289,7 @@ metadata block into an address, and Linux's SA_RESTART is one of them."
         (t form)))
 
 (defconst nelisp-darwin-libsystem-math-functions
-  '("acos" "asin" "atan" "atan2" "ceil" "cos" "exp" "floor" "log" "log10"
+  '("acos" "asin" "atan" "atan2" "ceil" "cos" "exp" "floor" "fmod" "log" "log10"
     "log2" "pow" "rint" "sin" "sqrt" "tan" "trunc")
   "The libm functions of libSystem that the runtime's float builtins call.
 The calls are emitted with the builtins, outside this layer's source.")
