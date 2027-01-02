@@ -1900,7 +1900,7 @@ pinned-collision ns-collision-divergent	error	lisp/nelisp-stdlib-misc.el package
 pinned-collision ns-collision-divergent	eval-after-load	packages/emacs-lib-core/src/emacs-eval.el packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el	e871547be19f
 pinned-collision ns-collision-divergent	event-basic-type	packages/emacs-lib-core/src/emacs-keymap-builtins.el packages/emacs-lib-core/src/emacs-subr-extras.el	6c7e579f44f6
 pinned-collision ns-collision-divergent	event-modifiers	packages/emacs-lib-core/src/emacs-keymap-builtins.el packages/emacs-lib-core/src/emacs-subr-extras.el	60f80f36d4be
-pinned-collision ns-collision-divergent	executable-find	packages/emacs-lib-core/src/emacs-fileio-builtins.el scripts/nelisp-stdlib-prelude.el	7250be4e4958
+pinned-collision ns-collision-divergent	executable-find	packages/emacs-lib-core/src/emacs-fileio-builtins.el scripts/nelisp-stdlib-prelude.el	42d4b6185744
 pinned-collision ns-collision-divergent	execute-extended-command	packages/emacs-lib-core/src/emacs-command-loop-builtins.el packages/emacs-lib-core/src/nemacs-gtk-frontend.el	6a3101cb957d
 pinned-collision ns-collision-divergent	featurep	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-fns.el packages/emacs-lib-core/src/emacs-server-polyfills.el	3f114b7be7c1
 # 2026-11-07: file-attributes body hash refreshed (prelude copy now calls nelisp-stat-buf-fields); same collision, counts unchanged.
