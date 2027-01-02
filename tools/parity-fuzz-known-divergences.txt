@@ -369,7 +369,6 @@ file-attribute-collect
 file-attributes-lessp
 file-backup-file-names
 file-chase-links
-file-expand-wildcards
 file-extended-attributes
 file-has-changed-p
 file-in-directory-p
@@ -1304,7 +1303,6 @@ widget-put
 widget-setup
 widget-value
 widgetp
-wildcard-to-regexp
 window-at
 window-body-edges
 window-body-height

@@ -905,24 +905,38 @@ currently a no-op (Phase 9d MVP is local-only)."
     ;; Shape-compat only — TRAMP-style remote PATH probing is deferred.
     (ignore remote))
   ;; Absolute / explicit-relative names skip the PATH walk entirely.
-  (cond
-   ((or (eq (aref command 0) ?/)
-        (and (> (length command) 1)
-             (eq (aref command 0) ?.)
-             (or (eq (aref command 1) ?/)
-                 (eq (aref command 1) ?.))))
-    (and (nelisp-ec--executable-p command) command))
-   (t
-    (let* ((path (or (getenv "PATH") ""))
-           (dirs (nelisp-ec--split-string-char path ?: t))
-           (found nil))
-      (catch 'done
-        (dolist (d dirs)
-          (let ((cand (concat (nelisp-ec-file-name-as-directory d) command)))
-            (when (nelisp-ec--executable-p cand)
-              (setq found cand)
-              (throw 'done nil)))))
-      found))))
+  ;; Windows also accepts drive-letter names, separates PATH with ";" and
+  ;; tries the executable suffixes.
+  (let* ((windows (eq system-type 'windows-nt))
+         (suffixes (cond ((not windows) '(""))
+                         ((boundp 'exec-suffixes) exec-suffixes)
+                         (t '(".exe" ".com" ".bat" ".cmd" ".btm" ""))))
+         (probe (lambda (base)
+                  (let ((rest suffixes) (hit nil))
+                    (while (and rest (not hit))
+                      (let ((cand (concat base (car rest))))
+                        (when (nelisp-ec--executable-p cand)
+                          (setq hit cand)))
+                      (setq rest (cdr rest)))
+                    hit))))
+    (cond
+     ((or (eq (aref command 0) ?/)
+          (and windows (nelisp-ec--windows-drive-root-p command))
+          (and (> (length command) 1)
+               (eq (aref command 0) ?.)
+               (or (eq (aref command 1) ?/)
+                   (eq (aref command 1) ?.))))
+      (funcall probe command))
+     (t
+      (let* ((path (or (getenv "PATH") ""))
+             (dirs (nelisp-ec--split-string-char path (if windows ?\; ?:) t))
+             (found nil))
+        (while (and dirs (not found))
+          (setq found (funcall probe (concat (nelisp-ec-file-name-as-directory
+                                              (car dirs))
+                                             command)))
+          (setq dirs (cdr dirs)))
+        found)))))
 
 ;;; ──────────────────────────────────────────────────────────────────────
 ;;; §5. File I/O — read / write through nelisp-coding (UTF-8 default)
