@@ -34,6 +34,10 @@ on:
         description: 'Run the gate-mutation sweep on this (non-main) branch'
         type: boolean
         default: false
+      ert_variants:
+        description: 'Run the jit and nojit ERT variants as well as plain'
+        type: boolean
+        default: false
   # The nightly full gate-mutation sweep on main, 02:23 JST (owner decision
   # 2026-12-25).  Only `build', `mutation' and the shard merge in `verify'
   # run on it; every other job is skipped.
@@ -414,7 +418,6 @@ jobs:
           key: units-${{ runner.os }}-${{ github.job }}-${{ hashFiles('lisp/**', 'src/**', 'scripts/**', 'packages/**', 'vendor/**', 'templates/**') }}
 
   build-windows:
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -1920,8 +1923,8 @@ jobs:
           key: units-${{ runner.os }}-${{ github.job }}-${{ hashFiles('lisp/**', 'src/**', 'scripts/**', 'packages/**', 'vendor/**', 'templates/**') }}
 
   ert:
-    # The nightly run is the gate-mutation sweep only.
-    if: github.event_name != 'schedule'
+    # Push, pull request and dispatch run the `plain' variant only; the
+    # nightly run and the `ert_variants' dispatch input add jit and nojit.
     # The ERT suite's three variants, split out of `smoke' into their
     # own parallel matrix (2026-09-19): they used to be three sequential
     # steps sharing one runner per OS lane (measured on run 35442102588,
@@ -1951,7 +1954,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         emacs-version: ['31.1']
-        variant: [plain, jit, nojit]
+        variant: ${{ fromJSON((github.event_name == 'schedule' || inputs.ert_variants) && '["plain","jit","nojit"]' || '["plain"]') }}
         shard: [1, 2]
         exclude:
           - os: ubuntu-latest

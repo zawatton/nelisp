@@ -216,7 +216,7 @@ class FeaturePR(unittest.TestCase):
         self.assertNotIn("types", on["pull_request"])
 
 
-ONLY_ON_SCHEDULE = ("build", "mutation-plan", "mutation", "verify")
+ONLY_ON_SCHEDULE = ("build", "mutation-plan", "mutation", "verify", "build-windows", "ert")
 NO_ROWS = "gate-mutation: no rows for this shard"
 
 
@@ -446,7 +446,7 @@ class Plan(unittest.TestCase):
 
 
 class Nightly(unittest.TestCase):
-    """On `schedule' only build, the sweep and its verdict run."""
+    """On `schedule' only the builds, ERT, the sweep and its verdict run."""
 
     def setUp(self):
         self.doc = load()
@@ -466,7 +466,7 @@ class Nightly(unittest.TestCase):
 
     def test_negative_control_an_ungated_job_is_detected(self):
         doc = load()
-        del doc["jobs"]["ert"]["if"]
+        del doc["jobs"]["smoke"]["if"]
         with self.assertRaises(AssertionError):
             self.check_jobs(doc)
 

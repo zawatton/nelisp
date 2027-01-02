@@ -83,6 +83,12 @@ def wiring_problems(doc):
     n = len(matrix["shard"])
     if matrix["shard"] != list(range(1, n + 1)):
         bad.append("matrix.shard is not 1..%d" % n)
+    want_variants = ("${{ fromJSON((github.event_name == 'schedule' || inputs.ert_variants)"
+                     " && '[\"plain\",\"jit\",\"nojit\"]' || '[\"plain\"]') }}")
+    if matrix["variant"] != want_variants:
+        bad.append("ERT variants are not plain on push and all three nightly: %r" % matrix["variant"])
+    if "if" in job:
+        bad.append("the ert job is skipped for some events: %r" % job["if"])
     want = [{"os": o, "shard": k} for o in ("ubuntu-latest", "macos-latest")
             for k in matrix["shard"][1:]]
     got = matrix.get("exclude", [])
