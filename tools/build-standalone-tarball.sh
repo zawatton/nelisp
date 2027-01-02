@@ -239,16 +239,17 @@ if [ "$boot_inputs" -eq 1 ]; then
 printf '%s\n' \
   '(dolist (e load-history) (when (stringp (car e)) (princ (concat "NELISP-TARBALL-LOADED " (car e) "\n"))))' \
   '(exit 0)' \
-  | NELISP_BIN="$STANDALONE_BIN" EMACS="$EMACS_BIN" tools/ai/nelisp-ai.sh repl 2>/dev/null \
+  | NELISP_BIN="$STANDALONE_BIN" EMACS="$EMACS_BIN" tools/ai/nelisp-ai.sh repl 2>"$BUILD_DIR/repl-boot.err" \
   | sed -n 's/^NELISP-TARBALL-LOADED //p' \
   | while IFS= read -r loaded; do
       case "$loaded" in
         "$root_prefix"target/*) ;;
         "$root_prefix"*) printf '%s\n' "${loaded#"$root_prefix"}" ;;
       esac
-    done > "$runtime_inputs.boot"
+    done > "$runtime_inputs.boot" \
+  || { err "booting the REPL runtime failed:"; tail -n 30 "$BUILD_DIR/repl-boot.err" >&2; exit 1; }
 grep -q '^vendor/' "$runtime_inputs.boot" \
-  || { err "booting the REPL runtime recorded no vendored library"; exit 1; }
+  || { err "booting the REPL runtime recorded no vendored library:"; tail -n 30 "$BUILD_DIR/repl-boot.err" >&2; exit 1; }
 sort -u -o "$runtime_inputs" "$runtime_inputs" "$runtime_inputs.boot"
 fi
 # Files the reader build read (see the wrapper above), minus target/.
