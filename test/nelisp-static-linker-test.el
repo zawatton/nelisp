@@ -1273,6 +1273,33 @@ the lea)."
                            (nelisp-link-test--ub #x02 #x00 #x00 #x94)))))
       (when (file-exists-p path) (delete-file path)))))
 
+(ert-deftest nelisp-link-units-macho-exec-imports ()
+  "A branch to an imported name is patched to its stub, and __data follows __got."
+  (let* ((unit (nelisp-link-unit-make
+                "main.o"
+                (list (cons 'text (nelisp-link-test--ub
+                                   #x00 #x00 #x00 #x94))) ; bl 0
+                (list (nelisp-link-symbol "_main" 0 :section 'text
+                                          :bind 'global :type 'func))
+                (list (list :offset 0 :type 'b26-pc
+                            :symbol "write" :addend 0 :section 'text))))
+         (lay (nelisp-mach-o-exe-layout 4 0 0 'aarch64 1))
+         (path (make-temp-file "nelisp-link-macho-imp-" nil "")))
+    (unwind-protect
+        (progn
+          (nelisp-link-units-macho-exec path (list unit) "_main" 'aarch64
+                                        '(:imports ("write")))
+          (let ((bytes (nelisp-link-test--read-file-bytes path)))
+            (should (= (nelisp-link-test--read-le32 bytes
+                                                    (plist-get lay :code-off))
+                       (logior #x94000000
+                               (/ (- (plist-get lay :stubs-vmaddr)
+                                     (plist-get lay :text-vmaddr))
+                                  4))))
+            (should (= (plist-get lay :data-sect-vmaddr)
+                       (+ (plist-get lay :got-vmaddr) 8)))))
+      (ignore-errors (delete-file path)))))
+
 (ert-deftest nelisp-link-units-macho-exec-writable-data-segment ()
   "Mach-O executable linking emits .data/.bss as a writable __DATA segment.
 The relocated pointers prove the linker patched against the very addresses

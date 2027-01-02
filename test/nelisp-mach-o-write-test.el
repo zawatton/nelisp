@@ -334,4 +334,116 @@ Returns (SECTNAME SEGNAME ADDR SIZE OFFSET RELOFF NRELOC FLAGS)."
     (should (equal (nelisp-mach-o-write-test--reloc-record bytes 1)
                    '(4 1 0 2 1 4)))))
 
+;; ---- MH_EXECUTE platform and dyld imports ----
+
+(defun nelisp-mach-o-write-test--find-command (bytes command &optional nth)
+  "Return the offset of the NTH (default 0) load command COMMAND in BYTES."
+  (let ((offset 32) (left (or nth 0)) found)
+    (dotimes (_ (nelisp-mach-o-write-test--read-le32 bytes 16))
+      (when (and (not found)
+                 (= command (nelisp-mach-o-write-test--read-le32 bytes offset)))
+        (if (= left 0) (setq found offset) (setq left (1- left))))
+      (setq offset
+            (+ offset (nelisp-mach-o-write-test--read-le32 bytes (+ offset 4)))))
+    found))
+
+(defun nelisp-mach-o-write-test--build (&rest plist)
+  "Build an executable from the sample text and PLIST."
+  (nelisp-mach-o--build-executable
+   (append (list :text nelisp-mach-o-write-test--sample-text) plist)))
+
+(ert-deftest nelisp-mach-o-exe-default-platform-is-macos-and-unchanged ()
+  (let* ((default (nelisp-mach-o-write-test--build))
+         (command (nelisp-mach-o-write-test--find-command default #x32)))
+    (should (equal default (nelisp-mach-o-write-test--build :platform 'macos
+                                                            :imports nil)))
+    (should (= (nelisp-mach-o-write-test--read-le32 default (+ command 8)) 1))
+    (should (= (nelisp-mach-o-write-test--read-le32 default (+ command 12))
+               #x1A0000))
+    (should (= (nelisp-mach-o-write-test--read-le32 default (+ command 16))
+               #x1A0200))))
+
+(ert-deftest nelisp-mach-o-exe-ios-platforms ()
+  (dolist (case '((ios 2) (ios-simulator 7)))
+    (let* ((bytes (nelisp-mach-o-write-test--build :platform (car case)))
+           (command (nelisp-mach-o-write-test--find-command bytes #x32)))
+      (should (= (nelisp-mach-o-write-test--read-le32 bytes (+ command 8))
+                 (cadr case)))
+      (should (= (nelisp-mach-o-write-test--read-le32 bytes (+ command 12))
+                 #x100000))
+      (should (= (nelisp-mach-o-write-test--read-le32 bytes (+ command 16))
+                 #x120000))))
+  (should-error (nelisp-mach-o-write-test--build :platform 'watchos)))
+
+(ert-deftest nelisp-mach-o-exe-imports ()
+  (let* ((bytes (nelisp-mach-o-write-test--build :imports '("write" "exit")))
+         (le32 (lambda (o) (nelisp-mach-o-write-test--read-le32 bytes o)))
+         (le64 (lambda (o) (nelisp-mach-o-write-test--read-le64 bytes o)))
+         (fix (funcall le32 (+ 8 (nelisp-mach-o-write-test--find-command
+                                  bytes #x80000034))))
+         (symtab (nelisp-mach-o-write-test--find-command bytes 2))
+         (dysymtab (nelisp-mach-o-write-test--find-command bytes #xB))
+         ;; __PAGEZERO, __TEXT, __DATA
+         (data (nelisp-mach-o-write-test--find-command bytes #x19 2))
+         (text (nelisp-mach-o-write-test--find-command bytes #x19 1))
+         (got (funcall le32 (+ data 40)))
+         (stubs-sect (+ text 72 80))
+         (stubs (funcall le32 (+ stubs-sect 48))))
+    ;; Import table: two entries of library 1, names in the symbol pool.
+    (should (= (funcall le32 (+ fix 16)) 2))
+    (should (= (funcall le32 (+ fix 20)) 1))
+    (let ((imports (+ fix (funcall le32 (+ fix 8))))
+          (pool (+ fix (funcall le32 (+ fix 12)))))
+      (dotimes (i 2)
+        (let* ((word (funcall le32 (+ imports (* 4 i))))
+               (name (+ pool (ash word -9)))
+               (expect (nth i '("_write\0" "_exit\0"))))
+          (should (= (logand word #x1ff) 1))
+          (should (equal (substring bytes name (+ name (length expect)))
+                         expect)))))
+    ;; starts_in_segment for segment 2 of 4.
+    (let* ((image (+ fix (funcall le32 (+ fix 4))))
+           (seg (+ image (funcall le32 (+ image 4 8)))))
+      (should (= (funcall le32 image) 4))
+      (should (= (funcall le32 seg) 24))
+      (should (= (funcall le32 (+ seg 4)) (logior #x4000 (ash 6 16))))
+      (should (= (funcall le64 (+ seg 8))
+                 (- (funcall le64 (+ data 24)) #x100000000)))
+      (should (= (funcall le32 (+ seg 20)) 1))) ; page_count 1, start 0
+    ;; __got: bind bit, ordinal, next in 4-byte strides.
+    (should (= (funcall le64 got) (logior (ash 1 63) (ash 2 51))))
+    (should (= (funcall le64 (+ got 8)) (logior (ash 1 63) 1)))
+    ;; Stubs: adrp x16 / ldr x16,[x16,#slot] / br x16.
+    (dotimes (i 2)
+      (let* ((at (+ stubs (* 12 i)))
+             (adrp (funcall le32 at))
+             (ldr (funcall le32 (+ at 4)))
+             (imm (logior (logand (ash adrp -29) 3)
+                          (ash (logand (ash adrp -5) #x7ffff) 2)))
+             (slot (+ (logand (+ #x100000000 at) (lognot #xfff))
+                      (* imm #x1000)
+                      (* 8 (logand (ash ldr -10) #xfff)))))
+        (should (= (logand adrp #x9f00001f) #x90000010))
+        (should (= (logand ldr #xffc003ff) #xF9400210))
+        (should (= (funcall le32 (+ at 8)) #xD61F0200))
+        (should (= slot (+ (funcall le64 (+ data 24)) (* 8 i))))))
+    ;; Undefined symbols and the indirect table.
+    (should (= (funcall le32 (+ symtab 12)) 4))
+    (should (= (funcall le32 (+ dysymtab 24)) 2))
+    (should (= (funcall le32 (+ dysymtab 28)) 2))
+    (should (= (funcall le32 (+ dysymtab 60)) 4))
+    (let ((symoff (funcall le32 (+ symtab 8)))
+          (stroff (funcall le32 (+ symtab 16)))
+          (indirect (funcall le32 (+ dysymtab 56))))
+      (dotimes (i 2)
+        (let* ((entry (+ symoff (* 16 (+ 2 i))))
+               (name (+ stroff (funcall le32 entry)))
+               (expect (nth i '("_write\0" "_exit\0"))))
+          (should (= (funcall le32 (+ entry 4)) #x01000001))
+          (should (equal (substring bytes name (+ name (length expect)))
+                         expect))))
+      (should (equal (mapcar (lambda (i) (funcall le32 (+ indirect (* 4 i))))
+                             '(0 1 2 3))
+                     '(2 3 2 3))))))
+
 ;;; nelisp-mach-o-write-test.el ends here

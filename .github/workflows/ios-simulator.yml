@@ -1,0 +1,46 @@
+# An executable compiled and linked by NeLisp alone (no clang or ld) runs
+# in the iOS Simulator.
+name: ios-simulator
+
+on:
+  push:
+    branches: ['ios/n1-simulator']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Emacs
+        uses: purcell/setup-emacs@v8.0
+        with:
+          version: '31.1'
+      - name: Emit the executables
+        run: make ios-sim-emit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator
+          path: dist/ios-simulator
+          if-no-files-found: error
+
+  run:
+    needs: emit
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-simulator
+          path: dist/ios-simulator
+      - name: Run on macOS and in the iOS Simulator
+        run: sh scripts/ios-sim-check.sh dist/ios-simulator

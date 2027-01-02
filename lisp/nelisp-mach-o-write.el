@@ -639,6 +639,128 @@ Counts every command except the optional writable __DATA segment.")
   "Byte size of the fixed MH_EXECUTE command set.
 Excludes the optional __DATA LC_SEGMENT_64 and its section headers.")
 
+(defconst nelisp-mach-o--exe-platforms
+  '((macos 1 nil nil)
+    (ios 2 "16.0" "18.0")
+    (ios-simulator 7 "16.0" "18.0"))
+  "Executable platforms as (NAME PLATFORM-NUMBER MINOS SDK).
+The numbers are PLATFORM_MACOS, PLATFORM_IOS and PLATFORM_IOSSIMULATOR
+of <mach-o/loader.h>.  A nil version selects `nelisp-mach-o--exe-minos'
+or `nelisp-mach-o--exe-sdk'.")
+
+(defconst nelisp-mach-o--exe-stub-size 12 "Bytes of one __stubs entry.")
+
+;; Section types (<mach-o/loader.h>).
+(defconst nelisp-mach-o--s-non-lazy-symbol-pointers #x6)
+(defconst nelisp-mach-o--s-symbol-stubs #x8)
+;; <mach-o/fixup-chains.h>.
+(defconst nelisp-mach-o--chained-import 1 "DYLD_CHAINED_IMPORT.")
+(defconst nelisp-mach-o--chained-ptr-64-offset 6 "DYLD_CHAINED_PTR_64_OFFSET.")
+
+(defun nelisp-mach-o--exe-platform (name minos sdk)
+  "Return (NUMBER MINOS SDK) words for platform NAME.
+MINOS and SDK are optional version strings overriding the platform's
+defaults."
+  (let ((entry (or (assq (or name 'macos) nelisp-mach-o--exe-platforms)
+                   (signal 'error (list "nelisp-mach-o: unsupported platform"
+                                        name)))))
+    (let ((min (or minos (nth 2 entry)))
+          (sdk-v (or sdk (nth 3 entry))))
+      (list (nth 1 entry)
+            (if min (nelisp-mach-o--version min) nelisp-mach-o--exe-minos)
+            (if sdk-v (nelisp-mach-o--version sdk-v) nelisp-mach-o--exe-sdk)))))
+
+(defun nelisp-mach-o--exe-import-fixups (imports segment-count data-segment
+                                                 data-offset page)
+  "Return the LC_DYLD_CHAINED_FIXUPS payload binding IMPORTS.
+IMPORTS are C names resolved in the first dylib.  Their pointers are the
+first words of segment number DATA-SEGMENT (of SEGMENT-COUNT), whose
+offset from the Mach-O header is DATA-OFFSET; PAGE is the page size."
+  (let* ((n (length imports))
+         (starts-off 32)
+         ;; dyld_chained_starts_in_image, padded to 8 bytes.
+         (image-size (nelisp-mach-o--align-up (+ 4 (* segment-count 4)) 8))
+         (segment-size 24)           ; one page_start entry
+         (imports-off (+ starts-off image-size segment-size))
+         (symbols-off (+ imports-off (* n 4)))
+         (pool (list (string 0)))
+         (pool-size 1)
+         (offsets nil))
+    (dolist (name imports)
+      (let ((s (concat "_" name (string 0))))
+        (push pool-size offsets)
+        (push s pool)
+        (setq pool-size (+ pool-size (length s)))))
+    (setq offsets (nreverse offsets))
+    (with-temp-buffer
+      (set-buffer-multibyte nil)
+      (let ((b (current-buffer)))
+        ;; dyld_chained_fixups_header
+        (nelisp-mach-o--write-le32 b 0)             ; fixups_version
+        (nelisp-mach-o--write-le32 b starts-off)
+        (nelisp-mach-o--write-le32 b imports-off)
+        (nelisp-mach-o--write-le32 b symbols-off)
+        (nelisp-mach-o--write-le32 b n)             ; imports_count
+        (nelisp-mach-o--write-le32 b nelisp-mach-o--chained-import)
+        (nelisp-mach-o--write-le32 b 0)             ; symbols_format
+        (nelisp-mach-o--write-le32 b 0)             ; pad to 32
+        ;; dyld_chained_starts_in_image
+        (nelisp-mach-o--write-le32 b segment-count)
+        (dotimes (i segment-count)
+          (nelisp-mach-o--write-le32 b (if (= i data-segment) image-size 0)))
+        (nelisp-mach-o--write-pad b (- (+ starts-off image-size)
+                                       (buffer-size)))
+        ;; dyld_chained_starts_in_segment
+        (nelisp-mach-o--write-le32 b segment-size)
+        (nelisp-mach-o--write-le16 b page)
+        (nelisp-mach-o--write-le16 b nelisp-mach-o--chained-ptr-64-offset)
+        (nelisp-mach-o--write-le64 b data-offset)
+        (nelisp-mach-o--write-le32 b 0)             ; max_valid_pointer
+        (nelisp-mach-o--write-le16 b 1)             ; page_count
+        (nelisp-mach-o--write-le16 b 0)             ; page_start[0]
+        ;; dyld_chained_import[]: lib_ordinal:8 weak:1 name_offset:23
+        (dolist (off offsets)
+          (nelisp-mach-o--write-le32 b (logior 1 (ash off 9))))
+        (dolist (s (nreverse pool))
+          (nelisp-mach-o--write-bytes b s))
+        (nelisp-mach-o--write-pad
+         b (- (nelisp-mach-o--align-up (buffer-size) 8) (buffer-size)))
+        (buffer-substring-no-properties (point-min) (point-max))))))
+
+(defun nelisp-mach-o--exe-got (count)
+  "Return COUNT GOT words holding chained bind pointers.
+Each is a dyld_chained_ptr_64_bind: ordinal in bits 0-23, `next' (in
+4-byte strides) in bits 51-62, bind in bit 63.  The chain ends at the
+last word."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (dotimes (i count)
+      (nelisp-mach-o--write-le32 (current-buffer) i)
+      (nelisp-mach-o--write-le32
+       (current-buffer)
+       (logior #x80000000 (ash (if (< i (1- count)) 2 0) 19))))
+    (buffer-substring-no-properties (point-min) (point-max))))
+
+(defun nelisp-mach-o--exe-stubs (count stubs-vmaddr got-vmaddr)
+  "Return COUNT arm64 stubs at STUBS-VMADDR branching through GOT-VMADDR.
+Each stub is `adrp x16, slot@PAGE; ldr x16, [x16, slot@PAGEOFF]; br x16'."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (dotimes (i count)
+      (let* ((pc (+ stubs-vmaddr (* i nelisp-mach-o--exe-stub-size)))
+             (slot (+ got-vmaddr (* i 8)))
+             (imm21 (logand (- (ash slot -12) (ash pc -12)) #x1fffff)))
+        (nelisp-mach-o--write-le32
+         (current-buffer)
+         (logior #x90000010
+                 (ash (logand imm21 3) 29)
+                 (ash (ash imm21 -2) 5)))
+        (nelisp-mach-o--write-le32
+         (current-buffer)
+         (logior #xF9400210 (ash (ash (logand slot #xfff) -3) 10)))
+        (nelisp-mach-o--write-le32 (current-buffer) #xD61F0200)))
+    (buffer-substring-no-properties (point-min) (point-max))))
+
 (defun nelisp-mach-o--exe-page-size (machine)
   "Return executable page size for MACHINE."
   (if (eq machine 'x86_64)
@@ -720,7 +842,8 @@ ULEB, which covers every executable code offset used by this writer."
     (apply #'unibyte-string (append b nil))))
 
 ;;;###autoload
-(defun nelisp-mach-o-exe-layout (text-size data-size bss-size &optional machine)
+(defun nelisp-mach-o-exe-layout (text-size data-size bss-size
+                                           &optional machine import-count)
   "Return the MH_EXECUTE file and VM layout for the given section sizes.
 TEXT-SIZE is the byte length of the single __text payload (callers that
 carry a read-only section concatenate it onto .text first), DATA-SIZE the
@@ -734,18 +857,29 @@ Returns a plist with `:ncmds', `:sizeofcmds', `:code-off', `:text-vmaddr',
 can pin section addresses before any byte has been relocated; keeping both
 sides on this one function is what stops the two placements from drifting.
 A writable __DATA segment adds one load command, which pushes __text past
-the fixed `nelisp-mach-o--exe-code-off' offset."
+the fixed `nelisp-mach-o--exe-code-off' offset.
+
+IMPORT-COUNT dyld imports add a __stubs section after __text, at
+`:stubs-vmaddr', and a __got section at the start of __DATA, at
+`:got-vmaddr'.  __data then starts at `:data-sect-vmaddr', which equals
+`:data-vmaddr' when there are no imports."
   (let* ((mach (or machine 'aarch64))
          (have-data (> data-size 0))
          (have-bss (> bss-size 0))
-         (have-rw (or have-data have-bss))
-         (rw-nsects (+ (if have-data 1 0) (if have-bss 1 0)))
+         (nimports (or import-count 0))
+         (have-imports (> nimports 0))
+         (got-size (* 8 nimports))
+         (have-rw (or have-data have-bss have-imports))
+         (rw-nsects (+ (if have-imports 1 0)
+                       (if have-data 1 0)
+                       (if have-bss 1 0)))
          (rw-cmd-size (if have-rw
                           (+ nelisp-mach-o--segment-command-size
                              (* rw-nsects nelisp-mach-o--section-size))
                         0))
          (ncmds (+ nelisp-mach-o--exe-ro-ncmds (if have-rw 1 0)))
-         (sizeofcmds (+ nelisp-mach-o--exe-ro-sizeofcmds rw-cmd-size))
+         (sizeofcmds (+ nelisp-mach-o--exe-ro-sizeofcmds rw-cmd-size
+                        (if have-imports nelisp-mach-o--section-size 0)))
          ;; 16 bytes of slack after the commands leave room for the
          ;; LC_CODE_SIGNATURE `codesign' inserts later.
          (code-off (if have-rw
@@ -755,12 +889,19 @@ the fixed `nelisp-mach-o--exe-code-off' offset."
                      nelisp-mach-o--exe-code-off))
          (vmbase nelisp-mach-o--exe-text-vmaddr)
          (page (nelisp-mach-o--exe-page-size mach))
-         (text-filesize (nelisp-mach-o--align-up (+ code-off text-size) page))
+         (stubs-off (+ code-off (nelisp-mach-o--align-up text-size 4)))
+         (text-end (if have-imports
+                       (+ stubs-off (* nimports nelisp-mach-o--exe-stub-size))
+                     (+ code-off text-size)))
+         (text-filesize (nelisp-mach-o--align-up text-end page))
          (data-off text-filesize)
          (data-vmaddr (+ vmbase text-filesize))
-         (data-filesize (if have-data (nelisp-mach-o--align-up data-size page) 0))
+         (data-filesize (if (or have-data have-imports)
+                            (nelisp-mach-o--align-up (+ got-size data-size) page)
+                          0))
          (data-vmsize (if have-rw
-                          (nelisp-mach-o--align-up (+ data-size bss-size) page)
+                          (nelisp-mach-o--align-up
+                           (+ got-size data-size bss-size) page)
                         0))
          (linkedit-off (+ data-off data-filesize))
          (linkedit-vmaddr (+ (if have-rw data-vmaddr vmbase)
@@ -774,7 +915,11 @@ the fixed `nelisp-mach-o--exe-code-off' offset."
           :data-vmaddr data-vmaddr
           :data-filesize data-filesize
           :data-vmsize data-vmsize
-          :bss-vmaddr (+ data-vmaddr data-size)
+          :stubs-off (and have-imports stubs-off)
+          :stubs-vmaddr (and have-imports (+ vmbase stubs-off))
+          :got-vmaddr (and have-imports data-vmaddr)
+          :data-sect-vmaddr (+ data-vmaddr got-size)
+          :bss-vmaddr (+ data-vmaddr got-size data-size)
           :linkedit-off linkedit-off
           :linkedit-vmaddr linkedit-vmaddr)))
 
@@ -782,7 +927,10 @@ the fixed `nelisp-mach-o--exe-code-off' offset."
   "Build an UNSIGNED native macOS MH_EXECUTE image from SECTIONS.
 Recognised keys: :text (required unibyte code), :data (optional writable
 bytes), :bss-size (optional zero-fill bytes), :machine (`aarch64' or
-`x86_64'), :entry-sym (optional, verified).  Apple Silicon output still
+`x86_64'), :entry-sym (optional, verified), :platform (`macos', the
+default, `ios' or `ios-simulator'), :minos and :sdk (version strings),
+:imports (C names bound by dyld from libSystem, aarch64 only; the caller
+reaches import N at `:stubs-vmaddr' + 12 N).  Apple Silicon output still
 needs an ad-hoc code signature (`codesign -s -') before it will run."
   (let* ((text (or (plist-get sections :text)
                    (error "nelisp-mach-o: :text is required")))
@@ -797,13 +945,22 @@ needs an ad-hoc code signature (`codesign -s -') before it will run."
          (data-size (length data))
          (have-data (> data-size 0))
          (have-bss (> bss-size 0))
-         (have-rw (or have-data have-bss))
-         (rw-nsects (+ (if have-data 1 0) (if have-bss 1 0)))
+         (imports (plist-get sections :imports))
+         (nimports (length imports))
+         (have-imports (> nimports 0))
+         (have-rw (or have-data have-bss have-imports))
+         (rw-nsects (+ (if have-imports 1 0)
+                       (if have-data 1 0)
+                       (if have-bss 1 0)))
+         (platform (nelisp-mach-o--exe-platform (plist-get sections :platform)
+                                                (plist-get sections :minos)
+                                                (plist-get sections :sdk)))
          (rw-cmd-size (if have-rw
                           (+ nelisp-mach-o--segment-command-size
                              (* rw-nsects nelisp-mach-o--section-size))
                         0))
-         (layout (nelisp-mach-o-exe-layout text-size data-size bss-size machine))
+         (layout (nelisp-mach-o-exe-layout text-size data-size bss-size
+                                           machine nimports))
          (ncmds (plist-get layout :ncmds))
          (sizeofcmds (plist-get layout :sizeofcmds))
          (code-off (plist-get layout :code-off))
@@ -816,8 +973,14 @@ needs an ad-hoc code signature (`codesign -s -') before it will run."
          (data-vmsize (plist-get layout :data-vmsize))
          (linkedit-off (plist-get layout :linkedit-off))
          (linkedit-vmaddr (plist-get layout :linkedit-vmaddr))
+         (stubs-off (plist-get layout :stubs-off))
+         (data-sect-vmaddr (plist-get layout :data-sect-vmaddr))
+         (got-size (* 8 nimports))
          ;; __LINKEDIT pieces, in e1 order.
-         (fixups (nelisp-mach-o--exe-chained-fixups (if have-rw 4 3)))
+         (fixups (if have-imports
+                     (nelisp-mach-o--exe-import-fixups
+                      imports 4 2 (- data-vmaddr vmbase) page)
+                   (nelisp-mach-o--exe-chained-fixups (if have-rw 4 3))))
          (trie (nelisp-mach-o--exe-exports-trie code-off))
          (func-starts (let ((u (nelisp-mach-o--uleb128 code-off)))
                         (concat u (make-string (- 8 (length u)) 0))))
@@ -825,13 +988,22 @@ needs an ad-hoc code signature (`codesign -s -') before it will run."
          (trie-off (+ fixups-off (length fixups)))
          (fstarts-off (+ trie-off (length trie)))
          (symoff (+ fstarts-off (length func-starts)))
-         (nsyms 2)
-         (stroff (+ symoff (* nsyms nelisp-mach-o--nlist-64-size)))
-         (strtab (let ((s (concat " \0__mh_execute_header\0_main\0")))
+         (nsyms (+ 2 nimports))
+         ;; Indirect symbol table: one entry per stub, then per GOT word.
+         (indirect-off (+ symoff (* nsyms nelisp-mach-o--nlist-64-size)))
+         (indirect-size (* 4 2 nimports))
+         (stroff (+ indirect-off indirect-size))
+         (base-names " \0__mh_execute_header\0_main\0")
+         (strtab (let ((s (concat base-names
+                                  (mapconcat (lambda (name)
+                                               (concat "_" name (string 0)))
+                                             imports ""))))
                    (concat s (make-string (- (nelisp-mach-o--align-up (length s) 8)
                                              (length s)) 0))))
          (strsize (length strtab))
          (linkedit-size (- (+ stroff strsize) linkedit-off)))
+    (when (and have-imports (not (eq machine 'aarch64)))
+      (error "nelisp-mach-o: imports are only supported on aarch64"))
     (when (> (+ nelisp-mach-o--header-size sizeofcmds 16) code-off)
       (error "nelisp-mach-o: load commands overrun code offset"))
     (with-temp-buffer
@@ -860,7 +1032,7 @@ needs an ad-hoc code signature (`codesign -s -') before it will run."
         (nelisp-mach-o--write-le32 b 0)                ; flags
         ;; LC_SEGMENT_64 __TEXT (+ __text section)
         (nelisp-mach-o--write-le32 b nelisp-mach-o--lc-segment-64)
-        (nelisp-mach-o--write-le32 b 152)
+        (nelisp-mach-o--write-le32 b (if have-imports 232 152))
         (nelisp-mach-o--write-fixed-string b "__TEXT" 16)
         (nelisp-mach-o--write-le64 b vmbase)
         (nelisp-mach-o--write-le64 b text-filesize)    ; vmsize
@@ -868,7 +1040,7 @@ needs an ad-hoc code signature (`codesign -s -') before it will run."
         (nelisp-mach-o--write-le64 b text-filesize)    ; filesize
         (nelisp-mach-o--write-le32 b nelisp-mach-o--vm-prot-rx)
         (nelisp-mach-o--write-le32 b nelisp-mach-o--vm-prot-rx)
-        (nelisp-mach-o--write-le32 b 1)                ; nsects
+        (nelisp-mach-o--write-le32 b (if have-imports 2 1)) ; nsects
         (nelisp-mach-o--write-le32 b 0)                ; flags
         ;;   section_64 __text
         (nelisp-mach-o--write-fixed-string b "__text" 16)
@@ -883,6 +1055,22 @@ needs an ad-hoc code signature (`codesign -s -') before it will run."
         (nelisp-mach-o--write-le32 b 0)                    ; reserved1
         (nelisp-mach-o--write-le32 b 0)                    ; reserved2
         (nelisp-mach-o--write-le32 b 0)                    ; reserved3
+        (when have-imports
+          ;;   section_64 __stubs
+          (nelisp-mach-o--write-fixed-string b "__stubs" 16)
+          (nelisp-mach-o--write-fixed-string b "__TEXT" 16)
+          (nelisp-mach-o--write-le64 b (+ vmbase stubs-off))
+          (nelisp-mach-o--write-le64 b (* nimports nelisp-mach-o--exe-stub-size))
+          (nelisp-mach-o--write-le32 b stubs-off)
+          (nelisp-mach-o--write-le32 b 2)
+          (nelisp-mach-o--write-le32 b 0)
+          (nelisp-mach-o--write-le32 b 0)
+          (nelisp-mach-o--write-le32
+           b (logior nelisp-mach-o--section-text-flags
+                     nelisp-mach-o--s-symbol-stubs))
+          (nelisp-mach-o--write-le32 b 0)                  ; indirect index
+          (nelisp-mach-o--write-le32 b nelisp-mach-o--exe-stub-size)
+          (nelisp-mach-o--write-le32 b 0))
         (when have-rw
           ;; LC_SEGMENT_64 __DATA (+ optional __data / __bss sections)
           (nelisp-mach-o--write-le32 b nelisp-mach-o--lc-segment-64)
@@ -896,12 +1084,25 @@ needs an ad-hoc code signature (`codesign -s -') before it will run."
           (nelisp-mach-o--write-le32 b nelisp-mach-o--vm-prot-rw)
           (nelisp-mach-o--write-le32 b rw-nsects)
           (nelisp-mach-o--write-le32 b 0)
+          (when have-imports
+            (nelisp-mach-o--write-fixed-string b "__got" 16)
+            (nelisp-mach-o--write-fixed-string b "__DATA" 16)
+            (nelisp-mach-o--write-le64 b data-vmaddr)
+            (nelisp-mach-o--write-le64 b got-size)
+            (nelisp-mach-o--write-le32 b data-off)
+            (nelisp-mach-o--write-le32 b 3)
+            (nelisp-mach-o--write-le32 b 0)
+            (nelisp-mach-o--write-le32 b 0)
+            (nelisp-mach-o--write-le32 b nelisp-mach-o--s-non-lazy-symbol-pointers)
+            (nelisp-mach-o--write-le32 b nimports)         ; indirect index
+            (nelisp-mach-o--write-le32 b 0)
+            (nelisp-mach-o--write-le32 b 0))
           (when have-data
             (nelisp-mach-o--write-fixed-string b "__data" 16)
             (nelisp-mach-o--write-fixed-string b "__DATA" 16)
-            (nelisp-mach-o--write-le64 b data-vmaddr)
+            (nelisp-mach-o--write-le64 b data-sect-vmaddr)
             (nelisp-mach-o--write-le64 b data-size)
-            (nelisp-mach-o--write-le32 b data-off)
+            (nelisp-mach-o--write-le32 b (+ data-off got-size))
             (nelisp-mach-o--write-le32 b 3)
             (nelisp-mach-o--write-le32 b 0)
             (nelisp-mach-o--write-le32 b 0)
@@ -912,7 +1113,7 @@ needs an ad-hoc code signature (`codesign -s -') before it will run."
           (when have-bss
             (nelisp-mach-o--write-fixed-string b "__bss" 16)
             (nelisp-mach-o--write-fixed-string b "__DATA" 16)
-            (nelisp-mach-o--write-le64 b (+ data-vmaddr data-size))
+            (nelisp-mach-o--write-le64 b (+ data-sect-vmaddr data-size))
             (nelisp-mach-o--write-le64 b bss-size)
             (nelisp-mach-o--write-le32 b 0)
             (nelisp-mach-o--write-le32 b 3)
@@ -951,8 +1152,12 @@ needs an ad-hoc code signature (`codesign -s -') before it will run."
         (nelisp-mach-o--write-le32 b 80)
         (nelisp-mach-o--write-le32 b 0) (nelisp-mach-o--write-le32 b 0)  ; ilocal nlocal
         (nelisp-mach-o--write-le32 b 0) (nelisp-mach-o--write-le32 b 2)  ; iextdef nextdef
-        (nelisp-mach-o--write-le32 b 2) (nelisp-mach-o--write-le32 b 0)  ; iundef nundef
-        (dotimes (_ 12) (nelisp-mach-o--write-le32 b 0))                 ; toc..nlocrel
+        (nelisp-mach-o--write-le32 b 2)                                  ; iundef
+        (nelisp-mach-o--write-le32 b nimports)                           ; nundef
+        (dotimes (_ 6) (nelisp-mach-o--write-le32 b 0))                  ; toc..extrel
+        (nelisp-mach-o--write-le32 b (if have-imports indirect-off 0))
+        (nelisp-mach-o--write-le32 b (* 2 nimports))
+        (dotimes (_ 4) (nelisp-mach-o--write-le32 b 0))                  ; extrel..nlocrel
         ;; LC_LOAD_DYLINKER /usr/lib/dyld
         (nelisp-mach-o--write-le32 b nelisp-mach-o--lc-load-dylinker)
         (nelisp-mach-o--write-le32 b 32)
@@ -962,12 +1167,12 @@ needs an ad-hoc code signature (`codesign -s -') before it will run."
         (nelisp-mach-o--write-le32 b nelisp-mach-o--lc-uuid)
         (nelisp-mach-o--write-le32 b 24)
         (nelisp-mach-o--write-bytes b (nelisp-mach-o--exe-uuid text))
-        ;; LC_BUILD_VERSION (platform macOS, 1 tool)
+        ;; LC_BUILD_VERSION (1 tool)
         (nelisp-mach-o--write-le32 b nelisp-mach-o--lc-build-version)
         (nelisp-mach-o--write-le32 b 32)
-        (nelisp-mach-o--write-le32 b 1)                 ; PLATFORM_MACOS
-        (nelisp-mach-o--write-le32 b nelisp-mach-o--exe-minos)
-        (nelisp-mach-o--write-le32 b nelisp-mach-o--exe-sdk)
+        (nelisp-mach-o--write-le32 b (nth 0 platform))
+        (nelisp-mach-o--write-le32 b (nth 1 platform))
+        (nelisp-mach-o--write-le32 b (nth 2 platform))
         (nelisp-mach-o--write-le32 b 1)                 ; ntools
         (nelisp-mach-o--write-le32 b 3)                 ; TOOL_LD
         (nelisp-mach-o--write-le32 b #x04F20800)        ; tool version 1266.8.0
@@ -997,11 +1202,18 @@ needs an ad-hoc code signature (`codesign -s -') before it will run."
         (let ((pad (- code-off (buffer-size))))
           (when (< pad 0) (error "nelisp-mach-o: command region overflow"))
           (nelisp-mach-o--write-pad b pad))
-        ;; __text + page padding
+        ;; __text, __stubs + page padding
         (nelisp-mach-o--write-bytes b text)
+        (when have-imports
+          (nelisp-mach-o--write-pad b (- stubs-off (buffer-size)))
+          (nelisp-mach-o--write-bytes
+           b (nelisp-mach-o--exe-stubs nimports (+ vmbase stubs-off)
+                                       data-vmaddr)))
         (nelisp-mach-o--write-pad b (- text-filesize (buffer-size)))
         ;; __DATA file-backed payload, if present.  __bss is zero-fill only.
-        (when have-data
+        (when (or have-data have-imports)
+          (when have-imports
+            (nelisp-mach-o--write-bytes b (nelisp-mach-o--exe-got nimports)))
           (nelisp-mach-o--write-bytes b data)
           (nelisp-mach-o--write-pad b (- (+ data-off data-filesize)
                                          (buffer-size))))
@@ -1016,6 +1228,17 @@ needs an ad-hoc code signature (`codesign -s -') before it will run."
         (nelisp-mach-o--write-le32 b 22)
         (insert (unibyte-string #x0f 1)) (nelisp-mach-o--write-le16 b 0)
         (nelisp-mach-o--write-le64 b (+ vmbase code-off))
+        ;; Undefined imports from library ordinal 1.
+        (let ((strx (length base-names)))
+          (dolist (name imports)
+            (nelisp-mach-o--write-le32 b strx)
+            (insert (unibyte-string #x01 0))
+            (nelisp-mach-o--write-le16 b #x0100)
+            (nelisp-mach-o--write-le64 b 0)
+            (setq strx (+ strx (length name) 2))))
+        (dotimes (_ 2)
+          (dotimes (i nimports)
+            (nelisp-mach-o--write-le32 b (+ 2 i))))
         (nelisp-mach-o--write-bytes b strtab)
         (buffer-substring-no-properties (point-min) (point-max))))))
 
@@ -1024,7 +1247,8 @@ needs an ad-hoc code signature (`codesign -s -') before it will run."
   "Emit an UNSIGNED native macOS MH_EXECUTE to FILE-PATH.
 SECTIONS keys: :text (unibyte code, required), :data (optional writable
 bytes), :bss-size (optional zero-fill length), :machine (`aarch64' or
-`x86_64'), :entry-sym (optional).  :data and :bss-size become the __data
+`x86_64'), :entry-sym (optional), and :platform, :minos, :sdk and
+:imports as in `nelisp-mach-o--build-executable'.  :data and :bss-size become the __data
 and __bss sections of a writable __DATA segment; use
 `nelisp-mach-o-exe-layout' to learn where they land.  Sign arm64 output
 with `codesign -s -' on macOS before running.  See

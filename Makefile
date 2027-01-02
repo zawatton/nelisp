@@ -667,6 +667,15 @@ macho-acceptance-emit:
 	  --eval '(setq load-prefer-newer t)' \
 	  -l nelisp-macho-acceptance -f nelisp-macho-acceptance-emit
 
+# iOS feasibility: executables which print a line through libSystem `write'
+# and `exit', for macOS, the iOS Simulator and (structure only) iOS.
+# Host-agnostic; scripts/ios-sim-check.sh runs them on macOS.
+.PHONY: ios-sim-emit
+ios-sim-emit:
+	$(EMACS) --batch -Q -L lisp -L src -L scripts \
+	  --eval '(setq load-prefer-newer t)' \
+	  -l nelisp-ios-sim-emit -f nelisp-ios-sim-emit
+
 # The shell scripts which run on macOS (bash 3.2, BSD userland), and the
 # pseudo terminal driver of the `nemacs -nw' acceptance stage.
 .PHONY: macos-shell-lint

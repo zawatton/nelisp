@@ -70,7 +70,8 @@
 (declare-function nelisp-mach-o-write-executable "nelisp-mach-o-write"
                   (file-path sections))
 (declare-function nelisp-mach-o-exe-layout "nelisp-mach-o-write"
-                  (text-size data-size bss-size &optional machine))
+                  (text-size data-size bss-size
+                             &optional machine import-count))
 (declare-function nelisp-native-pe-symbols-append "nelisp-native-pe-symbols"
                   (path symtab))
 (declare-function nelisp-pe-write-exe-binary "nelisp-pe-write"
@@ -1269,14 +1270,15 @@ the units; the linker does not translate calling conventions."
            :no-reloc (plist-get options :no-reloc)))
     file-path))
 
-(defun nelisp-link--macho-exec-layout (combined &optional machine)
+(defun nelisp-link--macho-exec-layout (combined &optional machine import-count)
   "Return absolute section layout for the arm64 Mach-O executable writer.
 The writer's executable path has one __TEXT payload, so .rodata is linked
 immediately after .text and appended to the emitted :text bytes.  .data and
 .bss land in the writable __DATA segment that follows __TEXT.  Both sides
 read the placement from `nelisp-mach-o-exe-layout', so a section can never
 be relocated against an address the writer does not emit.  MACHINE selects
-the page size and defaults to `aarch64'."
+the page size and defaults to `aarch64'.  IMPORT-COUNT dyld imports add
+`stubs', the address of the first stub, to the result."
   (require 'nelisp-mach-o-write)
   (let* ((text-size (nelisp-link--section-len combined 'text))
          (rodata-size (nelisp-link--section-len combined 'rodata))
@@ -1284,30 +1286,45 @@ the page size and defaults to `aarch64'."
                   (+ text-size rodata-size)
                   (nelisp-link--section-len combined 'data)
                   (nelisp-link--section-len combined 'bss)
-                  (or machine 'aarch64)))
+                  (or machine 'aarch64)
+                  import-count))
          (text-va (plist-get layout :text-vmaddr)))
-    (list (cons 'text text-va)
-          (cons 'rodata (+ text-va text-size))
-          (cons 'data (plist-get layout :data-vmaddr))
-          (cons 'bss (plist-get layout :bss-vmaddr)))))
+    (append
+     (list (cons 'text text-va)
+           (cons 'rodata (+ text-va text-size))
+           (cons 'data (plist-get layout :data-sect-vmaddr))
+           (cons 'bss (plist-get layout :bss-vmaddr)))
+     (and (plist-get layout :stubs-vmaddr)
+          (list (cons 'stubs (plist-get layout :stubs-vmaddr)))))))
 
 (defun nelisp-link-units-macho-exec (file-path units
-                                               &optional entry-sym machine)
+                                               &optional entry-sym machine
+                                               options)
   "Link UNITS and emit an unsigned native macOS arm64 Mach-O executable.
 This is the Mach-O sibling of `nelisp-link-units' / `nelisp-link-units-pe32'
 for the standalone pure-Elisp pipeline.  The current executable writer supports
 one __TEXT payload; therefore .text and .rodata are concatenated after all
 relocations are resolved.  .data and .bss are emitted as the __data and __bss
-sections of a writable __DATA segment."
+sections of a writable __DATA segment.
+
+OPTIONS is a plist.  :imports lists C names (\"write\") bound by dyld from
+libSystem; each resolves to its stub, so a plain `bl' reaches it.
+:platform, :minos and :sdk are passed to `nelisp-mach-o-write-executable'."
   (require 'nelisp-mach-o-write)
   (let* ((entry (or entry-sym "_main"))
          (mach (or machine 'aarch64))
          (combined (nelisp-link-combine-sections units mach))
          (bss-size (nelisp-link--section-len combined 'bss))
-         (layout (nelisp-link--macho-exec-layout combined mach))
-         (link-result (nelisp-link-units-2pass units layout mach))
-         (bytes (plist-get link-result :bytes))
-         (symtab (plist-get link-result :symtab))
+         (imports (plist-get options :imports))
+         (layout (nelisp-link--macho-exec-layout combined mach
+                                                 (length imports)))
+         (symtab (nelisp-link--collect-defined-symbols units combined layout))
+         (bytes (let ((va (cdr (assq 'stubs layout))))
+                  (dolist (name imports)
+                    (nelisp-link-symtab-add
+                     symtab (nelisp-link-symbol name va))
+                    (setq va (+ va 12)))
+                  (nelisp-link--resolve-relocs units combined layout symtab)))
          (text (nelisp-link--bytes-or-empty bytes 'text))
          (rodata (nelisp-link--bytes-or-empty bytes 'rodata))
          (data (nelisp-link--bytes-or-empty bytes 'data))
@@ -1327,7 +1344,11 @@ sections of a writable __DATA segment."
            :data data
            :bss-size bss-size
            :machine mach
-           :entry-sym entry))
+           :entry-sym entry
+           :imports imports
+           :platform (plist-get options :platform)
+           :minos (plist-get options :minos)
+           :sdk (plist-get options :sdk)))
     file-path))
 
 ;; ---- Phase 47.D P3: dynamically linked output ----
