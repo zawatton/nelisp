@@ -2376,9 +2376,7 @@ user `let' binding keeps its value as a GNU Lisp_Object does."
 ;; throws).  The pending exit's TAG and VALUE are two WORDs in the BSS link
 ;; symbol `nl_exit_values' (+0, +8), which the collector marks; since the
 ;; signal-stash flip (6fa5b5116) they are no longer 32-byte views at
-;; arena+24/+56.  No runtime export is added: the symbol's address is the
-;; driver BSS base (the address of `nl_arena_base') plus the link table's
-;; offset, as `nelisp-native-load--exit-values-addr' computes it.
+;; arena+24/+56.  The runtime exports the symbol to the loader.
 (defun nelisp-aot-compiler--lisp-exit-arena ()
   (nelisp-aot-compiler--make-ir 'ptr-read-u64
         ;; Use the loader's existing shared-data getter convention, as
@@ -2387,17 +2385,12 @@ user `let' binding keeps its value as a GNU Lisp_Object does."
               :ret-class 'gp :args nil :varargs-p nil :f64-count 0)
         :offset (nelisp-aot-compiler--make-ir 'imm :value 0)))
 
-(defconst nelisp-aot-compiler--exit-values-offset 4783184
-  "Offset of `nl_exit_values' from the address of `nl_arena_base'.
-Must equal `nelisp-native-load--exit-values-offset' (a test asserts it).")
-
 (defun nelisp-aot-compiler--lisp-exit-values-addr ()
-  "IR for the address of the runtime's `nl_exit_values' WORD pair."
-  (nelisp-aot-compiler--make-ir 'arith :op '+
-        :a (nelisp-aot-compiler--make-ir 'extern-call :name 'nl_arena_base
-            :ret-class 'gp :args nil :varargs-p nil :f64-count 0)
-        :b (nelisp-aot-compiler--make-ir
-            'imm :value nelisp-aot-compiler--exit-values-offset)))
+  "IR for the address of the runtime's `nl_exit_values' WORD pair.
+The loader binds the symbol.  A distance from `nl_arena_base' fixed here
+went stale when the BSS layout changed."
+  (nelisp-aot-compiler--make-ir 'extern-call :name 'nl_exit_values
+        :ret-class 'gp :args nil :varargs-p nil :f64-count 0))
 
 (defun nelisp-aot-compiler--lisp-exit-field (offset)
   (nelisp-aot-compiler--make-ir 'ptr-read-u64

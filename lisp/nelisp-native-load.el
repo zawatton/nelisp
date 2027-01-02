@@ -779,7 +779,7 @@ so a new switch cannot be forgotten.")
   (nelisp-aot-compiler-buffer-leaves)
   (nelisp-aot-compiler-buffer-leaves-inline))
  :compiler-sha256
- "9dbfcd0317b833e5b1093057356680d8499e47463a8f54d3c457bf4401a036ab")
+ "c6dd59407c88c4682c4fe9e6def1fae47c9ef48ad032cdff05dad4d8505c9a32")
   "Codegen settings and source hash that a compilerless loader enforces.
 Generated from the default session of `nelisp-aot-compiler'.  A host test fails
 when this drifts from the compiler (regenerate with
@@ -1956,7 +1956,7 @@ instruction byte is included in the digest rather than silently truncated."
     "nl_freelist_large_mask" "nl_symbol_name_t" "nl_symbol_name_nil" "nl_symbol_name_state" "nl_fx_tbl_cache" "nl_boot_hole_map" "nl_native_subr_state" "nl_gc_typed_state" "nl_cold_chunk0_domain"
     "nl_float_state" "nl_typed_alloc" "nl_vm_poll_force" "nl_symcells_root" "nl_gc_regs_calls" "nl_gc_weak_head" "nl_stackmap_state" "nl_gc_regs_trace" "nl_gc_conserv_seen" "nl_strings_state" "nl_gc_until" "nl_gc_until_base" "nl_oor_diag" "nl_empty_vector" "nl_thread_registry" "nl_function_epoch"
     "nl_gc_extent_state" "nl_fx_mutation_epoch" "nl_smd_cache"
-    "nl_vmproto_mode" "nl_ed_words")
+    "nl_vmproto_mode" "nl_ed_words" "nl_exit_values")
   "Known shared writable exports used by a full GC/arena unit.
 
 The final import list still comes from the compiled unit.  This list only
@@ -6438,15 +6438,21 @@ including nested native calls and cleanup after an error."
                   ;; The object itself, not a copy: `nelisp--native-pin-copy'
                   ;; roots the value's own word, where `nelisp-native-load-box'
                   ;; would rebuild a list and lose its identity.
-                  (ptr-call scratch-set-slot (ptr-read-u64 scratch 8)
-                            (+ nelisp-native-load-scratch-slots k)
-                            (if (fboundp 'nelisp--native-pin-copy)
-                                (nelisp--native-pin-copy env pin-frame
-                                                         (aref constants k))
-                              (nelisp-native-load-box scratch-cell
-                                                      (aref constants k)
-                                                      env pin-frame))
-                            0 0 0)
+                  ;; Its pinned view is the element itself, as above: inline
+                  ;; predicates read the view's tag byte through the element,
+                  ;; and a returned constant is decoded from it.
+                  (ptr-write-u64
+                   (+ (ptr-read-u64 scratch 8) 8
+                      (* 8 (+ nelisp-native-load-scratch-slots k)))
+                   0
+                   (if (fboundp 'nelisp--native-pin-copy)
+                       (nelisp--native-pin-copy env pin-frame
+                                                (aref constants k))
+                     (let ((slot (nelisp-native-load--pin-reserve
+                                  env pin-frame)))
+                       (nelisp-native-load-box slot (aref constants k)
+                                               env pin-frame)
+                       slot)))
                   (setq k (1+ k))))
               (while rest
                 (let ((slot

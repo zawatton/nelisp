@@ -11,9 +11,15 @@
 (require 'nelisp-aot-compiler)
 (require 'nelisp-native-load)
 
-(ert-deftest nelisp-native-load-cc/exit-values-offset-matches-loader ()
-  (should (= nelisp-aot-compiler--exit-values-offset
-             nelisp-native-load--exit-values-offset)))
+(ert-deftest nelisp-native-load-cc/exit-values-named-by-symbol ()
+  "Compiled handlers name `nl_exit_values'; the loader binds it as data.
+A distance fixed in the compiler went stale with the BSS layout, and a
+symbol bound as a function would be jumped to."
+  (let ((ir (nelisp-aot-compiler--lisp-exit-values-addr)))
+    (should (string-match-p "extern-call" (format "%S" ir)))
+    (should (string-match-p "nl_exit_values" (format "%S" ir))))
+  (should (member "nl_exit_values" nelisp-native-load-bridgeable-symbols))
+  (should (member "nl_exit_values" nelisp-native-load-raw-v2-data-symbols)))
 
 (ert-deftest nelisp-native-load-cc/condition-case-catches-builtin-signal ()
   (let ((home (getenv "NELISP_AOT_DIFF_HOME")))
