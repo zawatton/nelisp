@@ -355,7 +355,6 @@ fuzz-disagreement/file-attribute-collect	known-defect	bench/census/divergence-le
 fuzz-disagreement/file-attributes-lessp	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/file-backup-file-names	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/file-chase-links	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/file-expand-wildcards	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/file-extended-attributes	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/file-has-changed-p	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/file-in-directory-p	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
@@ -1290,7 +1289,6 @@ fuzz-disagreement/widget-put	known-defect	bench/census/divergence-ledger1-census
 fuzz-disagreement/widget-setup	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/widget-value	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/widgetp	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
-fuzz-disagreement/wildcard-to-regexp	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/window-at	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/window-body-edges	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/window-body-height	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline

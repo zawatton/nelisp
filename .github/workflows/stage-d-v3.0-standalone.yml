@@ -48,6 +48,9 @@ on:
       - 'README.org'
       - 'README-stage-d-v3.0.org'
       - 'Makefile'
+  # Nightly: the Windows and macOS reader legs build natively.
+  schedule:
+    - cron: '47 18 * * *'
 
 # A newer run of the same workflow, ref and event cancels the older one,
 # main pushes included (user decision 2026-11-11).
@@ -58,14 +61,51 @@ concurrency:
 jobs:
   # One leg per phase group of the verifier (scripts/verify-cross-platform.*),
   # so no job runs much longer than 35 minutes; `reader' also builds the tarball.
+  # The reader legs use these instead of building (tools/ci-prebuilt.py).
+  cross-build:
+    name: "cross-build ${{ matrix.target }} reader"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux-x86_64, windows-x86_64, macos-aarch64]
+    env:
+      NELISP_STANDALONE_JOBS: '4'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Emacs
+        uses: purcell/setup-emacs@v8.0
+        with:
+          version: '31.1'
+      - name: Install rooted-protocol decoder dependencies (Linux)
+        if: matrix.target == 'linux-x86_64'
+        run: python3 -m pip install --user --break-system-packages capstone==5.0.9 pyelftools==0.33
+      - name: Build the standalone reader
+        run: |
+          compiler=$(NELISP_CI_COMPILER="$(command -v emacs)" emacs --batch -Q \
+            --eval '(princ (file-truename (getenv "NELISP_CI_COMPILER")))')
+          wrapper=$(sh tools/nelisp-record-build-reads.sh "$RUNNER_TEMP/rec" "$RUNNER_TEMP/build-reads.log" "$compiler")
+          make standalone-reader NELISP_STANDALONE_TARGET=${{ matrix.target }} NELISP_BUILD_EMACS="$compiler" NELISP_STANDALONE_RUN_EMACS="$wrapper"
+      - name: Pack the standalone reader
+        run: python3 tools/ci-prebuilt.py pack ${{ matrix.target }} --reads "$RUNNER_TEMP/build-reads.log"
+      - name: Upload the standalone reader
+        uses: actions/upload-artifact@v4
+        with:
+          name: standalone-reader-${{ matrix.target }}
+          path: prebuilt/
+          if-no-files-found: error
+          retention-days: 7
+
   linux-x86_64:
+    if: github.event_name != 'schedule'
     name: linux-x86_64 standalone (${{ matrix.leg }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        leg: [reader, eval, cache]
+        leg: [eval, cache]
     env:
       PHASES: ${{ matrix.leg }}
     steps:
@@ -128,6 +168,99 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p verification-logs
+          ./scripts/verify-cross-platform.sh --parallel-jobs 2 --phases "$PHASES" 2>&1 | tee verification-logs/linux-x86_64.log
+
+      - name: Upload Linux verification log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage-d-v3.0-linux-x86_64-${{ matrix.leg }}-log
+          path: verification-logs/linux-x86_64.log
+
+  linux-x86_64-reader:
+    name: linux-x86_64 standalone (${{ matrix.leg }})
+    needs: cross-build
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [reader]
+    env:
+      NELISP_STANDALONE_PREBUILT: ${{ github.event_name != 'schedule' && 'linux-x86_64' || '' }}
+      PHASES: ${{ matrix.leg }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout related standalone vendor repos
+        shell: bash
+        env:
+          RELATED_REF: ${{ inputs.related_ref || github.head_ref || github.ref_name }}
+          NELISP_EMACS_REF: ${{ inputs.nelisp_emacs_ref || inputs.related_ref || github.head_ref || github.ref_name }}
+          ANVIL_REF: ${{ inputs.anvil_ref || inputs.related_ref || github.head_ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          clone_related() {
+            local repo="$1" dest="$2" ref="$3"
+            local url="https://github.com/zawatton/${repo}.git"
+            # A matching branch wins: that is the whole point of this parity
+            # run -- build the sibling at the same feature branch when one
+            # exists.  Falling back to the sibling's OWN default branch when it
+            # does not is what makes the run possible at all: `anvil.el' is on
+            # `master', this repo is on `main', and demanding `main' there
+            # failed every run since the branch rename -- 12 consecutive
+            # failures, none of them about the code being tested.
+            if git ls-remote --exit-code --heads "$url" "$ref" >/dev/null 2>&1; then
+              git clone --depth 1 --branch "$ref" "$url" "../${dest}"
+              return
+            fi
+            # Probe the two names a default branch actually has here rather
+            # than parsing `--symref' output: that parse works locally but
+            # came back empty on the runner, and `gh api' is not an option
+            # because this workflow is given no token.  `git ls-remote
+            # --heads NAME' is a plain yes/no against the same URL that is
+            # about to be cloned.
+            local fallback=""
+            local candidate
+            for candidate in main master; do
+              if git ls-remote --exit-code --heads "$url" "$candidate" >/dev/null 2>&1; then
+                fallback="$candidate"
+                break
+              fi
+            done
+            if [ -n "$fallback" ] && [ "$fallback" != "$ref" ]; then
+              echo "::notice::related repo ${repo} has no branch ${ref}; using its default branch ${fallback}"
+              git clone --depth 1 --branch "$fallback" "$url" "../${dest}"
+              return
+            fi
+            echo "::error::required related repo ${repo} has neither branch ${ref} nor a readable default branch"
+            exit 1
+          }
+          clone_related nelisp-emacs nelisp-emacs "${NELISP_EMACS_REF:-${RELATED_REF:-main}}"
+          clone_related anvil.el anvil.el "${ANVIL_REF:-${RELATED_REF:-main}}"
+
+      - name: Set up Emacs
+        uses: purcell/setup-emacs@v8.0
+        with:
+          version: '31.1'
+
+      - name: Download the prebuilt standalone reader
+        if: github.event_name != 'schedule'
+        uses: actions/download-artifact@v4
+        with:
+          name: standalone-reader-linux-x86_64
+          path: target
+      # Fails on a missing or stale download; signs (macOS) and dumps the
+      # cold images, which only this host can do.
+      - name: Verify the prebuilt standalone reader
+        if: github.event_name != 'schedule'
+        run: python3 tools/ci-prebuilt.py finalize linux-x86_64
+      - name: Verify Linux standalone parity
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
           ./scripts/verify-cross-platform.sh --parallel-jobs 2 --include-tarball --phases "$PHASES" 2>&1 | tee verification-logs/linux-x86_64.log
 
       - name: Upload Linux verification log
@@ -145,15 +278,15 @@ jobs:
           path: |
             dist/anvil-stage-d-v3.0-linux-x86_64.tar.gz
             dist/anvil-stage-d-v3.0-linux-x86_64.tar.gz.sha256
-
   macos-aarch64:
+    if: github.event_name != 'schedule'
     name: macos-aarch64 standalone (${{ matrix.leg }})
     runs-on: macos-15
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        leg: [reader, eval, cache]
+        leg: [eval, cache]
     env:
       PHASES: ${{ matrix.leg }}
     steps:
@@ -216,6 +349,98 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p verification-logs
+          ./scripts/verify-cross-platform.sh --parallel-jobs 2 --phases "$PHASES" 2>&1 | tee verification-logs/macos-aarch64.log
+
+      - name: Upload macOS verification log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage-d-v3.0-macos-aarch64-${{ matrix.leg }}-log
+          path: verification-logs/macos-aarch64.log
+
+  macos-aarch64-reader:
+    name: macos-aarch64 standalone (${{ matrix.leg }})
+    needs: cross-build
+    runs-on: macos-15
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [reader]
+    env:
+      NELISP_STANDALONE_PREBUILT: ${{ github.event_name != 'schedule' && 'macos-aarch64' || '' }}
+      PHASES: ${{ matrix.leg }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout related standalone vendor repos
+        shell: bash
+        env:
+          RELATED_REF: ${{ inputs.related_ref || github.head_ref || github.ref_name }}
+          NELISP_EMACS_REF: ${{ inputs.nelisp_emacs_ref || inputs.related_ref || github.head_ref || github.ref_name }}
+          ANVIL_REF: ${{ inputs.anvil_ref || inputs.related_ref || github.head_ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          clone_related() {
+            local repo="$1" dest="$2" ref="$3"
+            local url="https://github.com/zawatton/${repo}.git"
+            # A matching branch wins: that is the whole point of this parity
+            # run -- build the sibling at the same feature branch when one
+            # exists.  Falling back to the sibling's OWN default branch when it
+            # does not is what makes the run possible at all: `anvil.el' is on
+            # `master', this repo is on `main', and demanding `main' there
+            # failed every run since the branch rename -- 12 consecutive
+            # failures, none of them about the code being tested.
+            if git ls-remote --exit-code --heads "$url" "$ref" >/dev/null 2>&1; then
+              git clone --depth 1 --branch "$ref" "$url" "../${dest}"
+              return
+            fi
+            # Probe the two names a default branch actually has here rather
+            # than parsing `--symref' output: that parse works locally but
+            # came back empty on the runner, and `gh api' is not an option
+            # because this workflow is given no token.  `git ls-remote
+            # --heads NAME' is a plain yes/no against the same URL that is
+            # about to be cloned.
+            local fallback=""
+            local candidate
+            for candidate in main master; do
+              if git ls-remote --exit-code --heads "$url" "$candidate" >/dev/null 2>&1; then
+                fallback="$candidate"
+                break
+              fi
+            done
+            if [ -n "$fallback" ] && [ "$fallback" != "$ref" ]; then
+              echo "::notice::related repo ${repo} has no branch ${ref}; using its default branch ${fallback}"
+              git clone --depth 1 --branch "$fallback" "$url" "../${dest}"
+              return
+            fi
+            echo "::error::required related repo ${repo} has neither branch ${ref} nor a readable default branch"
+            exit 1
+          }
+          clone_related nelisp-emacs nelisp-emacs "${NELISP_EMACS_REF:-${RELATED_REF:-main}}"
+          clone_related anvil.el anvil.el "${ANVIL_REF:-${RELATED_REF:-main}}"
+
+      - name: Set up Emacs
+        uses: purcell/setup-emacs@v8.0
+        with:
+          version: '31.1'
+
+      - name: Download the prebuilt standalone reader
+        if: github.event_name != 'schedule'
+        uses: actions/download-artifact@v4
+        with:
+          name: standalone-reader-macos-aarch64
+          path: target
+      # Fails on a missing or stale download; signs (macOS) and dumps the
+      # cold images, which only this host can do.
+      - name: Verify the prebuilt standalone reader
+        if: github.event_name != 'schedule'
+        run: python3 tools/ci-prebuilt.py finalize macos-aarch64
+      - name: Verify macOS standalone parity
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p verification-logs
           ./scripts/verify-cross-platform.sh --parallel-jobs 2 --include-tarball --phases "$PHASES" 2>&1 | tee verification-logs/macos-aarch64.log
 
       - name: Upload macOS verification log
@@ -233,15 +458,15 @@ jobs:
           path: |
             dist/anvil-stage-d-v3.0-macos-aarch64.tar.gz
             dist/anvil-stage-d-v3.0-macos-aarch64.tar.gz.sha256
-
   windows-x86_64:
+    if: github.event_name != 'schedule'
     name: windows-x86_64 standalone (${{ matrix.leg }})
     runs-on: windows-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        leg: [reader, eval, cache]
+        leg: [eval, cache]
     steps:
       - uses: actions/checkout@v4
 
@@ -302,6 +527,111 @@ jobs:
           $exe.DirectoryName | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           & $exe.FullName --version | Select-Object -First 1
 
+      - name: Verify Windows standalone parity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path verification-logs | Out-Null
+          try {
+              .\scripts\verify-cross-platform.ps1 -ParallelJobs 2 -Phases ${{ matrix.leg }} *>&1 |
+                  Tee-Object -FilePath verification-logs\windows-x86_64.log
+              if ($LASTEXITCODE -ne 0) {
+                  exit $LASTEXITCODE
+              }
+          } catch {
+              $_ | Out-String | Tee-Object -FilePath verification-logs\windows-x86_64.log -Append
+              exit 1
+          }
+
+      - name: Upload Windows verification log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage-d-v3.0-windows-x86_64-${{ matrix.leg }}-log
+          path: verification-logs/windows-x86_64.log
+
+  windows-x86_64-reader:
+    name: windows-x86_64 standalone (${{ matrix.leg }})
+    needs: cross-build
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      NELISP_STANDALONE_PREBUILT: ${{ github.event_name != 'schedule' && 'windows-x86_64' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [reader]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout related standalone vendor repos
+        shell: pwsh
+        env:
+          RELATED_REF: ${{ inputs.related_ref || github.head_ref || github.ref_name }}
+          NELISP_EMACS_REF: ${{ inputs.nelisp_emacs_ref || inputs.related_ref || github.head_ref || github.ref_name }}
+          ANVIL_REF: ${{ inputs.anvil_ref || inputs.related_ref || github.head_ref || github.ref_name }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          function Clone-Related($Repo, $Dest, $Ref) {
+              if ([string]::IsNullOrWhiteSpace($Ref)) {
+                  $Ref = "main"
+              }
+              $url = "https://github.com/zawatton/$Repo.git"
+              git ls-remote --exit-code --heads $url $Ref *> $null
+              if ($LASTEXITCODE -eq 0) {
+                  git clone --depth 1 --branch $Ref $url "..\$Dest"
+                  return
+              }
+              # Same fallback the POSIX half of this step already had: not every
+              # related repo calls its default branch "main".  anvil.el calls it
+              # "master", so demanding $Ref outright failed the Windows job while
+              # the Linux job cloned that very repo without trouble.  Probe the
+              # usual defaults before giving up.
+              foreach ($candidate in @("main", "master")) {
+                  git ls-remote --exit-code --heads $url $candidate *> $null
+                  if ($LASTEXITCODE -eq 0) {
+                      Write-Host "::notice::related repo $Repo has no branch $Ref; using its default branch $candidate"
+                      git clone --depth 1 --branch $candidate $url "..\$Dest"
+                      return
+                  }
+              }
+              Write-Error "required related repo $Repo has neither branch $Ref nor a readable default branch"
+              exit 1
+          }
+          Clone-Related "nelisp-emacs" "nelisp-emacs" $env:NELISP_EMACS_REF
+          Clone-Related "anvil.el" "anvil.el" $env:ANVIL_REF
+
+      - name: Set up Emacs
+        shell: pwsh
+        env:
+          EMACS_WIN_VERSION: '31.1'
+        # jcs090218/setup-emacs-windows asks for emacs-31.1-x86_64.zip, which
+        # GNU does not publish (the release zip is emacs-31.1.zip): fetch it here.
+        run: |
+          $v = $env:EMACS_WIN_VERSION
+          $major = $v.Split('.')[0]
+          $dir = Join-Path $env:RUNNER_TEMP "emacs-$v"
+          if (-not (Test-Path $dir)) {
+            $zip = "$dir.zip"
+            Invoke-WebRequest "https://ftp.gnu.org/gnu/emacs/windows/emacs-$major/emacs-$v.zip" -OutFile $zip
+            Expand-Archive $zip -DestinationPath $dir
+          }
+          $exe = Get-ChildItem $dir -Recurse -Filter emacs.exe | Select-Object -First 1
+          if (-not $exe) { throw "emacs.exe not found in emacs-$v.zip" }
+          $exe.DirectoryName | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          & $exe.FullName --version | Select-Object -First 1
+
+      - name: Download the prebuilt standalone reader
+        if: github.event_name != 'schedule'
+        uses: actions/download-artifact@v4
+        with:
+          name: standalone-reader-windows-x86_64
+          path: target
+      # Fails on a missing or stale download; signs (macOS) and dumps the
+      # cold images, which only this host can do.
+      - name: Verify the prebuilt standalone reader
+        if: github.event_name != 'schedule'
+        run: python tools/ci-prebuilt.py finalize windows-x86_64
       - name: Verify Windows standalone parity
         shell: pwsh
         run: |

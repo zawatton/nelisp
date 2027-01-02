@@ -181,7 +181,7 @@ EXTRA_ENV="EMACS TZ TZDIR F1_FORCE_GC WINEPREFIX EMACSLOADPATH EMACSDATA EMACSPA
 
 env_included() {
   case "$1" in
-    NELISP_GATE_MUTATION_*|NELISP_GATE_DIR|NELISP_CHECK_SKIP|NELISP_STANDALONE_FORCE_REBUILD|NELISP_STANDALONE_JOBS|NELISP_STANDALONE_JOB_WRAPPER) return 1 ;;
+    NELISP_GATE_MUTATION_*|NELISP_GATE_DIR|NELISP_CHECK_SKIP|NELISP_STANDALONE_FORCE_REBUILD|NELISP_STANDALONE_JOBS|NELISP_STANDALONE_JOB_WRAPPER|NELISP_STANDALONE_RUN_EMACS) return 1 ;;
     NELISP_*) return 0 ;;
   esac
   local e
@@ -412,6 +412,18 @@ else
   STAMP=$OUT.build-stamp
 fi
 
+# CI jobs that got the default reader from another job never build it: the
+# download is verified, and a missing or stale one fails.  Builds to another
+# output (--output, NELISP_STANDALONE_READER_OUTPUT) are not affected.
+if [ -n "${NELISP_STANDALONE_PREBUILT:-}" ] && [ "$STAMPABLE" = 1 ] \
+   && [ -z "$OUTPUT_ARG" ] && [ -z "${NELISP_STANDALONE_READER_OUTPUT:-}" ] \
+   && [ "$CANON_TARGET" = "$NELISP_STANDALONE_PREBUILT" ]; then
+  PY=python3
+  "$PY" -c 1 >/dev/null 2>&1 || PY=python
+  "$PY" tools/ci-prebuilt.py verify "$CANON_TARGET"
+  exit $?
+fi
+
 if [ "$STAMPABLE" = 1 ]; then
   if ! compute_key; then
     REASON="cannot compute key: $WHY"; STAMPABLE=0
@@ -467,7 +479,14 @@ fi
 # Delete the stamp first so a failed or killed build never leaves a skippable
 # state, then write it only after the command exits 0 and the output exists.
 [ -n "$STAMP" ] && rm -f "$STAMP" "$STAMP.inputs"
-"${CMD[@]}"
+# NELISP_STANDALONE_RUN_EMACS runs the build through a wrapper of the build
+# Emacs (CI records the files the build reads).  The stamp stays that of the
+# plain Emacs, so consumers of the binary see it as current.
+if [ -n "${NELISP_STANDALONE_RUN_EMACS:-}" ]; then
+  NELISP_BUILD_EMACS=$NELISP_STANDALONE_RUN_EMACS "$NELISP_STANDALONE_RUN_EMACS" "${CMD[@]:1}"
+else
+  "${CMD[@]}"
+fi
 rc=$?
 [ "$rc" -eq 0 ] || exit "$rc"
 [ "$STAMPABLE" = 1 ] || exit 0

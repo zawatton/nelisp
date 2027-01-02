@@ -209,6 +209,14 @@ class BuildStampTest(unittest.TestCase):
         self.assert_built(3, self.run_tool(env={"NELISP_STANDALONE_JOBS": "4",
                                                 "NELISP_STANDALONE_JOBX": "1"}))
 
+    def test_run_emacs_wrapper_keeps_plain_identity(self):
+        wrapper = self.bin / "wrapper"
+        wrapper.write_text(f'#!/bin/sh\n: > "{self.bin}/wrapped"\nexec "{self.emacs}" "$@"\n')
+        wrapper.chmod(0o755)
+        self.first_build(env={"NELISP_STANDALONE_RUN_EMACS": str(wrapper)})
+        self.assertTrue((self.bin / "wrapped").exists())
+        self.assert_skipped(1, self.run_tool())
+
     def test_extra_non_nelisp_env_rebuilds(self):
         self.first_build()
         self.assert_built(2, self.run_tool(env={"TZ": "Asia/Tokyo"}))

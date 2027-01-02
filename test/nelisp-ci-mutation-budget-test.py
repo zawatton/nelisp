@@ -67,10 +67,11 @@ def harness_set(text):
 
 
 def upload_set(doc):
+    # The build job packs the artifact; its existence check lists the set.
     for s in doc["jobs"]["build"]["steps"]:
-        if str(s.get("uses", "")).startswith("actions/upload-artifact@") and \
-           s.get("with", {}).get("name") == "standalone-reader-linux":
-            return sorted(l.strip() for l in s["with"]["path"].split() if l.strip())
+        if s.get("name") == "Check the artifact file set":
+            m = re.search(r"for f in (.*?) ?; do", s["run"])
+            return sorted(m.group(1).split()) if m else []
     return []
 
 

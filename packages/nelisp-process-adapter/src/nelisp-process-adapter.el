@@ -2958,8 +2958,10 @@ No descriptor shows its end, so a wait must look again soon."
      ((eq name 'process-coding-system)
       (cons (nelisp-net--get proc :decoding) (nelisp-net--get proc :encoding)))
      ((eq name 'set-process-coding-system)
-      (when a (check-coding-system a))
-      (when b (check-coding-system b))
+      ;; A plain start has no coding-system table to check against.
+      (when (fboundp 'check-coding-system)
+        (when a (check-coding-system a))
+        (when b (check-coding-system b)))
       (nelisp-net--set proc :decoding a)
       (nelisp-net--set proc :encoding b)
       nil)

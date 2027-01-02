@@ -48,11 +48,11 @@ missing=$(comm -23 <(printf '%s\n' "$orig") <(printf '%s\n' "$now" | uniq))
 extra=$(comm -13 <(printf '%s\n' "$orig") <(printf '%s\n' "$now" | uniq))
 [ -z "$missing" ] || { echo "FAIL: gates missing from every group: $missing" >&2; rc=1; }
 [ -z "$extra" ] || { echo "FAIL: gates not in the original list: $extra" >&2; rc=1; }
-for grp in parity variants build smokes; do
+for grp in parity variants evaltest build smokes; do
     c=$(printf '%s\n' "$table" | awk -v g="$grp" '$1==g' | wc -l)
     if [ "$c" -eq 0 ]; then echo "FAIL: group $grp is empty" >&2; rc=1; fi
 done
 groups=$(printf '%s\n' "$table" | awk 'NF==2{print $1}' | sort -u | tr '\n' ' ')
-[ "$groups" = "build parity smokes variants " ] || { echo "FAIL: unexpected groups: $groups" >&2; rc=1; }
-[ "$rc" -eq 0 ] && echo "OK: $n_orig gates, each in exactly one of 4 groups"
+[ "$groups" = "build evaltest parity smokes variants " ] || { echo "FAIL: unexpected groups: $groups" >&2; rc=1; }
+[ "$rc" -eq 0 ] && echo "OK: $n_orig gates, each in exactly one of 5 groups"
 exit "$rc"
