@@ -6421,12 +6421,15 @@ including nested native calls and cleanup after an error."
               (nelisp-native-load--make-scratch-vector
                scratch (+ nelisp-native-load-scratch-slots
                           (length (plist-get handle :constants))))
-              ;; Keep each vector element pointer-backed for compiled code
-              ;; that retains slot addresses across nested native calls.
+              ;; Compiled code writes 32-byte views through these elements
+              ;; and keeps their addresses across nested native calls.  Each
+              ;; element therefore names a pinned slot of its own.  A value
+              ;; stored with `nl_vector_set_slot' would not do: a string
+              ;; becomes a tagged object WORD, and the code would write over
+              ;; that string's header.
               (while (< scratch-i nelisp-native-load-scratch-slots)
-                (nelisp-native-load-box scratch-cell "s")
-                (ptr-call scratch-set-slot (ptr-read-u64 scratch 8)
-                          scratch-i scratch-cell 0 0 0)
+                (ptr-write-u64 (+ (ptr-read-u64 scratch 8) 8 (* 8 scratch-i)) 0
+                               (nelisp-native-load--pin-reserve env pin-frame))
                 (setq scratch-i (1+ scratch-i)))
               ;; Doc 229 S4.2: the quoted constants follow the temporaries.
               (let ((constants (plist-get handle :constants))
