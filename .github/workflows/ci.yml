@@ -375,7 +375,7 @@ jobs:
         shell: bash
         run: |
           wrapper=$(sh tools/nelisp-record-build-reads.sh "$RUNNER_TEMP/rec" "$RUNNER_TEMP/build-reads.log" "$NELISP_BUILD_EMACS")
-          make standalone-reader NELISP_BUILD_EMACS="$wrapper"
+          make standalone-reader NELISP_STANDALONE_RUN_EMACS="$wrapper"
       - name: Check the artifact file set
         shell: bash
         run: |
@@ -486,7 +486,7 @@ jobs:
         shell: bash
         run: |
           wrapper=$(sh tools/nelisp-record-build-reads.sh "$RUNNER_TEMP/rec" "$RUNNER_TEMP/build-reads.log" "$NELISP_BUILD_EMACS")
-          make standalone-reader NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$wrapper"
+          make standalone-reader NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_STANDALONE_RUN_EMACS="$wrapper"
       # The consumers verify every file of this set against the manifest that
       # `pack' writes (tools/ci-prebuilt.py).
       - name: Pack the standalone reader

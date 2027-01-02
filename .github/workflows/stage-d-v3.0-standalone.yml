@@ -86,7 +86,7 @@ jobs:
           compiler=$(NELISP_CI_COMPILER="$(command -v emacs)" emacs --batch -Q \
             --eval '(princ (file-truename (getenv "NELISP_CI_COMPILER")))')
           wrapper=$(sh tools/nelisp-record-build-reads.sh "$RUNNER_TEMP/rec" "$RUNNER_TEMP/build-reads.log" "$compiler")
-          make standalone-reader NELISP_STANDALONE_TARGET=${{ matrix.target }} NELISP_BUILD_EMACS="$wrapper"
+          make standalone-reader NELISP_STANDALONE_TARGET=${{ matrix.target }} NELISP_BUILD_EMACS="$compiler" NELISP_STANDALONE_RUN_EMACS="$wrapper"
       - name: Pack the standalone reader
         run: python3 tools/ci-prebuilt.py pack ${{ matrix.target }} --reads "$RUNNER_TEMP/build-reads.log"
       - name: Upload the standalone reader
