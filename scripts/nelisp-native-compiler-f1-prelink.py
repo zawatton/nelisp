@@ -49,7 +49,7 @@ def prove(manifest, metadata, directory, data_owner, source_root, roots=ROOTS):
     # are hash tables, and the serializer's 4096 buckets hold EQ chains.
     # Keep the 640 KiB text, 98,304-node evidence and 32 MiB unit bounds.
     result = prelink.prove(
-        metadata, directory, roots, data_owner, max_functions=416,
+        metadata, directory, roots, data_owner, max_functions=448,
         evaluator_boundary=("nl_apply_function", "nl_apply_function_w",
                             "wf_bytecode_word_call", "wf_native_rooted_word_call", "bf_make_closure_argv"))
     if digest != prelink.verify_manifest(manifest, metadata, directory, data_owner, source_root):

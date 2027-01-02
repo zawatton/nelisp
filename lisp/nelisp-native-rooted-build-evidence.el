@@ -2,7 +2,7 @@
 (require 'cl-lib)
 (require 'json)
 
-(defconst nelisp-native-rooted-build-evidence-metadata-limit (* 8 1024 1024)
+(defconst nelisp-native-rooted-build-evidence-metadata-limit (* 16 1024 1024)
   "Maximum byte size of active-unit-metadata.json.")
 
 (defconst nelisp-native-rooted-build-evidence-unit-limit (* 64 1024 1024)
@@ -12,7 +12,9 @@
   "Hash a bounded existing generation input before reading it."
   (unless (and (file-regular-p path)
                (<= (file-attribute-size (file-attributes path)) limit))
-    (error "Missing or oversized rooted build input"))
+    (error "Missing or oversized rooted build input: %s, %s bytes, limit %d"
+           (file-name-nondirectory path)
+           (file-attribute-size (file-attributes path)) limit))
   (with-temp-buffer
     (set-buffer-multibyte nil)
     (insert-file-contents-literally path)

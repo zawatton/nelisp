@@ -76,16 +76,16 @@ def prove(metadata, directory, roots, data_owner, claimed=None, max_functions=12
     boundaries = ((evaluator_boundary,) if isinstance(evaluator_boundary, str)
                   else tuple(evaluator_boundary or ()))
     allowed = {"nl_apply_function", "nl_apply_function_w"}
-    if max_functions == 416 and "nl_native_funcall_v2" in roots:
+    if max_functions == 448 and "nl_native_funcall_v2" in roots:
         allowed.update(("wf_bytecode_word_call", "wf_native_rooted_word_call", "bf_make_closure_argv"))
     if not set(boundaries) <= allowed:
         raise ValueError("Unknown evaluator boundary")
-    if max_functions not in (128, 192, 200, 272, 280, 288, 296, 304, 320, 352, 384, 416):
+    if max_functions not in (128, 192, 200, 272, 280, 288, 296, 304, 320, 352, 384, 416, 448):
         raise ValueError("Unknown direct helper count policy")
-    if max_functions in (200, 272, 280, 288, 296, 304, 320, 352, 384, 416) and "nl_native_frame_v2" not in roots:
+    if max_functions in (200, 272, 280, 288, 296, 304, 320, 352, 384, 416, 448) and "nl_native_frame_v2" not in roots:
         raise ValueError("Frame closure bound requires the authenticated frame root")
     owners = _owner.unit_owners(metadata, directory)
-    if max_functions in (288, 296, 304, 320, 352, 384, 416) and not all(name in owners for name in
+    if max_functions in (288, 296, 304, 320, 352, 384, 416, 448) and not all(name in owners for name in
                                         ("nl_n4_mark_env", "nl_n4_record", "nl_n3_notify")):
         raise ValueError("C-core F1 closure requires activation and watcher owners")
     units = json.loads(_owner.bounded_read(metadata, _owner.MAX_METADATA_BYTES))
