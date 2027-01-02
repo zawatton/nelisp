@@ -91,4 +91,4 @@
   (skip-unless (not (eq system-type 'windows-nt)))
   (should (equal (nelisp-windows-backslash-path-test--eval
                   '(list (expand-file-name "/a\\b") (expand-file-name "//a/b")))
-                 '("/a\\b" "/a/b"))))
+                 '("/a\\b" "//a/b"))))
