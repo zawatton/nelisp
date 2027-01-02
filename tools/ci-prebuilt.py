@@ -28,6 +28,7 @@ SOURCES = ["lisp", "src", "scripts", "vendor", "packages", "templates",
 HARMLESS = {"NELISP_BUILD_EMACS", "NELISP_BUILD_BACKTRACE",
             "NELISP_STANDALONE_PREBUILT", "NELISP_STANDALONE_TARGET",
             "NELISP_STANDALONE_JOBS", "NELISP_STANDALONE_JOB_WRAPPER",
+            "NELISP_NO_RUNTIME_DUMP",
             "NELISP_TEST_SHARD", "NELISP_SUBSTRATE_PARITY_JOBS",
             "NELISP_GATE_DIR", "NELISP_CHECK_SKIP", "NELISP_BIN",
             "NELISP_CI_COMPILER", "NELISP_HOST_EMACS",
@@ -174,7 +175,8 @@ def finalize(target):
     if cold not in files:
         emacs = os.environ.get("NELISP_BUILD_EMACS") or "emacs"
         path = binary.replace("\\", "/")
-        env = dict(os.environ, NELISP_STANDALONE_TARGET=target)
+        env = dict(os.environ, NELISP_STANDALONE_TARGET=target,
+                   NELISP_NO_RUNTIME_DUMP="1")
         subprocess.check_call(
             [emacs, "--batch", "-Q", "-L", "lisp", "-L", "src", "-L", "scripts",
              "--eval", "(setq load-prefer-newer t)",
