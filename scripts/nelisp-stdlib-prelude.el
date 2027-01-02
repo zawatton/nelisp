@@ -308,6 +308,10 @@ OBJECT can be a string or an external documentation reference."
   (defun obarrayp (object) (nelisp--obarrayp-slow object)))
 (unless (fboundp 'intern)
   (defun intern (name &optional obarray) (nelisp--intern-slow name obarray)))
+;; GNU `subr.el' names these aliases.  They were only in the Emacs library layer,
+;; so the genuine `advice.el', which uses both, failed on a plain runtime.
+(unless (fboundp 'rplaca) (defalias 'rplaca 'setcar))
+(unless (fboundp 'rplacd) (defalias 'rplacd 'setcdr))
 ;; Absent, so a caller got `void-function' -- which reads as "the runtime
 ;; cannot do this" rather than "nobody wrote it yet".  There are no buffers
 ;; or byte-compiler here, so these answer nil and signal on a wrong type,

@@ -1265,3 +1265,5 @@ macroexp--all-forms|packages/emacs-lib-core/src/emacs-eval.el|r192-2 speed: inst
 macroexp-macroexpand|packages/emacs-lib-core/src/emacs-eval.el|r192-2 speed: returns forms whose head is no macro, alias or autoload; every other form goes to the GNU definition it replaced, guarded against redefinition, advice and watchers
 ,|lisp/nelisp-wasm-lisp.el|no definition: the wasm front end builds `(defun ,NAME ...) templates and the gate reads the unquote as a name
 image-type-available-p|packages/emacs-lib-core/src/emacs-cc-image-1.el|r199: a session which never loads image.el asks for the image types too; image.el's own definition replaces it when loaded
+rplaca|scripts/nelisp-stdlib-prelude.el|the same alias of `setcar' as subr.el, which a plain runtime never loads; 26 forms, wrong types and argument counts included, equal to GNU Emacs 31.1 on 2027-01-02
+rplacd|scripts/nelisp-stdlib-prelude.el|the same alias of `setcdr' as subr.el, which a plain runtime never loads; 26 forms, wrong types and argument counts included, equal to GNU Emacs 31.1 on 2027-01-02
