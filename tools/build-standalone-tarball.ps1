@@ -69,26 +69,31 @@ Write-Host "[standalone-tarball] version $Version"
 Write-Host "[standalone-tarball] target $Target"
 Write-Host "[standalone-tarball] building standalone reader for $Target"
 
-$HadOldTarget = Test-Path Env:NELISP_STANDALONE_TARGET
-$OldTarget = $env:NELISP_STANDALONE_TARGET
-try {
-    $env:NELISP_STANDALONE_TARGET = $Target
-    & $Emacs --batch -Q -L lisp -L src -L scripts `
-        --eval "(setq load-prefer-newer t)" `
-        -l nelisp-standalone-build `
-        -f nelisp-standalone-build-reader
-    $BuildCode = $LASTEXITCODE
-    if ($null -eq $BuildCode) {
-        $BuildCode = 0
-    }
-    if ($BuildCode -ne 0) {
-        throw ("standalone reader build failed with exit " + $BuildCode)
-    }
-} finally {
-    if ($HadOldTarget) {
-        $env:NELISP_STANDALONE_TARGET = $OldTarget
-    } else {
-        Remove-Item Env:NELISP_STANDALONE_TARGET -ErrorAction SilentlyContinue
+if ($env:NELISP_STANDALONE_PREBUILT -eq $Target) {
+    python tools/ci-prebuilt.py verify $Target
+    if ($LASTEXITCODE -ne 0) { throw "shared prebuilt reader rejected" }
+} else {
+    $HadOldTarget = Test-Path Env:NELISP_STANDALONE_TARGET
+    $OldTarget = $env:NELISP_STANDALONE_TARGET
+    try {
+        $env:NELISP_STANDALONE_TARGET = $Target
+        & $Emacs --batch -Q -L lisp -L src -L scripts `
+            --eval "(setq load-prefer-newer t)" `
+            -l nelisp-standalone-build `
+            -f nelisp-standalone-build-reader
+        $BuildCode = $LASTEXITCODE
+        if ($null -eq $BuildCode) {
+            $BuildCode = 0
+        }
+        if ($BuildCode -ne 0) {
+            throw ("standalone reader build failed with exit " + $BuildCode)
+        }
+    } finally {
+        if ($HadOldTarget) {
+            $env:NELISP_STANDALONE_TARGET = $OldTarget
+        } else {
+            Remove-Item Env:NELISP_STANDALONE_TARGET -ErrorAction SilentlyContinue
+        }
     }
 }
 

@@ -34,7 +34,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOW = os.environ.get("NELISP_CI_WORKFLOW") or os.path.join(ROOT, ".github", "workflows", "ci.yml")
 
 ARTIFACT = "standalone-reader-linux"
-CONSUMERS = ["smoke", "smoke-linux-b", "smoke-linux-c", "ert", "mutation", "subsystems", "parity-fuzz", "vscode"]
+CONSUMERS = ["smoke", "smoke-linux-b", "smoke-linux-c", "smoke-linux-d", "smoke-linux-e", "smoke-linux-f", "ert", "mutation", "subsystems", "parity-fuzz", "vscode"]
 # Files the binary and the gates read; the first group is the stamp tool's
 # COMPANIONS plus the stamp itself.
 REQUIRED = [
@@ -105,10 +105,11 @@ def check(doc):
         bad.append("build: no upload of " + ARTIFACT)
     else:
         w = steps[up]["with"]
-        paths = w.get("path", "").split()
-        for r in REQUIRED:
-            if r not in paths:
-                bad.append("build: upload lacks " + r)
+        if w.get("path", "").split() != ["prebuilt/"]:
+            bad.append("build: upload is not the packed prebuilt/ tree")
+        pk = idx(steps, lambda s: "ci-prebuilt.py pack linux-x86_64" in s.get("run", ""))
+        if pk is None or pk > up:
+            bad.append("build: no `ci-prebuilt.py pack' before the upload")
         if w.get("if-no-files-found") != "error":
             bad.append("build: upload lacks if-no-files-found: error")
         mk = idx(steps, lambda s: "standalone-reader" in s.get("run", "") and "make standalone-reader " in s["run"] + " ")
@@ -158,16 +159,17 @@ def check(doc):
         pip = idx(st, lambda s: "pip install" in s.get("run", "") and "capstone" in s.get("run", ""))
         if pip is not None and dl < pip:
             bad.append("%s: download before the pip step" % name)
-        ch = idx(st, lambda s: "chmod +x target/nelisp" in s.get("run", ""))
+        # finalize verifies every file against the manifest and sets the mode.
+        ch = idx(st, lambda s: "ci-prebuilt.py finalize linux-x86_64" in s.get("run", ""))
         if ch is None or ch < dl:
-            bad.append("%s: no chmod after the download" % name)
+            bad.append("%s: no finalize after the download" % name)
         sts = idx(st[dl:], lambda s: "make -s standalone-reader-status" in s.get("run", ""))
         if sts is None:
             bad.append("%s: no status step after the download" % name)
         else:
             s = st[dl + sts]
             if dl + sts < (ch or 0):
-                bad.append("%s: status before chmod" % name)
+                bad.append("%s: status before finalize" % name)
             if not (s.get("continue-on-error") is True and "|| true" in s["run"]):
                 bad.append("%s: status step can fail the job" % name)
         # an end-of-job status with if: always()
@@ -190,7 +192,7 @@ def check(doc):
         n = [n] if isinstance(n, str) else (n or [])
         if name not in CONSUMERS and "build" in n:
             bad.append("%s must not need build" % name)
-    if jobs.get("verify", {}).get("needs") != ["smoke", "smoke-linux-b", "smoke-linux-c", "ert", "mutation", "subsystems", "parity-fuzz", "mutation-plan", "vscode"]:
+    if jobs.get("verify", {}).get("needs") != ["smoke", "smoke-linux-b", "smoke-linux-c", "smoke-linux-d", "smoke-linux-e", "smoke-linux-f", "ert", "mutation", "subsystems", "parity-fuzz", "mutation-plan", "vscode"]:
         bad.append("verify needs changed")
     return bad
 
@@ -257,8 +259,14 @@ class NegativeControls(unittest.TestCase):
         d = copy.deepcopy(self.doc)
         for s in d["jobs"]["build"]["steps"]:
             if uses(s, "actions/upload-artifact@v4"):
-                s["with"]["path"] = s["with"]["path"].replace("target/nelisp.cold", "")
-        self.assertTrue(any("lacks target/nelisp.cold" in p for p in check(d)))
+                s["with"]["path"] = "target/nelisp"
+        self.assertTrue(any("packed prebuilt/" in p for p in check(d)))
+
+    def test_artifact_check_losing_a_path_is_reported(self):
+        d = copy.deepcopy(self.doc)
+        for s in d["jobs"]["build"]["steps"]:
+            s["run"] = s.get("run", "").replace("target/nelisp.cold", "")
+        self.assertTrue(any("existence check" in p for p in check(d)))
 
     def test_upload_without_error_mode_is_reported(self):
         d = copy.deepcopy(self.doc)

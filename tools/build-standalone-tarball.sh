@@ -136,41 +136,24 @@ build_reads="$BUILD_DIR/build-reads.log"
 build_emacs="$EMACS_BIN"
 case "$(uname -s)" in
   Linux|Darwin)
-    cat > "$BUILD_DIR/record-reads.el" <<'RECORD_READS'
-;;; record-reads.el -*- lexical-binding: t -*-
-(let ((log (getenv "NELISP_TARBALL_READ_LOG")))
-  (when log
-    (defvar nelisp-tarball--hashing nil)
-    ;; This one reads every vendored source only to hash it, to decide whether
-    ;; a bake can be skipped.  Those reads need no file in the bundle.
-    (advice-add 'nelisp-standalone-cachekey-bake-input-digest :around
-                (lambda (fn &rest args)
-                  (let ((nelisp-tarball--hashing t)) (apply fn args))))
-    (let ((record (lambda (file)
-                    (when (and (stringp file) (not nelisp-tarball--hashing))
-                      (write-region (concat (expand-file-name file) "\n") nil log t 'silent)))))
-      (dolist (fn '(insert-file-contents insert-file-contents-literally))
-        (advice-add fn :before (lambda (file &rest _) (funcall record file))))
-      (advice-add 'load :before
-                  (lambda (file &rest _)
-                    (when (stringp file)
-                      (funcall record (locate-file file load-path (get-load-suffixes)))))))))
-RECORD_READS
-    cat > "$BUILD_DIR/emacs-recording" <<EMACS_RECORDING
-#!/bin/sh
-if [ "\$1" = --batch ] && [ "\$2" = -Q ]; then
-  shift 2
-  NELISP_TARBALL_READ_LOG="$build_reads" exec "$EMACS_BIN" --batch -Q -l "$BUILD_DIR/record-reads.el" "\$@"
-fi
-exec "$EMACS_BIN" "\$@"
-EMACS_RECORDING
-    chmod +x "$BUILD_DIR/emacs-recording"
+    build_emacs=$(sh tools/nelisp-record-build-reads.sh "$BUILD_DIR" "$build_reads" "$EMACS_BIN")
     build_emacs="$BUILD_DIR/emacs-recording"
     ;;
 esac
-: > "$build_reads"
-make standalone-reader EMACS="$build_emacs" NELISP_STANDALONE_TARGET="$PLATFORM" \
-  NELISP_STANDALONE_READER_OUTPUT="$STANDALONE_BIN"
+if [[ "${NELISP_STANDALONE_PREBUILT:-}" = "$PLATFORM" ]]; then
+  # CI: the shared reader, and the list of files its builder read.
+  python3 tools/ci-prebuilt.py verify "$PLATFORM"
+  prebuilt=target/$STAGED_BIN_NAME
+  cp "$prebuilt" "$STANDALONE_BIN"
+  [[ ! -f "$prebuilt.cold" ]] || cp "$prebuilt.cold" "$STANDALONE_BIN.cold"
+  python3 -c 'import json,sys
+for p in json.load(open("target/nelisp-prebuilt.json"))["reads"]:
+    print(sys.argv[1] + "/" + p)' "$REPO_ROOT" > "$build_reads"
+else
+  : > "$build_reads"
+  make standalone-reader EMACS="$build_emacs" NELISP_STANDALONE_TARGET="$PLATFORM" \
+    NELISP_STANDALONE_READER_OUTPUT="$STANDALONE_BIN"
+fi
 [[ -f "$STANDALONE_BIN" ]] || { err "standalone binary missing: $STANDALONE_BIN"; exit 1; }
 
 # 2. Stage the tarball directory.
@@ -247,6 +230,8 @@ runtime_inputs="$BUILD_DIR/runtime-inputs.txt"
 # binary, so only where it runs natively with POSIX fifos (Linux, macOS); MSYS
 # fifos give an instant EOF, so a Windows bundle carries the generator's list
 # only.
+# NELISP_HOME names the source tree: the staged binary stands outside
+# target/, and one built on another machine has that machine's paths.
 root_prefix="$REPO_ROOT/"
 case "$(uname -s)" in
   Linux|Darwin) boot_inputs=1 ;;
@@ -256,16 +241,17 @@ if [ "$boot_inputs" -eq 1 ]; then
 printf '%s\n' \
   '(dolist (e load-history) (when (stringp (car e)) (princ (concat "NELISP-TARBALL-LOADED " (car e) "\n"))))' \
   '(exit 0)' \
-  | NELISP_BIN="$STANDALONE_BIN" EMACS="$EMACS_BIN" tools/ai/nelisp-ai.sh repl 2>/dev/null \
+  | NELISP_HOME="$REPO_ROOT" NELISP_BIN="$STANDALONE_BIN" EMACS="$EMACS_BIN" tools/ai/nelisp-ai.sh repl 2>"$BUILD_DIR/repl-boot.err" \
   | sed -n 's/^NELISP-TARBALL-LOADED //p' \
   | while IFS= read -r loaded; do
       case "$loaded" in
         "$root_prefix"target/*) ;;
         "$root_prefix"*) printf '%s\n' "${loaded#"$root_prefix"}" ;;
       esac
-    done > "$runtime_inputs.boot"
+    done > "$runtime_inputs.boot" \
+  || { err "booting the REPL runtime failed:"; tail -n 30 "$BUILD_DIR/repl-boot.err" >&2; exit 1; }
 grep -q '^vendor/' "$runtime_inputs.boot" \
-  || { err "booting the REPL runtime recorded no vendored library"; exit 1; }
+  || { err "booting the REPL runtime recorded no vendored library:"; tail -n 30 "$BUILD_DIR/repl-boot.err" >&2; exit 1; }
 sort -u -o "$runtime_inputs" "$runtime_inputs" "$runtime_inputs.boot"
 fi
 # Files the reader build read (see the wrapper above), minus target/.
