@@ -90,6 +90,9 @@
                   (status-symbol))
 
 (defvar gnutls-log-level)
+;; A plain start has not run the C variable defaults; GNU's is 0.
+(unless (boundp 'gnutls-log-level)
+  (setq gnutls-log-level 0))
 
 (defvar emacs-tls-ffi-library-names '("libgnutls.so.30")
   "Shared object names tried, in order, when GnuTLS is first needed.")
@@ -143,19 +146,33 @@ PID detects a heap image that was saved by another process.")
        name (lambda (string) (nl-ffi-call "GetProcAddress" module string)))
       0))
 
+(defun emacs-tls-ffi--utf-16le (string)
+  "Encode STRING as UTF-16LE bytes, without a terminator.
+A plain start has no `utf-16le' coding system."
+  (let (bytes)
+    (dolist (char (append string nil))
+      (dolist (unit (if (< char #x10000)
+                        (list char)
+                      (let ((rest (- char #x10000)))
+                        (list (+ #xd800 (ash rest -10))
+                              (+ #xdc00 (logand rest #x3ff))))))
+        (push (logand unit 255) bytes)
+        (push (ash unit -8) bytes)))
+    (apply #'unibyte-string (nreverse bytes))))
+
 (defun emacs-tls-ffi--windows-load (file &optional flags)
   "Load the DLL FILE with the LoadLibraryExW FLAGS.  Return its module or 0.
 FLAGS defaults to 0x900: what FILE imports is looked for beside it and in
 the system directory only, so nothing on the search path can stand in."
   (let* ((wide (lambda (string)
-                 (concat (encode-coding-string string 'utf-16le)
+                 (concat (emacs-tls-ffi--utf-16le string)
                          (unibyte-string 0))))
          (kernel (emacs-tls-ffi--with-name
                   (funcall wide "kernel32.dll")
                   (lambda (name) (nl-ffi-call "GetModuleHandleW" name))))
          (load (emacs-tls-ffi--windows-symbol kernel "LoadLibraryExW")))
     (emacs-tls-ffi--with-name
-     (funcall wide (subst-char-in-string ?/ ?\\ file))
+     (funcall wide (replace-regexp-in-string "/" "\\\\" file))
      (lambda (name)
        (ptr-call load name 0 (or flags #x900) 0 0 0)))))
 
