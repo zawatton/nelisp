@@ -134,3 +134,4 @@ vendor-shadow-gate|lisp/nelisp-stdlib-misc.el|2	6
 version-consistency|release/stage-d-v3.0/install-v3.ps1|1	1
 version-consistency|release/stage-d-v3.0/install-v3.sh|1	1
 value-word-gate|lisp/nelisp-cc-sexp-clone-into.el|1	3
+aot-differential|lisp/nelisp-native-load.el|1	742
