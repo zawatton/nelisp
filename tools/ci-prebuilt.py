@@ -22,6 +22,8 @@ import sys
 
 MANIFEST = "target/nelisp-prebuilt.json"
 LOCAL = "target/nelisp-prebuilt.local.json"
+# Verified copies made by `finalize'; `verify' restores companion files from them.
+KEEP = "target/nelisp-prebuilt.keep"
 SOURCES = ["lisp", "src", "scripts", "vendor", "packages", "templates",
            "standalone-compat", "Makefile"]
 # NELISP_* variables that cannot change the built reader.
@@ -148,6 +150,26 @@ def check_files(files):
             fail("%s changed" % path)
 
 
+def restore_companions(target, files):
+    """Put back companion files that a gate removed or rewrote.
+
+    A gate may delete a cache next to the reader (the performance gate removes
+    the enable marker) and expect the next `make standalone-reader' to bring it
+    back, as a build would.  The binary is never restored: a changed or missing
+    reader stays an error."""
+    for name, want in sorted(files.items()):
+        path = os.path.join("target", name)
+        if name == binary_name(target) \
+           or (os.path.isfile(path) and sha(path) == want):
+            continue
+        kept = os.path.join(KEEP, name)
+        if not os.path.isfile(kept) or sha(kept) != want:
+            fail("%s is missing or changed and has no verified copy" % path)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        shutil.copyfile(kept, path)
+        print("standalone-reader: restored %s from the shared artifact" % path)
+
+
 def verify(target):
     manifest = load(target)
     try:
@@ -157,6 +179,7 @@ def verify(target):
         fail("the download was not finalized (no %s)" % LOCAL)
     if local["head"] != manifest["head"]:
         fail("%s belongs to another artifact" % LOCAL)
+    restore_companions(target, local["files"])
     check_files(local["files"])
     print("standalone-reader: using the shared prebuilt %s reader "
           "(HEAD %s, binary sha256 %s)"
@@ -192,6 +215,11 @@ def finalize(target):
                and entry.endswith(".cold"):
                 files[entry] = None
     files = {n: sha(os.path.join("target", n)) for n in files}
+    shutil.rmtree(KEEP, ignore_errors=True)
+    for name in files:
+        kept = os.path.join(KEEP, name)
+        os.makedirs(os.path.dirname(kept), exist_ok=True)
+        shutil.copyfile(os.path.join("target", name), kept)
     with open(LOCAL, "w") as f:
         json.dump({"head": manifest["head"], "files": files}, f)
     verify(target)
