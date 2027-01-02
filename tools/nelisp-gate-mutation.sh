@@ -358,8 +358,12 @@ gate_builds_variant() {
 # misses every unit cache entry, so that compile is a cold one: both rows hit
 # the 1200 s row budget on CI run 42748394272 (shard 3) before judging
 # anything.  They run under the build budget instead.
+# The two project gates build the application runtime themselves: 961 s in the
+# nightly sweep of 2027-01-01, more than 1200 s with a cold unit cache on the
+# push run 53291080109.
 gate_run_compiles() {
   case "$1" in
+    project-debug|project-distribution) return 0 ;;
     standalone-reader-test) return 0 ;;
     standalone-eval-test) return 0 ;;
   esac

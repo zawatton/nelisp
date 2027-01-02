@@ -50,7 +50,7 @@ nl-actor-standalone-smoke|packages/nelisp-actor/src/nelisp-actor.el|1	6
 nl-clj-async-standalone-smoke|packages/nl-clj/src/nl-clj-async.el|1	1
 nl-num-standalone-smoke|packages/nl-num/src/nl-num-rational.el|1	14
 ns-gate|scripts/nelisp-stdlib-prelude.el|1	5
-ns-inventory|lisp/nelisp-stdlib.el|1	5
+ns-inventory|lisp/nelisp-stdlib-list.el|1	5
 package-registry|tools/nelisp_registry.py|1	1
 package-resolver|tools/nelisp_packages.py|1	1
 package-store|tools/nelisp_package_store.py|1	1
