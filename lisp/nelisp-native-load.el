@@ -1812,6 +1812,11 @@ rather than trust this."
   (ptr-call (nelisp-native-load--symbol-addr "nl_root_pin_begin")
             env 0 0 0 0 0))
 
+(defun nelisp-native-load--scratch-element-set (scratch index slot)
+  "Make element INDEX of the vector view at SCRATCH name the 32-byte SLOT.
+SLOT is a pinned root slot, so its untagged address is the element."
+  (ptr-write-u64 (+ (ptr-read-u64 scratch 8) 8 (* 8 index)) 0 slot))
+
 (defun nelisp-native-load--pin-reserve (env marker)
   "Reserve a GC-visible Sexp slot in ENV's active pinned frame."
   (let ((slot (ptr-call
@@ -6403,9 +6408,6 @@ including nested native calls and cleanup after an error."
                                     slots))
                         (setq i (1+ i)))
                       (nreverse slots)))
-                   (scratch-cell (nelisp-native-load--pin-reserve env pin-frame))
-                   (scratch-set-slot
-                    (nelisp-native-load--symbol-addr "nl_vector_set_slot"))
                    (scratch-i 0)
                    (passed nil)
                    (rest args)
@@ -6428,8 +6430,9 @@ including nested native calls and cleanup after an error."
               ;; becomes a tagged object WORD, and the code would write over
               ;; that string's header.
               (while (< scratch-i nelisp-native-load-scratch-slots)
-                (ptr-write-u64 (+ (ptr-read-u64 scratch 8) 8 (* 8 scratch-i)) 0
-                               (nelisp-native-load--pin-reserve env pin-frame))
+                (nelisp-native-load--scratch-element-set
+                 scratch scratch-i
+                 (nelisp-native-load--pin-reserve env pin-frame))
                 (setq scratch-i (1+ scratch-i)))
               ;; Doc 229 S4.2: the quoted constants follow the temporaries.
               (let ((constants (plist-get handle :constants))
@@ -6441,10 +6444,8 @@ including nested native calls and cleanup after an error."
                   ;; Its pinned view is the element itself, as above: inline
                   ;; predicates read the view's tag byte through the element,
                   ;; and a returned constant is decoded from it.
-                  (ptr-write-u64
-                   (+ (ptr-read-u64 scratch 8) 8
-                      (* 8 (+ nelisp-native-load-scratch-slots k)))
-                   0
+                  (nelisp-native-load--scratch-element-set
+                   scratch (+ nelisp-native-load-scratch-slots k)
                    (if (fboundp 'nelisp--native-pin-copy)
                        (nelisp--native-pin-copy env pin-frame
                                                 (aref constants k))
