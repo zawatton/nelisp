@@ -46,10 +46,14 @@ uname -a
 export NELISP_STANDALONE_TARGET="$TARGET"
 export NELISP_SRC="$SOURCE"
 
-"$EMACS" --batch -Q -L lisp -L src -L scripts \
-  --eval '(setq load-prefer-newer t)' \
-  -l nelisp-standalone-build \
-  -f nelisp-standalone-build-reader
+if [ "${NELISP_STANDALONE_PREBUILT:-}" = "$TARGET" ] && [ "$SOURCE" = "(+ 40 2)" ]; then
+  python3 tools/ci-prebuilt.py verify "$TARGET" || exit 1
+else
+  "$EMACS" --batch -Q -L lisp -L src -L scripts \
+    --eval '(setq load-prefer-newer t)' \
+    -l nelisp-standalone-build \
+    -f nelisp-standalone-build-reader
+fi
 
 case "$TARGET" in
   # `nelisp-standalone--output-path' keeps the macOS arm64 reader at the short

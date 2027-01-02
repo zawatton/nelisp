@@ -412,6 +412,18 @@ else
   STAMP=$OUT.build-stamp
 fi
 
+# CI jobs that got the default reader from another job never build it: the
+# download is verified, and a missing or stale one fails.  Builds to another
+# output (--output, NELISP_STANDALONE_READER_OUTPUT) are not affected.
+if [ -n "${NELISP_STANDALONE_PREBUILT:-}" ] && [ "$STAMPABLE" = 1 ] \
+   && [ -z "$OUTPUT_ARG" ] && [ -z "${NELISP_STANDALONE_READER_OUTPUT:-}" ] \
+   && [ "$CANON_TARGET" = "$NELISP_STANDALONE_PREBUILT" ]; then
+  PY=python3
+  "$PY" -c 1 >/dev/null 2>&1 || PY=python
+  "$PY" tools/ci-prebuilt.py verify "$CANON_TARGET"
+  exit $?
+fi
+
 if [ "$STAMPABLE" = 1 ]; then
   if ! compute_key; then
     REASON="cannot compute key: $WHY"; STAMPABLE=0
