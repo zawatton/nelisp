@@ -6,7 +6,7 @@
 # process, so a native fault costs one case and names it.
 #
 # JOBS          processes at a time (default: CPU count, at most 6)
-# CASE_SECONDS  limit for one case (default 90; a case takes under a second).
+# CASE_SECONDS  limit for one case (default 90; a case takes about 6 s with a plain reader, under 1 s with a baked one).
 #               Broken native code often hangs instead of crashing: printing a
 #               string with a garbage length never ends.
 #

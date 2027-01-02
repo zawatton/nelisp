@@ -1799,7 +1799,7 @@ jobs:
         id: setup-done
         shell: bash
         run: echo "setup steps succeeded"
-      # Seconds in all.  Before any step that relinks target/nelisp: the gate
+      # About six minutes with four processes.  Before any step that relinks target/nelisp: the gate
       # needs the downloaded binary (standalone-reader-test replaces it).
       - name: "Native code against the interpreter, generated programs (tools/ai/nelisp-ai.sh gate aot-differential); Linux x86_64"
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
