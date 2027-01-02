@@ -90,6 +90,7 @@ GROUPS = {
     'Gate output streaming and reader-smoke timing',
     'Mutation harness row budgets and timing report',
     'Arena reclaim zeroing / sexp-clone bind smoke (tools/ai/nelisp-ai.sh gate nelisp-sexp-clone-bind-smoke); Linux x86_64',
+    'Native code against the interpreter, generated programs (tools/ai/nelisp-ai.sh gate aot-differential); Linux x86_64',
     'Small-string block leak smoke (tools/ai/nelisp-ai.sh gate standalone-string-block-leak-smoke); Linux',
     'Build-stamp skip logic (tools/ai/nelisp-ai.sh gate build-stamp); host only, no runtime build',
     'Build, install, relocate, and use the Linux project toolchain bundle (tools/ai/nelisp-ai.sh gate project-distribution); Linux x86_64',

@@ -4919,30 +4919,7 @@ aot-differential: standalone-reader
 	  echo "[diff] a compiler change can build a binary that dies on startup; check that first"; \
 	  exit 1; \
 	fi
-	@count=$$(cat target/aot-differential/count.txt); size=1; \
-	chunks=$$(( ($$count + $$size - 1) / $$size )); failed=0; \
-	echo "[diff] $$count cases in $$chunks chunks of $$size"; \
-	for chunk in $$(seq 0 $$(($$chunks - 1))); do \
-	  prelude=target/aot-differential/prelude-$$chunk.el; \
-	  { echo '(load "$(CURDIR)/lisp/nelisp-native-load.el")'; \
-	    echo '(load "$(CURDIR)/target/aot-differential/cases.el")'; \
-	    echo '(defvar nelisp-aot-differential-dir "$(CURDIR)/target/aot-differential")'; \
-	    echo "(defvar nelisp-aot-differential-chunk $$chunk)"; \
-	    echo "(defvar nelisp-aot-differential-chunk-size $$size)"; \
-	    echo '(load "$(CURDIR)/test/nelisp-aot-differential-driver.el")'; \
-	  } > "$$prelude"; \
-	  out=$$(./target/nelisp --load "$$prelude" 2>&1); \
-	  printf '%s\n' "$$out"; \
-	  summary=$$(printf '%s\n' "$$out" | grep "^differential chunk $$chunk:"); \
-	  if [ -z "$$summary" ]; then \
-	    died=$$(printf '%s\n' "$$out" | grep '^RUN ' | tail -1); \
-	    echo "[diff] CRASH $${died#RUN } -- the reader died running it"; \
-	    failed=1; \
-	  else \
-	    case "$$summary" in *", 0 wrong,"*) : ;; *) failed=1 ;; esac; \
-	  fi; \
-	done; \
-	test $$failed -eq 0
+	@NELISP_BIN=$(CURDIR)/target/nelisp sh test/nelisp-aot-differential-run.sh target/aot-differential
 
 # Fast focused loop for REPL work.  Builds/relinks target/nelisp with the
 # incremental unit cache, then runs only the REPL smoke used by the full reader

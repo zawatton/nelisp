@@ -1642,6 +1642,11 @@ jobs:
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && steps.reader-test.outcome == 'success' && (runner.os == 'Linux') }}
         shell: bash
         run: bash tools/ai/nelisp-ai.sh gate binary-size-ratchet -- make binary-size-ratchet
+      # One process per case, seconds in all; needs only the reader.
+      - name: "Native code against the interpreter, generated programs (tools/ai/nelisp-ai.sh gate aot-differential); Linux x86_64"
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && steps.reader-test.outcome == 'success' && (runner.os == 'Linux') }}
+        shell: bash
+        run: bash tools/ai/nelisp-ai.sh gate aot-differential -- make aot-differential
       # Informational: shows whether the downloaded binary survived the job
       # or something rebuilt it.
       - name: Log the stamp status again (end of job)

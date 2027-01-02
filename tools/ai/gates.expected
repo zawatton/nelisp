@@ -1925,3 +1925,9 @@ project-distribution
 # (tools/nelisp-standalone-reader-build.sh).  Host-only hermetic test; the
 # gate-mutation row drops NELISP_* variables from the key.
 build-stamp
+
+# Native code against the interpreter on generated programs (2027-01-02).
+# Until then nothing ran it: 62 of its 211 cases were wrong or hung, and the
+# defect was at least as old as 2026-11-07.  Every case must agree; a crash, a
+# timeout and a program the compiler refuses are findings too.
+aot-differential

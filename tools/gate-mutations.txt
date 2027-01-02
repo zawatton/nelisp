@@ -1454,3 +1454,7 @@ standalone-reader-delq-read-smoke|scripts/nelisp-stdlib-prelude.el|s/^(defun nel
 # Special float spellings are numbers to the positioning reader
 # (test/standalone-inf-nan-compile-smoke.el).
 standalone-reader-inf-nan-compile-smoke|scripts/nelisp-stdlib-prelude.el|s/(setq n (- n 5) special t))/(ignore special))/|INF and NaN constants compile as numbers
+
+# aot-differential (2027-01-02): every element of the native scratch vector
+# names one slot, so temporaries overwrite each other.
+aot-differential|lisp/nelisp-native-load.el|s/^  (ptr-write-u64 (+ (ptr-read-u64 scratch 8) 8 (\* 8 index)) 0 slot))$/  (ptr-write-u64 (+ (ptr-read-u64 scratch 8) 8 (* 8 0)) 0 slot))/|every native scratch temporary is written to element 0, so the other elements name no slot|linux-x86_64
