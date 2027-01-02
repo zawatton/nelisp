@@ -97,21 +97,12 @@ def wiring_problems(doc):
     upload = [s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
     if len(upload) != 1 or "format('-shard-{0}', matrix.shard)" not in upload[0]["with"]["name"]:
         bad.append("Windows shard artifacts do not carry the shard number")
-    # Every Windows cell builds the reader exactly once, so no shard skips
-    # reader tests that an unsharded job would run.
-    builds = [s["if"] for s in job["steps"]
-              if re.search(r"make standalone-reader(-checked)? NELISP_STANDALONE_TARGET=windows", s.get("run", ""))]
-    for variant in matrix["variant"]:
-        for shard in matrix["shard"]:
-            count = 0
-            for cond in builds:
-                e = cond.strip()[3:-2]
-                e = e.split("steps.setup-done.outcome == 'success' && ", 1)[1]
-                e = e.replace("matrix.variant", repr(variant)).replace("matrix.shard", str(shard))
-                e = e.replace("runner.os", "'Windows'").replace("&&", "and").replace("||", "or")
-                count += bool(eval(e, {"__builtins__": {}}))
-            if count != 1:
-                bad.append("Windows %s shard %d builds the reader %d times" % (variant, shard, count))
+    # Every Windows cell gets the shared reader, so no shard skips reader
+    # tests that an unsharded job would run.
+    ready = [s.get("if") for s in job["steps"]
+             if "ci-prebuilt.py finalize windows-x86_64" in s.get("run", "")]
+    if ready != ["runner.os == 'Windows'"]:
+        bad.append("not every Windows cell gets the shared reader: %r" % ready)
     return bad
 
 
@@ -196,9 +187,9 @@ class Wiring(unittest.TestCase):
         self.assertTrue(wiring_problems(d))
         d = copy.deepcopy(self.doc)
         for s in d["jobs"]["ert"]["steps"]:
-            if "if" in s:
-                s["if"] = s["if"].replace(" || matrix.shard != 1", "")
-        self.assertTrue(any("builds the reader 0 times" in b for b in wiring_problems(d)))
+            if "ci-prebuilt.py finalize windows-x86_64" in s.get("run", ""):
+                s["if"] = "runner.os == 'Windows' && matrix.shard == 1"
+        self.assertTrue(any("shared reader" in b for b in wiring_problems(d)))
 
     def test_all_shards_pass(self):
         code, final = run_verify_merge(self.doc, {1: "pass", 2: "pass"})

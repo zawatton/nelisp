@@ -108,7 +108,6 @@ GROUPS = {
     'Run smoke tests',
     'Run smoke tests with the JIT enabled',
     'Run smoke tests with the JIT disabled',
-    'Standalone reader build for the ERT standalone cases (Windows, jit and nojit)',
     ]),
 }
 PHASES = ["cache", "eval", "reader"]
@@ -148,9 +147,11 @@ def check_checked_smoke(doc):
             bad.append("ert: CHECKED smoke runs in every variant")
         if "variant" in s.get("run", "") + str(s.get("env", "")):
             bad.append("ert: CHECKED smoke command depends on the variant")
-    build = [s for s in job["steps"] if re.search(r"make standalone-reader(?![-\w])", s.get("run", ""))
-             and "matrix.variant != 'plain'" in s.get("if", "")]
-    if len(build) != 1:
+    # Every Windows cell gets the shared reader, whatever the variant.
+    ready = [s for s in job["steps"]
+             if "ci-prebuilt.py finalize windows-x86_64" in s.get("run", "")
+             and s.get("if") == "runner.os == 'Windows'"]
+    if len(ready) != 1:
         bad.append("ert: the jit/nojit cells have no Windows reader build for the standalone cases")
     return bad
 
@@ -158,18 +159,25 @@ def check_checked_smoke(doc):
 def check_stage_d(doc):
     bad = []
     for name in ("linux-x86_64", "macos-aarch64", "windows-x86_64"):
-        job = doc["jobs"][name]
-        legs = job["strategy"]["matrix"]["leg"]
-        expr = str(job.get("env", {}).get("PHASES", ""))
+        # The reader leg is its own job: it uses the cross-built binary.
         covered = []
-        for leg in legs:
-            m = re.search(r"matrix\.leg == '%s' && '([^']+)'" % leg, expr)
-            covered += (m.group(1) if m else leg).split(",")
+        parts = []
+        for job_name in (name, name + "-reader"):
+            job = doc["jobs"].get(job_name)
+            if job is None:
+                continue
+            parts.append((job_name, job))
+            expr = str(job.get("env", {}).get("PHASES", ""))
+            for leg in job["strategy"]["matrix"]["leg"]:
+                m = re.search(r"matrix\.leg == '%s' && '([^']+)'" % leg, expr)
+                covered += (m.group(1) if m else leg).split(",")
         if sorted(covered) != PHASES:
             bad.append("%s: legs cover %r, expected each of %r once" % (name, covered, PHASES))
-        run = "\n".join(s.get("run", "") for s in job["steps"])
-        if ("$PHASES" if expr else "-Phases ${{ matrix.leg }}") not in run:
-            bad.append("%s: the leg is not passed to the verifier" % name)
+        for job_name, job in parts:
+            expr = str(job.get("env", {}).get("PHASES", ""))
+            run = "\n".join(s.get("run", "") for s in job["steps"])
+            if ("$PHASES" if expr else "-Phases ${{ matrix.leg }}") not in run:
+                bad.append("%s: the leg is not passed to the verifier" % job_name)
     return bad
 
 
