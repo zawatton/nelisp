@@ -230,6 +230,8 @@ runtime_inputs="$BUILD_DIR/runtime-inputs.txt"
 # binary, so only where it runs natively with POSIX fifos (Linux, macOS); MSYS
 # fifos give an instant EOF, so a Windows bundle carries the generator's list
 # only.
+# NELISP_HOME names the source tree: the staged binary stands outside
+# target/, and one built on another machine has that machine's paths.
 root_prefix="$REPO_ROOT/"
 case "$(uname -s)" in
   Linux|Darwin) boot_inputs=1 ;;
@@ -239,7 +241,7 @@ if [ "$boot_inputs" -eq 1 ]; then
 printf '%s\n' \
   '(dolist (e load-history) (when (stringp (car e)) (princ (concat "NELISP-TARBALL-LOADED " (car e) "\n"))))' \
   '(exit 0)' \
-  | NELISP_BIN="$STANDALONE_BIN" EMACS="$EMACS_BIN" tools/ai/nelisp-ai.sh repl 2>"$BUILD_DIR/repl-boot.err" \
+  | NELISP_HOME="$REPO_ROOT" NELISP_BIN="$STANDALONE_BIN" EMACS="$EMACS_BIN" tools/ai/nelisp-ai.sh repl 2>"$BUILD_DIR/repl-boot.err" \
   | sed -n 's/^NELISP-TARBALL-LOADED //p' \
   | while IFS= read -r loaded; do
       case "$loaded" in
