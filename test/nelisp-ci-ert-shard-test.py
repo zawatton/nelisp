@@ -31,7 +31,7 @@ except ImportError:
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOW = os.environ.get("NELISP_CI_WORKFLOW") or os.path.join(ROOT, ".github", "workflows", "ci.yml")
 RUNNER = os.path.join(ROOT, "tools", "run-tests-parallel.sh")
-MERGE_STEPS = ("Set aside the Windows ERT shard reports", "Merge the Windows ERT shards")
+MERGE_STEPS = ("Set aside the shard reports", "Merge the ERT and reader-smoke shards")
 
 
 def load():
@@ -89,19 +89,22 @@ def wiring_problems(doc):
         bad.append("ERT variants are not plain on push and all three nightly: %r" % matrix["variant"])
     if "if" in job:
         bad.append("the ert job is skipped for some events: %r" % job["if"])
-    want = [{"os": o, "shard": k} for o in ("ubuntu-latest", "macos-latest")
-            for k in matrix["shard"][1:]]
-    got = matrix.get("exclude", [])
-    if sorted(map(repr, got)) != sorted(map(repr, want)):
-        bad.append("exclude does not leave exactly shard 1 outside Windows: %r" % got)
+    if n != 3 or sorted(map(repr, matrix.get("exclude", []))) != sorted(
+            repr({"os": o, "shard": 3}) for o in ("ubuntu-latest", "macos-latest")):
+        bad.append("shards are not ubuntu 2, macos 2, windows 3")
     expr = str(job.get("env", {}).get("NELISP_TEST_SHARD", ""))
-    if expr != "${{ matrix.os == 'windows-latest' && format('{0}/%d', matrix.shard) || '' }}" % n:
+    if expr != ("${{ matrix.os == 'windows-latest' && format('{0}/3', matrix.shard)"
+                " || format('{0}/2', matrix.shard) }}"):
         bad.append("NELISP_TEST_SHARD does not match the matrix: %r" % expr)
     verify = "\n".join(s.get("run", "") for s in doc["jobs"]["verify"]["steps"])
-    if "nelisp-merge-gate-reports.sh ert-full %d " % n not in verify:
-        bad.append("verify does not expect %d ert-full shard reports" % n)
+    if "for spec in ubuntu:2 macos:2 windows:3;" not in verify:
+        bad.append("verify does not expect the ert-full shard reports of each OS")
+    gates = doc["jobs"]["gates-ert"]
+    if gates["strategy"]["matrix"]["shard"] != [1, 2] \
+       or gates["env"].get("NELISP_TEST_SHARD") != "${{ matrix.shard }}/2":
+        bad.append("gates-ert does not run both of its 2 shards")
     upload = [s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
-    if len(upload) != 1 or "format('-shard-{0}', matrix.shard)" not in upload[0]["with"]["name"]:
+    if len(upload) != 1 or "-shard-${{ matrix.shard }}" not in upload[0]["with"]["name"]:
         bad.append("Windows shard artifacts do not carry the shard number")
     # Every Windows cell gets the shared reader, so no shard skips reader
     # tests that an unsharded job would run.
@@ -125,14 +128,23 @@ def run_verify_merge(doc, shards, other="pass"):
         os.makedirs(os.path.join(d, "target", "gates"))
         shutil.copy(os.path.join(ROOT, "tools", "nelisp-merge-gate-reports.sh"),
                     os.path.join(d, "tools"))
-        for k, status in shards.items():
-            a = os.path.join(d, "collected", "gate-reports-ert-windows-latest-31.1-plain-shard-%d" % k)
+        def put(artifact, name, status, ran):
+            a = os.path.join(d, "collected", artifact)
             os.makedirs(a)
-            with open(os.path.join(a, "ert-full.json"), "w") as f:
-                json.dump(report(status, 10), f)
-        if other:
-            with open(os.path.join(d, "target", "gates", "ert-full.json"), "w") as f:
-                json.dump(report(other, 99), f)
+            with open(os.path.join(a, name + ".json"), "w") as f:
+                json.dump(dict(report(status, ran), name=name), f)
+
+        # SHARDS are the Windows ones; the other OSes and the smokes pass
+        # unless OTHER says that the ubuntu shards did not.
+        for k, status in shards.items():
+            put("gate-reports-ert-windows-latest-31.1-plain-shard-%d" % k,
+                "ert-full", status, 10)
+        for o in ("ubuntu", "macos"):
+            for k in (1, 2):
+                put("gate-reports-ert-%s-latest-31.1-plain-shard-%d" % (o, k),
+                    "ert-full", other if o == "ubuntu" else "pass", 10)
+        for k in (1, 2):
+            put("gate-reports-smokes-%d" % k, "standalone-reader-smokes", "pass", 1)
         code = 0
         for name in MERGE_STEPS:
             code = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", steps[name]["run"]],
@@ -189,7 +201,7 @@ class Wiring(unittest.TestCase):
 
     def test_damaged_wiring_is_reported(self):
         d = copy.deepcopy(self.doc)
-        d["jobs"]["ert"]["strategy"]["matrix"]["shard"] = [1, 2, 3]
+        d["jobs"]["ert"]["strategy"]["matrix"]["shard"] = [1, 2]
         self.assertTrue(wiring_problems(d))
         d = copy.deepcopy(self.doc)
         for s in d["jobs"]["ert"]["steps"]:
@@ -198,20 +210,29 @@ class Wiring(unittest.TestCase):
         self.assertTrue(any("shared reader" in b for b in wiring_problems(d)))
 
     def test_all_shards_pass(self):
-        code, final = run_verify_merge(self.doc, {1: "pass", 2: "pass"})
+        code, final = run_verify_merge(self.doc, {1: "pass", 2: "pass", 3: "pass"})
         self.assertEqual((code, final["status"]), (0, "pass"))
 
-    def test_only_windows_provides_the_report(self):
-        code, final = run_verify_merge(self.doc, {1: "pass", 2: "pass"}, other=None)
-        self.assertEqual((code, final["status"], final["ran"]), (0, "pass", 20))
-
     def test_missing_shard_report_fails(self):
-        for shards in ({1: "pass"}, {2: "pass"}, {}):
+        for shards in ({1: "pass", 2: "pass"}, {2: "pass", 3: "pass"}, {}):
             self.assertNotEqual(run_verify_merge(self.doc, shards)[0], 0, shards)
 
-    def test_failed_shard_replaces_a_passing_report(self):
-        code, final = run_verify_merge(self.doc, {1: "pass", 2: "fail"})
-        self.assertEqual((code, final["status"]), (0, "fail"))
+    def test_failed_shard_of_any_os_fails_the_report(self):
+        for shards, other in (({1: "pass", 2: "fail", 3: "pass"}, "pass"),
+                              ({1: "pass", 2: "pass", 3: "pass"}, "fail")):
+            code, final = run_verify_merge(self.doc, shards, other=other)
+            self.assertEqual((code, final["status"]), (0, "fail"))
+
+    def test_reader_smoke_shards_add_up_to_the_full_list(self):
+        names = ["a", "standalone-reader-prelude-test", "b", "standalone-reader-repl-smoke"]
+
+        def pick(shard):
+            env = dict(os.environ, READER_SMOKE_LIST_ONLY="1", READER_SMOKE_SHARD=shard)
+            p = subprocess.run(["bash", os.path.join(ROOT, "tools", "nelisp-reader-smokes.sh"), *names],
+                               env=env, capture_output=True, text=True, check=True)
+            return [x for x in p.stdout.split() if x in names]
+
+        self.assertEqual(partition_problems(names, [pick("1"), pick("2")]), [])
 
 
 class Bash32(unittest.TestCase):

@@ -80,6 +80,23 @@ printf '[reader-smokes] target=%s make=%s\n' \
   "${smoke_target:-<unset, gates fall back to their own default>}" \
   "$MAKE_BIN"
 
+# CI runs the targets as two shards: shard 2 is the list below, shard 1 is
+# every other target, so the two always add up to the full list.
+SECOND_SHARD="standalone-reader-prelude-test standalone-reader-repl-smoke"
+if [ -n "${READER_SMOKE_SHARD:-}" ]; then
+  case "$READER_SMOKE_SHARD" in 1|2) ;; *) echo "[reader-smokes] bad shard '$READER_SMOKE_SHARD'" >&2; exit 2 ;; esac
+  for t in $SECOND_SHARD; do
+    case " $* " in *" $t "*) ;; *) echo "[reader-smokes] shard 2 names unknown target $t" >&2; exit 2 ;; esac
+  done
+  picked=""
+  for t in "$@"; do
+    case " $SECOND_SHARD " in *" $t "*) s=2 ;; *) s=1 ;; esac
+    [ "$s" != "$READER_SMOKE_SHARD" ] || picked="$picked $t"
+  done
+  set -- $picked
+fi
+if [ -n "${READER_SMOKE_LIST_ONLY:-}" ]; then printf '%s\n' "$@"; exit 0; fi
+
 mkdir -p target/tmp
 status_dir="$(mktemp -d)"
 trap 'rm -rf "$status_dir"' EXIT

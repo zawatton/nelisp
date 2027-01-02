@@ -380,7 +380,7 @@ variants standalone-chunk-growth-test
 build standalone-midform-gc-bounded
 build standalone-parallel-compile-test
 build standalone-selfhost-mt-test
-variants standalone-eval-test
+evaltest standalone-eval-test
 smokes wasm-runtime-image-smoke
 smokes nelisp-nelix-native-hot-gate
 parity substrate-parity-smoke
@@ -412,8 +412,8 @@ cmd_extras() {
     group=${1:-}
     case "$group" in
       --list-all) extras_table; return 0 ;;
-      ""|parity|variants|build|smokes) ;;
-      *) echo "extras: unknown group '$group' (parity|variants|build|smokes|--list-all)" >&2
+      ""|parity|variants|evaltest|build|smokes) ;;
+      *) echo "extras: unknown group '$group' (parity|variants|evaltest|build|smokes|--list-all)" >&2
          return 2 ;;
     esac
     failures=0

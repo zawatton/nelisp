@@ -34,7 +34,7 @@ WORKFLOW = os.environ.get("NELISP_CI_WORKFLOW") or os.path.join(ROOT, ".github",
 # Jobs whose Linux lane builds the reader or compiles units: gates (host ERT
 # tests run in gates-ert), smoke and ert (standalone-reader-checked and the gate battery), mutation
 # (warm-up rebuild) and subsystems (the tiers).  verify only reads reports.
-BUILD_JOBS = ["gates", "gates-ert", "build", "build-windows", "smoke", "smoke-linux-b", "smoke-linux-c", "smoke-linux-d", "ert", "mutation", "subsystems", "parity-fuzz", "vscode"]
+BUILD_JOBS = ["gates", "gates-ert", "build", "build-windows", "smoke", "smoke-linux-b", "smoke-linux-c", "smoke-linux-d", "smoke-linux-e", "smoke-linux-f", "ert", "mutation", "subsystems", "parity-fuzz", "vscode"]
 NON_BUILD_JOBS = ["mutation-plan", "verify"]
 PATHS = ["target/standalone-units", "target/nelisp-vendor-bytecode"]
 GLOBS = ["lisp/**", "src/**", "scripts/**", "packages/**", "vendor/**", "templates/**"]

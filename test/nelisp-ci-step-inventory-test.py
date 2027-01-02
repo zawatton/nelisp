@@ -38,7 +38,7 @@ GROUPS = {
     'ERT suite, host only (fast red; standalone-dependent cases skip here and run in the matrix)',
     'Preflight gates (inventories + parity, all failures collected)',
     ]),
-    "smoke": (["smoke", "smoke-linux-b", "smoke-linux-c", "smoke-linux-d", "vscode"], [
+    "smoke": (["smoke", "smoke-linux-b", "smoke-linux-c", "smoke-linux-d", "smoke-linux-e", "smoke-linux-f", "vscode"], [
     'Byte-compile',
     'Unsafe-surface inventory (Doc 170 sec 4.3 baseline gate)',
     'Namespace-boundary inventory (nl-ns ratchet); Linux lane only',
