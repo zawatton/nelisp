@@ -127,6 +127,6 @@
   ;; Counted after the calls: a defun is compiled on its first call.
   (dolist (f fx-corpus-funs)
     (when (and (boundp 'nelisp--fx-table)
-               (vectorp (gethash (nthcdr 3 (symbol-function (car f))) nelisp--fx-table)))
+               (vectorp (gethash (aref (symbol-function (car f)) 1) nelisp--fx-table)))
       (setq covered (1+ covered))))
   (princ (format "FX-CORPUS covered=%d/%d\n" covered n)))

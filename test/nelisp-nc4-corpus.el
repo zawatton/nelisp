@@ -79,7 +79,7 @@
 (when (getenv "NC_REPORT")
   (princ (format "NC4NATIVE %d\n" (length (seq-filter (lambda (n) (memq n (and (boundp 'nelisp-nc--converted) nelisp-nc--converted)))
                                                        nc4-names))))
-  (princ (format "NC4FX %d\n" (length (seq-filter (lambda (n) (let* ((f (symbol-function n)) (r (and (eq (car-safe f) 'closure) (gethash (nthcdr 3 f) nelisp--fx-table)))) (vectorp r)))
+  (princ (format "NC4FX %d\n" (length (seq-filter (lambda (n) (let* ((f (symbol-function n)) (r (and (interpreted-function-p f) (gethash (aref f 1) nelisp--fx-table)))) (vectorp r)))
                                                    nc4-names)))))
 ;; NC_HMUTANT=1: the negative control on the handler path itself.  The
 ;; condition spec `arith-error' of `nc4-cc-order''s first clause is replaced
@@ -87,7 +87,7 @@
 ;; (PUSHCONDITIONCASE's operand), so its transcript must change.
 (when (and (getenv "NC_HMUTANT") (boundp 'nelisp--fx-table))
   (let* ((f (symbol-function 'nc4-cc-order))
-         (rec (and (eq (car-safe f) 'closure) (gethash (nthcdr 3 f) nelisp--fx-table)))
+         (rec (and (interpreted-function-p f) (gethash (aref f 1) nelisp--fx-table)))
          (code (and (vectorp rec) (aref rec 0))) (i 0) (hit 0))
     (when code
       (while (< i (length code))
