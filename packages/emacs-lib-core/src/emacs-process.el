@@ -1182,6 +1182,8 @@ text-layer current buffer and fail with `wrong-type-argument arrayp')."
   "Return non-nil when PROGRAM already names a path."
   (and (stringp program)
        (or (string-match-p "/" program)
+           (and (eq system-type 'windows-nt)
+                (string-match-p "\\\\" program))
            (and (> (length program) 1)
                 (eq (aref program 1) ?:)))))
 

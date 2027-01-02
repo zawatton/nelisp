@@ -2962,6 +2962,19 @@ nothing."
         s
       (mapconcat 'identity (nreverse (cons (substring s start) parts)) "/"))))
 
+(defun nelisp--path-unc-p (s)
+  "Non-nil when the slashified name S starts a Windows UNC name."
+  (and (> (length s) 2) (eq (aref s 0) ?/) (eq (aref s 1) ?/)
+       (not (eq (aref s 2) ?/))))
+
+(defun nelisp--path-unc-share (s)
+  "Return the \"//SERVER/SHARE\" prefix of the UNC name S."
+  (let ((n (length s)) (i 2) (slashes 0))
+    (while (and (< i n)
+                (not (and (eq (aref s i) ?/) (= (setq slashes (1+ slashes)) 2))))
+      (setq i (1+ i)))
+    (substring s 0 i)))
+
 (defun nelisp--path-plain-p (s)
   "Non-nil when S is a non-empty unibyte name needing no normalisation.
 That is: no doubled slash, no `.'/`..' component, no leading `~' and no
@@ -3576,11 +3589,15 @@ components lexically, without following symbolic links."
                   (concat (if win (nelisp--path-slashify home) home)
                           (substring p 1)))
               p))
-         (drive (if win (nelisp--path-drive p) nil))
+         ;; A UNC name keeps its doubled leading slash: one of the two
+         ;; takes the designator's place.
+         (drive (if win
+                    (or (nelisp--path-drive p) (and (nelisp--path-unc-p p) "/"))
+                  nil))
          ;; Everything below works on the drive-less remainder and puts the
          ;; designator back at the end, so the "/" -collapsing loop stays the
          ;; single POSIX one it has always been.
-         (p (if drive (substring p 2) p))
+         (p (if drive (substring p (length drive)) p))
          (rooted (if (= (length p) 0) nil (eq (aref p 0) ?/)))
          ;; A drive designator makes the name absolute on its own: "C:foo" is
          ;; drive-relative in Windows, but this runtime keeps no per-drive
@@ -3604,11 +3621,14 @@ components lexically, without following symbolic links."
                         (if (> (length b) 0) (eq (aref b 0) ?/) nil))
                     b
                   (expand-file-name b)))
-             (bdrive (if win (nelisp--path-drive b) nil)))
-        (setq drive bdrive)
+             (bdrive (if win (nelisp--path-drive b) nil))
+             (unc (and win (nelisp--path-unc-p b))))
+        ;; GNU keeps the share of a UNC base for a rooted name.
+        (setq drive (cond (bdrive bdrive)
+                          (unc (if rooted (nelisp--path-unc-share b) "/"))))
         (unless rooted
           (setq anchor (file-name-as-directory
-                        (if bdrive (substring b 2) b))))))
+                        (if drive (substring b (length drive)) b))))))
     ;; One scan of the name (body2): the components are cut where they are
     ;; needed, and `.' and `..' are recognised by their characters, so neither
     ;; the list of components nor a string for each dot component is built
@@ -22921,7 +22941,9 @@ remote, otherwise search locally."
                          (nelisp--exec-suffixes))
                        1))
       ;; The bare runtime has no `exec-path'; its search path is PATH.
-      (if (string-match-p "/" command)
+      ;; Windows also accepts `\\' and a drive letter as naming a directory.
+      (if (string-match-p (if (eq system-type 'windows-nt) "[/\\\\]\\|\\`[A-Za-z]:" "/")
+                          command)
           (and (file-executable-p command) command)
         (locate-file command
                      (nelisp--path-entries
